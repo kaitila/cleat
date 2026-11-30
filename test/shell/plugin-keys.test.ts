@@ -42,6 +42,14 @@ describe("pluginKeys", () => {
     ]);
   });
 
+  test("the same keys in another spelling are taken too, as the OS reads them", () => {
+    const list = [on("a", "CommandOrControl+Shift+S"), on("b", "Alt+Super+C"), on("c", "Option+Command+C")];
+    expect(pluginKeys(list, ["Shift+Super+S"], "macos").map((k) => k.id)).toEqual(["b"]);
+    // Off a Mac CommandOrControl is Control, and Super and Command are other keys.
+    expect(pluginKeys(list, ["Shift+Super+S"], "linux").map((k) => k.id)).toEqual(["a", "b", "c"]);
+    expect(pluginKeys(list, ["Shift+Ctrl+S"], "windows").map((k) => k.id)).toEqual(["b", "c"]);
+  });
+
   test("anything but a list is none", () => {
     for (const not of [undefined, null, {}, "x", 3]) expect(pluginKeys(not)).toEqual([]);
   });

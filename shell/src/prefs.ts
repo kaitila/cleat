@@ -6,7 +6,8 @@
 // the shell's names: RunnerSettings is the whole Settings (main.ts has its own Settings, the shell's
 // file), ShellPrefs is the shell's part of it.
 
-import { defaultHotkeys, shellOs } from "./os";
+import { sameKeys } from "./accelerator";
+import { defaultHotkeys, shellOs, type ShellOs } from "./os";
 import type { PermissionMode, Settings, ShellSettings, Theme } from "../../src/shared/protocol";
 
 /** The shell's part as the shell holds it: every hotkey there (a file from before the chat's hotkey gets its default). */
@@ -128,13 +129,16 @@ export interface HotkeySwap {
  * once it is the old one is released: a hotkey that is taken by another program, held by the shell's
  * other hotkey, or is not a valid accelerator (Electron throws for those) leaves the old one working.
  * `current` is null when nothing is registered yet (the first start, or a first one that failed).
+ * The same keys in another spelling are registered already: only the spelling changes, so the
+ * report (report.ts) finds the one the settings want.
  */
 export function swapHotkey(
   current: string | null,
   wanted: string,
   ops: { register(accelerator: string): boolean; unregister(accelerator: string): void; isRegistered(accelerator: string): boolean },
+  os: ShellOs = shellOs(),
 ): HotkeySwap {
-  if (wanted === current) return { active: current, failed: null };
+  if (sameKeys(wanted, current, os)) return { active: wanted, failed: null };
   let ok = false;
   try {
     // Already registered by the shell, and not as this hotkey: the other one holds it.
@@ -150,14 +154,15 @@ export function swapHotkey(
 /**
  * True when one hotkey is to take the key another holds now while that one moves to another: two
  * traded, or one moved onto another's old key. All are then released before any registers.
- * A hotkey wanting the key another keeps is not this: that one is taken, and fails.
+ * A hotkey wanting the key another keeps is not this: that one is taken, and fails. Keys are the
+ * same however they are spelled.
  */
-export function releaseBoth<K extends string>(active: Record<K, string | null>, wanted: Record<K, string>): boolean {
+export function releaseBoth<K extends string>(active: Record<K, string | null>, wanted: Record<K, string>, os: ShellOs = shellOs()): boolean {
   const keys = Object.keys(wanted) as K[];
   return keys.some((mine) => {
     const want = wanted[mine];
-    if (want === active[mine]) return false;
-    return keys.some((other) => other !== mine && active[other] === want && wanted[other] !== active[other]);
+    if (sameKeys(want, active[mine], os)) return false;
+    return keys.some((other) => other !== mine && sameKeys(active[other], want, os) && !sameKeys(wanted[other], active[other], os));
   });
 }
 
