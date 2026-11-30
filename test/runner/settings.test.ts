@@ -58,7 +58,7 @@ describe("GET /api/settings", () => {
 });
 
 describe("the notch's sides (D0060)", () => {
-  const SIDES = { left: "calendar", right: "gamma", below: "sessions" };
+  const SIDES = { left: "calendar", right: "crm", below: "sessions" };
 
   test("PUT saves them in the file and tells every client; a body without them keeps the current ones", async () => {
     const r = runner();

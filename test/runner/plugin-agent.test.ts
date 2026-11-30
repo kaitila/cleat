@@ -3,7 +3,6 @@
 import { describe, expect, test } from "bun:test";
 import type { McpServerStatus } from "@anthropic-ai/claude-agent-sdk";
 import { ASK_MODEL, fakePluginAgent, MCP_TOOL, normalServer, pluginOptions, serverOf, serversReady, TOOL_MODEL, waitForServers } from "../../src/runner/plugin-agent";
-import { organizationRow, personRow } from "../../plugins/gamma/plugin";
 
 const status = (name: string, s: McpServerStatus["status"]): McpServerStatus => ({ name, status: s });
 
@@ -12,7 +11,7 @@ describe("tool names", () => {
     expect(serverOf("mcp__claude_ai_Google_Calendar__list_events")).toBe("claude_ai_Google_Calendar");
     expect(serverOf("mcp__example__find")).toBe("example");
     for (const not of ["Bash", "mcp__x", "mcp____y", "mcp__a b__c", "xmcp__a__b", ""]) expect(serverOf(not)).toBeNull();
-    expect(MCP_TOOL.test("mcp__claude_ai_Gamma__search_people")).toBe(true);
+    expect(MCP_TOOL.test("mcp__claude_ai_Example__search_people")).toBe(true);
   });
 
   test("normalServer writes a server's name as its tools' names do", () => {
@@ -93,37 +92,5 @@ describe("fakePluginAgent", () => {
     const fake = fakePluginAgent();
     expect(JSON.parse(await fake.tool({ tool: "mcp__x__y", args: { a: 1 }, cwd: "/tmp", signal }))).toEqual({ fake: true, tool: "mcp__x__y", args: { a: 1 } });
     expect(await fake.ask({ prompt: "who?", schema: {}, tools: [], cwd: "/tmp", signal })).toEqual({ fake: true, prompt: "who?" });
-  });
-});
-
-// ---------- The built-in plugins' rows ----------
-
-describe("Gamma's rows", () => {
-  test("a person: headline, else organization and city; their warmth, else Wave's", () => {
-    expect(personRow({ id: "p1", name: "Ada Example", headline: "Founder", myWarmth: "strong" })).toEqual({
-      title: "Ada Example",
-      detail: "Founder",
-      meta: "strong",
-      tone: "accent",
-      task: "Tell me about Ada Example (Gamma person p1): who they are, how I and Wave know them, and our last interactions.",
-    });
-    const row = personRow({ id: "p2", name: "Bo Example", organization: "Example Oy", city: "Espoo", myWarmth: "none", waveWarmth: "warm" });
-    expect(row).toMatchObject({ detail: "Example Oy · Espoo", meta: "Wave: warm" });
-    expect(row).not.toHaveProperty("tone");
-    const cold = personRow({ id: "p3", name: "Cy Example", myWarmth: "none", waveWarmth: "none" });
-    expect(cold).not.toHaveProperty("meta");
-    expect(cold).not.toHaveProperty("detail");
-  });
-
-  test("a company: type and industry, how many at Wave know it, its LinkedIn", () => {
-    expect(organizationRow({ id: "o1", name: "Example Oy", type: "startup", industry: null, knownBy: ["a"], linkedinUrl: "https://linkedin.example/c/example" })).toEqual({
-      title: "Example Oy",
-      detail: "startup",
-      meta: "1 at Wave know",
-      url: "https://linkedin.example/c/example",
-      task: "Tell me about Example Oy (Gamma company o1): what they do, who we know there and how warm, and anything Wave has on them.",
-    });
-    const bare = organizationRow({ id: "o2", name: "Bare Oy" });
-    expect(Object.keys(bare).sort()).toEqual(["task", "title"]);
   });
 });

@@ -10,9 +10,9 @@ const on = (id: string, hotkey: string | null, extra: Record<string, unknown> = 
 
 describe("pluginKeys", () => {
   test("the plugins that are on, load and have a hotkey, trimmed", () => {
-    expect(pluginKeys([on("calendar", " CommandOrControl+Alt+C "), on("gamma", "CommandOrControl+Alt+G")])).toEqual([
+    expect(pluginKeys([on("calendar", " CommandOrControl+Alt+C "), on("tickets", "CommandOrControl+Alt+T")])).toEqual([
       { id: "calendar", hotkey: "CommandOrControl+Alt+C" },
-      { id: "gamma", hotkey: "CommandOrControl+Alt+G" },
+      { id: "tickets", hotkey: "CommandOrControl+Alt+T" },
     ]);
   });
 
