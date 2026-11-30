@@ -195,6 +195,15 @@
   --notch-w: 0px;
   --notch-h: 0px;
   --wing: 0px;
+  /* A timeline (D0060): how tall an hour is and how wide the hours' labels are. The rest timeline.js
+     sets: how many hours are drawn, and an event's top and length in hours, its column and how many. */
+  --hour: 48px;
+  --hour-label: 44px;
+  --hours: 0;
+  --at: 0;
+  --span: 0;
+  --column: 0;
+  --columns: 1;
 }
 @media (prefers-color-scheme: dark) {
   :root {

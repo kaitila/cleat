@@ -8,7 +8,7 @@ import { join } from "node:path";
 import type { PluginInfo, PluginSearchResponse, PluginView, PluginViewResponse, ServerMessage } from "../../src/shared/protocol";
 import { loadConfig, pluginSettingsOf, type PluginSettings } from "../../src/runner/config";
 import { fakePluginAgent, type AskCall, type PluginAgent, type ToolCall } from "../../src/runner/plugin-agent";
-import { BUILT_IN_DIR, cleanView, definitionOf, MAX_QUERY, MAX_ROWS, MAX_SECTIONS, MAX_TEXT, Plugins, RETRY_MS } from "../../src/runner/plugins";
+import { BUILT_IN_DIR, cleanView, definitionOf, MAX_EVENTS, MAX_FIELDS, MAX_LINKS, MAX_LONG_TEXT, MAX_PEOPLE, MAX_QUERY, MAX_ROWS, MAX_SECTIONS, MAX_TEXT, Plugins, RETRY_MS } from "../../src/runner/plugins";
 import { loginPlugin, newPlugin, openCommand, PLUGIN_API as CLI_PLUGIN_API, pluginFile, template, titleOf } from "../../src/cli/plugin";
 import { connect, testRunner, type TestRunner } from "./helpers";
 
@@ -707,6 +707,54 @@ describe("cleanView", () => {
     expect(v.sections[0]!.rows[0]!.meta).toHaveLength(60);
     expect(v.sections[0]!.rows[0]!.task).toHaveLength(8000);
     expect(v.note).toHaveLength(MAX_TEXT);
+  });
+
+  describe("a timeline (D0060)", () => {
+    const day = { start: "2026-11-30T00:00:00+02:00", end: "2026-12-01T00:00:00+02:00" };
+    const event = (id: string, extra: Record<string, unknown> = {}) => ({ id, title: id, start: "2026-11-30T09:00:00+02:00", end: "2026-11-30T10:00:00+02:00", ...extra });
+    const clean = (timeline: unknown) => cleanView({ timeline, sections: [] });
+
+    test("is kept as it is when it fits, without unknown keys", () => {
+      const timeline = { title: "Monday", ...day, timeZone: "Europe/Helsinki", events: [event("a", { people: [{ name: "Ada", detail: "accepted", tone: "accent" }], fields: [{ label: "Where", text: "Here" }], text: "Hi\nthere" })], empty: "Nothing." };
+      expect<unknown>(clean(timeline)).toEqual({ timeline, sections: [] });
+      expect<unknown>(clean({ ...day, events: [event("a", { html: "<b>", onclick: "x" })] })).toEqual({ timeline: { ...day, events: [event("a")] }, sections: [] });
+    });
+
+    test("keeps only http(s) links", () => {
+      const links = ["javascript:alert(1)", "data:text/html,x", "file:///etc/passwd", "/relative", "https://cleat.example/a"].map((url) => ({ label: "l", url }));
+      const v = clean({ ...day, events: [event("a", { links })] }) as PluginView;
+      expect(v.timeline!.events[0]!.links).toEqual([{ label: "l", url: "https://cleat.example/a" }]);
+    });
+
+    test("cuts events, people, fields, links and text to size, and leaves out a second event with an id", () => {
+      const many = (n: number, one: unknown) => Array.from({ length: n }, () => one);
+      const big = event("big", {
+        text: "t".repeat(9000),
+        people: many(MAX_PEOPLE + 5, { name: "n" }),
+        fields: many(MAX_FIELDS + 5, { label: "l".repeat(100), text: "x" }),
+        links: many(MAX_LINKS + 5, { label: "l", url: "https://cleat.example/" }),
+      });
+      const v = clean({ ...day, events: [big, event("big", { title: "again" }), ...Array.from({ length: MAX_EVENTS + 5 }, (_, i) => event(`e${i}`))] }) as PluginView;
+      const [first, second] = v.timeline!.events;
+      expect(v.timeline!.events).toHaveLength(MAX_EVENTS);
+      expect(second!.id).toBe("e0");
+      expect([first!.text!.length, first!.people!.length, first!.fields!.length, first!.fields![0]!.label.length, first!.links!.length]).toEqual([MAX_LONG_TEXT, MAX_PEOPLE, MAX_FIELDS, 60, MAX_LINKS]);
+    });
+
+    test("gives an event that ends before it starts no length, and refuses times and zones that are none, and more than 48 hours", () => {
+      const back = clean({ ...day, events: [event("a", { end: "2026-11-30T08:00:00+02:00" })] }) as PluginView;
+      expect(back.timeline!.events[0]!.end).toBe("2026-11-30T09:00:00+02:00");
+      const bad: unknown[] = [
+        { ...day, events: [event("a", { start: "09:00" })] },
+        { ...day, events: [event("a", { start: "2026-11-30T09:00:00" })] },
+        { ...day, events: [event("", {})] },
+        { ...day, timeZone: "Nowhere/Land", events: [] },
+        { start: day.end, end: day.start, events: [] },
+        { start: day.start, end: "2026-12-03T00:00:00+02:00", events: [] },
+        { ...day },
+      ];
+      for (const timeline of bad) expect("error" in clean(timeline)).toBe(true);
+    });
   });
 
   test("drops empty fields and unknown keys, and refuses what is not a view", () => {

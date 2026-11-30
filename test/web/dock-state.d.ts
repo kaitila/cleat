@@ -13,6 +13,10 @@ declare module "*/web/dock-state.js" {
   export function parseChat(search: string): Size | null;
   export function dockWindow(chat?: Size): Size;
   export function dockSizes(notch: Size | null, chat?: Size): Record<DockState, Size>;
+  export type NotchSide = "left" | "right" | "below";
+  export const ENTRY_FRESH_MS: number;
+  export function entrySide(from: { x: number; y: number } | null, to: { x: number; y: number }, size: Size): NotchSide;
+  export function sideTab(sides: Record<NotchSide, string> | null, side: NotchSide, o: { peeking?: boolean; has: (id: string) => boolean }): string | null;
   export function clickAction(state: DockState, click: { y: number; head?: boolean; control?: boolean }, notch?: Size | null): "chat" | "down" | null;
   export const PEEK_MS: number;
   export const OPEN_MS: number;

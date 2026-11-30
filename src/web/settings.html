@@ -155,6 +155,34 @@
           <span class="muted small">Each is a tab in the dock. Your own: <code>plugins/&lt;name&gt;/plugin.ts</code> beside the config file (docs/plugins.md).</span>
         </div>
       </div>
+      <!-- What each side of the notch opens (D0060): the options are settings.js's, from the plugins that are on. -->
+      <h3 class="label sub-label" id="h-sides">When the pointer enters the notch</h3>
+      <div class="card glass" aria-labelledby="h-sides" data-field="notchSides">
+        <div class="setting">
+          <div class="setting-text">
+            <span class="strong" id="side-left">From the left</span>
+            <span class="muted small">What opens. A session that has just come up with news always opens first.</span>
+          </div>
+          <select class="select" data-side="left" data-field="notchSides.left" aria-labelledby="side-left" disabled>
+            <button><selectedcontent></selectedcontent></button>
+          </select>
+        </div>
+        <p class="field-error small" data-error-for="notchSides.left" hidden></p>
+        <div class="setting">
+          <span class="strong" id="side-right">From the right</span>
+          <select class="select" data-side="right" data-field="notchSides.right" aria-labelledby="side-right" disabled>
+            <button><selectedcontent></selectedcontent></button>
+          </select>
+        </div>
+        <p class="field-error small" data-error-for="notchSides.right" hidden></p>
+        <div class="setting">
+          <span class="strong" id="side-below">From below</span>
+          <select class="select" data-side="below" data-field="notchSides.below" aria-labelledby="side-below" disabled>
+            <button><selectedcontent></selectedcontent></button>
+          </select>
+        </div>
+        <p class="field-error small" data-error-for="notchSides.below" hidden></p>
+      </div>
     </section>
 
     <section class="section" aria-labelledby="h-startup">

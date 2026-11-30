@@ -3,7 +3,6 @@
 import { describe, expect, test } from "bun:test";
 import type { McpServerStatus } from "@anthropic-ai/claude-agent-sdk";
 import { ASK_MODEL, fakePluginAgent, MCP_TOOL, normalServer, pluginOptions, serverOf, serversReady, TOOL_MODEL, waitForServers } from "../../src/runner/plugin-agent";
-import { eventRow, localDay } from "../../plugins/calendar/plugin";
 import { organizationRow, personRow } from "../../plugins/gamma/plugin";
 
 const status = (name: string, s: McpServerStatus["status"]): McpServerStatus => ({ name, status: s });
@@ -98,50 +97,6 @@ describe("fakePluginAgent", () => {
 });
 
 // ---------- The built-in plugins' rows ----------
-
-describe("Calendar's rows", () => {
-  const clock = (d: Date) => d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
-  const day = (h: number, m = 0) => new Date(2026, 10, 27, h, m);
-
-  test("localDay is the day's start in local time, without an offset", () => {
-    expect(localDay(new Date(2026, 0, 5, 13, 45))).toBe("2026-01-05T00:00:00");
-    expect(localDay(new Date(2026, 11, 31, 23, 59))).toBe("2026-12-31T00:00:00");
-  });
-
-  test("a timed event: its times, where, others, its Meet link, and a task that names it", () => {
-    const e = {
-      summary: "  Board call ",
-      start: { dateTime: day(9).toISOString() },
-      end: { dateTime: day(10, 30).toISOString() },
-      location: "Room Example",
-      hangoutLink: "https://meet.example/abc",
-      htmlLink: "https://calendar.example/e/1",
-      attendees: [{ self: true, responseStatus: "accepted" }, {}, {}],
-    };
-    const row = eventRow(e, "today", day(8));
-    expect(row).toEqual({
-      title: "Board call",
-      meta: `${clock(day(9))}–${clock(day(10, 30))}`,
-      detail: "Room Example · Google Meet · 2 others",
-      url: "https://meet.example/abc",
-      task: `Prepare me for "Board call" (today, ${clock(day(9))}–${clock(day(10, 30))}) in my calendar: who is attending, what I know about them and our last conversations, and anything I should read first.`,
-    });
-  });
-
-  test("tone: accent while it runs, muted once over or declined", () => {
-    const e = { summary: "x", start: { dateTime: day(9).toISOString() }, end: { dateTime: day(10).toISOString() } };
-    expect(eventRow(e, "today", day(9, 30)).tone).toBe("accent");
-    expect(eventRow(e, "today", day(11)).tone).toBe("muted");
-    expect(eventRow(e, "today", day(8)).tone).toBeUndefined();
-    expect(eventRow({ ...e, attendees: [{ self: true, responseStatus: "declined" }] }, "today", day(8)).tone).toBe("muted");
-  });
-
-  test("an all-day event without a title; the calendar's link when there is no Meet; one other", () => {
-    const row = eventRow({ start: { date: "2026-11-27" }, htmlLink: "https://calendar.example/e/2", attendees: [{ self: true }, {}] }, "tomorrow", day(8));
-    expect(row).toMatchObject({ title: "(no title)", meta: "All day", detail: "1 other", url: "https://calendar.example/e/2" });
-    expect(eventRow({ summary: "bare", start: { date: "2026-11-27" } }, "today", day(8))).not.toHaveProperty("url");
-  });
-});
 
 describe("Gamma's rows", () => {
   test("a person: headline, else organization and city; their warmth, else Wave's", () => {

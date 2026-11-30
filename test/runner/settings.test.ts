@@ -45,6 +45,7 @@ describe("GET /api/settings", () => {
         { name: "gone", path: join(r.dir, "gone") },
       ],
       shell: null,
+      notchSides: { left: "sessions", right: "sessions", below: "sessions" },
       port: r.port,
     });
   });
@@ -53,6 +54,48 @@ describe("GET /api/settings", () => {
     const r = runner();
     const res = await fetch(r.url + "/api/settings", { headers: { origin: "http://evil.example" } });
     expect(res.status).toBe(403);
+  });
+});
+
+describe("the notch's sides (D0060)", () => {
+  const SIDES = { left: "calendar", right: "gamma", below: "sessions" };
+
+  test("PUT saves them in the file and tells every client; a body without them keeps the current ones", async () => {
+    const r = runner();
+    const socket = await connect(r);
+    const before = await settings(r);
+    expect((await put(r, { ...before, notchSides: SIDES })).status).toBe(200);
+    const message = (await socket.waitFor((m) => m.type === "settings")) as Extract<ServerMessage, { type: "settings" }>;
+    expect(message.settings.notchSides).toEqual(SIDES);
+    socket.close();
+    expect(JSON.parse(readFileSync(file(r), "utf8")).notchSides).toEqual(SIDES);
+    expect(loadConfig(r.env).settings.notchSides).toEqual(SIDES);
+    // A client from before them, such as an older shell, sends none.
+    const { notchSides: _sides, ...old } = before;
+    expect((await put(r, { ...old, theme: "dark" })).status).toBe(200);
+    expect(await settings(r)).toMatchObject({ theme: "dark", notchSides: SIDES });
+  });
+
+  test("PUT refuses a side that is missing or not an id, and names it", async () => {
+    const r = runner();
+    const before = await settings(r);
+    for (const [sides, field] of [[{ ...SIDES, left: "../x" }, "notchSides.left"], [{ ...SIDES, below: 3 }, "notchSides.below"], [{ left: "calendar", below: "sessions" }, "notchSides.right"]] as const) {
+      const res = await put(r, { ...before, notchSides: sides });
+      expect(res.status).toBe(400);
+      expect(((await res.json()) as SettingsErrorResponse).field).toBe(field);
+    }
+    expect((await settings(r)).notchSides).toEqual(before.notchSides);
+  });
+
+  test("a bad side in the file opens the sessions, and the runner starts", () => {
+    const r = runner();
+    const raw = JSON.parse(readFileSync(file(r), "utf8"));
+    const read = (notchSides: unknown) => {
+      writeFileSync(file(r), JSON.stringify({ ...raw, notchSides }));
+      return loadConfig(r.env).settings.notchSides;
+    };
+    expect(read({ left: "calendar", right: "No Such" })).toEqual({ left: "calendar", right: "sessions", below: "sessions" });
+    expect(read("left")).toEqual({ left: "sessions", right: "sessions", below: "sessions" });
   });
 });
 

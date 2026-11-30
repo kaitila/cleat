@@ -4,10 +4,10 @@ import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { addDays, calendarLogin, calendarsOf, calendarView, dateIn, eventRow, midnightIn, NOT_SIGNED_IN, overlaps } from "../../plugins/calendar/plugin";
+import { addDays, calendarLogin, calendarsOf, calendarView, dateIn, midnightIn, NOT_SIGNED_IN, overlaps, plainText, whenOf } from "../../plugins/calendar/plugin";
 import calendar from "../../plugins/calendar/plugin";
 import { accessToken, authUrl, EVENTS_URL, forgetTokens, type Grant, GRANT_FILE, pkce, readGrant, TOKEN_URL, writeGrant } from "../../plugins/calendar/google";
-import { definitionOf } from "../../src/runner/plugins";
+import { cleanView, definitionOf } from "../../src/runner/plugins";
 
 const dirs: string[] = [];
 afterAll(() => dirs.forEach((d) => rmSync(d, { recursive: true, force: true })));
@@ -65,24 +65,143 @@ describe("Calendar's view", () => {
     expect(g.calls).toHaveLength(0);
   });
 
-  test("today's and tomorrow's events from events.list: expanded, in order, no cancelled ones or working locations", async () => {
+  // A fixed day in Helsinki (UTC+2), so nothing here depends on this machine's zone or the time it runs.
+  const ZONE = "Europe/Helsinki";
+  const NOW = new Date("2026-11-30T10:00:00Z");
+  const timeline = async (items: unknown[], now = NOW, timeZone = ZONE) => {
+    const v = await calendarView(ctx(signedIn()), google({ primary: { items, timeZone } }).fetcher, now);
+    expect(v.sections).toEqual([]);
+    // What it gives is what the runner takes.
+    expect("error" in cleanView(v)).toBe(false);
+    return v.timeline!;
+  };
+
+  test("only today, as a timeline, in order: nothing of tomorrow, no cancelled ones or working locations", async () => {
+    const t = await timeline([
+      { id: "b", summary: "Late", start: { dateTime: "2026-11-30T20:00:00+02:00" }, end: { dateTime: "2026-11-30T22:00:00+02:00" } },
+      { id: "a", summary: "Standup", start: { dateTime: "2026-11-30T09:30:00+02:00" }, end: { dateTime: "2026-11-30T10:00:00+02:00" } },
+      { id: "c", summary: "Cancelled thing", status: "cancelled", start: { dateTime: "2026-11-30T11:00:00+02:00" }, end: { dateTime: "2026-11-30T12:00:00+02:00" } },
+      { id: "d", summary: "Home", eventType: "workingLocation", start: { date: "2026-11-30" }, end: { date: "2026-12-01" } },
+      { id: "e", summary: "Tomorrow", start: { dateTime: "2026-12-01T09:00:00+02:00" }, end: { dateTime: "2026-12-01T10:00:00+02:00" } },
+      { id: "f", summary: "All of tomorrow", start: { date: "2026-12-01" }, end: { date: "2026-12-02" } },
+    ]);
+    expect(t).toMatchObject({ title: "Monday 30 November", start: "2026-11-29T22:00:00.000Z", end: "2026-11-30T22:00:00.000Z", timeZone: ZONE });
+    expect(t.events.map((e) => [e.id, e.title, e.meta])).toEqual([
+      ["primary/a", "Standup", "09:30–10:00"],
+      ["primary/b", "Late", "20:00–22:00"],
+    ]);
+  });
+
+  test("an event expands to its participants and their answers, place, room, plain-text description and links", async () => {
+    const [e] = (
+      await timeline([
+        {
+          id: "m",
+          summary: "Planning",
+          location: "Founders House",
+          hangoutLink: "https://meet.google.com/abc",
+          htmlLink: "https://www.google.com/calendar/event?eid=1",
+          description: "<b>Agenda</b><br><ul><li>One &amp; two</li></ul><a href=\"https://example.com/doc\">the doc</a><script>x</script>",
+          start: { dateTime: "2026-11-30T13:00:00+02:00" },
+          end: { dateTime: "2026-11-30T14:00:00+02:00" },
+          attendees: [
+            { email: "no@example.com", responseStatus: "declined" },
+            { email: "wait@example.com", responseStatus: "needsAction", optional: true },
+            { email: "me@example.com", self: true, responseStatus: "accepted" },
+            { email: "ada@example.com", displayName: "Ada", organizer: true, responseStatus: "accepted" },
+            { email: "room@resource.calendar.google.com", displayName: "Room 1", resource: true, responseStatus: "accepted" },
+          ],
+        },
+      ])
+    ).events;
+    expect(e!.people).toEqual([
+      { name: "Ada", detail: "organizer, accepted", tone: "accent" },
+      { name: "me@example.com (you)", detail: "accepted", tone: "accent" },
+      { name: "wait@example.com", detail: "optional, no answer yet", tone: "muted" },
+      { name: "no@example.com", detail: "declined", tone: "error" },
+    ]);
+    expect(e!.fields).toEqual([
+      { label: "Where", text: "Founders House" },
+      { label: "Room", text: "Room 1" },
+    ]);
+    expect(e!.text).toBe("Agenda\n\n• One & two\nthe doc (https://example.com/doc)x");
+    expect(e!.links).toEqual([
+      { label: "Join call", url: "https://meet.google.com/abc" },
+      { label: "Open in Calendar", url: "https://www.google.com/calendar/event?eid=1" },
+    ]);
+    expect(e!.detail).toBe("Founders House · Video call · 3 others");
+    expect(e!.tone).toBeUndefined();
+    expect(e!.task).toContain('Prepare me for "Planning" (2026-11-30, 13:00–14:00)');
+  });
+
+  test("a call's link is found in the conference or the place; one the person declined is muted; no title says so", async () => {
+    const when = { start: { dateTime: "2026-11-30T13:00:00+02:00" }, end: { dateTime: "2026-11-30T14:00:00+02:00" } };
+    const [zoom, teams] = (
+      await timeline([
+        { id: "1", ...when, location: "https://zoom.example/j/1", organizer: { email: "boss@example.com" }, attendees: [{ self: true, email: "me@example.com", responseStatus: "declined" }] },
+        { id: "2", ...when, conferenceData: { entryPoints: [{ entryPointType: "phone", uri: "tel:1" }, { entryPointType: "video", uri: "https://teams.example/2" }] } },
+      ])
+    ).events;
+    expect(zoom).toMatchObject({ title: "(no title)", tone: "muted", links: [{ label: "Join call", url: "https://zoom.example/j/1" }], fields: [{ label: "Organizer", text: "boss@example.com" }] });
+    expect(teams!.links).toEqual([{ label: "Join call", url: "https://teams.example/2" }]);
+  });
+
+  test("an event over midnight is clipped to today and says its real times; a day in the middle of one is all day", async () => {
+    const t = await timeline([
+      { id: "conf", summary: "Conference", start: { date: "2026-11-29" }, end: { date: "2026-12-02" } },
+      { id: "gone", summary: "Yesterday's offsite", start: { date: "2026-11-29" }, end: { date: "2026-11-30" } },
+      { id: "trip", summary: "Trip", start: { dateTime: "2026-11-28T10:00:00+02:00" }, end: { dateTime: "2026-12-02T10:00:00+02:00" } },
+      { id: "night", summary: "Night shift", start: { dateTime: "2026-11-29T22:00:00+02:00" }, end: { dateTime: "2026-11-30T02:00:00+02:00" } },
+      { id: "before", summary: "Last night", start: { dateTime: "2026-11-29T20:00:00+02:00" }, end: { dateTime: "2026-11-29T23:00:00+02:00" } },
+      { id: "late", summary: "Into tomorrow", start: { dateTime: "2026-11-30T23:00:00+02:00" }, end: { dateTime: "2026-12-01T01:00:00+02:00" } },
+    ]);
+    const by = Object.fromEntries(t.events.map((e) => [e.title, e]));
+    expect(Object.keys(by).sort()).toEqual(["Conference", "Into tomorrow", "Night shift", "Trip"]);
+    expect(by.Conference).toMatchObject({ allDay: true, meta: "All day", start: t.start, end: t.end });
+    expect(by.Trip).toMatchObject({ allDay: true, meta: "28 Nov 10:00–2 Dec 10:00" });
+    expect(by["Night shift"]).toMatchObject({ start: t.start, end: "2026-11-30T00:00:00.000Z", meta: "29 Nov 22:00–02:00" });
+    expect(by["Night shift"]!.allDay).toBeUndefined();
+    expect(by["Into tomorrow"]).toMatchObject({ start: "2026-11-30T21:00:00.000Z", end: t.end, meta: "23:00–1 Dec 01:00" });
+  });
+
+  test("today is the calendar's, not the runner's", async () => {
+    const lunch = { id: "l", summary: "Lunch", start: { dateTime: "2026-12-01T12:00:00+14:00" }, end: { dateTime: "2026-12-01T13:00:00+14:00" } };
+    // 12:00 UTC on the 30th is already the 1st on Kiritimati (UTC+14), and still the 30th in Helsinki.
+    const at = new Date("2026-11-30T12:00:00Z");
+    expect((await timeline([lunch], at, "Pacific/Kiritimati")).title).toBe("Tuesday 1 December");
+    expect((await timeline([lunch], at, "Pacific/Kiritimati")).events.map((e) => e.meta)).toEqual(["12:00–13:00"]);
+    expect((await timeline([], at)).title).toBe("Monday 30 November");
+  });
+
+  test("several calendars from options.calendars, in start order, the same meeting in two of them kept apart", async () => {
+    const event = (summary: string, hour: string) => ({ id: "same", summary, start: { dateTime: `2026-11-30T${hour}:00:00+02:00` }, end: { dateTime: `2026-11-30T${hour}:30:00+02:00` } });
+    const g = google({ primary: { items: [event("Late", "22")], timeZone: ZONE }, "team@group.calendar.google.com": { items: [event("Early", "01")] } });
+    const v = await calendarView(ctx(signedIn(), { calendars: ["primary", "team@group.calendar.google.com"] }), g.fetcher, NOW);
+    expect(v.timeline!.events.map((e) => [e.id, e.title])).toEqual([
+      ["team@group.calendar.google.com/same", "Early"],
+      ["primary/same", "Late"],
+    ]);
+    expect(g.events()).toHaveLength(2);
+    expect(calendarsOf({})).toEqual(["primary"]);
+    expect(calendarsOf({ calendars: [] })).toEqual(["primary"]);
+    expect(calendarsOf({ calendars: ["a", 3, ""] })).toEqual(["a"]);
+  });
+
+  test("an empty day says so", async () => {
+    expect(await timeline([])).toMatchObject({ events: [], empty: "Nothing today." });
+  });
+
+  test("a description's HTML becomes text; what only looks like it stays", () => {
+    expect(plainText("a < b and c > d")).toBe("a < b and c > d");
+    expect(plainText("one<br>two<br/>three</p>four")).toBe("one\ntwo\nthree\nfour");
+    expect(plainText('<a href="https://x.example/">https://x.example/</a> <a href="javascript:alert(1)">click</a>')).toBe("https://x.example/ click");
+    expect(plainText("&lt;b&gt; &amp;lt; &#39;&#x41;&nbsp;&unknown; &#0;")).toBe("<b> &lt; 'A &unknown; &#0;");
+  });
+
+  test("asks Google once for a token and once for the events, recurring ones expanded, around today", async () => {
     const now = new Date();
-    const at = (dayOffset: number, hour: number) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + dayOffset, hour).toISOString();
-    const pad = (n: number) => String(n).padStart(2, "0");
-    const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
-    const items = [
-      { summary: "Standup", start: { dateTime: at(0, 0) }, end: { dateTime: at(0, 0) } },
-      { summary: "Cancelled thing", status: "cancelled", start: { dateTime: at(0, 1) }, end: { dateTime: at(0, 2) } },
-      { summary: "Home", eventType: "workingLocation", start: { dateTime: at(0, 1) }, end: { dateTime: at(0, 2) } },
-      { summary: "Offsite", start: { date: `${tomorrow.getFullYear()}-${pad(tomorrow.getMonth() + 1)}-${pad(tomorrow.getDate())}` }, end: {} },
-    ];
-    const g = google({ primary: { items } });
-    const v = await calendarView(ctx(signedIn()), g.fetcher, now);
-    const [today, next] = v.sections;
-    expect(today!.title).toBe("Today");
-    expect(today!.rows.map((r) => r.title)).toEqual(["Standup"]);
-    expect(next!.title).toBe("Tomorrow");
-    expect(next!.rows).toMatchObject([{ title: "Offsite", meta: "All day" }]);
+    const g = google({ primary: { items: [] } });
+    await calendarView(ctx(signedIn()), g.fetcher, now);
     // One token refresh, one events.list on the primary calendar, from yesterday to three days on.
     expect(g.calls.map((c) => c.url.origin + c.url.pathname)).toEqual([TOKEN_URL, `${EVENTS_URL}/primary/events`]);
     const q = g.events()[0]!.url.searchParams;
@@ -106,61 +225,9 @@ describe("Calendar's view", () => {
     expect(g.calls.filter((c) => c.url.href === TOKEN_URL)).toHaveLength(2);
   });
 
-  test("an event that started before the day and still runs is on it: several days, overnight", async () => {
-    const now = new Date();
-    const pad = (n: number) => String(n).padStart(2, "0");
-    const date = (offset: number) => {
-      const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset);
-      return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-    };
-    const at = (dayOffset: number, hour: number) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + dayOffset, hour).toISOString();
-    const items = [
-      { summary: "Conference", start: { date: date(-1) }, end: { date: date(2) } },
-      { summary: "Yesterday's offsite", start: { date: date(-1) }, end: { date: date(0) } },
-      { summary: "Night shift", start: { dateTime: at(-1, 22) }, end: { dateTime: at(0, 2) } },
-      { summary: "Last night", start: { dateTime: at(-1, 20) }, end: { dateTime: at(-1, 23) } },
-      { summary: "Into tomorrow", start: { dateTime: at(0, 23) }, end: { dateTime: at(1, 1) } },
-    ];
-    const v = await calendarView(ctx(signedIn()), google({ primary: { items } }).fetcher, now);
-    const [today, next] = v.sections;
-    expect(today!.rows.map((r) => r.title)).toEqual(["Conference", "Night shift", "Into tomorrow"]);
-    expect(next!.rows.map((r) => r.title)).toEqual(["Conference", "Into tomorrow"]);
-  });
 
-  test("the calendar's time zone in the answer decides which day an event is on", async () => {
-    const now = new Date();
-    const noon = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 12);
-    const zone = "Pacific/Kiritimati"; // UTC+14
-    const items = [{ summary: "Lunch", start: { dateTime: noon.toISOString() }, end: { dateTime: new Date(noon.getTime() + 3_600_000).toISOString() } }];
-    const v = await calendarView(ctx(signedIn()), google({ primary: { items, timeZone: zone } }).fetcher, now);
-    const [today, next] = v.sections;
-    const onToday = dateIn(noon, zone) === dateIn(now, zone);
-    expect(today!.rows.map((r) => r.title)).toEqual(onToday ? ["Lunch"] : []);
-    expect(next!.rows.map((r) => r.title)).toEqual(onToday ? [] : ["Lunch"]);
-  });
 
-  test("several calendars from options.calendars, merged in start order", async () => {
-    const now = new Date();
-    const at = (hour: number) => new Date(now.getFullYear(), now.getMonth(), now.getDate(), hour).toISOString();
-    const g = google({
-      primary: { items: [{ summary: "Late", start: { dateTime: at(22) }, end: { dateTime: at(23) } }] },
-      "team@group.calendar.google.com": { items: [{ summary: "Early", start: { dateTime: at(1) }, end: { dateTime: at(2) } }] },
-    });
-    const v = await calendarView(ctx(signedIn(), { calendars: ["primary", "team@group.calendar.google.com"] }), g.fetcher, now);
-    expect(v.sections[0]!.rows.map((r) => r.title)).toEqual(["Early", "Late"]);
-    expect(g.events()).toHaveLength(2);
-    expect(calendarsOf({})).toEqual(["primary"]);
-    expect(calendarsOf({ calendars: [] })).toEqual(["primary"]);
-    expect(calendarsOf({ calendars: ["a", 3, ""] })).toEqual(["a"]);
-  });
 
-  test("an empty calendar says so", async () => {
-    const v = await calendarView(ctx(signedIn()), google({ primary: {} }).fetcher);
-    expect(v.sections.map((s) => [s.rows.length, s.empty])).toEqual([
-      [0, "Nothing else today."],
-      [0, "Nothing tomorrow."],
-    ]);
-  });
 
   test("a revoked sign-in says to sign in again; an API error says what Google said", async () => {
     const revoked = google({}, { tokenStatus: 400, tokenError: "invalid_grant" });
@@ -183,7 +250,7 @@ describe("Calendar's view", () => {
     expect(overlaps(meeting, "2026-11-27", "Europe/Helsinki")).toBe(true);
     expect(overlaps(meeting, "2026-11-26", "Europe/Helsinki")).toBe(false);
     expect(overlaps(meeting, "2026-11-26", "America/Los_Angeles")).toBe(true);
-    expect(eventRow(meeting, "today", late, "Europe/Helsinki").meta).toBe("01:30–02:30");
+    expect(whenOf(meeting, "2026-11-27", "Europe/Helsinki")).toBe("01:30–02:30");
   });
 
   test("the definition: a view and a login, no MCP tools at all", () => {

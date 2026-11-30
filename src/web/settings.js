@@ -10,7 +10,7 @@ import { MAC } from "./keys.js";
 import { GLOBAL, guide, hotkeysOf } from "./shortcuts.js";
 import { renderGuide, tooltips } from "./shortcuts-sheet.js";
 import { agentLines, fieldKeys, isDraft, keycaps, move, putBody, recordKey, setupLines, usedAgents } from "./settings-model.js";
-import { pluginSettings } from "./settings-plugins.js";
+import { pluginSettings, sideOptions } from "./settings-plugins.js";
 
 const $ = (id) => document.getElementById(id);
 const main = document.querySelector(".settings");
@@ -31,6 +31,8 @@ let recording = null;
 /** GET /api/platform's answer, or null before it; and whether the runner answers now (its socket is open). */
 let platform = null;
 let reachable = true;
+/** The plugins as last listed: what a side of the notch can open (D0060). */
+let sidePlugins = [];
 /** GET /api/agents' answer, or null before it (or from a runner without the route). */
 let agents = null;
 
@@ -129,6 +131,8 @@ function adopt(stored) {
   // Settings from before the chat's hotkey have none: its default, which the next save stores.
   const shell = stored.shell ? { ...stored.shell, ...(stored.shell.chatHotkey ? {} : { chatHotkey: hotkeysOf(stored.shell, MAC).chatHotkey }) } : null;
   state = { theme: stored.theme, permissionMode: stored.permissionMode, agent: stored.agent, workspaces, shell, port: stored.port };
+  // A runner from before the notch's sides sends none, and is sent none.
+  if (stored.notchSides) state.notchSides = { ...stored.notchSides };
   window.cleatTheme?.apply(state.theme);
   render();
 }
@@ -153,6 +157,7 @@ function render() {
   renderShell();
   renderSetup();
   renderAgents();
+  renderSides();
   $("port").textContent = String(state.port ?? "");
 }
 
@@ -285,6 +290,22 @@ function renderShell() {
   const missing = $("shell-missing");
   missing.hidden = Boolean(shell);
   missing.textContent = "The desktop app hasn't connected yet. Start it once, and its shortcuts, dock and startup settings appear here.";
+}
+
+/** What each side of the notch opens. The options follow the plugins; the select's own button stays (its shown choice). */
+function renderSides() {
+  for (const select of document.querySelectorAll("[data-side]")) {
+    const chosen = state?.notchSides?.[select.dataset.side];
+    select.disabled = !chosen;
+    const options = sideOptions(sidePlugins, chosen);
+    const key = JSON.stringify(options);
+    if (select.dataset.options !== key) {
+      select.dataset.options = key;
+      for (const old of select.querySelectorAll("option")) old.remove();
+      select.append(...options.map((o) => Object.assign(document.createElement("option"), { value: o.value, textContent: o.label })));
+    }
+    select.value = chosen ?? "sessions";
+  }
 }
 
 function drawCaps(into, caps) {
@@ -440,7 +461,18 @@ const plugins = pluginSettings(document, $("plugins"), {
   mac: MAC,
   taken: () => GLOBAL.map((g) => state?.shell?.[g.key]),
   say: (text, tone) => showStatus(text, tone),
+  onPlugins: (list) => {
+    sidePlugins = list;
+    renderSides();
+  },
 });
+for (const select of document.querySelectorAll("[data-side]")) {
+  select.addEventListener("change", () => {
+    if (!state?.notchSides) return;
+    state.notchSides[select.dataset.side] = select.value;
+    void save();
+  });
+}
 $("reload-plugins").addEventListener("click", () => void plugins.reload());
 
 // The pages' keys, read-only under the recordable ones: the guide's list less its global part.

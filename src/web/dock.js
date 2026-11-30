@@ -45,7 +45,10 @@ import {
   dockSizes,
   dockWorkspaces,
   enqueue,
+  ENTRY_FRESH_MS,
+  entrySide,
   inWorkspace,
+  islandRect,
   islandSize,
   isLive,
   justStarted,
@@ -66,6 +69,7 @@ import {
   savedWorkspace,
   saveSession,
   saveWorkspace,
+  sideTab,
   stepSession,
 } from "./dock-state.js";
 import { pluginDeck, SESSIONS } from "./dock-plugins.js";
@@ -137,6 +141,8 @@ const newTaskLink = els.panel.querySelector(".new-task");
 
 /** The shell's part of the settings (GET /api/settings, then each { type: "settings" }), for the global hotkeys' tooltips and the guide. */
 let shellKeys = null;
+/** What each side of the notch opens (the settings' notchSides, D0060); null before they are known, or from an older runner. */
+let sides = null;
 /** The tooltips that name a key: the global ones are the person's own, so they are written again when the settings change. */
 function renderTips() {
   const keys = { mac: MAC, shell: shellKeys };
@@ -1389,13 +1395,44 @@ let dismissed = false;
 let openTimer = 0;
 let closeTimer = 0;
 
+/** A point of the page as dock-state.js takes it: from the island's middle and its top edge. */
+function spot(x, y) {
+  const box = els.island.getBoundingClientRect();
+  return { x: x - (box.left + box.width / 2), y: y - box.top };
+}
+
 /**
  * Whether a point of the page is on the island. The island's box never changes, so it does not say:
  * the size it is drawn at does, and, closed, the state's whole rectangle (dock-state.js).
  */
 function over(x, y) {
-  const box = els.island.getBoundingClientRect();
-  return onIsland(state, drawn, x - (box.left + box.width / 2), y - box.top, NOTCH, CHAT);
+  const at = spot(x, y);
+  return onIsland(state, drawn, at.x, at.y, NOTCH, CHAT);
+}
+
+/** Where the pointer last was outside the island, and when; whether its last move was on it; the side it came from (D0060). */
+let outside = null;
+let wasOn = false;
+let side = "below";
+
+/** Follows the pointer to a point of the page, and notes the side it enters the island from. */
+function track(e) {
+  const on = over(e.clientX, e.clientY);
+  const at = spot(e.clientX, e.clientY);
+  if (!on) outside = { ...at, time: performance.now() };
+  else if (!wasOn) side = entrySide(outside && performance.now() - outside.time < ENTRY_FRESH_MS ? outside : null, at, islandRect(state, NOTCH, CHAT));
+  wasOn = on;
+  return on;
+}
+
+/**
+ * Opens the dock under the pointer, on the tab its side opens (D0060); a peek opens on its session.
+ * The tab is shown after the opening, which starts on Sessions, as a plugin's hotkey does.
+ */
+function openFromSide() {
+  const tab = sideTab(sides, side, { peeking: state === "peek", has: deck.has });
+  open();
+  if (tab) deck.show(tab, true);
 }
 
 /**
@@ -1419,7 +1456,7 @@ function point(on) {
   steppedDown = false;
   clearTimeout(closeTimer);
   // Hover opens the small dock from the pill or a peek; the chat is grown into by a click (clickAction).
-  if (state === "idle" || state === "peek") openTimer = setTimeout(() => inside && (state === "idle" || state === "peek") && open(), OPEN_MS);
+  if (state === "idle" || state === "peek") openTimer = setTimeout(() => inside && (state === "idle" || state === "peek") && openFromSide(), OPEN_MS);
 }
 
 /** True while the workspace switch's list is open: it may hang past the island's edge. */
@@ -1463,8 +1500,8 @@ function open(onto = null) {
   queue = [];
   lastPeeked = null;
   showList(false);
-  // Every opening starts on Sessions: a peek or a glance at the notch is about them. A plugin's tab
-  // is a click or its hotkey away (pluginKey switches to it after this).
+  // Every opening starts on Sessions. A plugin's hotkey (pluginKey) and a side of the notch that is
+  // given a plugin (openFromSide) switch to its tab after this.
   deck.show(SESSIONS);
   go("open");
   renderList();
@@ -1506,11 +1543,14 @@ function scheduleClose() {
 
 // The pointer is followed by where it is, not by which element it is on: the island's box is as
 // large as the window in every state, and only its clip says where the island is.
-window.addEventListener("pointermove", (e) => point(over(e.clientX, e.clientY)));
-document.documentElement.addEventListener("pointerleave", () => point(false));
+window.addEventListener("pointermove", (e) => point(track(e)));
+document.documentElement.addEventListener("pointerleave", () => {
+  wasOn = false;
+  point(false);
+});
 window.addEventListener("pointerdown", (e) => {
   // The workspace switch's list may hang past the island: a press on it is a press on the dock.
-  const on = over(e.clientX, e.clientY) || (e.target instanceof Element && els.workspace.contains(e.target));
+  const on = track(e) || (e.target instanceof Element && els.workspace.contains(e.target));
   point(on);
   // A press beside the open dock or the chat puts it away at once, whatever is typed in it: the draft is kept.
   if ((state === "open" || state === "chat") && !on) close();
@@ -1537,6 +1577,8 @@ document.addEventListener("keydown", (e) => {
   // Esc in the workspace switch's open list closes the list, not the dock.
   if (e.key !== "Escape" || e.isComposing || state !== "open" || picking()) return;
   e.preventDefault();
+  // An event open on a plugin's timeline: Esc closes it, and a second one the dock.
+  if (deck.escape()) return;
   // The list open: Esc puts the list away, and a second one the dock.
   if (listOpen) {
     showList(false);
@@ -1796,18 +1838,21 @@ function onMessage(message) {
       break;
     case "settings":
       shellKeys = message.settings?.shell ?? null;
+      sides = message.settings?.notchSides ?? null;
       renderTips();
       if (sheet.isOpen) sheet.open();
       break;
   }
 }
 
-/** The settings, once: the person's global hotkeys, for the tooltips and the guide. Later changes come on the socket. */
+/** The settings, once: the person's global hotkeys, for the tooltips and the guide, and the notch's sides. Later changes come on the socket. */
 async function loadKeys() {
   try {
     const res = await fetch("/api/settings");
     if (!res.ok) return;
-    shellKeys = (await res.json())?.shell ?? null;
+    const settings = await res.json();
+    shellKeys = settings?.shell ?? null;
+    sides = settings?.notchSides ?? null;
     renderTips();
   } catch {
     // The defaults stay; the socket's next settings message has them.

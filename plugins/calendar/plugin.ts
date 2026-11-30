@@ -1,7 +1,7 @@
-// Calendar: today's and tomorrow's events, read from the Google Calendar API directly (D0059): no
+// Calendar: today as a timeline (D0060), read from the Google Calendar API directly (D0059): no
 // Claude in between. `cleat plugin login calendar` signs in once with the person's own OAuth client.
 // A built-in plugin (docs/plugins.md): off until turned on in Settings or the config file.
-import { definePlugin, type PluginLoginContext, type PluginRow, type PluginView } from "../../src/plugin";
+import { definePlugin, type PluginEvent, type PluginLoginContext, type PluginPerson, type PluginView } from "../../src/plugin";
 import { accessToken, authUrl, exchangeCode, type Fetch, listEvents, loopback, pkce, readGrant, writeGrant } from "./google";
 
 /** How long the sign-in waits for the person in the browser. */
@@ -12,22 +12,30 @@ interface When {
   dateTime?: string;
   date?: string;
 }
+interface Attendee {
+  email?: string;
+  displayName?: string;
+  self?: boolean;
+  organizer?: boolean;
+  optional?: boolean;
+  /** A room or a thing, not a person. */
+  resource?: boolean;
+  responseStatus?: string;
+}
 interface CalendarEvent {
+  id?: string;
   summary?: string;
+  description?: string;
   status?: string;
   start?: When;
   end?: When;
   location?: string;
   hangoutLink?: string;
+  conferenceData?: { entryPoints?: { entryPointType?: string; uri?: string }[] };
   htmlLink?: string;
   eventType?: string;
-  attendees?: { self?: boolean; responseStatus?: string }[];
-}
-
-/** A day's start as the calendar wants it: local time, no offset. */
-export function localDay(d: Date): string {
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T00:00:00`;
+  organizer?: { email?: string; displayName?: string; self?: boolean };
+  attendees?: Attendee[];
 }
 
 /** The zone if it is one this runtime knows, else undefined (the runner's own). */
@@ -86,24 +94,109 @@ export function overlaps(e: CalendarEvent, day: string, zone?: string): boolean 
 
 const clock = (d: Date, zone?: string) => d.toLocaleTimeString([], { timeZone: zone, hour: "2-digit", minute: "2-digit", hour12: false });
 
-/** One event as a row of the tab, its times in the calendar's zone (undefined: the runner's). */
-export function eventRow(e: CalendarEvent, day: string, now: Date, zone?: string): PluginRow {
+const ENTITIES: Record<string, string> = { lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", amp: "&" };
+
+/** Google's description, which may be HTML, as plain text: its line breaks and list items kept, a link's address after its words. */
+export function plainText(html: string): string {
+  return html
+    .replace(/\r\n?/g, "\n")
+    .replace(/<a\b[^>]*\bhref\s*=\s*["']([^"']*)["'][^>]*>([\s\S]*?)<\/a>/gi, (_all, href: string, words: string) => {
+      const shown = words.replace(/<\/?[a-z][^>]*>/gi, "").trim();
+      return !/^https?:/i.test(href) || shown === href ? shown : shown ? `${shown} (${href})` : href;
+    })
+    .replace(/<li\b[^>]*>/gi, "\n• ")
+    .replace(/<br\s*\/?>|<\/(?:p|div|ul|ol|h[1-6])>/gi, "\n")
+    .replace(/<\/?[a-z][^>]*>/gi, "")
+    // In one pass, so "&amp;lt;" is "&lt;" and not "<".
+    .replace(/&(?:#(\d{1,7})|#x([0-9a-f]{1,6})|([a-z]+));/gi, (all, dec?: string, hex?: string, name?: string) => {
+      if (name) return ENTITIES[name.toLowerCase()] ?? all;
+      const code = dec ? Number(dec) : parseInt(hex!, 16);
+      return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : all;
+    })
+    .replace(/[ \t]+\n/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+const ANSWERS: Record<string, { words: string; tone: PluginPerson["tone"]; order: number }> = {
+  accepted: { words: "accepted", tone: "accent", order: 0 },
+  tentative: { words: "maybe", tone: "muted", order: 1 },
+  needsAction: { words: "no answer yet", tone: "muted", order: 2 },
+  declined: { words: "declined", tone: "error", order: 3 },
+};
+const answerOf = (a: Attendee) => ANSWERS[a.responseStatus ?? "needsAction"] ?? ANSWERS.needsAction!;
+
+/** Who takes part and what they answered: the organizer first, then by answer. Rooms are not people. */
+export function peopleOf(e: CalendarEvent): PluginPerson[] {
+  return (e.attendees ?? [])
+    .filter((a) => !a.resource)
+    .sort((a, b) => Number(b.organizer ?? false) - Number(a.organizer ?? false) || answerOf(a).order - answerOf(b).order)
+    .map((a) => {
+      const answer = answerOf(a);
+      const name = a.displayName?.trim() || a.email || "(no name)";
+      return { name: a.self ? `${name} (you)` : name, detail: [a.organizer ? "organizer" : "", a.optional ? "optional" : "", answer.words].filter(Boolean).join(", "), tone: answer.tone };
+    });
+}
+
+const isLink = (s: string) => /^https?:\/\/\S+$/i.test(s);
+
+/** When an event is, in words: its real times, with the date of an end that is on another day. */
+export function whenOf(e: CalendarEvent, day: string, zone?: string): string {
+  if (!e.start?.dateTime) return "All day";
+  const at = (iso: string) => {
+    const d = new Date(iso);
+    const date = dateIn(d, zone) === day ? "" : `${d.toLocaleDateString("en-GB", { timeZone: zone, day: "numeric", month: "short" })} `;
+    return `${date}${clock(d, zone)}`;
+  };
+  return e.end?.dateTime ? `${at(e.start.dateTime)}–${at(e.end.dateTime)}` : at(e.start.dateTime);
+}
+
+/**
+ * One event of a "YYYY-MM-DD" day on the timeline, its part outside the day cut off (`meta` has its
+ * real times). One that takes the whole day, such as the middle of a trip, is an all-day one.
+ */
+export function eventOf(e: CalendarEvent, day: string, id: string, zone?: string): PluginEvent {
+  const from = midnightIn(day, zone).getTime();
+  const to = midnightIn(addDays(day, 1), zone).getTime();
+  const timed = e.start?.dateTime ? Date.parse(e.start.dateTime) : null;
+  const ends = timed === null ? to : e.end?.dateTime ? Date.parse(e.end.dateTime) : timed;
+  const start = Math.max(from, timed ?? from);
+  const end = Math.max(start, Math.min(to, ends));
   const title = e.summary?.trim() || "(no title)";
-  const allDay = !e.start?.dateTime;
-  const start = e.start?.dateTime ? new Date(e.start.dateTime) : null;
-  const end = e.end?.dateTime ? new Date(e.end.dateTime) : null;
-  const meta = allDay || !start ? "All day" : end ? `${clock(start, zone)}–${clock(end, zone)}` : clock(start, zone);
-  const others = (e.attendees ?? []).filter((a) => !a.self).length;
-  const detail = [e.location, e.hangoutLink ? "Google Meet" : "", others ? `${others} other${others === 1 ? "" : "s"}` : ""].filter(Boolean).join(" · ");
-  const declined = e.attendees?.some((a) => a.self && a.responseStatus === "declined");
-  const tone = start && end && start <= now && now < end ? "accent" : (end && end <= now) || declined ? "muted" : undefined;
+  const when = whenOf(e, day, zone);
+  const people = peopleOf(e);
+  const location = e.location?.trim() ?? "";
+  const others = (e.attendees ?? []).filter((a) => !a.self && !a.resource).length;
+  const video = e.hangoutLink ?? e.conferenceData?.entryPoints?.find((p) => p.entryPointType === "video")?.uri ?? (isLink(location) ? location : undefined);
+  const place = isLink(location) ? "" : location;
+  const rooms = (e.attendees ?? []).filter((a) => a.resource).map((a) => a.displayName || a.email).filter(Boolean).join(", ");
+  // With participants the organizer is among them, unless they don't take part.
+  const organizer = e.organizer && !e.organizer.self && !e.attendees?.some((a) => a.organizer) ? (e.organizer.displayName ?? e.organizer.email ?? "") : "";
+  const fields = [
+    { label: "Where", text: place },
+    { label: "Room", text: rooms === place ? "" : rooms },
+    { label: "Organizer", text: organizer },
+  ].filter((f) => f.text);
+  const detail = [place, video ? "Video call" : "", others ? `${others} other${others === 1 ? "" : "s"}` : ""].filter(Boolean).join(" · ");
+  const description = e.description ? plainText(e.description) : "";
+  const links = [
+    { label: "Join call", url: video },
+    { label: "Open in Calendar", url: e.htmlLink },
+  ].filter((l): l is { label: string; url: string } => Boolean(l.url));
   return {
+    id,
     title,
-    meta,
+    start: new Date(start).toISOString(),
+    end: new Date(end).toISOString(),
+    ...(timed === null || (timed <= from && ends >= to) ? { allDay: true } : {}),
+    meta: when,
     ...(detail ? { detail } : {}),
-    ...(tone ? { tone } : {}),
-    ...(e.hangoutLink || e.htmlLink ? { url: e.hangoutLink ?? e.htmlLink } : {}),
-    task: `Prepare me for "${title}" (${day}, ${meta}) in my calendar: who is attending, what I know about them and our last conversations, and anything I should read first.`,
+    ...(e.attendees?.some((a) => a.self && a.responseStatus === "declined") ? { tone: "muted" as const } : {}),
+    ...(fields.length ? { fields } : {}),
+    ...(people.length ? { people } : {}),
+    ...(description ? { text: description } : {}),
+    ...(links.length ? { links } : {}),
+    task: `Prepare me for "${title}" (${day}, ${when}) in my calendar: who is attending, what I know about them and our last conversations, and anything I should read first.`,
   };
 }
 
@@ -116,7 +209,7 @@ export function calendarsOf(options: Record<string, unknown>): string[] {
 
 const byStart = (e: CalendarEvent) => new Date(e.start?.dateTime ?? `${e.start?.date ?? "9999-12-31"}T00:00:00`).getTime();
 
-/** Today's and tomorrow's sections from the API, through `fetcher` (tests pass their own). */
+/** Today's timeline from the API, through `fetcher` (tests pass their own). */
 export async function calendarView(
   ctx: { options: Record<string, unknown>; dataDir: string; signal: AbortSignal },
   fetcher: Fetch = fetch,
@@ -125,26 +218,30 @@ export async function calendarView(
   const grant = readGrant(ctx.dataDir);
   if (!grant) return { sections: [], note: NOT_SIGNED_IN };
   const token = await accessToken(fetcher, grant, ctx.signal);
-  // From yesterday to three days on in the runner's time, so the calendar's today and tomorrow are
-  // inside it even when its zone is a day apart from the runner's (WSL's TZ).
+  // From yesterday to two days on in the runner's time, so the calendar's today is inside it even
+  // when its zone is a day apart from the runner's (WSL's TZ).
   const from = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
   const to = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 3);
-  const answers = await Promise.all(
-    calendarsOf(ctx.options).map((calendar) => listEvents<CalendarEvent>(fetcher, token, { calendar, timeMin: from, timeMax: to, signal: ctx.signal })),
-  );
+  const calendars = calendarsOf(ctx.options);
+  const answers = await Promise.all(calendars.map((calendar) => listEvents<CalendarEvent>(fetcher, token, { calendar, timeMin: from, timeMax: to, signal: ctx.signal })));
   const zone = knownZone(answers[0]?.timeZone);
-  const events = answers
-    .flatMap((a) => a.items)
-    .filter((e) => e.status !== "cancelled" && e.eventType !== "workingLocation" && e.eventType !== "WORKING_LOCATION")
-    .sort((a, b) => byStart(a) - byStart(b));
   const today = dateIn(now, zone);
-  const tomorrow = addDays(today, 1);
-  const on = (day: string) => events.filter((e) => overlaps(e, day, zone));
+  const events = answers
+    // An event's id is its calendar's own: the same meeting can be in two of them.
+    .flatMap((a, c) => a.items.map((e, i) => ({ e, id: `${calendars[c]}/${e.id ?? i}` })))
+    .filter(({ e }) => e.status !== "cancelled" && e.eventType !== "workingLocation" && e.eventType !== "WORKING_LOCATION" && overlaps(e, today, zone))
+    .sort((a, b) => byStart(a.e) - byStart(b.e));
+  const start = midnightIn(today, zone);
   return {
-    sections: [
-      { title: "Today", rows: on(today).map((e) => eventRow(e, "today", now, zone)), empty: "Nothing else today." },
-      { title: "Tomorrow", rows: on(tomorrow).map((e) => eventRow(e, "tomorrow", now, zone)), empty: "Nothing tomorrow." },
-    ],
+    timeline: {
+      title: start.toLocaleDateString("en-GB", { timeZone: zone, weekday: "long", day: "numeric", month: "long" }),
+      start: start.toISOString(),
+      end: midnightIn(addDays(today, 1), zone).toISOString(),
+      timeZone: zone ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
+      events: events.map(({ e, id }) => eventOf(e, today, id, zone)),
+      empty: "Nothing today.",
+    },
+    sections: [],
   };
 }
 
@@ -169,7 +266,7 @@ export async function calendarLogin(ctx: PluginLoginContext, fetcher: Fetch = fe
     const refreshToken = await exchangeCode(fetcher, { clientId, clientSecret, code, verifier, redirectUri: back.redirectUri });
     const file = writeGrant(ctx.dataDir, { clientId, clientSecret, refreshToken });
     const view = await calendarView({ options: ctx.options, dataDir: ctx.dataDir, signal: ctx.signal }, fetcher);
-    const today = view.sections[0]?.rows.length ?? 0;
+    const today = view.timeline?.events.length ?? 0;
     return `signed in to Google Calendar (kept in ${file}): ${today} event${today === 1 ? "" : "s"} today`;
   } finally {
     back.stop();
