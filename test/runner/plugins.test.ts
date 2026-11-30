@@ -1,6 +1,6 @@
 // Plugins (D0057): loading plugins/<id>/plugin.ts from the repo and beside the config file, what a
 // plugin may define and give back, its view (kept, on disk too) and its search, the routes under
-// /api/plugins, and the built-in Calendar and Gamma. The fake plugin agent only: no Claude Code runs.
+// /api/plugins, and the built-in Calendar. The fake plugin agent only: no Claude Code runs.
 import { afterAll, describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -86,13 +86,13 @@ const HELLO = `export default {
 `;
 
 describe("loading", () => {
-  test("lists the built-in Calendar and Gamma, off until turned on, with their hotkeys and tools", async () => {
+  test("lists the built-in plugins, which is Calendar alone, off until turned on", async () => {
     const r = await runner();
     const res = await r.get("/api/plugins");
     expect(res.status).toBe(200);
     const { plugins } = (await res.json()) as { plugins: PluginInfo[] };
     const calendar = plugins.find((p) => p.id === "calendar");
-    const gamma = plugins.find((p) => p.id === "gamma");
+    expect(plugins.map((p) => p.id)).toEqual(["calendar"]);
     expect(calendar).toEqual({
       id: "calendar",
       title: "Calendar",
@@ -105,19 +105,6 @@ describe("loading", () => {
       placeholder: null,
       live: false,
       tools: [],
-      error: null,
-    });
-    expect(gamma).toMatchObject({
-      id: "gamma",
-      title: "Gamma",
-      icon: "people",
-      builtIn: true,
-      enabled: false,
-      hotkey: "CommandOrControl+Alt+G",
-      view: false,
-      search: true,
-      placeholder: "Search people and companies in Gamma",
-      tools: ["mcp__claude_ai_Gamma__search_people", "mcp__claude_ai_Gamma__search_organizations"],
       error: null,
     });
   });
@@ -141,7 +128,7 @@ describe("loading", () => {
       error: null,
     });
     const ids = (await reload(r)).map((p) => p.id);
-    expect(ids.indexOf("hello")).toBeGreaterThan(ids.indexOf("gamma"));
+    expect(ids.indexOf("hello")).toBeGreaterThan(ids.indexOf("calendar"));
   });
 
   test("a plugin written with definePlugin loads the same", async () => {
@@ -431,11 +418,12 @@ describe("PUT /api/plugins/:id", () => {
 
   test("sets the hotkey (trimmed), or none with null; leaving it out keeps it", async () => {
     const r = await runner();
-    const hotkeyOf = async (res: Response) => ((await res.json()) as { plugins: PluginInfo[] }).plugins.find((p) => p.id === "gamma")!.hotkey;
-    expect(await hotkeyOf(await put(r, "gamma", { hotkey: "  Alt+Shift+K " }))).toBe("Alt+Shift+K");
-    expect(await hotkeyOf(await put(r, "gamma", { enabled: true }))).toBe("Alt+Shift+K");
-    expect(await hotkeyOf(await put(r, "gamma", { hotkey: null }))).toBeNull();
-    expect(JSON.parse(readFileSync(r.env.CLEAT_CONFIG!, "utf8")).plugins.gamma).toEqual({ hotkey: null, enabled: true });
+    await withPlugin(r, "crm", HELLO);
+    const hotkeyOf = async (res: Response) => ((await res.json()) as { plugins: PluginInfo[] }).plugins.find((p) => p.id === "crm")!.hotkey;
+    expect(await hotkeyOf(await put(r, "crm", { hotkey: "  Alt+Shift+K " }))).toBe("Alt+Shift+K");
+    expect(await hotkeyOf(await put(r, "crm", { enabled: true }))).toBe("Alt+Shift+K");
+    expect(await hotkeyOf(await put(r, "crm", { hotkey: null }))).toBeNull();
+    expect(JSON.parse(readFileSync(r.env.CLEAT_CONFIG!, "utf8")).plugins.crm).toEqual({ hotkey: null, enabled: true });
   });
 
   test("refuses bad types and an unknown plugin", async () => {
@@ -467,7 +455,7 @@ describe("every plugin route passes refusal()", () => {
     expect((await fetch(r.url + "/api/plugins", { headers: evil })).status).toBe(403);
     expect((await fetch(r.url + "/api/plugins/calendar/view", { headers: evil })).status).toBe(403);
     expect((await fetch(r.url + "/api/plugins/reload", { method: "POST", headers: { ...evil, "content-type": "application/json" }, body: "{}" })).status).toBe(403);
-    expect((await fetch(r.url + "/api/plugins/gamma/search", { method: "POST", headers: { ...evil, "content-type": "application/json" }, body: '{"query":"a"}' })).status).toBe(403);
+    expect((await fetch(r.url + "/api/plugins/crm/search", { method: "POST", headers: { ...evil, "content-type": "application/json" }, body: '{"query":"a"}' })).status).toBe(403);
     expect((await put(r, "calendar", { enabled: true }, { ...evil, "content-type": "application/json" })).status).toBe(403);
     expect((await put(r, "calendar", { enabled: true }, { "content-type": "text/plain" })).status).toBe(403);
     expect((await fetch(r.url + "/api/plugins/reload", { method: "POST", headers: { "content-type": "text/plain" }, body: "{}" })).status).toBe(403);
@@ -504,11 +492,11 @@ describe("the config file's plugins", () => {
   ] as const) {
     test(`leaves out ${what}, says so, and keeps the valid entries`, () => {
       const said: string[] = [];
-      expect(pluginSettingsOf({ ...plugins, gamma: { enabled: true } }, (why) => said.push(why))).toEqual({ gamma: { enabled: true } });
+      expect(pluginSettingsOf({ ...plugins, crm: { enabled: true } }, (why) => said.push(why))).toEqual({ crm: { enabled: true } });
       expect(said).toHaveLength(1);
       expect(said[0]).toContain(Object.keys(plugins)[0]!);
       // The runner still starts on such a file.
-      expect(loadConfig(configWith({ ...plugins, gamma: { enabled: true } })).plugins).toEqual({ gamma: { enabled: true } });
+      expect(loadConfig(configWith({ ...plugins, crm: { enabled: true } })).plugins).toEqual({ crm: { enabled: true } });
     });
   }
 
@@ -814,41 +802,6 @@ describe("Calendar (built in)", () => {
   });
 });
 
-describe("Gamma (built in)", () => {
-  const people = { items: [{ id: "p1", name: "Ada Example", headline: "Founder at Example Oy", myWarmth: "strong" }] };
-  const organizations = { items: [{ id: "o1", name: "Example Oy", type: "startup", industry: "fintech", knownBy: ["a", "b"], linkedinUrl: "https://linkedin.example/company/example" }] };
-  const scripted = (call: ToolCall) => JSON.stringify(call.tool.endsWith("search_people") ? people : organizations);
-
-  test("a name searches people and companies", async () => {
-    const h = harness({ builtInDir: BUILT_IN_DIR, settings: { gamma: { enabled: true } }, tool: scripted });
-    await h.plugins.load();
-    const v = await h.plugins.search("gamma", "Ada Example");
-    expect(v!.sections.map((s) => s.title)).toEqual(["People", "Companies"]);
-    expect(v!.sections[0]!.rows[0]).toMatchObject({ title: "Ada Example", detail: "Founder at Example Oy", meta: "strong", tone: "accent" });
-    expect(v!.sections[1]!.rows[0]).toMatchObject({ title: "Example Oy", detail: "startup · fintech", meta: "2 at Wave know", url: "https://linkedin.example/company/example" });
-    const byTool = Object.fromEntries(h.tools.map((t) => [t.tool, t.args]));
-    expect(byTool["mcp__claude_ai_Gamma__search_people"]).toEqual({ name: "Ada Example", scope: "all", sort: "warmth", limit: 10 });
-    expect(byTool["mcp__claude_ai_Gamma__search_organizations"]).toEqual({ name: "Ada Example", limit: 5 });
-  });
-
-  test("three words or more search people by description only", async () => {
-    const h = harness({ builtInDir: BUILT_IN_DIR, settings: { gamma: { enabled: true } }, tool: scripted });
-    await h.plugins.load();
-    const v = await h.plugins.search("gamma", "fintech founders in Helsinki");
-    expect(v!.sections.map((s) => s.title)).toEqual(["People"]);
-    expect(h.tools.map((t) => [t.tool, t.args])).toEqual([["mcp__claude_ai_Gamma__search_people", { description: "fintech founders in Helsinki", scope: "all", limit: 10 }]]);
-  });
-
-  test("an empty query asks for one and calls nothing", async () => {
-    const h = harness({ builtInDir: BUILT_IN_DIR, settings: { gamma: { enabled: true } }, tool: scripted });
-    await h.plugins.load();
-    const v = await h.plugins.search("gamma", "");
-    expect(v!.sections).toEqual([]);
-    expect(v!.note).toContain("Type a name");
-    expect(h.tools).toHaveLength(0);
-  });
-});
-
 // ---------- cleat plugin new ----------
 
 describe("cleat plugin login", () => {
@@ -876,7 +829,7 @@ describe("cleat plugin login", () => {
     );
     writeFileSync(join(dir, "config.json"), JSON.stringify({ workspaces: [], plugins: { calendar: { options: { who: "me" } } } }));
     expect(pluginFile("calendar", join(dir, "plugins"))).toBe(join(own, "plugin.ts"));
-    expect(pluginFile("gamma", join(dir, "plugins"))).toBe(join(BUILT_IN_DIR, "gamma", "plugin.ts"));
+    expect(pluginFile("calendar", join(dir, "none"))).toBe(join(BUILT_IN_DIR, "calendar", "plugin.ts"));
     const result = await loginPlugin("calendar", io, env);
     expect(result).toEqual({ done: `logged in calendar me ${join(dir, "data", "plugins", "calendar")}` });
     expect(existsSync(join(dir, "data", "plugins", "calendar"))).toBe(true);
@@ -887,7 +840,8 @@ describe("cleat plugin login", () => {
     writeFileSync(join(dir, "config.json"), JSON.stringify({ workspaces: [] }));
     expect(await loginPlugin("nope", io, env)).toMatchObject({ error: expect.stringContaining('no plugin is called "nope"') });
     expect(await loginPlugin("../etc", io, env)).toMatchObject({ error: expect.stringContaining("no plugin") });
-    expect(await loginPlugin("gamma", io, env)).toEqual({ error: "the gamma plugin has no sign-in: it needs no login" });
+    writePlugin(join(dir, "plugins"), "crm", HELLO);
+    expect(await loginPlugin("crm", io, env)).toEqual({ error: "the crm plugin has no sign-in: it needs no login" });
   });
 
   test("a login that fails gives its reason", async () => {

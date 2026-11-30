@@ -158,7 +158,7 @@ It runs through Claude Code with your login and your connectors, in a one-off pr
 
 The tool must be in the plugin's `tools`; any other name throws before anything runs. If its connector isn't connected, or needs a sign-in, the call says so.
 
-**A tool's full name** is `mcp__<server>__<tool>`, the server's name with every character but letters, digits, `_` and `-` turned into `_`. A claude.ai connector's server is `claude_ai_<its name>`: `mcp__claude_ai_Google_Calendar__list_events`, `mcp__claude_ai_Gamma__search_people`. To find one, run `/mcp` in Claude Code and look at the server's tools. The chat shows a call in words ("Google Calendar list events"), which is the full name with `mcp__claude_ai_` dropped and `_` for the spaces; a session's `tool_use` events (`GET /api/sessions/:id/events`) carry the full name itself.
+**A tool's full name** is `mcp__<server>__<tool>`, the server's name with every character but letters, digits, `_` and `-` turned into `_`. A claude.ai connector's server is `claude_ai_<its name>`: `mcp__claude_ai_Google_Calendar__list_events`, `mcp__claude_ai_Gmail__search_threads`. To find one, run `/mcp` in Claude Code and look at the server's tools. The chat shows a call in words ("Google Calendar list events"), which is the full name with `mcp__claude_ai_` dropped and `_` for the spaces; a session's `tool_use` events (`GET /api/sessions/:id/events`) carry the full name itself.
 
 ## When one call is not enough: `ctx.ask`
 `ctx.ask(prompt, schema, { tools?, model? })` asks Claude, allowed only the plugin's `tools` (or the ones you list, which must be among them), for an answer of the JSON schema's shape. Use it for what one call can't do: several calls, sorting, summing up. It is slower than `ctx.tool`, tens of seconds on the default model (`sonnet`); pick another with `model`.
@@ -190,7 +190,7 @@ export default {
 };
 ```
 
-`live: true` searches as you type, 350 ms after the last key: only for a cheap search like this one. Without it a search runs when you press Enter, which is right for one that calls `ctx.tool`. A newer search aborts the one before (its `ctx.signal`). The built-in Gamma plugin (`plugins/gamma/plugin.ts`) is a search on Enter through a connector; the Calendar plugin (`plugins/calendar/plugin.ts`) is a view that calls an API directly, after a `login` (D0059).
+`live: true` searches as you type, 350 ms after the last key: only for a cheap search like this one. Without it a search runs when you press Enter, which is right for one that calls `ctx.tool`. A newer search aborts the one before (its `ctx.signal`). The built-in Calendar plugin (`plugins/calendar/plugin.ts`) is a view that calls an API directly, after a `login` (D0059).
 
 ## Turning plugins on, hotkeys, options
 In Settings → Plugins each plugin has a switch and a hotkey (record it, or Clear for none), and the line under its name says whether it is built in or yours, and which tools it uses. Settings refuses a plugin's hotkey that is one of Cleat's own three or another plugin's; set by hand in the file, Cleat's own win, then the first plugin (built-in ones first, then by id) that asks for the key. Both are saved into the config file, beside the plugin's `options`, which only the file sets:
@@ -200,7 +200,7 @@ In Settings → Plugins each plugin has a switch and a hotkey (record it, or Cle
   "plugins": {
     "calendar": { "enabled": true },
     "clocks": { "hotkey": "CommandOrControl+Alt+K", "options": { "zones": ["Europe/Helsinki", "Asia/Tokyo"] } },
-    "gamma": { "enabled": false, "hotkey": null }
+    "crm": { "enabled": false, "hotkey": null }
   }
 }
 ```
@@ -211,18 +211,17 @@ In Settings → Plugins each plugin has a switch and a hotkey (record it, or Cle
 Settings → Plugins, **When the pointer enters the notch**: pick what opens when you come in from the left, from the right and from below, Sessions or any plugin that is on (D0060). It works the same on the pill, without a notch. Each is Sessions until you change it, and a change applies at once. In the config file:
 
 ```json
-{ "notchSides": { "left": "calendar", "right": "gamma", "below": "sessions" } }
+{ "notchSides": { "left": "calendar", "right": "crm", "below": "sessions" } }
 ```
 
 A session that is peeking with news still opens first. A side whose plugin is off or gone opens Sessions, and Settings marks it "(off)". On Linux the dock doesn't see the pointer before it is on the notch, so it goes by the nearest edge.
 
 ## The built-in plugins
-Both are off until turned on.
+There is one, and it is off until turned on. A plugin only you can use is never built in: keep it beside your config file, out of the repo ([D0061](decisions/D0061-built-in-plugins-for-anyone.md)).
 
 | Plugin | What it shows | Hotkey |
 |---|---|---|
 | `calendar` | Today as a timeline (D0060), read from the Google Calendar API directly (no Claude, a fraction of a second; D0059). An event expands to its participants and their answers, its place, room and organizer, its description, Join call and Open in Calendar; Ask prepares you for the meeting. The one on now is in the accent, past ones are muted, and declined ones are only an outline. An event over midnight is cut to today, with its real times in words. Refreshed every 2 minutes. Needs `cleat plugin login calendar` once (below). | CommandOrControl+Alt+C |
-| `gamma` | People and companies in Gamma (`search_people`, `search_organizations`) on Enter: a name or a company searches both, three words or more search people by description; Ask tells you about the person or company. | CommandOrControl+Alt+G |
 
 ### Calendar: signing in to Google
 Calendar calls Google with an OAuth client of your own (Google doesn't let a shared one read calendars without its review). Making one takes a couple of minutes, once:

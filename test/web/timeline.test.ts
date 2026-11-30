@@ -118,11 +118,11 @@ describe("the side the pointer enters the notch from", () => {
 });
 
 describe("what a side opens", () => {
-  const sides = { left: "calendar", right: "gamma", below: "sessions" };
-  const has = (id: string) => id === "calendar" || id === "gamma";
+  const sides = { left: "calendar", right: "crm", below: "sessions" };
+  const has = (id: string) => id === "calendar" || id === "crm";
 
   test("each side its own tab; sessions is the dock's own (null)", () => {
-    expect((["left", "right", "below"] as const).map((side) => sideTab(sides, side, { has }))).toEqual(["calendar", "gamma", null]);
+    expect((["left", "right", "below"] as const).map((side) => sideTab(sides, side, { has }))).toEqual(["calendar", "crm", null]);
   });
 
   test("a peek, a plugin that is off or gone, and settings that aren't known open the sessions", () => {
@@ -142,9 +142,9 @@ describe("what a side opens", () => {
 
   test("Settings offers the sessions and each plugin with a tab, and keeps showing a choice that is off", () => {
     const p = (id: string, extra: Record<string, unknown> = {}) => ({ id, title: id.toUpperCase(), enabled: true, error: null, view: true, search: false, ...extra });
-    const list = [p("calendar"), p("gamma", { enabled: false }), p("broken", { error: "x" })];
+    const list = [p("calendar"), p("crm", { enabled: false }), p("broken", { error: "x" })];
     expect(sideOptions(list, "calendar")).toEqual([{ value: "sessions", label: "Sessions" }, { value: "calendar", label: "CALENDAR" }]);
-    expect(sideOptions(list, "gamma").at(-1)).toEqual({ value: "gamma", label: "GAMMA (off)" });
+    expect(sideOptions(list, "crm").at(-1)).toEqual({ value: "crm", label: "CRM (off)" });
     expect(sideOptions([], "gone").at(-1)).toEqual({ value: "gone", label: "gone (off)" });
   });
 

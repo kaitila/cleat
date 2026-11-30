@@ -75,8 +75,8 @@ describe("the Settings section", () => {
   });
 
   test("the line under a plugin: built in or yours, what it uses, or why it can't load", () => {
-    expect(pluginLine({ error: null, builtIn: true, tools: ["mcp__claude_ai_Gamma__search_people", "mcp__claude_ai_Gamma__search_organizations"] })).toBe(
-      "Built in · uses Gamma search people, Gamma search organizations",
+    expect(pluginLine({ error: null, builtIn: true, tools: ["mcp__claude_ai_Example__find_notes", "mcp__claude_ai_Example__list_notes"] })).toBe(
+      "Built in · uses Example find notes, Example list notes",
     );
     expect(pluginLine({ error: null, builtIn: false, tools: [] })).toBe("Yours");
     expect(pluginLine({ error: "no default export", builtIn: false, tools: [] })).toBe("Can't be loaded: no default export");
