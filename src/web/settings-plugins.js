@@ -19,10 +19,22 @@ export function pluginLine(p) {
 }
 
 /**
- * The section: `list` (the <div class="card"> rows go in), `mac` for the keycaps, `taken()` the
- * shell's own hotkeys (a plugin's may not be one of them), `say(text, tone)` the page's status line.
+ * What a side of the notch can open (D0060): the sessions, then each plugin that has a tab. The one
+ * chosen is there even when its plugin is off or gone, and says so: the sessions open meanwhile.
  */
-export function pluginSettings(doc, list, { mac, taken, say }) {
+export function sideOptions(plugins, chosen) {
+  const tabs = plugins.filter((p) => p.enabled && !p.error && (p.view || p.search));
+  const options = [{ value: "sessions", label: "Sessions" }, ...tabs.map((p) => ({ value: p.id, label: p.title }))];
+  if (chosen && !options.some((o) => o.value === chosen)) options.push({ value: chosen, label: `${plugins.find((p) => p.id === chosen)?.title ?? chosen} (off)` });
+  return options;
+}
+
+/**
+ * The section: `list` (the <div class="card"> rows go in), `mac` for the keycaps, `taken()` the
+ * shell's own hotkeys (a plugin's may not be one of them), `say(text, tone)` the page's status line,
+ * `onPlugins(plugins)` is told each new list.
+ */
+export function pluginSettings(doc, list, { mac, taken, say, onPlugins = () => {} }) {
   let plugins = [];
   let recording = null;
   const h = (tag, className, text) => {
@@ -140,6 +152,7 @@ export function pluginSettings(doc, list, { mac, taken, say }) {
   function set(next) {
     plugins = Array.isArray(next) ? next : [];
     render();
+    onPlugins(plugins);
   }
 
   async function load() {

@@ -24,7 +24,7 @@ function isFolder(path: string): boolean {
  * (~/ counts) and an existing folder, unless the current settings already have that path: a folder
  * that went missing must not block every other change. An `agent` left out keeps the current one,
  * at the top and on a workspace of the same name (a client from before agents existed can't reset
- * them); a workspace's `agent: null` clears its own.
+ * them); a workspace's `agent: null` clears its own. `notchSides` left out keeps the current ones too.
  */
 export function validateSettings(body: unknown, current: StoredSettings): StoredSettings | SettingsRefusal {
   if (typeof body !== "object" || body === null || Array.isArray(body)) return { field: "", error: "the body must be a JSON object" };
@@ -36,6 +36,7 @@ export function validateSettings(body: unknown, current: StoredSettings): Stored
   }
   const settings = parsed.data;
   if (rest.agent === undefined) settings.agent = current.agent;
+  if (rest.notchSides === undefined) settings.notchSides = current.notchSides;
   const sent = Array.isArray(rest.workspaces) ? (rest.workspaces as unknown[]) : [];
   for (const [i, w] of settings.workspaces.entries()) {
     const raw = sent[i];
@@ -99,7 +100,7 @@ export function writeSettings(path: string, settings: StoredSettings): void {
     const { name: _n, path: _p, permissionMode: _m, agent: _a, ...unknown } = before.get(w.name) ?? {};
     return { name: w.name, path: w.path, ...(w.permissionMode ? { permissionMode: w.permissionMode } : {}), ...(w.agent ? { agent: w.agent } : {}), ...unknown };
   });
-  const file = { ...raw, theme: settings.theme, permissionMode: settings.permissionMode, agent: settings.agent, workspaces, shell: settings.shell };
+  const file = { ...raw, theme: settings.theme, permissionMode: settings.permissionMode, agent: settings.agent, workspaces, shell: settings.shell, notchSides: settings.notchSides };
   const temp = `${path}.${process.pid}.${Date.now()}.tmp`;
   writeFileSync(temp, JSON.stringify(file, null, 2) + "\n");
   renameSync(temp, path);

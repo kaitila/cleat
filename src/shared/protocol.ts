@@ -152,6 +152,12 @@ export interface ShellSettings {
 }
 
 /**
+ * What the dock opens on, by the side the pointer enters the notch (or the pill) from (D0060):
+ * "sessions", or a plugin's id. One that is off or gone opens the sessions.
+ */
+export interface NotchSides { left: string; right: string; below: string }
+
+/**
  * The user's settings, owned by the runner and kept in its config file (docs/protocol.md, "Settings").
  * `port` is the port the runner serves on: read-only here, it is changed only in the file.
  */
@@ -167,6 +173,11 @@ export interface Settings {
   workspaces: { name: string; path: string; permissionMode?: PermissionMode; agent?: AgentKind }[];
   /** null until something sets it: the shell then sends its local values once and reads them from here after. */
   shell: ShellSettings | null;
+  /**
+   * "sessions" on every side when left out of the file. The runner always sends it; a PUT that
+   * leaves it out keeps the current one (clients from before it existed send none).
+   */
+  notchSides?: NotchSides;
   port: number;
 }
 
@@ -312,8 +323,57 @@ export interface PluginSection {
   empty?: string;
 }
 
-/** What a plugin's view() and search() give: sections of rows, and an optional line under them. */
+/** Someone in an event's details: a participant and their answer. */
+export interface PluginPerson {
+  name: string;
+  /** A muted word or two after the name: "accepted", "organizer". */
+  detail?: string;
+  /** A dot before the name: "accent" (coming), "error" (not coming), "muted" (no word yet). */
+  tone?: "accent" | "muted" | "error";
+}
+
+/**
+ * One event of a timeline (D0060). Its bar shows the title, `meta` and `detail`; a click expands it
+ * to the rest. Text only, as everything a plugin gives.
+ */
+export interface PluginEvent {
+  /** Its own in the timeline: an open event stays open when the view is worked out again. */
+  id: string;
+  title: string;
+  /** Instants, as ISO 8601 with an offset or Z. The page draws the part inside the timeline. */
+  start: string;
+  end: string;
+  /** Drawn above the hours, not as a bar among them. */
+  allDay?: boolean;
+  /** Its time in words. Left out, the page writes start–end in the timeline's zone. */
+  meta?: string;
+  detail?: string;
+  /** "muted": there, but not the person's to attend (declined). Past and now are the page's to tell. */
+  tone?: "muted";
+  /** What it expands to: labelled lines, people, longer text (its line breaks are kept) and links. */
+  fields?: { label: string; text: string }[];
+  people?: PluginPerson[];
+  text?: string;
+  links?: { label: string; url: string }[];
+  /** A prompt: the expanded event then has Ask, as a row does. */
+  task?: string;
+}
+
+/** Events on an hour axis, from `start` to `end` (at most 48 hours apart): a day, drawn as a calendar draws it (D0060). */
+export interface PluginTimeline {
+  title?: string;
+  start: string;
+  end: string;
+  /** The IANA time zone the hours are written in. Left out, the page's own. */
+  timeZone?: string;
+  events: PluginEvent[];
+  /** Shown when there are no events. */
+  empty?: string;
+}
+
+/** What a plugin's view() and search() give: a timeline, sections of rows, and an optional line under them. */
 export interface PluginView {
+  timeline?: PluginTimeline;
   sections: PluginSection[];
   note?: string;
 }

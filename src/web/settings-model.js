@@ -115,6 +115,7 @@ export function putBody(state) {
   const body = { theme: state.theme, permissionMode: state.permissionMode, workspaces, shell: state.shell, port: state.port };
   // Left out (an older runner sent none), the runner keeps its own.
   if (state.agent === "claude" || state.agent === "codex") body.agent = state.agent;
+  if (state.notchSides) body.notchSides = { ...state.notchSides };
   return { body, rows };
 }
 

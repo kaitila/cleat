@@ -95,6 +95,47 @@ A plugin needs a `view()`, a `search`, or both. One that doesn't load (a syntax 
 
 Everything is text. The dock sets it as text, never as markup, so a plugin can't break the page or run script in it. What doesn't fit is cut: at most 20 sections, 200 rows a section, 500 characters a field (80 for a section's title, 60 for `meta`, 8000 for `task`), with "…" where it was cut. Anything that isn't a view is an error, shown in the tab.
 
+### A timeline
+A view can also have a `timeline`, drawn as a calendar draws a day: hours down the side, a bar per event as long as it lasts, overlapping ones side by side, all-day ones above, and a red mark at now. A click on an event expands it in place; another click, or Esc, closes it. `sections` is still required: `[]` when the timeline is all there is.
+
+```ts
+{
+  timeline: {
+    title: "Monday 30 November",
+    start: "2026-11-30T00:00:00+02:00",
+    end: "2026-12-01T00:00:00+02:00",
+    timeZone: "Europe/Helsinki",
+    events: [
+      {
+        id: "review",
+        title: "Design review",
+        start: "2026-11-30T11:00:00+02:00",
+        end: "2026-11-30T12:00:00+02:00",
+        detail: "Room 1 · 2 others",
+        fields: [{ label: "Where", text: "Room 1" }],
+        people: [{ name: "Ada Example", detail: "accepted", tone: "accent" }],
+        text: "Agenda\n• The new dock",
+        links: [{ label: "Join call", url: "https://meet.example/abc" }],
+        task: "Prepare me for the design review.",
+      },
+    ],
+    empty: "Nothing today.",
+  },
+  sections: [],
+}
+```
+
+- **The timeline** has a `start` and an `end` (at most 48 hours apart), and optionally a `title`, the `timeZone` its hours are written in (yours when left out) and `empty`, the line shown with no events.
+- **Times** are ISO 8601 with an offset or `Z` (`new Date().toISOString()` is one), so they mean the same wherever they are read. What is outside the timeline is cut off.
+- **An event** has an `id` of its own, which keeps it open when the view is worked out again, a `title`, a `start` and an `end`, and optionally:
+  - `meta`: its time in your own words, instead of "11:00–12:00";
+  - `detail`: a muted line, on bars with room for it and on the opened event;
+  - `allDay`: above the hours instead of among them;
+  - `tone: "muted"`: only an outline, for one you don't attend. The dock itself tells what is over or on now;
+  - what it expands to: `fields` (labelled lines), `people` (a name, a word or two, and a dot in a `tone`), `text` (its line breaks are kept), `links` (buttons, `http:` and `https:` only) and `task` (an Ask button, as on a row).
+
+At most 200 events are kept, each with 10 fields, 100 people, 10 links and 4000 characters of `text`. A time without an offset or an unknown time zone is an error, shown in the tab. The types are in `src/plugin.ts` (`PluginTimeline`, `PluginEvent`).
+
 ## The context
 `view(ctx)` and `search.run(query, ctx)` get a `PluginContext`:
 
@@ -166,12 +207,21 @@ In Settings → Plugins each plugin has a switch and a hotkey (record it, or Cle
 
 `hotkey: null` means none; left out, the plugin's own. The ids are checked when the config is read: a bad one stops the runner from starting, with the reason.
 
+### What each side of the notch opens
+Settings → Plugins, **When the pointer enters the notch**: pick what opens when you come in from the left, from the right and from below, Sessions or any plugin that is on (D0060). It works the same on the pill, without a notch. Each is Sessions until you change it, and a change applies at once. In the config file:
+
+```json
+{ "notchSides": { "left": "calendar", "right": "gamma", "below": "sessions" } }
+```
+
+A session that is peeking with news still opens first. A side whose plugin is off or gone opens Sessions, and Settings marks it "(off)". On Linux the dock doesn't see the pointer before it is on the notch, so it goes by the nearest edge.
+
 ## The built-in plugins
 Both are off until turned on.
 
 | Plugin | What it shows | Hotkey |
 |---|---|---|
-| `calendar` | Today's and tomorrow's events, read from the Google Calendar API directly (no Claude, a fraction of a second; D0059): times, place, a Meet link, the event now in the accent, past and declined ones muted; Ask prepares you for the meeting. Refreshed every 2 minutes. Needs `cleat plugin login calendar` once (below). | CommandOrControl+Alt+C |
+| `calendar` | Today as a timeline (D0060), read from the Google Calendar API directly (no Claude, a fraction of a second; D0059). An event expands to its participants and their answers, its place, room and organizer, its description, Join call and Open in Calendar; Ask prepares you for the meeting. The one on now is in the accent, past ones are muted, and declined ones are only an outline. An event over midnight is cut to today, with its real times in words. Refreshed every 2 minutes. Needs `cleat plugin login calendar` once (below). | CommandOrControl+Alt+C |
 | `gamma` | People and companies in Gamma (`search_people`, `search_organizations`) on Enter: a name or a company searches both, three words or more search people by description; Ask tells you about the person or company. | CommandOrControl+Alt+G |
 
 ### Calendar: signing in to Google

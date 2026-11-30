@@ -2,9 +2,9 @@
 // notch's open dock, with an optional hotkey: a view worked out when the tab opens (a calendar's day),
 // a search (a CRM's people), or both. It gives back plain data, sections of rows, and the dock draws
 // them: no HTML or CSS per plugin. How to write one: docs/plugins.md. Why it is built so: D0057.
-import type { PluginIcon, PluginRow, PluginSection, PluginView } from "./shared/protocol";
+import type { PluginEvent, PluginIcon, PluginPerson, PluginRow, PluginSection, PluginTimeline, PluginView } from "./shared/protocol";
 
-export type { PluginIcon, PluginRow, PluginSection, PluginView };
+export type { PluginEvent, PluginIcon, PluginPerson, PluginRow, PluginSection, PluginTimeline, PluginView };
 
 /** What the runner hands a plugin's view() and search(). */
 export interface PluginContext {

@@ -23,6 +23,13 @@ export const MAX_SECTIONS = 20;
 export const MAX_ROWS = 200;
 export const MAX_TEXT = 500;
 export const MAX_TASK = 8000;
+/** What a timeline (D0060) may hold, and an event's details: more is cut off; one longer than this is refused. */
+export const MAX_EVENTS = 200;
+export const MAX_FIELDS = 10;
+export const MAX_PEOPLE = 100;
+export const MAX_LINKS = 10;
+export const MAX_LONG_TEXT = 4000;
+export const MAX_TIMELINE_MS = 48 * 3_600_000;
 export const MAX_QUERY = 500;
 /** After a failed refresh, how long showing the tab waits before trying again (Refresh tries at once). */
 export const RETRY_MS = 60_000;
@@ -63,7 +70,60 @@ const Row = z.object({
   url: link.optional(),
   task: text(MAX_TASK).optional(),
 });
+/** An instant: ISO 8601 with its offset, so it means the same wherever it is read. */
+const instant = z.iso.datetime({ offset: true, error: "a time is ISO 8601 with an offset, such as 2026-11-30T09:30:00+02:00" });
+const Event = z
+  .object({
+    id: z.string().min(1).max(MAX_TEXT),
+    title: text(),
+    start: instant,
+    end: instant,
+    allDay: z.boolean().optional(),
+    meta: text(60).optional(),
+    detail: text().optional(),
+    tone: z.literal("muted").optional(),
+    fields: z
+      .array(z.object({ label: text(60), text: text() }))
+      .transform((f) => f.slice(0, MAX_FIELDS))
+      .optional(),
+    people: z
+      .array(z.object({ name: text(), detail: text(60).optional(), tone: z.enum(["accent", "muted", "error"]).optional() }))
+      .transform((p) => p.slice(0, MAX_PEOPLE))
+      .optional(),
+    text: text(MAX_LONG_TEXT).optional(),
+    links: z
+      .array(z.object({ label: text(60), url: link }))
+      .transform((l) => l.filter((x) => x.url !== undefined).slice(0, MAX_LINKS) as { label: string; url: string }[])
+      .optional(),
+    task: text(MAX_TASK).optional(),
+  })
+  // One that ends before it starts has no length.
+  .transform((e) => (Date.parse(e.end) < Date.parse(e.start) ? { ...e, end: e.start } : e));
+const Timeline = z
+  .object({
+    title: text(80).optional(),
+    start: instant,
+    end: instant,
+    timeZone: z
+      .string()
+      .refine((zone) => {
+        try {
+          return Boolean(new Intl.DateTimeFormat("en-US", { timeZone: zone }));
+        } catch {
+          return false;
+        }
+      }, "not a time zone this machine knows")
+      .optional(),
+    // An id is an event's own: a second one with it is left out.
+    events: z.array(Event).transform((list) => list.filter((e, i) => list.findIndex((o) => o.id === e.id) === i).slice(0, MAX_EVENTS)),
+    empty: text().optional(),
+  })
+  .refine((t) => {
+    const ms = Date.parse(t.end) - Date.parse(t.start);
+    return ms > 0 && ms <= MAX_TIMELINE_MS;
+  }, "a timeline ends after it starts, at most 48 hours later");
 const View = z.object({
+  timeline: Timeline.optional(),
   sections: z
     .array(z.object({ title: text(80).optional(), rows: z.array(Row).transform((r) => r.slice(0, MAX_ROWS)), empty: text().optional() }))
     .transform((s) => s.slice(0, MAX_SECTIONS)),
@@ -75,6 +135,7 @@ export function cleanView(value: unknown): PluginView | { error: string } {
   const parsed = View.safeParse(value);
   if (!parsed.success) return { error: `the plugin gave back something that is not a view: ${z.prettifyError(parsed.error)}` };
   const view: PluginView = {
+    ...(parsed.data.timeline ? { timeline: parsed.data.timeline } : {}),
     sections: parsed.data.sections.map((s) => ({
       ...(s.title ? { title: s.title } : {}),
       rows: s.rows.map((r) => Object.fromEntries(Object.entries(r).filter(([, v]) => v !== undefined && v !== "")) as unknown as PluginView["sections"][number]["rows"][number]),

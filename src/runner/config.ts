@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { z } from "zod";
-import { AGENTS, DEFAULT_PORT, type AgentKind, type PermissionMode, type Settings, type Workspace } from "../shared/protocol";
+import { AGENTS, DEFAULT_PORT, type AgentKind, type NotchSides, type PermissionMode, type Settings, type Workspace } from "../shared/protocol";
 import { runnerFolders } from "./legacy";
 
 /** Only these two: every other SDK mode (the ones that allow calls without the classifier or the person) is refused when the config is read. */
@@ -14,6 +14,13 @@ export const DEFAULT_PERMISSION_MODE: PermissionMode = "auto";
 const Agent = z.enum(AGENTS as [AgentKind, ...AgentKind[]]);
 
 export const DEFAULT_AGENT: AgentKind = "claude";
+
+/** A plugin's id: its folder's name (D0057). */
+export const PLUGIN_ID = /^[a-z0-9][a-z0-9-]{0,39}$/;
+
+/** What each side of the notch opens until the person says otherwise (D0060): the sessions. */
+export const DEFAULT_SIDES: NotchSides = { left: "sessions", right: "sessions", below: "sessions" };
+const Side = z.string().regex(PLUGIN_ID, 'a side opens "sessions" or a plugin, by its id');
 
 /**
  * The settings in the config file: what loadConfig reads and PUT /api/settings validates (settings.ts).
@@ -28,10 +35,8 @@ export const SettingsSchema = z.object({
     .object({ hotkey: z.string().min(1), snipHotkey: z.string().min(1), chatHotkey: z.string().min(1).optional(), dock: z.boolean(), startOnLogin: z.boolean() })
     .nullable()
     .default(null),
+  notchSides: z.object({ left: Side, right: Side, below: Side }).default(DEFAULT_SIDES),
 });
-
-/** A plugin's id: its folder's name (D0057). */
-export const PLUGIN_ID = /^[a-z0-9][a-z0-9-]{0,39}$/;
 
 /** One plugin's settings in the config file's `plugins`: on or off, its hotkey (null: none), its own options. */
 const PluginSetting = z.object({
@@ -63,9 +68,12 @@ export function pluginSettingsOf(value: unknown, say: (why: string) => void = ()
 }
 
 /** The settings without the port, as stored in Config and written by the runner. */
-export type StoredSettings = Omit<Settings, "port" | "agent"> & { agent: AgentKind };
+export type StoredSettings = Omit<Settings, "port" | "agent" | "notchSides"> & { agent: AgentKind; notchSides: NotchSides };
 
 const ConfigFile = SettingsSchema.extend({
+  // In the file a side that is missing or not one opens the sessions: a typo there never keeps the
+  // runner from starting. PUT /api/settings refuses it instead.
+  notchSides: z.object({ left: Side.catch("sessions"), right: Side.catch("sessions"), below: Side.catch("sessions") }).catch(DEFAULT_SIDES),
   port: z.number().int().min(0).max(65535).default(DEFAULT_PORT),
 });
 

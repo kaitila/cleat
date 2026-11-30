@@ -8,7 +8,26 @@ declare module "*/web/dock-plugins.js" {
   export function safeUrl(url: unknown): string | null;
 }
 
+declare module "*/web/timeline.js" {
+  interface TimelineEvent { id: string; title: string; start: string; end: string; allDay?: boolean; meta?: string }
+  interface Timeline { start: string; end: string; timeZone?: string; events: TimelineEvent[] }
+  export const DAY_FROM: number;
+  export const DAY_TO: number;
+  export const LEAST: number;
+  export function layoutTimeline(timeline: Timeline, now?: number): {
+    from: number;
+    to: number;
+    bars: { event: TimelineEvent; at: number; span: number; column: number; columns: number }[];
+    allDay: TimelineEvent[];
+  };
+  export function nowAt(timeline: Timeline, now?: number): number | null;
+  export function whenIs(event: TimelineEvent, now?: number): "past" | "now" | "next";
+  export function clockIn(ms: number, timeZone?: string): string;
+  export function timeOf(event: TimelineEvent, timeZone?: string): string;
+}
+
 declare module "*/web/settings-plugins.js" {
+  export function sideOptions(plugins: { id: string; title: string; enabled: boolean; error: string | null; view: boolean; search: boolean }[], chosen?: string): { value: string; label: string }[];
   export function toolWords(tool: string): string;
   export function pluginLine(p: { error: string | null; builtIn: boolean; tools: string[] }): string;
 }

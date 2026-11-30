@@ -126,6 +126,39 @@ export function onIsland(state, drawn, x, y, notch = null, chat = DOCK_SIZES.cha
   return inside(drawn) || (state !== "open" && inside(dockSizes(notch, chat)[state]));
 }
 
+/** A point outside the island older than this (ms) doesn't say where the pointer came from. */
+export const ENTRY_FRESH_MS = 1000;
+
+/**
+ * The side the pointer entered the closed island from (D0060): "left", "right" or "below". `from` is
+ * the last point outside and `to` the first one on it, both as onIsland takes them, and `size` the
+ * state's rectangle. It is the edge the line between them crosses: a fast pointer's first point may
+ * be well inside, near another edge. With no point outside (Linux tells the page of none), the edge
+ * nearest to `to`.
+ */
+export function entrySide(from, to, size) {
+  const half = size.width / 2;
+  if (from) {
+    // How far along the line each edge it starts beyond is crossed: the last one is where it enters.
+    const crossed = [];
+    if (from.x < -half) crossed.push(["left", (-half - from.x) / (to.x - from.x)]);
+    if (from.x > half) crossed.push(["right", (from.x - half) / (from.x - to.x)]);
+    if (from.y >= size.height) crossed.push(["below", (from.y - size.height) / (from.y - to.y)]);
+    if (crossed.length) return crossed.reduce((a, b) => (b[1] > a[1] ? b : a))[0];
+  }
+  const near = [["below", size.height - to.y], ["left", to.x + half], ["right", half - to.x]];
+  return near.reduce((a, b) => (b[1] < a[1] ? b : a))[0];
+}
+
+/**
+ * The tab the dock opens on from a side (D0060): the one the settings give it, while it is there
+ * (`has`); else the sessions (null). A session that peeks is what the person opens it for.
+ */
+export function sideTab(sides, side, { peeking = false, has }) {
+  const id = peeking ? null : sides?.[side];
+  return typeof id === "string" && id !== "sessions" && has(id) ? id : null;
+}
+
 /**
  * What a click on the island does (D0042): "chat" grows it into the chat, "down" steps the chat back
  * down to the open dock, null leaves it to what was clicked. One click from the notch: on the pill or

@@ -5,6 +5,7 @@
 // Everything a plugin gives is text: it reaches the page as text nodes only, never as markup.
 import { iconByKey } from "./tool-icons.js";
 import { relativeTime } from "./chat-format.js";
+import { timelineView } from "./timeline.js";
 
 /** The tab that is not a plugin's. */
 export const SESSIONS = "sessions";
@@ -84,6 +85,12 @@ export function pluginDeck(doc, panel, { onTab, onTask }) {
   /** Each plugin's last search: its query and answer (or error), and the query under way. */
   const searches = new Map();
   let liveTimer = 0;
+  const timeline = timelineView(doc, scroller, { safeUrl, onTask });
+  /** The view drawn now, and whose: drawn again only when it changes, so the focus and an open event stay. */
+  let drawn = "";
+  let drawnFor = "";
+  /** The tab was just shown: its timeline scrolls to now once it is drawn. */
+  let wantNow = false;
 
   const plugin = () => plugins.find((p) => p.id === current) ?? null;
 
@@ -139,8 +146,30 @@ export function pluginDeck(doc, panel, { onTab, onTask }) {
   }
 
   function renderView(v) {
+    const next = JSON.stringify(v ?? null);
+    if (next !== drawn || drawnFor !== current) {
+      // Another tab, or this one shown again: none of its events is open yet.
+      if (drawnFor !== current) timeline.draw(null);
+      drawn = next;
+      drawnFor = current;
+      const top = scroller.scrollTop;
+      drawView(v);
+      scroller.scrollTop = top;
+    } else timeline.tick();
+    if (wantNow && v?.timeline) {
+      wantNow = false;
+      // Drawn afresh: the hours shown reach to now, however long ago it was drawn.
+      timeline.draw(v.timeline);
+      timeline.toNow();
+    }
+  }
+
+  function drawView(v) {
     body.replaceChildren();
+    // With no timeline to show, none of its events is open: Esc is the dock's again.
+    timeline.draw(v?.timeline ?? null);
     if (!v) return;
+    if (v.timeline) body.append(timeline.el);
     for (const section of v.sections ?? []) {
       const block = h("div", "plugin-section");
       if (section.title) block.append(h("h3", "plugin-section-title muted small", section.title));
@@ -248,6 +277,8 @@ export function pluginDeck(doc, panel, { onTab, onTask }) {
     if (changed) {
       find.value = searches.get(next)?.query ?? "";
       scroller.scrollTop = 0;
+      drawnFor = "";
+      wantNow = true;
     }
     render();
     const p = plugin();
@@ -291,7 +322,9 @@ export function pluginDeck(doc, panel, { onTab, onTask }) {
     holds() {
       return current !== SESSIONS && doc.hasFocus() && doc.activeElement === find && find.value !== "";
     },
-    /** Ticks the "Updated … ago" line. */
+    /** Esc: closes the timeline's open event. False when there was none, and Esc is the dock's. */
+    escape: () => current !== SESSIONS && timeline.close(),
+    /** Ticks the "Updated … ago" line, and a timeline's now. */
     tick() {
       if (current !== SESSIONS) render();
     },
