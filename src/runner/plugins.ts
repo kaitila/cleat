@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync
 import { dirname, join } from "node:path";
 import { z } from "zod";
 import type { PluginContext, PluginDefinition } from "../plugin";
-import { PLUGIN_ICONS, type PluginInfo, type PluginView, type PluginViewResponse, type ServerMessage } from "../shared/protocol";
+import { PLUGIN_ICONS, type PluginDetails, type PluginInfo, type PluginView, type PluginViewResponse, type ServerMessage } from "../shared/protocol";
 import { PLUGIN_ID, type PluginSettings } from "./config";
 import { MCP_TOOL, type PluginAgent } from "./plugin-agent";
 
@@ -25,12 +25,14 @@ export const MAX_TEXT = 500;
 export const MAX_TASK = 8000;
 /** What a timeline (D0060) may hold, and an event's details: more is cut off; one longer than this is refused. */
 export const MAX_EVENTS = 200;
-export const MAX_FIELDS = 10;
+export const MAX_FIELDS = 40;
 export const MAX_PEOPLE = 100;
 export const MAX_LINKS = 10;
 export const MAX_LONG_TEXT = 4000;
 export const MAX_TIMELINE_MS = 48 * 3_600_000;
 export const MAX_QUERY = 500;
+/** The longest key a row can have for its details (D0062). */
+export const MAX_KEY = 200;
 /** After a failed refresh, how long showing the tab waits before trying again (Refresh tries at once). */
 export const RETRY_MS = 60_000;
 
@@ -49,6 +51,7 @@ const Definition = z.object({
       run: z.custom<NonNullable<PluginDefinition["search"]>["run"]>((v) => typeof v === "function", "search.run must be a function"),
     })
     .optional(),
+  details: z.custom<NonNullable<PluginDefinition["details"]>>((v) => typeof v === "function", "details must be a function").optional(),
   login: z.custom<NonNullable<PluginDefinition["login"]>>((v) => typeof v === "function", "login must be a function").optional(),
 });
 
@@ -69,7 +72,26 @@ const Row = z.object({
   tone: z.enum(["accent", "muted", "error"]).optional(),
   url: link.optional(),
   task: text(MAX_TASK).optional(),
+  // Not cut as text is: part of a key would be another row's, or none's.
+  more: z.string().min(1).max(MAX_KEY).optional(),
 });
+/** What an event and a row's details have in common. */
+const shared = {
+  fields: z
+    .array(z.object({ label: text(60), text: text(), copy: z.boolean().optional() }))
+    .transform((f) => f.slice(0, MAX_FIELDS))
+    .optional(),
+  people: z
+    .array(z.object({ name: text(), detail: text(60).optional(), tone: z.enum(["accent", "muted", "error"]).optional() }))
+    .transform((p) => p.slice(0, MAX_PEOPLE))
+    .optional(),
+  text: text(MAX_LONG_TEXT).optional(),
+  links: z
+    .array(z.object({ label: text(60), url: link }))
+    .transform((l) => l.filter((x) => x.url !== undefined).slice(0, MAX_LINKS) as { label: string; url: string }[])
+    .optional(),
+};
+const Details = z.object({ ...shared, peopleTitle: text(80).optional() });
 /** An instant: ISO 8601 with its offset, so it means the same wherever it is read. */
 const instant = z.iso.datetime({ offset: true, error: "a time is ISO 8601 with an offset, such as 2026-11-30T09:30:00+02:00" });
 const Event = z
@@ -82,19 +104,7 @@ const Event = z
     meta: text(60).optional(),
     detail: text().optional(),
     tone: z.literal("muted").optional(),
-    fields: z
-      .array(z.object({ label: text(60), text: text() }))
-      .transform((f) => f.slice(0, MAX_FIELDS))
-      .optional(),
-    people: z
-      .array(z.object({ name: text(), detail: text(60).optional(), tone: z.enum(["accent", "muted", "error"]).optional() }))
-      .transform((p) => p.slice(0, MAX_PEOPLE))
-      .optional(),
-    text: text(MAX_LONG_TEXT).optional(),
-    links: z
-      .array(z.object({ label: text(60), url: link }))
-      .transform((l) => l.filter((x) => x.url !== undefined).slice(0, MAX_LINKS) as { label: string; url: string }[])
-      .optional(),
+    ...shared,
     task: text(MAX_TASK).optional(),
   })
   // One that ends before it starts has no length.
@@ -144,6 +154,12 @@ export function cleanView(value: unknown): PluginView | { error: string } {
     ...(parsed.data.note ? { note: parsed.data.note } : {}),
   };
   return view;
+}
+
+/** A row's details as the page gets them, checked as cleanView does; or why they are not details. */
+export function cleanDetails(value: unknown): PluginDetails | { error: string } {
+  const parsed = Details.safeParse(value);
+  return parsed.success ? parsed.data : { error: `the plugin gave back something that is not details: ${z.prettifyError(parsed.error)}` };
 }
 
 /** A plugin's definition from its module's default export, or why it is not one. */
@@ -235,6 +251,8 @@ export class Plugins {
   private cache = new Map<string, Cached>();
   /** Each plugin's search under way, aborted by a newer one. */
   private searches = new Map<string, AbortController>();
+  /** Each plugin's details under way, aborted by newer ones. */
+  private opening = new Map<string, AbortController>();
   private stopping = new AbortController();
   private loads = 0;
 
@@ -292,6 +310,7 @@ export class Plugins {
           hotkey: s.hotkey !== undefined ? s.hotkey : (d?.hotkey ?? null),
           view: Boolean(d?.view),
           search: Boolean(d?.search),
+          details: Boolean(d?.details),
           placeholder: d?.search ? (d.search.placeholder ?? `Search ${d.title}`) : null,
           live: d?.search?.live === true,
           tools: d?.tools ?? [],
@@ -435,6 +454,28 @@ export class Plugins {
       return view;
     } finally {
       if (this.searches.get(id) === controller) this.searches.delete(id);
+    }
+  }
+
+  /**
+   * A row's details (D0062), or null when the plugin is off or has none. Newer ones of the same plugin
+   * stop these. Nothing of them is kept, written or logged, the key included.
+   */
+  async details(id: string, key: string): Promise<PluginDetails | null> {
+    const p = this.usable(id);
+    if (!p?.definition.details) return null;
+    this.opening.get(id)?.abort();
+    const controller = new AbortController();
+    this.opening.set(id, controller);
+    const signal = AbortSignal.any([controller.signal, this.stopping.signal]);
+    try {
+      const value = await withTimeout(p.definition.details(key, this.context(id, p.definition, signal)), PLUGIN_TIMEOUT_MS, "opening it");
+      if (signal.aborted) throw new Error("stopped");
+      const details = cleanDetails(value);
+      if ("error" in details) throw new Error(details.error);
+      return details;
+    } finally {
+      if (this.opening.get(id) === controller) this.opening.delete(id);
     }
   }
 

@@ -5,6 +5,7 @@
 // Everything a plugin gives is text: it reaches the page as text nodes only, never as markup.
 import { iconByKey } from "./tool-icons.js";
 import { relativeTime } from "./chat-format.js";
+import { pluginRows } from "./plugin-rows.js";
 import { timelineView } from "./timeline.js";
 
 /** The tab that is not a plugin's. */
@@ -86,6 +87,7 @@ export function pluginDeck(doc, panel, { onTab, onTask }) {
   const searches = new Map();
   let liveTimer = 0;
   const timeline = timelineView(doc, scroller, { safeUrl, onTask });
+  const rows = pluginRows(doc, { safeUrl, onTask, load: loadDetails });
   /** The view drawn now, and whose: drawn again only when it changes, so the focus and an open event stay. */
   let drawn = "";
   let drawnFor = "";
@@ -118,33 +120,6 @@ export function pluginDeck(doc, panel, { onTab, onTask }) {
     for (const b of tabs.children) b.setAttribute("aria-selected", String(b.dataset.tab === current));
   }
 
-  function rowEl(row) {
-    const item = h("li", "plugin-item");
-    const url = row.url ? safeUrl(row.url) : null;
-    const main = h(url ? "a" : "div", "row plugin-row");
-    if (url) {
-      main.href = url;
-      main.target = "_blank";
-      main.rel = "noopener noreferrer";
-    }
-    const dot = h("span", "dot plugin-dot");
-    if (row.tone) dot.dataset.tone = row.tone;
-    const text = h("span", "plugin-text");
-    text.append(h("span", "plugin-row-title", row.title));
-    if (row.detail) text.append(h("span", "plugin-row-detail muted small", row.detail));
-    main.append(dot, text);
-    if (row.meta) main.append(h("span", "plugin-meta muted small", row.meta));
-    item.append(main);
-    if (row.task) {
-      const ask = h("button", "quiet small plugin-ask", "Ask");
-      ask.type = "button";
-      ask.title = "Start a session on this";
-      ask.addEventListener("click", () => onTask(row.task));
-      item.append(ask);
-    }
-    return item;
-  }
-
   function renderView(v) {
     const next = JSON.stringify(v ?? null);
     if (next !== drawn || drawnFor !== current) {
@@ -165,6 +140,8 @@ export function pluginDeck(doc, panel, { onTab, onTask }) {
   }
 
   function drawView(v) {
+    // The open row's details go with the rows they were under.
+    rows.close();
     body.replaceChildren();
     // With no timeline to show, none of its events is open: Esc is the dock's again.
     timeline.draw(v?.timeline ?? null);
@@ -175,7 +152,7 @@ export function pluginDeck(doc, panel, { onTab, onTask }) {
       if (section.title) block.append(h("h3", "plugin-section-title muted small", section.title));
       if (section.rows?.length) {
         const list = h("ul", "plugin-rows");
-        for (const row of section.rows) list.append(rowEl(row));
+        for (const row of section.rows) list.append(rows.rowEl(plugin(), row));
         block.append(list);
       } else if (section.empty) block.append(h("p", "plugin-empty muted small", section.empty));
       body.append(block);
@@ -227,6 +204,23 @@ export function pluginDeck(doc, panel, { onTab, onTask }) {
     if (current === id) render();
   }
 
+  /** A row's details, for plugin-rows.js to show while the row is open: kept nowhere else. */
+  async function loadDetails(id, key, signal) {
+    try {
+      const res = await fetch(`/api/plugins/${encodeURIComponent(id)}/details`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ key }),
+        cache: "no-store",
+        signal,
+      });
+      const answer = await res.json();
+      return res.ok ? { details: answer.details } : { error: answer?.error ?? `the runner answered ${res.status}` };
+    } catch {
+      return { error: "the runner is not reachable" };
+    }
+  }
+
   async function search(query) {
     const p = plugin();
     if (!p?.search) return;
@@ -259,6 +253,7 @@ export function pluginDeck(doc, panel, { onTab, onTask }) {
   });
   find.addEventListener("input", () => {
     clearTimeout(liveTimer);
+    rows.close();
     const p = plugin();
     const query = find.value.trim();
     if (p?.live && query) liveTimer = setTimeout(() => void search(query), LIVE_SEARCH_MS);
@@ -275,6 +270,7 @@ export function pluginDeck(doc, panel, { onTab, onTask }) {
     const changed = next !== current;
     current = next;
     if (changed) {
+      rows.close();
       find.value = searches.get(next)?.query ?? "";
       scroller.scrollTop = 0;
       drawnFor = "";
@@ -322,8 +318,10 @@ export function pluginDeck(doc, panel, { onTab, onTask }) {
     holds() {
       return current !== SESSIONS && doc.hasFocus() && doc.activeElement === find && find.value !== "";
     },
-    /** Esc: closes the timeline's open event. False when there was none, and Esc is the dock's. */
-    escape: () => current !== SESSIONS && timeline.close(),
+    /** Esc: closes the open row or the timeline's open event. False when there was none, and Esc is the dock's. */
+    escape: () => current !== SESSIONS && (rows.close(true) || timeline.close()),
+    /** The dock is no longer open: its page lives on, but an open row's details don't (D0062). */
+    closed: () => void rows.close(),
     /** Ticks the "Updated … ago" line, and a timeline's now. */
     tick() {
       if (current !== SESSIONS) render();

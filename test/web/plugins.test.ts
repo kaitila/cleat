@@ -5,6 +5,7 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { iconFor, LIVE_SEARCH_MS, safeUrl, SESSIONS, statusLine, tabsOf } from "../../src/web/dock-plugins.js";
+import { opens, withRow } from "../../src/web/plugin-rows.js";
 import { pluginLine, toolWords } from "../../src/web/settings-plugins.js";
 import { ICON_KEYS } from "../../src/web/tool-icons.js";
 import { PLUGIN_ICONS } from "../../src/shared/protocol";
@@ -49,7 +50,7 @@ describe("the dock's tabs", () => {
   });
 
   test("a plugin's text is set as text, never as markup", () => {
-    for (const file of ["dock-plugins.js", "settings-plugins.js"]) {
+    for (const file of ["dock-plugins.js", "plugin-rows.js", "plugin-details.js", "settings-plugins.js"]) {
       const js = noComments(source(file));
       expect(js).not.toMatch(/innerHTML|outerHTML|insertAdjacentHTML|document\.write|\.html\s*=/);
     }
@@ -61,9 +62,32 @@ describe("the dock's tabs", () => {
   });
 
   test("a row's link goes through safeUrl before it becomes an href", () => {
-    const js = noComments(source("dock-plugins.js"));
+    const js = noComments(source("plugin-rows.js"));
     expect(js).toContain("const url = row.url ? safeUrl(row.url) : null;");
     expect(js.match(/\.href = /g)).toEqual([".href = "]);
+    const details = noComments(source("plugin-details.js"));
+    expect(details).toContain("const url = safeUrl(l.url);\n    if (!url) continue;");
+    expect(details.match(/\.href = /g)).toEqual([".href = "]);
+    expect(noComments(source("dock-plugins.js"))).not.toContain(".href = ");
+  });
+
+  test("a row opens only with a key of its own and a plugin that gives details", () => {
+    expect(opens({ details: true }, { more: "ada" })).toBe(true);
+    // A plugin without details(), and one from a runner from before them.
+    for (const plugin of [{ details: false }, {}, null]) expect(opens(plugin, { more: "ada" })).toBe(false);
+    for (const row of [{}, { more: "" }, { more: 3 }, null]) expect(opens({ details: true }, row)).toBe(false);
+  });
+
+  test("an opened row's link and Ask come after the plugin's own links", () => {
+    const link = { label: "Profile", url: "https://cleat.example/p" };
+    expect(withRow({ links: [link] }, { url: "https://cleat.example/row", task: "Tell me" })).toEqual({ links: [link, { label: "Open link", url: "https://cleat.example/row" }], task: "Tell me" });
+    expect(withRow({ text: "x" }, {})).toEqual({ text: "x", links: [] });
+  });
+
+  test("an event's details and a row's are drawn by the same code, and the dock clears them whenever it stops being open", () => {
+    for (const file of ["timeline.js", "plugin-rows.js"]) expect(source(file)).toContain('import { detailsEl } from "./plugin-details.js";');
+    expect(noComments(source("timeline.js"))).not.toContain('"event-fields');
+    expect(noComments(source("dock.js"))).toContain('if (next !== "open") deck.closed();');
   });
 });
 
@@ -88,7 +112,7 @@ describe("served by the runner", () => {
   afterAll(() => runner.stop());
 
   test("the plugin modules and the icons they import", async () => {
-    for (const file of ["dock-plugins.js", "settings-plugins.js", "tool-icons.js"]) {
+    for (const file of ["dock-plugins.js", "plugin-rows.js", "plugin-details.js", "timeline.js", "settings-plugins.js", "tool-icons.js"]) {
       const res = await runner.get(`/assets/${file}`);
       expect(res.status).toBe(200);
     }

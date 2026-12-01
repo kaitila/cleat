@@ -17,6 +17,7 @@ import {
   type ImageUploadResponse,
   type NotificationsResponse,
   type PlatformResponse,
+  type PluginDetailsResponse,
   type PluginSearchResponse,
   type PluginsResponse,
   type SentResponse,
@@ -37,7 +38,7 @@ import { DELETING, Manage, fakeOps, sdkOps, type Refused, type TranscriptOps } f
 import { agentFor, applySettings, permissionModeFor, type Config } from "./config";
 import { Notifications } from "./notifications";
 import { claudePluginAgent, fakePluginAgent, type PluginAgent } from "./plugin-agent";
-import { BUILT_IN_DIR, MAX_QUERY, Plugins } from "./plugins";
+import { BUILT_IN_DIR, MAX_KEY, MAX_QUERY, Plugins } from "./plugins";
 import { layoutOrNull, parseReport, ShellState } from "./platform";
 import { NO_APPROVAL, Sessions, busy } from "./sessions";
 import { settingsOf, validateSettings, writePluginSetting, writeSettings } from "./settings";
@@ -315,6 +316,24 @@ async function putPlugin(req: Request, app: App, id: string): Promise<Response> 
 }
 
 /** POST /api/plugins/:id/search: the plugin's search, answered when it is done. 409 when a newer search replaced it. */
+async function openDetails(req: Request, app: App, id: string): Promise<Response> {
+  if (!app.plugins.has(id)) return fail(404, "no such plugin");
+  const b = await body(req);
+  if (!b) return fail(400, "the body must be a JSON object");
+  if (typeof b.key !== "string" || !b.key || b.key.length > MAX_KEY) return fail(400, `key must be a string of 1 to ${MAX_KEY} characters`);
+  try {
+    const details = await app.plugins.details(id, b.key);
+    if (!details) return fail(409, "the plugin is off or has no details");
+    const res = json({ details } satisfies PluginDetailsResponse);
+    // The browser keeps no copy either.
+    res.headers.set("cache-control", "no-store");
+    return res;
+  } catch (e) {
+    const why = e instanceof Error ? e.message : String(e);
+    return fail(why === "stopped" ? 409 : 502, why);
+  }
+}
+
 async function searchPlugin(req: Request, app: App, id: string): Promise<Response> {
   if (!app.plugins.has(id)) return fail(404, "no such plugin");
   const b = await body(req);
@@ -350,6 +369,8 @@ async function handle(req: Request, app: App): Promise<Response> {
     }
     const pluginSearch = /^\/api\/plugins\/([a-z0-9-]+)\/search$/.exec(path);
     if (pluginSearch) return searchPlugin(req, app, pluginSearch[1]!);
+    const pluginDetails = /^\/api\/plugins\/([a-z0-9-]+)\/details$/.exec(path);
+    if (pluginDetails) return openDetails(req, app, pluginDetails[1]!);
     const messages = /^\/api\/sessions\/([^/]+)\/messages$/.exec(path);
     if (messages) return reply(req, app, messages[1]!);
     const approval = /^\/api\/sessions\/([^/]+)\/approvals\/([^/]+)$/.exec(path);

@@ -1,14 +1,14 @@
 // Plugins (D0057): loading plugins/<id>/plugin.ts from the repo and beside the config file, what a
 // plugin may define and give back, its view (kept, on disk too) and its search, the routes under
 // /api/plugins, and the built-in Calendar. The fake plugin agent only: no Claude Code runs.
-import { afterAll, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { afterAll, describe, expect, spyOn, test } from "bun:test";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { PluginInfo, PluginSearchResponse, PluginView, PluginViewResponse, ServerMessage } from "../../src/shared/protocol";
+import type { PluginDetailsResponse, PluginInfo, PluginSearchResponse, PluginView, PluginViewResponse, ServerMessage } from "../../src/shared/protocol";
 import { loadConfig, pluginSettingsOf, type PluginSettings } from "../../src/runner/config";
 import { fakePluginAgent, type AskCall, type PluginAgent, type ToolCall } from "../../src/runner/plugin-agent";
-import { BUILT_IN_DIR, cleanView, definitionOf, MAX_EVENTS, MAX_FIELDS, MAX_LINKS, MAX_LONG_TEXT, MAX_PEOPLE, MAX_QUERY, MAX_ROWS, MAX_SECTIONS, MAX_TEXT, Plugins, RETRY_MS } from "../../src/runner/plugins";
+import { BUILT_IN_DIR, cleanDetails, cleanView, definitionOf, MAX_EVENTS, MAX_FIELDS, MAX_KEY, MAX_LINKS, MAX_LONG_TEXT, MAX_PEOPLE, MAX_QUERY, MAX_ROWS, MAX_SECTIONS, MAX_TEXT, Plugins, RETRY_MS } from "../../src/runner/plugins";
 import { loginPlugin, newPlugin, openCommand, PLUGIN_API as CLI_PLUGIN_API, pluginFile, template, titleOf } from "../../src/cli/plugin";
 import { connect, testRunner, type TestRunner } from "./helpers";
 
@@ -102,6 +102,7 @@ describe("loading", () => {
       hotkey: "CommandOrControl+Alt+C",
       view: true,
       search: false,
+      details: false,
       placeholder: null,
       live: false,
       tools: [],
@@ -122,6 +123,7 @@ describe("loading", () => {
       hotkey: "Alt+Shift+H",
       view: true,
       search: false,
+      details: false,
       placeholder: null,
       live: false,
       tools: [],
@@ -390,6 +392,110 @@ describe("POST /api/plugins/:id/search", () => {
     const stopped = await first;
     expect(stopped.status).toBe(409);
     expect(((await stopped.json()) as { error: string }).error).toBe("stopped");
+  });
+});
+
+describe("POST /api/plugins/:id/details (D0062)", () => {
+  const CRM = `export default { title: "Crm",
+    search: { async run() { return { sections: [{ rows: [{ title: "Ada Example", more: "ada" }] }] }; } },
+    async details(key, ctx) {
+      if (key === "fail") throw new Error("the crm is down");
+      if (key === "odd") return { fields: "x" };
+      if (key === "wait") await new Promise((resolve) => ctx.signal.addEventListener("abort", resolve, { once: true }));
+      return { fields: [{ label: "Email", text: key + "@private.example", copy: true }], peopleTitle: "Who knows them", people: [{ name: "Bo Example", detail: "strong", tone: "accent" }] };
+    } };`;
+
+  test("answers what the plugin gives for a row's key, for no one to keep", async () => {
+    const r = await runner();
+    expect(await withPlugin(r, "crm", CRM)).toMatchObject({ search: true, details: true });
+    const found = (await (await r.post("/api/plugins/crm/search", { query: "ada" })).json()) as PluginSearchResponse;
+    const key = found.view.sections[0]!.rows[0]!.more!;
+    const res = await r.post("/api/plugins/crm/details", { key });
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    expect((await res.json()) as PluginDetailsResponse).toEqual({
+      details: { fields: [{ label: "Email", text: "ada@private.example", copy: true }], peopleTitle: "Who knows them", people: [{ name: "Bo Example", detail: "strong", tone: "accent" }] },
+    });
+  });
+
+  test("refuses a bad key, an unknown plugin, one without details or turned off, and a foreign Origin", async () => {
+    const r = await runner();
+    await withPlugin(r, "crm", CRM);
+    await withPlugin(r, "hello", HELLO);
+    for (const body of [{}, { key: 7 }, { key: "" }, { key: "x".repeat(MAX_KEY + 1) }, [1]]) expect((await r.post("/api/plugins/crm/details", body)).status).toBe(400);
+    expect((await r.post("/api/plugins/crm/details", { key: "x".repeat(MAX_KEY) })).status).toBe(200);
+    expect((await r.post("/api/plugins/nope/details", { key: "ada" })).status).toBe(404);
+    expect((await r.post("/api/plugins/hello/details", { key: "ada" })).status).toBe(409);
+    const post = (headers: Record<string, string>) => fetch(r.url + "/api/plugins/crm/details", { method: "POST", headers, body: '{"key":"ada"}' });
+    expect((await post({ origin: "http://evil.example", "content-type": "application/json" })).status).toBe(403);
+    expect((await post({ "content-type": "text/plain" })).status).toBe(403);
+    expect((await put(r, "crm", { enabled: false })).status).toBe(200);
+    expect((await r.post("/api/plugins/crm/details", { key: "ada" })).status).toBe(409);
+  });
+
+  test("one that throws, or gives something else, is a 502 that says why", async () => {
+    const r = await runner();
+    await withPlugin(r, "crm", CRM);
+    const failed = await r.post("/api/plugins/crm/details", { key: "fail" });
+    expect([failed.status, ((await failed.json()) as { error: string }).error]).toEqual([502, "the crm is down"]);
+    const odd = await r.post("/api/plugins/crm/details", { key: "odd" });
+    expect(odd.status).toBe(502);
+    expect(((await odd.json()) as { error: string }).error).toContain("not details");
+  });
+
+  test("newer ones of the same plugin stop the ones under way, and not its search", async () => {
+    const r = await runner();
+    await withPlugin(r, "crm", CRM);
+    const first = r.post("/api/plugins/crm/details", { key: "wait" });
+    await Bun.sleep(50);
+    expect((await r.post("/api/plugins/crm/search", { query: "ada" })).status).toBe(200);
+    expect((await r.post("/api/plugins/crm/details", { key: "ada" })).status).toBe(200);
+    const stopped = await first;
+    expect([stopped.status, ((await stopped.json()) as { error: string }).error]).toEqual([409, "stopped"]);
+  });
+
+  test("neither the key nor the details reach the data folder, the log or the socket", async () => {
+    const r = await runner();
+    await withPlugin(r, "crm", CRM);
+    const socket = await connect(r);
+    const spies = (["log", "info", "warn", "error"] as const).map((name) => spyOn(console, name));
+    try {
+      for (const key of ["secret-key-1", "fail", "odd"]) await r.post("/api/plugins/crm/details", { key });
+      const said = JSON.stringify(spies.flatMap((s) => s.mock.calls));
+      for (const word of ["secret-key-1", "private.example", "the crm is down"]) expect(said).not.toContain(word);
+    } finally {
+      for (const s of spies) s.mockRestore();
+    }
+    expect(JSON.stringify(socket.messages)).not.toMatch(/secret-key-1|private\.example/);
+    socket.close();
+    const files = (readdirSync(r.env.CLEAT_DATA_DIR!, { recursive: true }) as string[]).map((f) => join(r.env.CLEAT_DATA_DIR!, f)).filter((f) => statSync(f).isFile());
+    for (const f of files) expect(readFileSync(f, "utf8")).not.toMatch(/secret-key-1|private\.example/);
+  });
+});
+
+describe("cleanDetails", () => {
+  test("cuts to size, drops links that aren't http(s) and unknown keys, and refuses what isn't details", () => {
+    const d = cleanDetails({
+      peopleTitle: "p".repeat(100),
+      fields: Array.from({ length: MAX_FIELDS + 5 }, () => ({ label: "l", text: "t".repeat(1000), copy: true, html: "<b>" })),
+      people: Array.from({ length: MAX_PEOPLE + 5 }, () => ({ name: "n" })),
+      text: "t".repeat(9000),
+      links: [{ label: "bad", url: "javascript:alert(1)" }, { label: "ok", url: "https://cleat.example/" }],
+      html: "<b>",
+    });
+    if ("error" in d) throw new Error(d.error);
+    expect([d.peopleTitle!.length, d.fields!.length, d.people!.length, d.text!.length]).toEqual([80, MAX_FIELDS, MAX_PEOPLE, MAX_LONG_TEXT]);
+    expect(d.fields![0]).toEqual({ label: "l", text: `${"t".repeat(MAX_TEXT - 1)}…`, copy: true });
+    expect(d.links).toEqual([{ label: "ok", url: "https://cleat.example/" }]);
+    expect(d).not.toHaveProperty("html");
+    expect(cleanDetails({})).toEqual({});
+    for (const bad of [null, "x", [], { fields: "x" }, { people: [{}] }, { text: 3 }]) expect("error" in (cleanDetails(bad) as object)).toBe(true);
+  });
+
+  test("a row's key is kept whole, or the view is refused", () => {
+    const view = (more: unknown) => cleanView({ sections: [{ rows: [{ title: "a", more }] }] });
+    expect(view("k".repeat(MAX_KEY))).toEqual({ sections: [{ rows: [{ title: "a", more: "k".repeat(MAX_KEY) }] }] });
+    for (const bad of ["", "k".repeat(MAX_KEY + 1), 3]) expect("error" in (view(bad) as object)).toBe(true);
   });
 });
 

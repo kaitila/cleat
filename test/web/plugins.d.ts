@@ -8,6 +8,11 @@ declare module "*/web/dock-plugins.js" {
   export function safeUrl(url: unknown): string | null;
 }
 
+declare module "*/web/plugin-rows.js" {
+  export function opens(plugin: unknown, row: unknown): boolean;
+  export function withRow(details: Record<string, unknown>, row: { url?: string; task?: string }): Record<string, unknown>;
+}
+
 declare module "*/web/timeline.js" {
   interface TimelineEvent { id: string; title: string; start: string; end: string; allDay?: boolean; meta?: string }
   interface Timeline { start: string; end: string; timeZone?: string; events: TimelineEvent[] }

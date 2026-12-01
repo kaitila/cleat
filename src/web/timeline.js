@@ -3,6 +3,8 @@
 // its own bar into its details. The layout is pure (layoutTimeline), in hours from the timeline's
 // start; dock.css turns hours into pixels (--hour). Everything a plugin gives is set as text.
 
+import { detailsEl } from "./plugin-details.js";
+
 const HOUR = 3_600_000;
 /** The hours always shown, of a whole day: an empty morning or evening outside them is left out. */
 export const DAY_FROM = 8;
@@ -110,45 +112,9 @@ export function timelineView(doc, scroller, { safeUrl, onTask }) {
   let to = 0;
 
   function details(event) {
-    const box = h("div", "event-details");
+    const n = event.people?.length ?? 0;
+    const box = detailsEl(doc, { ...event, peopleTitle: n === 1 ? "1 participant" : `${n} participants` }, { safeUrl, onTask });
     box.id = `event-details-${[...items.keys()].indexOf(event.id)}`;
-    if (event.fields?.length) {
-      const list = h("dl", "event-fields small");
-      for (const f of event.fields) list.append(h("dt", "muted", f.label), h("dd", "", f.text));
-      box.append(list);
-    }
-    if (event.people?.length) {
-      box.append(h("p", "event-label muted small", event.people.length === 1 ? "1 participant" : `${event.people.length} participants`));
-      const list = h("ul", "event-people small");
-      for (const p of event.people) {
-        const person = h("li", "event-person");
-        const dot = h("span", "dot plugin-dot");
-        if (p.tone) dot.dataset.tone = p.tone;
-        person.append(dot, h("span", "event-name", p.name));
-        if (p.detail) person.append(h("span", "event-answer muted", p.detail));
-        list.append(person);
-      }
-      box.append(list);
-    }
-    if (event.text) box.append(h("p", "event-text small", event.text));
-    const actions = h("div", "event-actions");
-    for (const l of event.links ?? []) {
-      const url = safeUrl(l.url);
-      if (!url) continue;
-      const a = h("a", "button small", l.label);
-      a.href = url;
-      a.target = "_blank";
-      a.rel = "noopener noreferrer";
-      actions.append(a);
-    }
-    if (event.task) {
-      const ask = h("button", "quiet small", "Ask");
-      ask.type = "button";
-      ask.title = "Start a session on this";
-      ask.addEventListener("click", () => onTask(event.task));
-      actions.append(ask);
-    }
-    if (actions.children.length) box.append(actions);
     return box;
   }
 

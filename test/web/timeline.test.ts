@@ -80,8 +80,9 @@ describe("a timeline's layout", () => {
   test("a plugin's text is set as text, and a link goes through safeUrl before it becomes one", () => {
     const js = noComments(source("timeline.js"));
     expect(js).not.toMatch(/innerHTML|outerHTML|insertAdjacentHTML|document\.write|\.html\s*=/);
-    expect(js).toContain("const url = safeUrl(l.url);\n      if (!url) continue;");
-    expect(js.match(/\.href = /g)).toEqual([".href = "]);
+    // Its details, links included, are plugin-details.js's (plugins.test.ts).
+    expect(js).toContain("detailsEl(doc,");
+    expect(js).not.toContain(".href = ");
   });
 });
 
