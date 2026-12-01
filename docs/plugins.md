@@ -68,6 +68,7 @@ A plugin of yours, outside the repo, takes the types alone, as `cleat plugin new
 | `refreshMs` | How long a view is shown before opening the tab works it out again. Default 5 minutes, at least 1000. |
 | `view(ctx)` | The tab's content when it opens, and while the find field is empty. |
 | `search` | `{ placeholder?, live?, run(query, ctx) }`: a find field at the tab's top. `run` gives a view for the query. A plugin with a search and no view is asked `run("")` when its tab opens, so a hint (a `note`) shows there; answer it without calling a tool. |
+| `details(key, ctx)` | What a row with `more` opens to, asked for each time one opens. See "Rows that open". |
 | `login(ctx)` | A sign-in the plugin needs first, such as an OAuth grant for an API it calls directly. `cleat plugin login <id>` runs it in the terminal (not in the runner), and it gives back one line saying what it did. Its `ctx` has `id`, `options`, `dataDir` and `signal` as a view's does, plus `openUrl(url)` (the person's browser), `input(question, { secret?, initial? })` (asks in the terminal) and `log`. Keep what it gets (a refresh token) in `ctx.dataDir`, where `view()` and `search()` find it. |
 
 A plugin needs a `view()`, a `search`, or both. One that doesn't load (a syntax error, no default export, a field of the wrong kind) is listed in Settings with the reason and never runs.
@@ -91,9 +92,39 @@ A plugin needs a `view()`, a `search`, or both. One that doesn't load (a syntax 
   - `tone`: a dot before the title, `"accent"` (now, live), `"muted"` (past: the title is muted too) or `"error"`;
   - `url`: opens in your browser on a click. Only `http:` and `https:`; anything else is dropped;
   - `task`: a prompt. The row then has an **Ask** button that starts a session on it, in the workspace you used last, and grows the dock into the chat on it.
+  - `more`: the row opens to its details (below).
 - `note`: an optional line under the sections.
 
 Everything is text. The dock sets it as text, never as markup, so a plugin can't break the page or run script in it. What doesn't fit is cut: at most 20 sections, 200 rows a section, 500 characters a field (80 for a section's title, 60 for `meta`, 8000 for `task`), with "…" where it was cut. Anything that isn't a view is an error, shown in the tab.
+
+### Rows that open
+Give a row a `more`, a key of your own such as a record's id (1 to 200 characters), and the plugin a `details(key, ctx)`. The row is then a button: a click opens it in place and asks for its details. Another click, or Esc, closes it, and only one is open at a time.
+
+```ts
+export default definePlugin({
+  title: "CRM",
+  search: {
+    async run(query, ctx) {
+      const people = await findPeople(query, ctx.signal);
+      return { sections: [{ rows: people.map((p) => ({ title: p.name, detail: p.company, more: p.id })) }] };
+    },
+  },
+  async details(key, ctx) {
+    const p = await getPerson(key, ctx.signal);
+    return {
+      fields: [{ label: "Email", text: p.email, copy: true }],
+      peopleTitle: "Who knows them",
+      people: [{ name: "Bo Example", detail: "strong", tone: "accent" }],
+      links: [{ label: "Profile", url: p.url }],
+    };
+  },
+});
+```
+
+- **Details** are `fields`, `people` (with an optional `peopleTitle` over them), `text` and `links`, all optional. They have the limits an event's have (below), and 80 characters for `peopleTitle`. A field with `copy: true` has a Copy button.
+- The row's own `url` and `task` move into its details, as **Open link** and **Ask**. A session keeps its prompt, so leave private details out of `task`.
+- **They are never kept** ([D0062](decisions/D0062-row-details.md)), so they can hold what shouldn't be stored: Cleat doesn't write them to disk or log them, and the dock's page has them only while the row is open. Opening it again asks again. Your own code decides what it stores: don't log them or write them to `ctx.dataDir`.
+- A key longer than 200 characters, or an empty one, makes the whole view an error. A newer `details()` of the same plugin aborts the one before (its `ctx.signal`).
 
 ### A timeline
 A view can also have a `timeline`, drawn as a calendar draws a day: hours down the side, a bar per event as long as it lasts, overlapping ones side by side, all-day ones above, and a red mark at now. A click on an event expands it in place; another click, or Esc, closes it. `sections` is still required: `[]` when the timeline is all there is.
@@ -132,9 +163,9 @@ A view can also have a `timeline`, drawn as a calendar draws a day: hours down t
   - `detail`: a muted line, on bars with room for it and on the opened event;
   - `allDay`: above the hours instead of among them;
   - `tone: "muted"`: only an outline, for one you don't attend. The dock itself tells what is over or on now;
-  - what it expands to: `fields` (labelled lines), `people` (a name, a word or two, and a dot in a `tone`), `text` (its line breaks are kept), `links` (buttons, `http:` and `https:` only) and `task` (an Ask button, as on a row).
+  - what it expands to: `fields` (labelled lines, with a Copy button when a field has `copy: true`), `people` (a name, a word or two, and a dot in a `tone`), `text` (its line breaks are kept), `links` (buttons, `http:` and `https:` only) and `task` (an Ask button, as on a row).
 
-At most 200 events are kept, each with 10 fields, 100 people, 10 links and 4000 characters of `text`. A time without an offset or an unknown time zone is an error, shown in the tab. The types are in `src/plugin.ts` (`PluginTimeline`, `PluginEvent`).
+At most 200 events are kept, each with 40 fields, 100 people, 10 links and 4000 characters of `text`. A time without an offset or an unknown time zone is an error, shown in the tab. The types are in `src/plugin.ts` (`PluginTimeline`, `PluginEvent`).
 
 ## The context
 `view(ctx)` and `search.run(query, ctx)` get a `PluginContext`:

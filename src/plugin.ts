@@ -2,11 +2,11 @@
 // notch's open dock, with an optional hotkey: a view worked out when the tab opens (a calendar's day),
 // a search (a CRM's people), or both. It gives back plain data, sections of rows, and the dock draws
 // them: no HTML or CSS per plugin. How to write one: docs/plugins.md. Why it is built so: D0057.
-import type { PluginEvent, PluginIcon, PluginPerson, PluginRow, PluginSection, PluginTimeline, PluginView } from "./shared/protocol";
+import type { PluginDetails, PluginEvent, PluginField, PluginIcon, PluginPerson, PluginRow, PluginSection, PluginTimeline, PluginView } from "./shared/protocol";
 
-export type { PluginEvent, PluginIcon, PluginPerson, PluginRow, PluginSection, PluginTimeline, PluginView };
+export type { PluginDetails, PluginEvent, PluginField, PluginIcon, PluginPerson, PluginRow, PluginSection, PluginTimeline, PluginView };
 
-/** What the runner hands a plugin's view() and search(). */
+/** What the runner hands a plugin's view(), search() and details(). */
 export interface PluginContext {
   /** The plugin's id: its folder's name. */
   id: string;
@@ -81,6 +81,11 @@ export interface PluginDefinition {
   /** The tab's content when it opens (and while the find field is empty). */
   view?(ctx: PluginContext): Promise<PluginView>;
   search?: PluginSearch;
+  /**
+   * What a row opens to: `key` is the row's `more` (D0062). Asked for each time a person opens a row,
+   * and never kept, so it can hold what shouldn't be stored.
+   */
+  details?(key: string, ctx: PluginContext): Promise<PluginDetails>;
   /**
    * A sign-in the plugin needs before it can work, such as an OAuth grant for an API it calls
    * directly: `cleat plugin login <id>` runs it. Gives back one line saying what it did.

@@ -314,6 +314,11 @@ export interface PluginRow {
   tone?: "accent" | "muted" | "error";
   url?: string;
   task?: string;
+  /**
+   * The row opens in place to its details (D0062): what the plugin's details() is asked for, 1 to 200
+   * characters. Only with a details(); its link and Ask are then among the details.
+   */
+  more?: string;
 }
 
 export interface PluginSection {
@@ -323,7 +328,14 @@ export interface PluginSection {
   empty?: string;
 }
 
-/** Someone in an event's details: a participant and their answer. */
+/** A labelled line of details. `copy`: with a Copy button for its text. */
+export interface PluginField {
+  label: string;
+  text: string;
+  copy?: boolean;
+}
+
+/** Someone in the details of an event or a row: a participant and their answer, say. */
 export interface PluginPerson {
   name: string;
   /** A muted word or two after the name: "accepted", "organizer". */
@@ -351,12 +363,25 @@ export interface PluginEvent {
   /** "muted": there, but not the person's to attend (declined). Past and now are the page's to tell. */
   tone?: "muted";
   /** What it expands to: labelled lines, people, longer text (its line breaks are kept) and links. */
-  fields?: { label: string; text: string }[];
+  fields?: PluginField[];
   people?: PluginPerson[];
   text?: string;
   links?: { label: string; url: string }[];
   /** A prompt: the expanded event then has Ask, as a row does. */
   task?: string;
+}
+
+/**
+ * What a plugin's details() gives for a row that opens (D0062). Text only. It is asked for each time
+ * a row opens, and never kept: not by the runner, and by the page only while the row is open.
+ */
+export interface PluginDetails {
+  fields?: PluginField[];
+  /** A line over the people. */
+  peopleTitle?: string;
+  people?: PluginPerson[];
+  text?: string;
+  links?: { label: string; url: string }[];
 }
 
 /** Events on an hour axis, from `start` to `end` (at most 48 hours apart): a day, drawn as a calendar draws it (D0060). */
@@ -392,6 +417,8 @@ export interface PluginInfo {
   /** It has a view (worked out when its tab opens) and/or a search (a find field at the tab's top). */
   view: boolean;
   search: boolean;
+  /** It has a details(): its rows with `more` open (D0062). */
+  details: boolean;
   /** The find field's placeholder. */
   placeholder: string | null;
   /** Searches as the person types (a cheap search), or only on Enter (one that runs an agent). */
@@ -413,6 +440,10 @@ export interface PluginViewResponse { view: PluginView | null; at: string | null
 /** POST /api/plugins/:id/search's body and answer. */
 export interface PluginSearchRequest { query: string }
 export interface PluginSearchResponse { query: string; view: PluginView }
+
+/** POST /api/plugins/:id/details's body (a row's `more`) and answer. */
+export interface PluginDetailsRequest { key: string }
+export interface PluginDetailsResponse { details: PluginDetails }
 
 /** PUT /api/plugins/:id: turns it on or off and sets its hotkey (null: none; absent: unchanged). */
 export interface PluginSettingsRequest { enabled?: boolean; hotkey?: string | null }

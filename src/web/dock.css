@@ -343,7 +343,7 @@ a.plugin-row { color: var(--text); }
 .plugin-dot[data-tone="accent"] { background: var(--accent); }
 .plugin-dot[data-tone="muted"] { background: var(--line); }
 .plugin-dot[data-tone="error"] { background: var(--danger); }
-.plugin-item:has(.plugin-dot[data-tone="muted"]) .plugin-row-title { color: var(--muted); }
+.plugin-item:has(> .plugin-row > .plugin-dot[data-tone="muted"]) .plugin-row-title { color: var(--muted); }
 /* Ask lies over the row's right end and takes the meta's place while the pointer is on the row. */
 .plugin-ask { position: absolute; top: 50%; right: var(--space-1); transform: translateY(-50%); opacity: 0; pointer-events: none; transition: opacity var(--motion) var(--ease); }
 .plugin-item:hover .plugin-ask, .plugin-ask:focus-visible { opacity: 1; pointer-events: auto; }
@@ -395,6 +395,16 @@ button.event-bar:is(:hover, :active) { border-color: var(--accent); background: 
 .event-answer { flex: none; }
 .event-text { margin: 0; white-space: pre-line; }
 .event-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+/* A row that opens (D0062): the row a button, its details under it, the two one card. */
+.plugin-more { flex-direction: column; align-items: stretch; border-radius: var(--radius-s); }
+.plugin-more[data-open] { border: var(--hairline) solid var(--line-strong); background: var(--bg); }
+button.plugin-row { flex: none; width: 100%; height: auto; min-height: var(--control); justify-content: flex-start; gap: var(--space-2); padding: var(--space-1) var(--space-2); border-color: transparent; border-radius: var(--radius-s); background: transparent; color: var(--text); font-weight: var(--regular); text-align: left; }
+button.plugin-row:is(:hover, :active) { background: var(--hover); transform: none; }
+.plugin-more[data-open] .plugin-row-title, .plugin-more[data-open] .plugin-row-detail { white-space: normal; overflow-wrap: anywhere; }
+.plugin-details-status { margin: 0; padding: var(--space-2); }
+.event-fields > dd { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
+.event-value { flex: 1; min-width: 0; overflow-wrap: anywhere; user-select: text; cursor: text; }
+.event-copy { flex: none; }
 .plugin-empty, .plugin-note { margin: 0; padding-inline: var(--space-2); }
 .plugin-status { flex: none; margin: 0; padding: var(--space-1) var(--space-4) var(--space-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .plugin-status:empty { display: none; }

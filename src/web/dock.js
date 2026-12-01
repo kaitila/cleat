@@ -450,6 +450,7 @@ let fromTimer = 0;
 function go(next) {
   const before = state;
   state = next;
+  if (next !== "open") deck.closed();
   tellShell(next);
   els.island.dataset.state = next;
   clearTimeout(fromTimer);

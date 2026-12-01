@@ -1,0 +1,118 @@
+// A plugin's rows in the dock (D0057), and the ones that open to details (D0062). Details are asked for
+// when a row opens and are only ever in the page, under that row: closing it takes them out again.
+// Everything a plugin gives is set as text.
+import { detailsEl } from "./plugin-details.js";
+
+/** Whether a row opens: it has a key for its details, and its plugin gives details. */
+export function opens(plugin, row) {
+  return plugin?.details === true && typeof row?.more === "string" && row.more !== "";
+}
+
+/** A row's details with its own link and Ask, which a row that opens doesn't have on itself. */
+export function withRow(details, row) {
+  const links = [...(details.links ?? []), ...(row.url ? [{ label: "Open link", url: row.url }] : [])];
+  return { ...details, links, ...(row.task ? { task: row.task } : {}) };
+}
+
+/**
+ * Makes rows. `load(id, key, signal)` gives { details } or { error }; `safeUrl` checks a link before
+ * it becomes one; `onTask` starts a session.
+ */
+export function pluginRows(doc, { safeUrl, onTask, load }) {
+  const h = (tag, className, text) => {
+    const el = doc.createElement(tag);
+    if (className) el.className = className;
+    if (text !== undefined) el.textContent = text;
+    return el;
+  };
+  /** The open row: its element, its button, the box its details are in and what stops their loading; or null. */
+  let open = null;
+  let made = 0;
+
+  /** Closes the open row and takes its details out of the page. `focus`: its button keeps the keyboard. False when none was open. */
+  function close(focus = false) {
+    if (!open) return false;
+    const { item, button, box, stop } = open;
+    open = null;
+    stop.abort();
+    box.remove();
+    item.removeAttribute("data-open");
+    button.setAttribute("aria-expanded", "false");
+    button.removeAttribute("aria-controls");
+    if (focus) button.focus({ preventScroll: true });
+    return true;
+  }
+
+  async function openRow(plugin, row, item, button) {
+    close();
+    const box = h("div", "plugin-details");
+    box.id = `plugin-details-${++made}`;
+    const status = h("p", "plugin-details-status muted small", "Loading…");
+    status.setAttribute("role", "status");
+    box.append(status);
+    const stop = new AbortController();
+    const mine = { item, button, box, stop };
+    open = mine;
+    item.append(box);
+    item.setAttribute("data-open", "");
+    button.setAttribute("aria-expanded", "true");
+    button.setAttribute("aria-controls", box.id);
+    item.scrollIntoView({ block: "nearest" });
+    const answer = await load(plugin.id, row.more, stop.signal);
+    // Closed, or another row opened, meanwhile: these details are nobody's to see.
+    if (open !== mine) return;
+    if (answer.error) {
+      status.textContent = `Failed: ${answer.error}`;
+      return;
+    }
+    box.replaceChildren(detailsEl(doc, withRow(answer.details, row), { safeUrl, onTask }));
+    item.scrollIntoView({ block: "nearest" });
+  }
+
+  function fill(main, row) {
+    const dot = h("span", "dot plugin-dot");
+    if (row.tone) dot.dataset.tone = row.tone;
+    const text = h("span", "plugin-text");
+    text.append(h("span", "plugin-row-title", row.title));
+    if (row.detail) text.append(h("span", "plugin-row-detail muted small", row.detail));
+    main.append(dot, text);
+    if (row.meta) main.append(h("span", "plugin-meta muted small", row.meta));
+  }
+
+  /** A row of a plugin's view. */
+  function rowEl(plugin, row) {
+    if (opens(plugin, row)) {
+      const item = h("li", "plugin-item plugin-more");
+      const button = h("button", "row plugin-row");
+      button.type = "button";
+      button.setAttribute("aria-expanded", "false");
+      fill(button, row);
+      button.addEventListener("click", () => {
+        if (open?.item === item) close();
+        else void openRow(plugin, row, item, button);
+      });
+      item.append(button);
+      return item;
+    }
+    const item = h("li", "plugin-item");
+    const url = row.url ? safeUrl(row.url) : null;
+    const main = h(url ? "a" : "div", "row plugin-row");
+    if (url) {
+      main.href = url;
+      main.target = "_blank";
+      main.rel = "noopener noreferrer";
+    }
+    fill(main, row);
+    item.append(main);
+    if (row.task) {
+      const ask = h("button", "quiet small plugin-ask", "Ask");
+      ask.type = "button";
+      ask.title = "Start a session on this";
+      ask.addEventListener("click", () => onTask(row.task));
+      item.append(ask);
+    }
+    return item;
+  }
+
+  return { rowEl, close };
+}
