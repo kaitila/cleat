@@ -34,5 +34,9 @@ declare module "*/web/timeline.js" {
 declare module "*/web/settings-plugins.js" {
   export function sideOptions(plugins: { id: string; title: string; enabled: boolean; error: string | null; view: boolean; search: boolean }[], chosen?: string): { value: string; label: string }[];
   export function toolWords(tool: string): string;
-  export function pluginLine(p: { error: string | null; builtIn: boolean; tools: string[] }): string;
+  export const FILTER_FROM: number;
+  export function pluginLine(p: { error: string | null; builtIn: boolean; tools: string[]; view?: boolean; search?: boolean }): string;
+  export function pluginUses(p: { tools?: string[] }): string;
+  export function matchesFilter(p: { id: string; title: string; tools?: string[] }, query: string): boolean;
+  export function pluginCount(plugins: { enabled: boolean; error: string | null }[], shown: number): string;
 }

@@ -149,39 +149,50 @@
     <section class="section" aria-labelledby="h-plugins">
       <h2 id="h-plugins" class="label">Plugins</h2>
       <div class="card glass">
+        <!-- Shown from a handful of plugins on (settings-plugins.js, D0063). -->
+        <div id="plugin-filter" class="plugin-filter" hidden>
+          <input class="input" type="search" placeholder="Filter plugins" aria-label="Filter plugins" aria-controls="plugins" spellcheck="false" autocomplete="off">
+          <span class="muted small num" data-count aria-live="polite"></span>
+        </div>
         <div id="plugins" class="plugins" aria-labelledby="h-plugins"></div>
         <div class="card-foot">
           <button id="reload-plugins" class="small" type="button">Reload plugins</button>
           <span class="muted small">Each is a tab in the dock. Your own: <code>plugins/&lt;name&gt;/plugin.ts</code> beside the config file (docs/plugins.md).</span>
         </div>
       </div>
-      <!-- What each side of the notch opens (D0060): the options are settings.js's, from the plugins that are on. -->
+      <!-- What each side of the notch opens (D0060), drawn as the top of the screen with the notch in it
+           and a tile on each side it can be entered from (D0063), like arranging displays. Each tile is
+           a real select; the options are settings.js's, from the plugins that are on. -->
       <h3 class="label sub-label" id="h-sides">When the pointer enters the notch</h3>
-      <div class="card glass" aria-labelledby="h-sides" data-field="notchSides">
-        <div class="setting">
-          <div class="setting-text">
-            <span class="strong" id="side-left">From the left</span>
-            <span class="muted small">What opens. A session that has just come up with news always opens first.</span>
-          </div>
-          <select class="select" data-side="left" data-field="notchSides.left" aria-labelledby="side-left" disabled>
-            <button><selectedcontent></selectedcontent></button>
-          </select>
+      <div class="card glass notch-card" role="group" aria-labelledby="h-sides" aria-describedby="sides-help" data-field="notchSides">
+        <div class="notch-map">
+          <span class="notch-shape" aria-hidden="true"><span class="notch-word label dark">Notch</span></span>
+          <label class="side-tile" data-tile="left">
+            <span class="side-name small" id="side-left">From the left</span>
+            <select class="select small" data-side="left" data-field="notchSides.left" aria-labelledby="side-left" disabled>
+              <button><selectedcontent></selectedcontent></button>
+            </select>
+          </label>
+          <span class="approach" data-approach="left" aria-hidden="true"></span>
+          <span class="approach" data-approach="right" aria-hidden="true"></span>
+          <label class="side-tile" data-tile="right">
+            <span class="side-name small" id="side-right">From the right</span>
+            <select class="select small" data-side="right" data-field="notchSides.right" aria-labelledby="side-right" disabled>
+              <button><selectedcontent></selectedcontent></button>
+            </select>
+          </label>
+          <span class="approach" data-approach="below" aria-hidden="true"></span>
+          <label class="side-tile" data-tile="below">
+            <span class="side-name small" id="side-below">From below</span>
+            <select class="select small" data-side="below" data-field="notchSides.below" aria-labelledby="side-below" disabled>
+              <button><selectedcontent></selectedcontent></button>
+            </select>
+          </label>
         </div>
         <p class="field-error small" data-error-for="notchSides.left" hidden></p>
-        <div class="setting">
-          <span class="strong" id="side-right">From the right</span>
-          <select class="select" data-side="right" data-field="notchSides.right" aria-labelledby="side-right" disabled>
-            <button><selectedcontent></selectedcontent></button>
-          </select>
-        </div>
         <p class="field-error small" data-error-for="notchSides.right" hidden></p>
-        <div class="setting">
-          <span class="strong" id="side-below">From below</span>
-          <select class="select" data-side="below" data-field="notchSides.below" aria-labelledby="side-below" disabled>
-            <button><selectedcontent></selectedcontent></button>
-          </select>
-        </div>
         <p class="field-error small" data-error-for="notchSides.below" hidden></p>
+        <p id="sides-help" class="card-note muted small">Each side opens its tab when the pointer comes into the notch that way. A session that has just come up with news always opens first.</p>
       </div>
     </section>
 

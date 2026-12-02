@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { iconFor, LIVE_SEARCH_MS, safeUrl, SESSIONS, statusLine, tabsOf } from "../../src/web/dock-plugins.js";
 import { opens, withRow } from "../../src/web/plugin-rows.js";
-import { pluginLine, toolWords } from "../../src/web/settings-plugins.js";
+import { FILTER_FROM, matchesFilter, pluginCount, pluginLine, pluginUses, toolWords } from "../../src/web/settings-plugins.js";
 import { ICON_KEYS } from "../../src/web/tool-icons.js";
 import { PLUGIN_ICONS } from "../../src/shared/protocol";
 import { testRunner } from "../runner/helpers";
@@ -98,12 +98,32 @@ describe("the Settings section", () => {
     expect(toolWords("Bash")).toBe("Bash");
   });
 
-  test("the line under a plugin: built in or yours, what it uses, or why it can't load", () => {
-    expect(pluginLine({ error: null, builtIn: true, tools: ["mcp__claude_ai_Example__find_notes", "mcp__claude_ai_Example__list_notes"] })).toBe(
-      "Built in · uses Example find notes, Example list notes",
-    );
+  test("the line under a plugin: built in or yours, whether it is a tab, or why it can't load", () => {
+    expect(pluginLine({ error: null, builtIn: true, tools: ["mcp__claude_ai_Example__find_notes"], view: true, search: false })).toBe("Built in · a tab in the dock");
     expect(pluginLine({ error: null, builtIn: false, tools: [] })).toBe("Yours");
     expect(pluginLine({ error: "no default export", builtIn: false, tools: [] })).toBe("Can't be loaded: no default export");
+  });
+
+  test("an opened plugin says what it may call", () => {
+    expect(pluginUses({ tools: ["mcp__claude_ai_Example__find_notes", "mcp__claude_ai_Example__list_notes"] })).toBe("Uses Example find notes, Example list notes.");
+    expect(pluginUses({ tools: [] })).toBe("Calls no tools.");
+  });
+
+  test("the filter: every word in the title, the id or the tools, in any case", () => {
+    const p = { id: "notes", title: "Team notes", tools: ["mcp__claude_ai_Example__find_notes"] };
+    expect(matchesFilter(p, "")).toBe(true);
+    expect(matchesFilter(p, "  ")).toBe(true);
+    expect(matchesFilter(p, "TEAM")).toBe(true);
+    expect(matchesFilter(p, "example find")).toBe(true);
+    expect(matchesFilter(p, "team crm")).toBe(false);
+  });
+
+  test("the count over many plugins, and while the filter narrows them", () => {
+    const list = Array.from({ length: 20 }, (_, i) => ({ enabled: i % 2 === 0, error: i === 0 ? "broken" : null }));
+    expect(pluginCount(list, 20)).toBe("20 plugins, 9 on");
+    expect(pluginCount(list, 3)).toBe("3 of 20");
+    expect(pluginCount(list.slice(1, 2), 1)).toBe("1 plugin, 0 on");
+    expect(FILTER_FROM).toBeGreaterThan(3);
   });
 });
 

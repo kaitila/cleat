@@ -24,7 +24,7 @@
 .status { color: var(--muted); transition: opacity var(--motion) var(--ease); }
 .status[data-tone="error"] { color: var(--danger); }
 .status.gone { opacity: 0; }
-.load-error, .field-error { color: var(--danger); }
+.load-error, .field-error, .plugin-error { color: var(--danger); }
 
 .section { display: grid; gap: var(--space-2); transition: opacity var(--motion) var(--ease); }
 .section > .label { padding-inline: var(--space-1); }
@@ -43,12 +43,173 @@
 .setting-text { display: grid; gap: var(--space-1); min-width: 0; }
 .card > .field-error { margin: calc(var(--space-2) * -1) var(--space-4) 0; padding-bottom: var(--space-3); }
 .card-note { padding: var(--space-3) var(--space-4); border-top: var(--hairline) solid var(--line); }
-/* Plugins (D0057, settings-plugins.js): each one's switch, its hotkey under it; a hairline between plugins. */
-.plugins > .plugin-setting + .plugin-setting, .plugin-setting > .setting + .setting { border-top: var(--hairline) solid var(--line); }
-.plugin-setting > .field-error { margin: calc(var(--space-2) * -1) var(--space-4) 0; padding-bottom: var(--space-3); }
+/* Plugins (D0057, D0063, settings-plugins.js): one compact row each, a hairline apart: a head that opens
+   it (chevron, name, line) beside its hotkey and its switch; opened, what it uses and its hotkey's row,
+   indented under the name. From a handful on, a filter and a count sit over the list. */
+.plugin-filter { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-4); border-bottom: var(--hairline) solid var(--line); }
+.plugin-filter[hidden] { display: none; }
+.plugin-filter .input { flex: 1; min-width: 0; height: var(--control); }
+.plugin-filter [data-count] { flex: none; }
+.plugins > .plugin + .plugin { border-top: var(--hairline) solid var(--line); }
+.plugins > .plugin[hidden] + .plugin { border-top: 0; }
+.plugin-head { padding-block: var(--space-2); min-height: calc(var(--control) + var(--space-2) * 2); }
+.plugin-lead { display: flex; align-items: center; gap: var(--space-3); min-width: 0; }
+.plugin-toggle {
+  flex: 1;
+  justify-content: flex-start;
+  gap: var(--space-3);
+  min-width: 0;
+  height: auto;
+  margin: calc(var(--space-1) * -1) calc(var(--space-2) * -1);
+  padding: var(--space-1) var(--space-2);
+  border: 0;
+  border-radius: var(--radius-s);
+  background: transparent;
+  color: var(--text);
+  font-weight: var(--regular);
+  text-align: left;
+}
+.plugin-toggle:hover { background: var(--hover); transform: none; }
+.plugin-toggle:active { transform: none; }
+.plugin-toggle .setting-text, .plugin-lead .setting-text { gap: 0; }
+.plugin-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The chevron: two hairlines, a ">" folded and a "v" open, on the gentle spring (as the chat's groups). */
+.plugin-chevron, .plugin-chevron-space { flex: none; width: var(--space-1); height: var(--space-1); }
+.plugin-chevron {
+  border-right: var(--hairline) solid var(--muted);
+  border-bottom: var(--hairline) solid var(--muted);
+  transform: rotate(-45deg);
+  transition: transform var(--dur-gentle) var(--ease-gentle);
+}
+.plugin-toggle[aria-expanded="true"] .plugin-chevron { transform: translateY(calc(var(--space-1) / -2)) rotate(45deg); }
+.plugin-end { flex: none; display: inline-flex; align-items: center; gap: var(--space-3); }
+.plugin-hotkey { color: var(--muted); }
+.plugin[data-open="true"] .plugin-hotkey { display: none; }
+/* Opened: its body under the name, past the chevron, dropping in from under the head. */
+.plugin-body { padding: 0 0 var(--space-2) calc(var(--space-1) + var(--space-3)); animation: plugin-open var(--dur-gentle) var(--ease-gentle), fade-in var(--dur-fade) var(--ease); }
+.plugin-body[hidden] { display: none; }
+.plugin-uses { margin: 0; padding: 0 var(--space-4) var(--space-2); }
+.plugin-body > .setting { min-height: var(--control); padding-block: var(--space-2); border-top: var(--hairline) solid var(--line); }
+.plugin-body > .field-error { margin: 0; padding: 0 var(--space-4) var(--space-2); }
 .plugin-keys { flex: none; display: inline-flex; align-items: center; gap: var(--space-2); }
 .plugins > .empty { margin: 0; padding: var(--space-3) var(--space-4); }
 .plugins + .card-foot { border-top: var(--hairline) solid var(--line); }
+@keyframes plugin-open { from { transform: translateY(calc(var(--rise) * -1)); } }
+
+/* ---------- the notch's sides (D0060, D0063): the top of a screen with the notch, a tile per side ---------- */
+/* Like arranging displays: the frame is the top of the screen, the notch hangs from its top edge, and
+   each tile sits on the side the pointer comes from, a dashed way in pointing at the notch. Hovering or
+   focusing a tile lights its way in and the notch's edge it crosses. */
+.notch-map {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--space-6) auto var(--space-6) minmax(0, 1fr);
+  grid-template-areas:
+    "left a-left notch a-right right"
+    ". . a-below . ."
+    ". below below below .";
+  align-items: start;
+  margin: var(--space-4) var(--space-4) 0;
+  padding: 0 var(--space-4) var(--space-5);
+  border: var(--hairline) solid var(--line-strong);
+  border-bottom: 0;
+  border-top-left-radius: var(--radius);
+  border-top-right-radius: var(--radius);
+  background: var(--sunken);
+}
+.notch-shape {
+  grid-area: notch;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: calc(var(--space-6) * 3);
+  height: calc(var(--control) + var(--space-3));
+  margin-top: calc(var(--hairline) * -1);
+  border: var(--ring) solid var(--notch);
+  border-top: 0;
+  border-bottom-left-radius: var(--radius-s);
+  border-bottom-right-radius: var(--radius-s);
+  background: var(--notch);
+  transition: border-color var(--motion) var(--ease);
+}
+.notch-word { color: var(--muted); }
+.side-tile {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+  margin-top: var(--space-3);
+  padding: var(--space-2);
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--radius-m);
+  background: var(--surface);
+  cursor: pointer;
+  transition: border-color var(--motion) var(--ease), transform var(--dur-press) var(--ease-bouncy);
+}
+.side-tile[data-tile="left"] { grid-area: left; }
+.side-tile[data-tile="right"] { grid-area: right; }
+.side-tile[data-tile="below"] { grid-area: below; margin-top: 0; }
+.side-tile[data-opens="plugin"] { border-color: var(--line-strong); }
+.side-tile:hover { border-color: var(--muted); }
+.side-tile:has(.select:focus-visible), .side-tile:has(.select:open) { border-color: var(--accent); }
+.side-tile:has(.select:disabled) { cursor: default; }
+.side-name { color: var(--muted); font-weight: var(--medium); }
+.side-tile .select { width: 100%; }
+.side-tile:has([aria-invalid="true"]) { border-color: var(--danger); }
+/* A way in: a dashed line toward the notch, its arrowhead at the notch's end. */
+.approach { position: relative; align-self: start; }
+.approach[data-approach="left"] { grid-area: a-left; }
+.approach[data-approach="right"] { grid-area: a-right; }
+.approach[data-approach="left"], .approach[data-approach="right"] {
+  margin: calc((var(--control) + var(--space-3)) / 2) var(--space-1) 0;
+  border-top: var(--hairline) dashed var(--line-strong);
+}
+.approach[data-approach="below"] {
+  grid-area: a-below;
+  justify-self: center;
+  height: var(--space-5);
+  margin-top: var(--space-1);
+  border-left: var(--hairline) dashed var(--line-strong);
+}
+.approach::after {
+  content: "";
+  position: absolute;
+  width: var(--space-2);
+  height: var(--space-2);
+  transition: border-color var(--motion) var(--ease);
+}
+.approach[data-approach="left"]::after {
+  right: 0;
+  top: calc(var(--space-2) / -2 - var(--hairline));
+  border-top: var(--hairline) solid var(--line-strong);
+  border-right: var(--hairline) solid var(--line-strong);
+  transform: rotate(45deg);
+}
+.approach[data-approach="right"]::after {
+  left: 0;
+  top: calc(var(--space-2) / -2 - var(--hairline));
+  border-bottom: var(--hairline) solid var(--line-strong);
+  border-left: var(--hairline) solid var(--line-strong);
+  transform: rotate(45deg);
+}
+.approach[data-approach="below"]::after {
+  top: 0;
+  left: calc(var(--space-2) / -2 - var(--hairline));
+  border-top: var(--hairline) solid var(--line-strong);
+  border-left: var(--hairline) solid var(--line-strong);
+  transform: rotate(45deg);
+}
+.approach { transition: border-color var(--motion) var(--ease); }
+/* The side under the pointer or the keys: its way in and the notch's edge it crosses, in the accent. */
+.notch-map:has([data-tile="left"]:hover, [data-tile="left"]:focus-within) [data-approach="left"],
+.notch-map:has([data-tile="right"]:hover, [data-tile="right"]:focus-within) [data-approach="right"],
+.notch-map:has([data-tile="below"]:hover, [data-tile="below"]:focus-within) [data-approach="below"],
+.notch-map:has([data-tile="left"]:hover, [data-tile="left"]:focus-within) [data-approach="left"]::after,
+.notch-map:has([data-tile="right"]:hover, [data-tile="right"]:focus-within) [data-approach="right"]::after,
+.notch-map:has([data-tile="below"]:hover, [data-tile="below"]:focus-within) [data-approach="below"]::after { border-color: var(--accent); }
+.notch-map:has([data-tile="left"]:hover, [data-tile="left"]:focus-within) .notch-shape { border-left-color: var(--accent); }
+.notch-map:has([data-tile="right"]:hover, [data-tile="right"]:focus-within) .notch-shape { border-right-color: var(--accent); }
+.notch-map:has([data-tile="below"]:hover, [data-tile="below"]:focus-within) .notch-shape { border-bottom-color: var(--accent); }
+.notch-card > .field-error { margin: var(--space-2) var(--space-4) 0; }
+.notch-card > .card-note { border-top: var(--hairline) solid var(--line); }
 .card-foot {
   display: flex;
   align-items: center;
@@ -209,6 +370,11 @@ label.setting { cursor: pointer; }
   .workspace-fields { grid-template-columns: minmax(0, 1fr); }
   .workspace-actions { justify-content: flex-end; }
   .themes { gap: var(--space-2); }
+  .notch-map { grid-template-columns: minmax(0, 1fr) var(--space-3) auto var(--space-3) minmax(0, 1fr); margin-inline: var(--space-3); padding-inline: var(--space-2); }
+  .notch-shape { width: calc(var(--space-6) * 1.5); }
+  .notch-word { display: none; }
+  .plugin-filter [data-count] { display: none; }
+  .setting.plugin-head, .plugin-body > .setting { flex-direction: row; align-items: center; }
   .setting { align-items: flex-start; flex-direction: column; gap: var(--space-2); }
   label.setting, .about .setting { flex-direction: row; align-items: center; }
 }

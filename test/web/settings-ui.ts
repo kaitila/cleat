@@ -149,6 +149,23 @@ const agentStatus = {
   ],
   checkedAt: new Date().toISOString(),
 };
+/**
+ * GET /api/plugins as the runner answers it: twenty made-up plugins (D0061), most of them tabs, one
+ * with a hotkey and one that can't be loaded, so the section is the long list it has to hold up as.
+ */
+const NAMES = ["Notes", "Tickets", "Builds", "Inbox", "Weather", "Standup", "Releases", "Docs", "Alerts", "Bookmarks", "Reading", "Habits", "Snippets", "Feeds", "Timers", "Contacts", "Invoices", "Recipes", "Trips", "Ideas"];
+let plugins = NAMES.map((title, i) => ({
+  id: title.toLowerCase(),
+  title,
+  icon: "plug",
+  builtIn: i === 0,
+  enabled: i % 3 !== 2,
+  error: i === 7 ? "no default export" : null,
+  tools: i % 2 ? [`mcp__claude_ai_Example__find_${title.toLowerCase()}`] : [],
+  view: true,
+  search: i % 4 === 0,
+  hotkey: i === 1 ? "Control+Alt+T" : null,
+})) as { id: string; title: string; enabled: boolean; error: string | null; hotkey: string | null; [k: string]: unknown }[];
 /** How many times the page asked the shell to open Screen Recording's pane. */
 let screenOpens = 0;
 
@@ -189,6 +206,13 @@ const server = Bun.serve({
       stored = { ...(rest as unknown as Settings), port: stored.port };
       broadcast();
       return json(stored);
+    }
+    if (path === "/api/plugins" && req.method === "GET") return json({ plugins });
+    if (path.startsWith("/api/plugins/") && req.method === "PUT") {
+      const id = decodeURIComponent(path.slice("/api/plugins/".length));
+      const body = (await req.json()) as Record<string, unknown>;
+      plugins = plugins.map((p) => (p.id === id ? { ...p, ...body } : p));
+      return json({ plugins });
     }
     if (path === "/api/platform" && req.method === "GET") return json(platform);
     if (path === "/api/agents" && req.method === "GET") return json(agentStatus);
@@ -505,6 +529,73 @@ try {
     for (const ws of sockets) ws.send(JSON.stringify({ type: "platform", platform }));
     await until("setup: without the shell, it says so", async () => (await lines()).find((l) => l.key === "shell")?.tone === "bad", () => lines());
     await shot(p, "settings-setup-no-shell");
+  }
+
+  // ---------- plugins: a short list of rows with a filter, each opening to its settings (D0063) ----------
+  {
+    setStored({ notchSides: { left: "sessions", right: "notes", below: "sessions" } } as Partial<Settings>);
+    const p = await open("/assets/settings.html", "light");
+    await loaded(p);
+    await until("plugins: a row each", async () => (await p.evaluate(() => document.querySelectorAll("#plugins > .plugin").length)) === 20, () => "");
+    const closed = await p.evaluate(() => ({
+      filter: !document.querySelector<HTMLElement>("#plugin-filter")!.hidden,
+      count: document.querySelector("#plugin-filter [data-count]")!.textContent,
+      open: document.querySelectorAll(".plugin-body:not([hidden])").length,
+      height: document.querySelector("#plugins")!.getBoundingClientRect().height,
+    }));
+    check("plugins: the filter shows over many, with a count", closed.filter && closed.count === "20 plugins, 13 on", JSON.stringify(closed));
+    check("plugins: every row starts closed, a short line each", closed.open === 0 && closed.height < 20 * 64, JSON.stringify(closed));
+    await p.click('[data-plugin="tickets"] .plugin-toggle');
+    const opened = await p.evaluate(() => ({
+      expanded: document.querySelector('[data-plugin="tickets"] .plugin-toggle')!.getAttribute("aria-expanded"),
+      body: !document.querySelector<HTMLElement>('[data-plugin="tickets"] .plugin-body')!.hidden,
+      uses: document.querySelector('[data-plugin="tickets"] .plugin-uses')!.textContent,
+    }));
+    check("plugins: a row opens to what it uses and its hotkey", opened.expanded === "true" && opened.body && opened.uses === "Uses Example find tickets.", JSON.stringify(opened));
+    await p.click('[data-plugin="notes"] .switch');
+    await until("plugins: a switch saves, and its row stays open over the new list", async () => {
+      const s = await p.evaluate(() => ({ open: document.querySelector('[data-plugin="tickets"] .plugin-toggle')?.getAttribute("aria-expanded"), focus: (document.activeElement as HTMLElement)?.closest("[data-plugin]")?.getAttribute("data-plugin") }));
+      return plugins[0]!.enabled === false && s.open === "true" && s.focus === "notes";
+    }, () => plugins[0]);
+    await until("plugins: the side that opened it now says it's off", async () => (await p.evaluate(() => document.querySelector('[data-side="right"] option[value="notes"]')?.textContent)) === "Notes (off)", () => "");
+    await p.click('[data-plugin="notes"] .switch');
+    await until("plugins: and back on", () => plugins[0]!.enabled === true, () => plugins[0]);
+    await p.fill("#plugin-filter input", "tick");
+    const filtered = await p.evaluate(() => ({
+      shown: [...document.querySelectorAll<HTMLElement>("#plugins > .plugin")].filter((e) => !e.hidden).map((e) => e.dataset.plugin),
+      count: document.querySelector("#plugin-filter [data-count]")!.textContent,
+    }));
+    check("plugins: the filter narrows the list", filtered.shown.join() === "tickets" && filtered.count === "1 of 20", JSON.stringify(filtered));
+    await shot(p, "settings-plugins-filtered");
+    await p.fill("#plugin-filter input", "nothing like it");
+    check("plugins: no match says so", ((await p.evaluate(() => document.querySelector(".plugins-none")?.textContent)) ?? "").startsWith("No plugin matches"));
+    await p.fill("#plugin-filter input", "");
+    check("plugins: the broken one says why, without a row to open", await p.evaluate(() => !document.querySelector('[data-plugin="docs"] .plugin-toggle') && (document.querySelector('[data-plugin="docs"] .switch') as HTMLInputElement).disabled && (document.querySelector<HTMLElement>('[data-plugin="docs"] .plugin-error')?.offsetHeight ?? 0) > 0 && document.querySelector('[data-plugin="docs"] .plugin-error')!.textContent === "Can't be loaded: no default export"));
+
+    // The notch's sides as a picture: three tiles round the notch, each a real select.
+    const sides = await p.evaluate(() => {
+      const box = (s: string) => document.querySelector(s)!.getBoundingClientRect();
+      const notch = box(".notch-shape");
+      const left = box('[data-tile="left"]');
+      const right = box('[data-tile="right"]');
+      const below = box('[data-tile="below"]');
+      return {
+        values: [...document.querySelectorAll<HTMLSelectElement>("[data-side]")].map((s) => s.value).join(),
+        placed: left.right <= notch.left && right.left >= notch.right && below.top >= notch.bottom && Math.abs(below.left + below.width / 2 - (notch.left + notch.width / 2)) < 2,
+      };
+    });
+    check("sides: the tiles sit left of, right of and below the notch, showing what they open", sides.placed && sides.values === "sessions,notes,sessions", JSON.stringify(sides));
+    await p.focus('[data-side="below"]');
+    await Bun.sleep(300);
+    const lit = await p.evaluate(() => ({ way: getComputedStyle(document.querySelector('[data-approach="below"]')!).borderLeftColor, edge: getComputedStyle(document.querySelector(".notch-shape")!).borderBottomColor, other: getComputedStyle(document.querySelector('[data-approach="left"]')!).borderTopColor }));
+    check("sides: a focused tile lights its way in and the notch's edge", lit.way === lit.edge && lit.way !== lit.other, JSON.stringify(lit));
+    await p.selectOption('[data-side="below"]', "tickets");
+    await until("sides: a tile's choice is saved", () => (stored as unknown as { notchSides: Record<string, string> }).notchSides.below === "tickets");
+    await p.click('[data-plugin="weather"] .plugin-toggle');
+    await shot(p, "settings-plugins-light");
+    await p.setViewportSize({ width: 400, height: 900 });
+    check("plugins and sides: at 400px nothing is wider than the window", await p.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth));
+    await shot(p, "settings-plugins-narrow");
   }
 
   // ---------- screenshots of the settings page ----------
