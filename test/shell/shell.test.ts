@@ -49,7 +49,7 @@ describe("bundle", () => {
 
     const src = readFileSync(join(REPO, "shell", "src", "dock-preload.ts"), "utf8");
     expect(src.match(/exposeInMainWorld\(/g)).toHaveLength(1);
-    expect(src).toContain('contextBridge.exposeInMainWorld("cleatDock", {\n  setState: (state: unknown): void => {\n    ipcRenderer.send(DOCK_CHANNEL, state);\n  },\n');
+    expect(src).toContain('contextBridge.exposeInMainWorld("cleatDock", {\n  setState: (state: unknown, wings?: unknown): void => {\n    ipcRenderer.send(DOCK_CHANNEL, state, wings === true);\n  },\n');
     // One way out of the page: a send on the dock's channel. Two ways in: the chat's channel (D0042),
     // and what comes in is a session id or null, never the event or anything else the shell sent; and
     // the chat's hotkey (D0046), which hands the page nothing at all.
@@ -790,7 +790,7 @@ describe("the dock", () => {
     expect(handler).toContain("event.sender === dock.webContents");
     expect(handler).toContain("frame.parent === null");
     expect(handler).toContain("acceptedState(");
-    expect(handler).toContain("if (state) setDockState(state);");
+    expect(handler).toContain("if (state) setDockState(state, wings === true);");
   });
 
   test("main.ts: a page that fails to load, a 404 or a crashed page hides the dock; 'Show dock' is in the tray", () => {

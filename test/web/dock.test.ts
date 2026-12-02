@@ -29,6 +29,7 @@ import {
   nextPeek,
   NOTCH_WING,
   onIsland,
+  showsWings,
   parseNotch,
   peekLabel,
   peekOver,
@@ -125,12 +126,13 @@ describe("the contract with the shell", () => {
     expect(dockSizes(notch)).toEqual(shellDockSizes(notch));
     for (const state of DOCK_STATES) {
       expect(islandRect(state, notch)).toEqual(shellIslandRect(state, { ...notch, x: 666.5 }));
+      expect(islandRect(state, notch, undefined, true)).toEqual(shellIslandRect(state, { ...notch, x: 666.5 }, undefined, true));
       expect(dockSizes(notch)[state].width).toBeLessThanOrEqual(DOCK_WINDOW.width);
       expect(dockSizes(notch)[state].height).toBeLessThanOrEqual(DOCK_WINDOW.height);
     }
   });
 
-  test("out of a notch: idle is the notch with nothing going on and the notch with its wings otherwise; peek below the notch's band; the notch is the idle handle", () => {
+  test("out of a notch: idle is the notch with nothing going on and the notch with its wings otherwise; peek below the notch's band; the handle is what is drawn (D0064)", () => {
     const notch = { width: 179, height: 38 };
     expect(islandSize("idle", { pill: 30, quiet: true }, notch)).toEqual(notch);
     expect(islandSize("idle", { pill: 30 }, notch)).toEqual({ width: 179 + 2 * NOTCH_WING, height: 38 });
@@ -138,8 +140,20 @@ describe("the contract with the shell", () => {
     expect(islandSize("open", { panel: 0 }, notch)).toEqual({ width: 460, height: 78 });
     const wings = { width: 179 + 2 * NOTCH_WING, height: 38 };
     expect(onIsland("idle", wings, 0, 20, notch)).toBe(true);
-    // On a wing: over the menu bar, where the shell lets the mouse through, so not the island.
-    expect(onIsland("idle", wings, 89.5 + NOTCH_WING / 2, 20, notch)).toBe(false);
+    // On a wing while it shows (something running): the island, as the shell takes the mouse there too.
+    expect(onIsland("idle", wings, 89.5 + NOTCH_WING / 2, 20, notch)).toBe(true);
+    expect(onIsland("idle", wings, -89.5 - NOTCH_WING / 2, 20, notch)).toBe(true);
+    expect(onIsland("idle", wings, 89.5 + NOTCH_WING + 1, 20, notch)).toBe(false);
+    // Nothing going on: the notch alone is drawn, and beside it is the menu bar's.
+    expect(onIsland("idle", notch, 89.5 + NOTCH_WING / 2, 20, notch)).toBe(false);
+    expect(onIsland("idle", notch, 0, 20, notch)).toBe(true);
+    // The wings show in idle with something going on, and only beside a notch.
+    expect(showsWings("idle", notch, false)).toBe(true);
+    expect(showsWings("idle", notch, true)).toBe(false);
+    expect(showsWings("peek", notch, false)).toBe(false);
+    expect(showsWings("idle", null, false)).toBe(false);
+    expect(islandRect("idle", notch, undefined, true).width).toBe(islandSize("idle", { pill: 30 }, notch).width);
+    expect(islandRect("idle", notch, undefined, false).width).toBe(islandSize("idle", { pill: 30, quiet: true }, notch).width);
     expect(onIsland("peek", { width: 380, height: 78 }, 0, 70, notch)).toBe(true);
   });
 

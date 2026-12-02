@@ -69,6 +69,7 @@ import {
   savedWorkspace,
   saveSession,
   saveWorkspace,
+  showsWings,
   sideTab,
   stepSession,
 } from "./dock-state.js";
@@ -343,15 +344,20 @@ let told = null;
 /** The size the island is drawn at now (or is on its way to). */
 let drawn = { width: 0, height: 0 };
 
+/** Whether the idle pill shows its wings beside the notch now (D0064). */
+const wings = (s = state) => showsWings(s, NOTCH, els.pill.dataset.tone === "none");
+
 /**
  * Tells the shell the state, at once, growing or shrinking: its window never changes, it only needs
- * to know where the island is for the mouse.
+ * to know where the island is for the mouse, the wings beside the notch included (D0064).
  */
 function tellShell(next) {
-  if (told === next) return;
-  told = next;
+  const wide = wings(next);
+  const key = `${next}:${wide}`;
+  if (told === key) return;
+  told = key;
   try {
-    window.cleatDock?.setState(next);
+    window.cleatDock?.setState(next, wide);
   } catch {
     // No bridge worth the name: the page works the same without it.
   }
@@ -507,6 +513,8 @@ function renderPill(quiet = false) {
   // With nothing going on the sliver is shorter still.
   els.pill.style.height = `${islandSize("idle", { quiet: pill.tone === "none" }, NOTCH).height}px`;
   resize();
+  // The wings came or went: the shell takes the mouse on them, or no more (D0064).
+  tellShell(state);
 }
 
 // ---------- peek ----------
@@ -1421,7 +1429,7 @@ function track(e) {
   const on = over(e.clientX, e.clientY);
   const at = spot(e.clientX, e.clientY);
   if (!on) outside = { ...at, time: performance.now() };
-  else if (!wasOn) side = entrySide(outside && performance.now() - outside.time < ENTRY_FRESH_MS ? outside : null, at, islandRect(state, NOTCH, CHAT));
+  else if (!wasOn) side = entrySide(outside && performance.now() - outside.time < ENTRY_FRESH_MS ? outside : null, at, islandRect(state, NOTCH, CHAT, wings()));
   wasOn = on;
   return on;
 }
