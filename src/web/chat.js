@@ -43,6 +43,7 @@ import {
 import { resumeControl } from "./chat-resume.js";
 import { agentMark, agentName, agentOf, agentSvg, setAgentMark } from "./agent.js";
 import { renderMarkdown } from "./markdown.js";
+import { replyBox } from "./reply-box.js";
 import { answersList, questionDecidedLabel, questionForm, questionsOf } from "./questions.js";
 import { commandK, MAC } from "./keys.js";
 import { guide, tip } from "./shortcuts.js";
@@ -79,6 +80,19 @@ const els = {
   confirmOk: $("confirm-ok"),
   main: document.querySelector(".main"),
 };
+
+/** The box's pictures and its queue (reply-box.js, D0066). */
+const box = replyBox({
+  form: els.reply,
+  text: els.text,
+  session: (id) => sessions.get(id),
+  changed: () => {
+    if (stick) follow();
+  },
+  sent: (id) => {
+    if (id === selected) stick = true;
+  },
+});
 const resume = resumeControl(document);
 els.meta.append(resume.el);
 
@@ -1051,6 +1065,8 @@ els.stop.addEventListener("click", async () => {
   const id = selected;
   if (!id || stopping) return;
   stopping = id;
+  // What was queued waits for the person: Stop means stop.
+  box.pause(id, "stopped");
   renderHead();
   await run("stop", id, "stop");
   stopping = null;
@@ -1122,7 +1138,8 @@ function renderReply() {
   const session = selected ? sessions.get(selected) : undefined;
   els.reply.hidden = !session;
   const state = replyState(session);
-  const enabled = state.enabled && !sending;
+  // Mid-turn the box stays on: what is sent then is queued.
+  const enabled = (state.enabled || state.queues === true) && !sending;
   if (!enabled && document.activeElement === els.text) wantFocus = true;
   els.text.disabled = !enabled;
   if (!sending && openElsewhere === selected && selected) {
@@ -1143,35 +1160,46 @@ function renderReply() {
   }
 }
 
-/** Sends the typed reply. `force`: even though the session looks open in a terminal ("Send anyway"). */
+/**
+ * Sends the typed reply, pictures and all. Mid-turn, or behind replies already queued, it is queued
+ * instead (reply-box.js, D0066). `force`: even though the session looks open in a terminal ("Send anyway").
+ */
 async function send(force = false) {
   const id = selected;
-  const prompt = els.text.value;
-  if (!id || sending || !prompt.trim() || !replyState(sessions.get(id)).enabled) return;
+  const state = replyState(id ? sessions.get(id) : undefined);
+  if (!id || sending || !els.text.value.trim() || !(state.enabled || state.queues)) return;
   sending = true;
   replyError = "";
   openElsewhere = null;
   wantFocus = true;
   renderReply();
   try {
-    const res = await fetch(`/api/sessions/${encodeURIComponent(id)}/messages`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(force ? { prompt, force: true } : { prompt }),
-    });
-    if (!res.ok) {
-      const error = await errorText(res);
-      // The typed text stays in the box for "Send anyway".
-      if (isOpenInTerminal(res.status, error)) {
-        openElsewhere = id;
-        return;
+    // Waits for pictures still uploading.
+    const { prompt, images } = await box.read();
+    const queue = !force && (state.queues === true || (box.queued(id) > 0 && !box.paused(id)));
+    if (queue) box.enqueue(id, { prompt, images });
+    else {
+      const body = { prompt, ...(images.length ? { images } : {}), ...(force ? { force: true } : {}) };
+      const res = await fetch(`/api/sessions/${encodeURIComponent(id)}/messages`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      if (!res.ok) {
+        const error = await errorText(res);
+        // The typed text stays in the box for "Send anyway".
+        if (isOpenInTerminal(res.status, error)) {
+          openElsewhere = id;
+          return;
+        }
+        throw new Error(error);
       }
-      throw new Error(error);
     }
     // The reply itself arrives as a user event on the WebSocket, like everything else in the stream.
     typed.delete(id);
     if (selected === id) {
       els.text.value = "";
+      box.clear();
       grow();
       stick = true;
     }
@@ -1213,6 +1241,7 @@ function select(id, push = false, reveal = true) {
   }
   if (selected) crossFade();
   selected = id;
+  box.show(id);
   // A session chosen in a folded group (from the search, or a link) unfolds its group.
   const workspace = id ? sessions.get(id)?.workspace : undefined;
   if (reveal && workspace !== undefined) {
@@ -1283,6 +1312,7 @@ function onMessage(message) {
       const session = message.session;
       if (!session?.id) break;
       sessions.set(session.id, session);
+      box.update(session);
       if (!selected) selectWanted(wanted());
       renderSidebar();
       if (session.id === selected) {
@@ -1296,6 +1326,7 @@ function onMessage(message) {
       if (!sessions.delete(id)) break;
       streamed.delete(id);
       typed.delete(id);
+      box.forget(id);
       if (id === selected) {
         const next = pickFor(null);
         if (!EMBED) history.replaceState(null, "", next ? `/?session=${encodeURIComponent(next)}` : "/");

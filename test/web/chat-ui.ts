@@ -304,6 +304,53 @@ try {
   check(await page.evaluate(() => document.activeElement?.id === "reply-text"), "and has the focus back");
   check((await page.locator(".msg.user").count()) === 2 && (await page.locator(".msg.assistant").count()) === 2, "each message is on the page once");
 
+  // ---- a picture pasted into the reply, and replies queued while a turn runs (D0066) ----
+  {
+    const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+    await box.click();
+    await box.fill("look at");
+    await page.evaluate((b64: string) => {
+      const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+      const data = new DataTransfer();
+      data.items.add(new File([bytes], "shot.png", { type: "image/png" }));
+      document.getElementById("reply-text")!.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+    }, png);
+    await page.locator(".reply-pictures .chip:not([data-state])").waitFor();
+    check((await box.inputValue()) === "look at [Image #1] " && (await page.locator(".reply-pictures .chip-label").textContent()) === "Image 1", "a pasted picture puts [Image #1] at the caret, and its chip above the box");
+    await box.press("Enter");
+    await page.locator(".msg.user .msg-image").waitFor();
+    check((await page.locator(".reply-pictures").isHidden()) && (await box.inputValue()) === "", "sent, the picture is in the message, and the box and its tray are empty");
+    await page.locator(".msg.assistant:not(.streaming)").nth(2).waitFor();
+
+    await page.locator("#status", { hasText: "idle" }).waitFor();
+    await box.fill("please count slowly");
+    await box.press("Enter");
+    await page.locator("#status", { hasText: "working" }).waitFor();
+    check(!(await box.isDisabled()), "while the turn runs the box stays on");
+    await box.fill("queued after the count");
+    await box.press("Enter");
+    await page.locator(".queue .queued", { hasText: "queued after the count" }).waitFor();
+    check((await box.inputValue()) === "" && (await page.locator(".msg.user .user-text", { hasText: "queued after the count" }).count()) === 0, "Enter mid-turn queues the reply: a row above the box, not yet in the stream");
+    await page.locator(".msg.user .user-text", { hasText: "queued after the count" }).waitFor({ timeout: 30_000 });
+    check((await page.locator(".queue .queued").count()) === 0, "when the turn ends, the queued reply goes in by itself");
+    await page.locator(".msg.assistant:not(.streaming)", { hasText: "You said: queued after the count" }).waitFor();
+
+    await page.locator("#status", { hasText: "idle" }).waitFor();
+    await box.fill("please count slowly");
+    await box.press("Enter");
+    await page.locator("#status", { hasText: "working" }).waitFor();
+    await box.fill("held after stop");
+    await box.press("Enter");
+    await page.locator(".queue .queued", { hasText: "held after stop" }).waitFor();
+    await page.locator("#stop").click();
+    await page.locator(".queue .queued-send", { hasText: "Send now" }).waitFor();
+    check((await page.locator(".queue-note").textContent()) === "Paused after Stop." && (await page.locator(".msg.user .user-text", { hasText: "held after stop" }).count()) === 0, "Stop pauses the queue: nothing goes in, and its first row offers Send now");
+    await page.locator(".queue .queued-send").click();
+    await page.locator(".msg.user .user-text", { hasText: "held after stop" }).waitFor();
+    check((await page.locator(".queue .queued").count()) === 0, "Send now sends it");
+    await page.locator(".msg.assistant:not(.streaming)", { hasText: "You said: held after stop" }).waitFor();
+  }
+
   check(await page.locator("#head .resume").isVisible(), "a session with a Claude Code session id offers 'Continue in terminal'");
 
   // ---- a session from the terminal: its mark, a turn arriving from it, Send anyway, Continue in terminal ----
@@ -397,7 +444,7 @@ try {
   await page.locator('.session[aria-current="true"] .dot[data-status="waiting_approval"]').waitFor();
   check((await colour('.session[aria-current="true"] .dot', "background-color")) === warn, "the sidebar dot of a session waiting for approval is amber");
   check((await colour(".approval", "border-left-color")) === warn, "and the open card is accented in the same amber");
-  check((await page.locator("#status").textContent()) === "waiting for approval" && (await page.locator("#reply-text").isDisabled()), "the head says it waits, and the reply box is off");
+  check((await page.locator("#status").textContent()) === "waiting for approval" && !(await page.locator("#reply-text").isDisabled()), "the head says it waits, and the reply box stays on to queue a reply");
   await shot("chat-approval-open-light");
   await page.emulateMedia({ colorScheme: "dark" });
   await shot("chat-approval-open-dark");

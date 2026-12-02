@@ -25,7 +25,7 @@ declare module "*/web/chat-format.js" {
   export function byActivity<T extends SessionLike>(sessions: Iterable<T>): T[];
   export function pickSession(sessions: SessionLike[], wanted: string | null): string | null;
   export function statusLabel(status: string): string;
-  export function replyState(session: (SessionLike & { terminalTurn?: boolean }) | undefined): { enabled: boolean; hint: string };
+  export function replyState(session: (SessionLike & { terminalTurn?: boolean }) | undefined): { enabled: boolean; queues?: boolean; hint: string };
   export function sessionStatus(session: { status: string; terminalTurn?: boolean } | undefined): string;
   export const TERMINAL_MARK_TITLE: string;
   export function startedInTerminal(session: { source?: string } | undefined): boolean;

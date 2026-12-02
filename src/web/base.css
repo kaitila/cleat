@@ -617,6 +617,66 @@ button:disabled, .button[aria-disabled="true"] { opacity: 0.5; cursor: default; 
   .select option:disabled { color: var(--muted); cursor: default; }
 }
 
+/* ---------- chip: a picture's thumbnail and its number, or a long paste's page and its size ----------
+   In the pop-up's text (composer.js) and in the reply box's tray (reply-box.js). It sits on the line like a word, pops in on the bouncy spring, and goes as one piece. */
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  height: calc(var(--text-l) * var(--leading) - var(--space-1));
+  margin: 0 var(--hairline);
+  padding: 0 var(--space-2) 0 var(--space-1);
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--radius-xs);
+  background: var(--surface);
+  color: var(--text);
+  font-size: var(--text-s);
+  line-height: 1;
+  letter-spacing: normal;
+  vertical-align: text-bottom;
+  white-space: nowrap;
+  user-select: none;
+  cursor: default;
+  transform-origin: 50% 70%;
+  animation: chip-in var(--dur-bouncy) var(--ease-bouncy) backwards, fade-in var(--dur-fade) var(--ease) backwards;
+  transition: background-color var(--motion) var(--ease), border-color var(--motion) var(--ease);
+}
+.chip:hover { background: var(--hover); border-color: var(--line-strong); }
+.chip[data-kind="paste"] { cursor: pointer; }
+.chip .tool-icon { color: var(--muted); }
+.chip-thumb {
+  height: calc(var(--text-l) * var(--leading) - var(--space-2));
+  width: auto;
+  max-width: calc(var(--control) * 2);
+  border-radius: var(--radius-xs);
+  object-fit: cover;
+  transition: opacity var(--motion) var(--ease);
+}
+/* While a picture goes up to the runner it breathes; one that didn't make it is marked. */
+.chip[data-state="uploading"] .chip-thumb { animation: uploading var(--dur-sweep) var(--ease) infinite; }
+.chip[data-state="failed"] { border-color: var(--danger); color: var(--danger); }
+/* Its ×, under the pointer only: the chip goes, and the caret stays where it stood. */
+.chip-remove {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--space-4);
+  height: var(--space-4);
+  margin-right: calc(var(--space-1) * -1);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--muted);
+  font-size: var(--text-s);
+  line-height: 1;
+  cursor: pointer;
+}
+.chip:hover .chip-remove { display: inline-flex; }
+.chip-remove:hover { background: var(--hover); color: var(--text); }
+@keyframes chip-in { from { transform: scale(0.6); } }
+@keyframes uploading { 50% { opacity: 0.45; } }
+
 /* ---------- card: a frosted panel ---------- */
 .card { min-width: 0; border-radius: var(--radius); }
 .card:not(.glass, .glass-float) { background: var(--surface); box-shadow: var(--glass-edge); }

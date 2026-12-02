@@ -66,12 +66,13 @@ describe("served by the runner", () => {
 
   test("every module chat.js imports is one the runner serves", async () => {
     const imports = [...source("chat.js").matchAll(/from "\.\/([^"]+)"/g)].map((m) => m[1]!);
-    expect(imports).toEqual(["chat-format.js", "chat-manage.js", "chat-resume.js", "agent.js", "markdown.js", "questions.js", "keys.js", "shortcuts.js", "shortcuts-sheet.js", "tool-icons.js", "working.js"]);
+    expect(imports).toEqual(["chat-format.js", "chat-manage.js", "chat-resume.js", "agent.js", "markdown.js", "reply-box.js", "questions.js", "keys.js", "shortcuts.js", "shortcuts-sheet.js", "tool-icons.js", "working.js"]);
     expect([...source("working.js").matchAll(/from "\.\/([^"]+)"/g)].map((m) => m[1]!)).toEqual(["chat-format.js", "tool-icons.js"]);
     expect([...source("tool-icons.js").matchAll(/from "\.\/([^"]+)"/g)]).toEqual([]);
     expect([...source("chat-manage.js").matchAll(/from "\.\/([^"]+)"/g)].map((m) => m[1]!)).toEqual(["chat-format.js"]);
     expect([...source("chat-resume.js").matchAll(/from "\.\/([^"]+)"/g)].map((m) => m[1]!)).toEqual(["chat-format.js"]);
-    for (const file of imports) expect((await runner.get(`/assets/${file}`)).status).toBe(200);
+    expect([...source("reply-box.js").matchAll(/from "\.\/([^"]+)"/g)].map((m) => m[1]!)).toEqual(["composer.js"]);
+    for (const file of [...imports, "composer.js"]) expect((await runner.get(`/assets/${file}`)).status).toBe(200);
   });
 });
 
@@ -300,9 +301,12 @@ describe("the rest of the helpers", () => {
     expect(pickSession(list, "gone")).toBe("b");
     expect(pickSession([], "gone")).toBeNull();
   });
-  test("the reply box is off while a turn runs or waits for approval", () => {
+  test("while a turn runs or waits for approval a reply can't go in now, but is queued (D0066)", () => {
     expect(replyState(undefined).enabled).toBe(false);
-    expect(replyState(s("a", "", "running"))).toMatchObject({ enabled: false });
+    expect(replyState(undefined).queues).toBeFalsy();
+    expect(replyState(s("a", "", "running"))).toMatchObject({ enabled: false, queues: true });
+    expect(replyState(s("a", "", "waiting_approval"))).toMatchObject({ enabled: false, queues: true });
+    expect(replyState(s("a", "", "idle")).queues).toBeFalsy();
     expect(replyState(s("a", "", "running")).hint).not.toBe("");
     expect(replyState(s("a", "", "waiting_approval"))).toMatchObject({ enabled: false, hint: "Waiting for your answer above." });
     expect(replyState(s("a", "", "idle")).enabled).toBe(true);
