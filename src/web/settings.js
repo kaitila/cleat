@@ -305,6 +305,9 @@ function renderSides() {
       select.append(...options.map((o) => Object.assign(document.createElement("option"), { value: o.value, textContent: o.label })));
     }
     select.value = chosen ?? "sessions";
+    // A side that opens a plugin's tab is drawn a little stronger than one left on the sessions.
+    const tile = select.closest(".side-tile");
+    if (tile) tile.dataset.opens = select.value === "sessions" ? "sessions" : "plugin";
   }
 }
 
@@ -458,6 +461,7 @@ for (const button of document.querySelectorAll("[data-shortcut]")) {
 
 // The plugins (D0057): a switch and a hotkey each, saved on their own route (PUT /api/plugins/:id).
 const plugins = pluginSettings(document, $("plugins"), {
+  filter: $("plugin-filter"),
   mac: MAC,
   taken: () => GLOBAL.map((g) => state?.shell?.[g.key]),
   say: (text, tone) => showStatus(text, tone),
@@ -470,7 +474,19 @@ for (const select of document.querySelectorAll("[data-side]")) {
   select.addEventListener("change", () => {
     if (!state?.notchSides) return;
     state.notchSides[select.dataset.side] = select.value;
+    renderSides();
     void save();
+  });
+  // The whole tile picks (D0063): a click on it, away from its select, opens the select's list.
+  select.closest(".side-tile")?.addEventListener("click", (e) => {
+    if (select.disabled || select.contains(e.target)) return;
+    e.preventDefault();
+    select.focus();
+    try {
+      select.showPicker();
+    } catch {
+      // A browser that won't open it from here: the select has the focus, and the keys open it.
+    }
   });
 }
 $("reload-plugins").addEventListener("click", () => void plugins.reload());

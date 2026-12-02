@@ -224,7 +224,7 @@ export default {
 `live: true` searches as you type, 350 ms after the last key: only for a cheap search like this one. Without it a search runs when you press Enter, which is right for one that calls `ctx.tool`. A newer search aborts the one before (its `ctx.signal`). The built-in Calendar plugin (`plugins/calendar/plugin.ts`) is a view that calls an API directly, after a `login` (D0059).
 
 ## Turning plugins on, hotkeys, options
-In Settings → Plugins each plugin has a switch and a hotkey (record it, or Clear for none), and the line under its name says whether it is built in or yours, and which tools it uses. Settings refuses a plugin's hotkey that is one of Cleat's own three or another plugin's; set by hand in the file, Cleat's own win, then the first plugin (built-in ones first, then by id) that asks for the key. Both are saved into the config file, beside the plugin's `options`, which only the file sets:
+In Settings → Plugins each plugin is one row: its name, a line that says whether it is built in or yours and whether it is a tab, its hotkey if it has one, and its switch. Click the name to open the row: it lists the tools the plugin uses and has its hotkey (record it, or Clear for none). From six plugins on, a filter over the list finds one by its name, its id or a tool it uses (D0063). Settings refuses a plugin's hotkey that is one of Cleat's own three or another plugin's; set by hand in the file, Cleat's own win, then the first plugin (built-in ones first, then by id) that asks for the key. Both are saved into the config file, beside the plugin's `options`, which only the file sets:
 
 ```json
 {
@@ -239,7 +239,7 @@ In Settings → Plugins each plugin has a switch and a hotkey (record it, or Cle
 `hotkey: null` means none; left out, the plugin's own. The ids are checked when the config is read: a bad one stops the runner from starting, with the reason.
 
 ### What each side of the notch opens
-Settings → Plugins, **When the pointer enters the notch**: pick what opens when you come in from the left, from the right and from below, Sessions or any plugin that is on (D0060). It works the same on the pill, without a notch. Each is Sessions until you change it, and a change applies at once. In the config file:
+Settings → Plugins, **When the pointer enters the notch**: pick what opens when you come in from the left, from the right and from below, Sessions or any plugin that is on (D0060). It is drawn as the top of your screen with the notch in it and a tile on each side; click a tile to choose, and the way in it stands for lights up (D0063). It works the same on the pill, without a notch. Each is Sessions until you change it, and a change applies at once. In the config file:
 
 ```json
 { "notchSides": { "left": "calendar", "right": "crm", "below": "sessions" } }

@@ -1,9 +1,14 @@
-// The Settings page's Plugins section (D0057): each plugin the runner found, with its switch and its
-// hotkey, saved with PUT /api/plugins/:id; Reload reads the plugin files again (POST /api/plugins/reload).
-// A plugin's title, tools and error are text from its file: set as text, never as markup.
+// The Settings page's Plugins section (D0057, D0063): each plugin the runner found as one compact row
+// (its name, a short line, its hotkey if it has one, and its switch) that opens to its own settings:
+// what it may call and its hotkey. From a handful of plugins on, a filter shows over the list, so many
+// plugins stay a short list of names. Saved with PUT /api/plugins/:id; Reload reads the plugin files
+// again (POST /api/plugins/reload). A plugin's title, tools and error are text from its file: set as
+// text, never as markup.
 import { keycaps, recordKey } from "./settings-model.js";
 
 const TOOL_WORDS = /^mcp__claude_ai_(.+?)__(.+)$/;
+/** From this many plugins on, the filter shows over the list. */
+export const FILTER_FROM = 6;
 
 /** A tool's full name in words: mcp__claude_ai_Google_Calendar__list_events is "Google Calendar list events". */
 export function toolWords(tool) {
@@ -11,11 +16,31 @@ export function toolWords(tool) {
   return m ? `${m[1].replace(/_/g, " ")} ${m[2].replace(/[_-]/g, " ")}` : tool;
 }
 
-/** The line under a plugin's name: built in or the person's own, and what it may call; or why it can't load. */
+/** The short line under a plugin's name in its row: built in or the person's own, and whether it is a tab; or why it can't load. */
 export function pluginLine(p) {
   if (p.error) return `Can't be loaded: ${p.error}`;
   const kind = p.builtIn ? "Built in" : "Yours";
-  return p.tools.length ? `${kind} · uses ${p.tools.map(toolWords).join(", ")}` : kind;
+  return p.view || p.search ? `${kind} · a tab in the dock` : kind;
+}
+
+/** What a plugin may call, in words, for its opened row; "" when nothing. */
+export function pluginUses(p) {
+  return p.tools?.length ? `Uses ${p.tools.map(toolWords).join(", ")}.` : "Calls no tools.";
+}
+
+/** Whether a plugin answers the filter: every word of it is in its title, its id or what it uses. */
+export function matchesFilter(p, query) {
+  const words = String(query ?? "").toLowerCase().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return true;
+  const text = [p.title, p.id, ...(p.tools ?? []).map(toolWords)].join(" ").toLowerCase();
+  return words.every((w) => text.includes(w));
+}
+
+/** The count beside the filter: "12 plugins, 9 on", or "3 of 12" while it filters. */
+export function pluginCount(plugins, shown) {
+  if (shown < plugins.length) return `${shown} of ${plugins.length}`;
+  const on = plugins.filter((p) => p.enabled && !p.error).length;
+  return `${plugins.length} plugin${plugins.length === 1 ? "" : "s"}, ${on} on`;
 }
 
 /**
@@ -30,13 +55,18 @@ export function sideOptions(plugins, chosen) {
 }
 
 /**
- * The section: `list` (the <div class="card"> rows go in), `mac` for the keycaps, `taken()` the
- * shell's own hotkeys (a plugin's may not be one of them), `say(text, tone)` the page's status line,
- * `onPlugins(plugins)` is told each new list.
+ * The section: `list` (the <div> the rows go in), `filter` (the bar with the filter's input and its
+ * count, shown from FILTER_FROM plugins on; optional), `mac` for the keycaps, `taken()` the shell's own
+ * hotkeys (a plugin's may not be one of them), `say(text, tone)` the page's status line, `onPlugins(plugins)`
+ * is told each new list.
  */
-export function pluginSettings(doc, list, { mac, taken, say, onPlugins = () => {} }) {
+export function pluginSettings(doc, list, { filter = null, mac, taken, say, onPlugins = () => {} }) {
   let plugins = [];
   let recording = null;
+  /** The plugins whose rows are open; kept over a new list. */
+  const open = new Set();
+  const query = filter?.querySelector("input");
+  const counter = filter?.querySelector("[data-count]");
   const h = (tag, className, text) => {
     const el = doc.createElement(tag);
     if (className) el.className = className;
@@ -63,32 +93,21 @@ export function pluginSettings(doc, list, { mac, taken, say, onPlugins = () => {
     else into.replaceChildren(...keys.map((k) => h("kbd", "", k)));
   }
 
-  function row(p) {
-    const item = h("div", "plugin-setting");
-    const toggle = h("label", "setting");
-    const text = h("span", "setting-text");
-    text.append(h("span", "strong", p.title), h("span", p.error ? "field-error small" : "muted small", pluginLine(p)));
-    const sw = h("input", "switch");
-    sw.type = "checkbox";
-    sw.setAttribute("role", "switch");
-    sw.setAttribute("aria-label", `${p.title} on`);
-    sw.checked = p.enabled;
-    sw.disabled = Boolean(p.error);
-    sw.addEventListener("change", () => void put(p.id, { enabled: sw.checked }));
-    toggle.append(text, sw);
-    item.append(toggle);
-    if (p.error) return item;
+  /** The hotkey's row inside an opened plugin: its keycaps on a button that records new ones, and Clear. */
+  function hotkeyRow(p) {
     const keys = h("div", "setting");
     const name = h("span", "setting-text");
     name.append(h("span", "", "Hotkey"), h("span", "muted small", "Opens the dock on its tab"));
     const button = h("button", "shortcut quiet");
     button.type = "button";
+    button.dataset.focus = "hotkey";
     button.setAttribute("aria-label", `${p.title} hotkey`);
     const shown = h("span", "keycaps");
     button.append(shown);
     caps(shown, p.hotkey);
     const clear = h("button", "quiet small", "Clear");
     clear.type = "button";
+    clear.dataset.focus = "clear";
     clear.hidden = !p.hotkey;
     clear.addEventListener("click", () => void put(p.id, { hotkey: null }));
     const error = h("p", "field-error small");
@@ -132,22 +151,114 @@ export function pluginSettings(doc, list, { mac, taken, say, onPlugins = () => {
     const controls = h("span", "plugin-keys");
     controls.append(button, clear);
     keys.append(name, controls);
-    item.append(keys, error);
+    return [keys, error];
+  }
+
+  /**
+   * One plugin: a head that opens and closes it (its name, its line, the chevron) beside its hotkey
+   * and its switch, and a body with what it uses and its hotkey's row. One that can't load has only
+   * its head, saying why, and its switch off.
+   */
+  function row(p, i) {
+    const item = h("div", "plugin");
+    item.dataset.plugin = p.id;
+    const head = h("div", "setting plugin-head");
+    const text = h("span", "setting-text");
+    text.append(h("span", "strong plugin-name", p.title), h("span", p.error ? "plugin-error small" : "muted small", pluginLine(p)));
+    const end = h("span", "plugin-end");
+    if (p.hotkey && !p.error) {
+      const shortcut = h("span", "keycaps plugin-hotkey");
+      shortcut.setAttribute("aria-hidden", "true");
+      caps(shortcut, p.hotkey);
+      end.append(shortcut);
+    }
+    const sw = h("input", "switch");
+    sw.type = "checkbox";
+    sw.dataset.focus = "switch";
+    sw.setAttribute("role", "switch");
+    sw.setAttribute("aria-label", `${p.title} on`);
+    sw.checked = p.enabled && !p.error;
+    sw.disabled = Boolean(p.error);
+    sw.addEventListener("change", () => void put(p.id, { enabled: sw.checked }));
+    end.append(sw);
+    if (p.error) {
+      const lead = h("span", "plugin-lead");
+      lead.append(h("span", "plugin-chevron-space"), text);
+      head.append(lead, end);
+      item.append(head);
+      return item;
+    }
+    const body = h("div", "plugin-body");
+    body.id = `plugin-body-${i}`;
+    const toggle = h("button", "plugin-toggle");
+    toggle.type = "button";
+    toggle.dataset.focus = "toggle";
+    toggle.setAttribute("aria-controls", body.id);
+    toggle.append(h("span", "plugin-chevron"), text);
+    const shut = () => {
+      const isOpen = open.has(p.id);
+      toggle.setAttribute("aria-expanded", String(isOpen));
+      item.dataset.open = String(isOpen);
+      body.hidden = !isOpen;
+    };
+    toggle.addEventListener("click", () => {
+      if (open.has(p.id)) open.delete(p.id);
+      else open.add(p.id);
+      shut();
+    });
+    body.append(h("p", "muted small plugin-uses", pluginUses(p)), ...hotkeyRow(p));
+    shut();
+    head.append(toggle, end);
+    item.append(head, body);
     return item;
   }
 
+  /** Shows the rows the filter lets through, the count, and a line when none is left. */
+  function applyFilter() {
+    const q = query?.value ?? "";
+    let shown = 0;
+    for (const el of list.querySelectorAll(":scope > .plugin")) {
+      const p = plugins.find((o) => o.id === el.dataset.plugin);
+      el.hidden = !p || !matchesFilter(p, q);
+      if (!el.hidden) shown++;
+    }
+    let none = list.querySelector(":scope > .plugins-none");
+    if (shown === 0 && plugins.length > 0) {
+      if (!none) list.append((none = h("p", "empty muted small plugins-none")));
+      none.textContent = `No plugin matches “${q.trim()}”.`;
+    } else none?.remove();
+    if (counter) counter.textContent = plugins.length ? pluginCount(plugins, shown) : "";
+  }
+
   function render() {
+    // A new list (a switch turned, a hotkey saved, a reload) keeps the focus on the same control.
+    const active = doc.activeElement;
+    const was = list.contains(active) ? { id: active.closest("[data-plugin]")?.dataset.plugin, key: active.dataset?.focus } : null;
     list.replaceChildren();
+    if (filter) filter.hidden = plugins.length < FILTER_FROM;
     if (plugins.length === 0) {
       list.append(h("p", "empty muted small", "No plugins found."));
+      if (counter) counter.textContent = "";
       return;
     }
-    for (const p of plugins) {
-      const el = row(p);
-      el.dataset.plugin = p.id;
-      list.append(el);
+    plugins.forEach((p, i) => list.append(row(p, i)));
+    for (const id of open) if (!plugins.some((p) => p.id === id)) open.delete(id);
+    applyFilter();
+    if (was?.id && was.key) {
+      const again = [...list.querySelectorAll("[data-plugin]")].find((el) => el.dataset.plugin === was.id)?.querySelector(`[data-focus="${was.key}"]`);
+      again?.focus();
     }
   }
+
+  query?.addEventListener("input", applyFilter);
+  // Esc in a filter that has text empties it, rather than leaving the page's focus.
+  query?.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && query.value) {
+      e.preventDefault();
+      query.value = "";
+      applyFilter();
+    }
+  });
 
   function set(next) {
     plugins = Array.isArray(next) ? next : [];
