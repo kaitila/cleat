@@ -839,6 +839,8 @@ function snipEvents(): void {
 
 /** The state the page last reported through setState. Null until it has: not loaded yet, failed, crashed, reloading. */
 let dockState: DockState | null = null;
+/** Whether the page last said its idle pill shows its wings beside the notch (D0064): then they take the mouse too. */
+let dockWings = false;
 /** True while the dock's page is loaded and its window shown. */
 let dockLoaded = false;
 let dockLoading: Promise<void> | null = null;
@@ -964,8 +966,8 @@ function watchDockMouse(): number {
   const cursor = dockCursor();
   // A page that has reported nothing, or a window that is not shown, takes nothing.
   const state = dockLoaded ? dockState : null;
-  setDockMouse(win, takesMouse(bounds, state, cursor, dockNotch, dockChat));
-  return watchMs(bounds, state, cursor, dockNotch, dockChat);
+  setDockMouse(win, takesMouse(bounds, state, cursor, dockNotch, dockChat, dockWings));
+  return watchMs(bounds, state, cursor, dockNotch, dockChat, dockWings);
 }
 
 /** Looks at the cursor now and again after a while, for as long as the shell runs. */
@@ -983,6 +985,7 @@ function watchDockMouseLoop(): void {
 /** The page is gone or starting over: no state, so the window lets the mouse through until the page reports one. */
 function forgetDockState(): void {
   dockState = null;
+  dockWings = false;
   const win = dock;
   if (!win || win.isDestroyed()) return;
   fitOpaqueDock();
@@ -1035,10 +1038,11 @@ function giveKeyboardBack(win: BrowserWindow): void {
 }
 
 /** Takes the page's state: where the island is for the mouse, and the keyboard only in "open". The window stays as it is. */
-function setDockState(state: DockState): void {
+function setDockState(state: DockState, wings = false): void {
   const win = dock;
   if (!win || win.isDestroyed()) return;
   dockState = state;
+  dockWings = wings;
   const focusable = dockFocusable(state);
   // Closing with the keyboard in it: the keyboard goes back to the window below. On a Mac once the
   // dock can't take it any more, through the sink (giveKeyboardBack), so the island stays on the screen.
@@ -1188,11 +1192,11 @@ function showDock(): Promise<void> {
 }
 
 /** The page's setState, through the preload's bridge. Taken only from the dock's own main frame on the runner's origin. */
-function onDockState(event: Electron.IpcMainEvent, value: unknown): void {
+function onDockState(event: Electron.IpcMainEvent, value: unknown, wings?: unknown): void {
   const frame = event.senderFrame;
   const fromDock = dock !== null && !dock.isDestroyed() && event.sender === dock.webContents;
   const state = acceptedState({ fromDock, mainFrame: frame !== null && frame.parent === null, url: frame?.url ?? null }, settings.runnerUrl, value);
-  if (state) setDockState(state);
+  if (state) setDockState(state, wings === true);
 }
 
 /** Listens for the page's setState and for the displays changing, and starts watching the cursor. */

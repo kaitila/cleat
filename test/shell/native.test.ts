@@ -11,8 +11,8 @@ import type { Area } from "../../shell/src/geometry";
 const SMALL = DOCK_SIZES.open;
 const dockBounds = (area: Area) => placeFor(area, SMALL);
 const dockSizes = (notch: Pick<Notch, "width" | "height"> | null) => sizesFor(notch, SMALL);
-const islandRect = (state: Parameters<typeof rectFor>[0], notch: Notch | null = null) => rectFor(state, notch, SMALL);
-const takesMouse = (win: Area, state: Parameters<typeof mouseFor>[1], cursor: { x: number; y: number }, notch: Notch | null = null) => mouseFor(win, state, cursor, notch, SMALL);
+const islandRect = (state: Parameters<typeof rectFor>[0], notch: Notch | null = null, _chat?: undefined, wings = false) => rectFor(state, notch, SMALL, wings);
+const takesMouse = (win: Area, state: Parameters<typeof mouseFor>[1], cursor: { x: number; y: number }, notch: Notch | null = null, _chat?: undefined, wings = false) => mouseFor(win, state, cursor, notch, SMALL, wings);
 import { autostartEntry, autostartFile, LAUNCH_AGENT, launchAgentFile, launchAgentPlist } from "../../shell/src/login";
 import {
   ACRYLIC_BUILD, CLEAR, defaultHotkeys, dockArea, dockNotchOf, NOTCH_PROBE, STAND_IN_NOTCH_HEIGHT, STAND_IN_NOTCH_WIDTH, parseNotch, materialOptions, windowMaterial, windowsBuild, dockTransparent, hasAppIndicator, isGnome, linuxNotices, linuxOzone, opaqueDockBounds, parseLocalRunner,
@@ -162,6 +162,13 @@ describe("the dock per OS", () => {
     // On the notch: taken. On a wing, over the menu bar: let through to the menu.
     expect(takesMouse(win, "idle", { x: 756, y: 10 }, notch)).toBe(true);
     expect(takesMouse(win, "idle", { x: 666 - NOTCH_WING / 2, y: 10 }, notch)).toBe(false);
+    // With something going on the wings are drawn (D0064): hovering either takes the mouse, as the notch does.
+    expect(takesMouse(win, "idle", { x: 666 - NOTCH_WING / 2, y: 10 }, notch, undefined, true)).toBe(true);
+    expect(takesMouse(win, "idle", { x: 666 + 179 + NOTCH_WING / 2, y: 10 }, notch, undefined, true)).toBe(true);
+    expect(takesMouse(win, "idle", { x: 666 - NOTCH_WING - 2, y: 10 }, notch, undefined, true)).toBe(false);
+    expect(islandRect("idle", notch, undefined, true)).toEqual({ x: (460 - 179 - 2 * NOTCH_WING) / 2, y: 0, width: 179 + 2 * NOTCH_WING, height: 38 });
+    // Only idle's rectangle grows with the wings.
+    expect(islandRect("peek", notch, undefined, true)).toEqual(islandRect("peek", notch));
     expect(takesMouse(win, "peek", { x: 756, y: 60 }, notch)).toBe(true);
   });
 
