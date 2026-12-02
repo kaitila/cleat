@@ -302,7 +302,7 @@ try {
   check("dock and startup show their switches", shown.dock && !shown.login);
   check("About shows the version and the port", shown.version === "0.1.0" && shown.port === String(server.port), JSON.stringify(shown));
   check("nothing is wider than the window", !shown.overflow);
-  await until("each workspace says whether its folder exists", async () => (await page.evaluate(() => [...document.querySelectorAll(".exists")].map((e) => e.textContent).join())) === "Found,Not found", () => "");
+  await until("each workspace says whether its folder exists", async () => (await page.evaluate(() => [...document.querySelectorAll(".exists")].map((e) => e.textContent).join())) === ",Not found", () => "");
 
   // ---------- every setting round-trips ----------
   await page.click('label.theme:has(input[value="dark"])');
@@ -348,7 +348,7 @@ try {
   await page.fill(".workspace:nth-child(2) .path", join(dir, "beta"));
   await page.keyboard.press("Enter");
   await until("Workspaces: a folder is saved on Enter", () => stored.workspaces[1]?.path === join(dir, "beta"));
-  await until("the folder check follows the new path", async () => (await page.evaluate(() => document.querySelectorAll(".exists")[1]!.textContent)) === "Found", () => "");
+  await until("the folder check follows the new path (found says nothing)", async () => (await page.evaluate(() => (document.querySelectorAll(".exists")[1] as HTMLElement).dataset.exists)) === "true", () => "");
   await page.selectOption(".workspace:nth-child(1) .mode", "default");
   await until("Workspaces: a workspace's own mode is saved", () => stored.workspaces[0]?.permissionMode === "default");
   await page.selectOption(".workspace:nth-child(1) .mode", "");
@@ -572,7 +572,7 @@ try {
     await p.fill("#plugin-filter input", "");
     check("plugins: the broken one says why, without a row to open", await p.evaluate(() => !document.querySelector('[data-plugin="docs"] .plugin-toggle') && (document.querySelector('[data-plugin="docs"] .switch') as HTMLInputElement).disabled && (document.querySelector<HTMLElement>('[data-plugin="docs"] .plugin-error')?.offsetHeight ?? 0) > 0 && document.querySelector('[data-plugin="docs"] .plugin-error')!.textContent === "Can't be loaded: no default export"));
 
-    // The notch's sides as a picture: three tiles round the notch, each a real select.
+    // The notch's sides as a picture: a select on each side of the notch.
     const sides = await p.evaluate(() => {
       const box = (s: string) => document.querySelector(s)!.getBoundingClientRect();
       const notch = box(".notch-shape");
@@ -587,8 +587,10 @@ try {
     check("sides: the tiles sit left of, right of and below the notch, showing what they open", sides.placed && sides.values === "sessions,notes,sessions", JSON.stringify(sides));
     await p.focus('[data-side="below"]');
     await Bun.sleep(300);
-    const lit = await p.evaluate(() => ({ way: getComputedStyle(document.querySelector('[data-approach="below"]')!).borderLeftColor, edge: getComputedStyle(document.querySelector(".notch-shape")!).borderBottomColor, other: getComputedStyle(document.querySelector('[data-approach="left"]')!).borderTopColor }));
-    check("sides: a focused tile lights its way in and the notch's edge", lit.way === lit.edge && lit.way !== lit.other, JSON.stringify(lit));
+    const lit = await p.evaluate(() => ({ edge: getComputedStyle(document.querySelector(".notch-shape")!).borderBottomColor, other: getComputedStyle(document.querySelector(".notch-shape")!).borderLeftColor }));
+    check("sides: a focused side lights the notch's edge on that side", lit.edge !== lit.other, JSON.stringify(lit));
+    const words = await p.evaluate(() => [...document.querySelectorAll(".side-name")].map((e) => e.textContent).join());
+    check("sides: named Left, Right and Below", words === "Left,Right,Below", words);
     await p.selectOption('[data-side="below"]', "tickets");
     await until("sides: a tile's choice is saved", () => (stored as unknown as { notchSides: Record<string, string> }).notchSides.below === "tickets");
     await p.click('[data-plugin="weather"] .plugin-toggle');

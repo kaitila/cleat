@@ -106,8 +106,8 @@ describe("the Settings section", () => {
   });
 
   test("the line under a plugin: built in or yours, whether it is a tab, or why it can't load", () => {
-    expect(pluginLine({ error: null, builtIn: true, tools: ["mcp__claude_ai_Example__find_notes"], view: true, search: false })).toBe("Built in · a tab in the dock");
-    expect(pluginLine({ error: null, builtIn: false, tools: [] })).toBe("Yours");
+    expect(pluginLine({ error: null, builtIn: true, tools: ["mcp__claude_ai_Example__find_notes"], view: true, search: false })).toBe("Built in");
+    expect(pluginLine({ error: null, builtIn: false, tools: [] })).toBe("");
     expect(pluginLine({ error: "no default export", builtIn: false, tools: [] })).toBe("Can't be loaded: no default export");
   });
 

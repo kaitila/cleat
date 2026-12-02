@@ -19,52 +19,49 @@
     </header>
     <p id="load-error" class="load-error small" role="alert" hidden></p>
 
-    <section class="section" aria-labelledby="h-setup">
-      <h2 id="h-setup" class="label">Setup</h2>
-      <div class="card glass">
-        <ul id="setup" class="setup" aria-label="Setup"></ul>
-      </div>
-      <p id="setup-error" class="field-error small" role="alert" hidden></p>
-    </section>
+    <p id="shell-missing" class="note muted small" hidden></p>
 
-    <section class="section" aria-labelledby="h-workspaces">
-      <h2 id="h-workspaces" class="label">Workspaces</h2>
-      <div class="card glass" data-field="workspaces">
-        <ol id="workspaces" class="workspaces" aria-label="Workspaces"></ol>
-        <p id="workspaces-empty" class="empty muted small" hidden>No workspaces yet. Add the folder of a project Claude should work in.</p>
-        <div class="card-foot">
-          <button id="add-workspace" class="small" type="button">Add workspace</button>
-          <span class="muted small">The first one that exists is the pop-up's default.</span>
+    <section class="section" aria-labelledby="h-general">
+      <h2 id="h-general" class="label">General</h2>
+      <div class="card glass">
+        <div class="setting">
+          <span class="strong" id="theme-name">Theme</span>
+          <div class="segmented" role="radiogroup" aria-labelledby="theme-name" data-field="theme">
+            <label class="theme"><input type="radio" name="theme" value="system"><span>System</span></label>
+            <label class="theme"><input type="radio" name="theme" value="light"><span>Light</span></label>
+            <label class="theme"><input type="radio" name="theme" value="dark"><span>Dark</span></label>
+          </div>
         </div>
+        <p class="field-error small" data-error-for="theme" hidden></p>
+        <label class="setting">
+          <span class="strong">Show the dock</span>
+          <input class="switch" type="checkbox" role="switch" data-switch="dock" data-field="shell.dock">
+        </label>
+        <p class="field-error small" data-error-for="shell.dock" hidden></p>
+        <label class="setting">
+          <span class="strong">Start at login</span>
+          <input class="switch" type="checkbox" role="switch" data-switch="startOnLogin" data-field="shell.startOnLogin">
+        </label>
+        <p class="field-error small" data-error-for="shell.startOnLogin" hidden></p>
       </div>
-      <p class="field-error small" data-error-for="workspaces" hidden></p>
+      <p class="field-error small" data-error-for="shell" hidden></p>
     </section>
 
     <section class="section" aria-labelledby="h-agents">
       <h2 id="h-agents" class="label">Agents</h2>
       <div class="card glass">
         <div class="setting">
-          <div class="setting-text">
-            <span class="strong" id="agent-name">Default agent</span>
-            <span class="muted small" id="agent-help">New sessions run on it, unless their workspace picks its own or the pop-up is switched (Alt+A). A session stays on its agent.</span>
-          </div>
-          <div class="segmented" role="radiogroup" aria-labelledby="agent-name" aria-describedby="agent-help" data-field="agent">
+          <span class="strong" id="agent-name">Default agent</span>
+          <div class="segmented" role="radiogroup" aria-labelledby="agent-name" data-field="agent">
             <label><input type="radio" name="agent" value="claude"><span>Claude Code</span></label>
             <label><input type="radio" name="agent" value="codex"><span>Codex</span></label>
           </div>
         </div>
         <p class="field-error small" data-error-for="agent" hidden></p>
-        <ul id="agents" class="setup agents" aria-label="Agents' status"></ul>
-      </div>
-    </section>
-
-    <section class="section" aria-labelledby="h-sessions">
-      <h2 id="h-sessions" class="label">Sessions</h2>
-      <div class="card glass">
         <div class="setting">
           <div class="setting-text">
-            <span class="strong" id="mode-name">Permission mode</span>
-            <span class="muted small" id="mode-help">Auto lets Claude Code's classifier allow safe tool calls and refuse risky ones on its own. A call it can't decide still comes to you to Allow or Deny. Ask brings you every call that would prompt in a terminal. With Codex no call comes to you: Auto lets it write in the workspace, without the network, and Ask keeps it read-only.</span>
+            <span class="strong" id="mode-name">Permissions</span>
+            <span class="muted small" id="mode-help">Codex never asks: Auto lets it edit the workspace, Ask keeps it read-only.</span>
           </div>
           <div class="segmented" role="radiogroup" aria-labelledby="mode-name" aria-describedby="mode-help" data-field="permissionMode">
             <label><input type="radio" name="permissionMode" value="auto"><span>Auto</span></label>
@@ -72,118 +69,87 @@
           </div>
         </div>
         <p class="field-error small" data-error-for="permissionMode" hidden></p>
+        <ul id="agents" class="setup agents" aria-label="Agents' status"></ul>
       </div>
     </section>
 
-    <section class="section" aria-labelledby="h-appearance">
-      <h2 id="h-appearance" class="label">Appearance</h2>
-      <div class="themes" role="radiogroup" aria-labelledby="h-appearance" data-field="theme">
-        <label class="theme">
-          <input type="radio" name="theme" value="system">
-          <span class="preview" aria-hidden="true"><span class="half light"><span class="mini"><span class="mini-side"></span><span class="mini-main"><span class="mini-line"></span><span class="mini-line short"></span><span class="mini-button"></span></span></span></span><span class="half dark"><span class="mini"><span class="mini-side"></span><span class="mini-main"><span class="mini-line"></span><span class="mini-line short"></span><span class="mini-button"></span></span></span></span></span>
-          <span class="theme-name">System</span>
-        </label>
-        <label class="theme">
-          <input type="radio" name="theme" value="light">
-          <span class="preview light" aria-hidden="true"><span class="mini"><span class="mini-side"></span><span class="mini-main"><span class="mini-line"></span><span class="mini-line short"></span><span class="mini-button"></span></span></span></span>
-          <span class="theme-name">Light</span>
-        </label>
-        <label class="theme">
-          <input type="radio" name="theme" value="dark">
-          <span class="preview dark" aria-hidden="true"><span class="mini"><span class="mini-side"></span><span class="mini-main"><span class="mini-line"></span><span class="mini-line short"></span><span class="mini-button"></span></span></span></span>
-          <span class="theme-name">Dark</span>
-        </label>
+    <section class="section" aria-labelledby="h-workspaces">
+      <h2 id="h-workspaces" class="label">Workspaces</h2>
+      <div class="card glass" data-field="workspaces">
+        <ol id="workspaces" class="workspaces" aria-label="Workspaces"></ol>
+        <p id="workspaces-empty" class="empty muted small" hidden>No workspaces yet.</p>
+        <div class="card-foot">
+          <button id="add-workspace" class="quiet small" type="button">Add workspace</button>
+          <span class="muted small">The first is the pop-up's default.</span>
+        </div>
       </div>
-      <p class="field-error small" data-error-for="theme" hidden></p>
+      <p class="field-error small" data-error-for="workspaces" hidden></p>
     </section>
 
-    <!-- Shortcuts, Dock and Startup are the shell's: off until it has sent its values once. -->
+    <!-- The global ones are the shell's: off until it has sent its values once. -->
     <section class="section" aria-labelledby="h-shortcuts">
       <h2 id="h-shortcuts" class="label">Shortcuts</h2>
       <div class="card glass">
         <div class="setting">
-          <div class="setting-text">
-            <span class="strong" id="hotkey-name">New task</span>
-            <span class="muted small">Opens the pop-up with the clipboard attached.</span>
-          </div>
-          <button class="shortcut quiet" type="button" data-shortcut="hotkey" data-field="shell.hotkey" aria-labelledby="hotkey-name hotkey-keys" aria-describedby="shortcut-help"><span class="keycaps" id="hotkey-keys"></span></button>
+          <span class="strong" id="hotkey-name">New task</span>
+          <button class="shortcut quiet" type="button" title="Click, then press the new keys" data-shortcut="hotkey" data-field="shell.hotkey" aria-labelledby="hotkey-name hotkey-keys"><span class="keycaps" id="hotkey-keys"></span></button>
         </div>
         <p class="field-error small" data-error-for="shell.hotkey" hidden></p>
         <div class="setting">
-          <div class="setting-text">
-            <span class="strong" id="snip-name">Snip</span>
-            <span class="muted small">Freezes the screen to pick an area for a task.</span>
-          </div>
-          <button class="shortcut quiet" type="button" data-shortcut="snipHotkey" data-field="shell.snipHotkey" aria-labelledby="snip-name snip-keys" aria-describedby="shortcut-help"><span class="keycaps" id="snip-keys"></span></button>
+          <span class="strong" id="snip-name">Snip</span>
+          <button class="shortcut quiet" type="button" title="Click, then press the new keys" data-shortcut="snipHotkey" data-field="shell.snipHotkey" aria-labelledby="snip-name snip-keys"><span class="keycaps" id="snip-keys"></span></button>
         </div>
         <p class="field-error small" data-error-for="shell.snipHotkey" hidden></p>
         <div class="setting">
-          <div class="setting-text">
-            <span class="strong" id="chat-name">Chat</span>
-            <span class="muted small">Opens the chat in the notch, and closes it again.</span>
-          </div>
-          <button class="shortcut quiet" type="button" data-shortcut="chatHotkey" data-field="shell.chatHotkey" aria-labelledby="chat-name chat-keys" aria-describedby="shortcut-help"><span class="keycaps" id="chat-keys"></span></button>
+          <span class="strong" id="chat-name">Chat</span>
+          <button class="shortcut quiet" type="button" title="Click, then press the new keys" data-shortcut="chatHotkey" data-field="shell.chatHotkey" aria-labelledby="chat-name chat-keys"><span class="keycaps" id="chat-keys"></span></button>
         </div>
         <p class="field-error small" data-error-for="shell.chatHotkey" hidden></p>
-        <p id="shortcut-help" class="card-note muted small">Click one and press the new keys; Esc keeps the old ones. They work from any program as soon as they're saved.</p>
-      </div>
-      <!-- The pages' own keys, read-only: the same list as the guide in the dock and the chat (shortcuts.js, D0046). -->
-      <h3 class="label sub-label" id="h-page-keys">In the dock, the chat and the pop-up</h3>
-      <div id="page-keys" class="card glass page-keys" aria-labelledby="h-page-keys"></div>
-    </section>
-
-    <section class="section" aria-labelledby="h-dock">
-      <h2 id="h-dock" class="label">Dock</h2>
-      <div class="card glass">
-        <label class="setting">
-          <span class="setting-text">
-            <span class="strong">Show the dock</span>
-            <span class="muted small">A small island at the top of the screen with the sessions that are running.</span>
-          </span>
-          <input class="switch" type="checkbox" role="switch" data-switch="dock" data-field="shell.dock">
-        </label>
-        <p class="field-error small" data-error-for="shell.dock" hidden></p>
+        <!-- The pages' own keys, read-only: the same list as the guide in the dock and the chat (shortcuts.js, D0046). -->
+        <details class="page-keys">
+          <summary class="setting"><span class="strong">Keys inside the app</span><span class="disclose" aria-hidden="true"></span></summary>
+          <div id="page-keys" class="page-keys-body"></div>
+        </details>
       </div>
     </section>
 
     <section class="section" aria-labelledby="h-plugins">
-      <h2 id="h-plugins" class="label">Plugins</h2>
+      <div class="section-head">
+        <h2 id="h-plugins" class="label">Plugins</h2>
+        <button id="reload-plugins" class="quiet small icon" type="button" title="Reload plugins"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.46-3.54"/><path d="M12.5 1.8v2.9H9.6"/></svg></button>
+      </div>
       <div class="card glass">
         <!-- Shown from a handful of plugins on (settings-plugins.js, D0063). -->
         <div id="plugin-filter" class="plugin-filter" hidden>
-          <input class="input" type="search" placeholder="Filter plugins" aria-label="Filter plugins" aria-controls="plugins" spellcheck="false" autocomplete="off">
+          <input class="input" type="search" placeholder="Filter" aria-label="Filter plugins" aria-controls="plugins" spellcheck="false" autocomplete="off">
           <span class="muted small num" data-count aria-live="polite"></span>
         </div>
         <div id="plugins" class="plugins" aria-labelledby="h-plugins"></div>
-        <div class="card-foot">
-          <button id="reload-plugins" class="small" type="button">Reload plugins</button>
-          <span class="muted small">Each is a tab in the dock. Your own: <code>plugins/&lt;name&gt;/plugin.ts</code> beside the config file (docs/plugins.md).</span>
-        </div>
       </div>
-      <!-- What each side of the notch opens (D0060), drawn as the top of the screen with the notch in it
-           and a tile on each side it can be entered from (D0063), like arranging displays. Each tile is
-           a real select; the options are settings.js's, from the plugins that are on. -->
-      <h3 class="label sub-label" id="h-sides">When the pointer enters the notch</h3>
+    </section>
+
+    <!-- What each side of the notch opens (D0060): the notch with a select on each side it can be
+         entered from (D0063, D0065). The options are settings.js's, from the plugins that are on. -->
+    <section class="section" aria-labelledby="h-sides">
+      <h2 id="h-sides" class="label">Notch</h2>
       <div class="card glass notch-card" role="group" aria-labelledby="h-sides" aria-describedby="sides-help" data-field="notchSides">
+        <p id="sides-help" class="muted small notch-help">The tab that opens when the pointer comes in from each side.</p>
         <div class="notch-map">
-          <span class="notch-shape" aria-hidden="true"><span class="notch-word label dark">Notch</span></span>
+          <span class="notch-shape" aria-hidden="true"></span>
           <label class="side-tile" data-tile="left">
-            <span class="side-name small" id="side-left">From the left</span>
+            <span class="side-name small" id="side-left">Left</span>
             <select class="select small" data-side="left" data-field="notchSides.left" aria-labelledby="side-left" disabled>
               <button><selectedcontent></selectedcontent></button>
             </select>
           </label>
-          <span class="approach" data-approach="left" aria-hidden="true"></span>
-          <span class="approach" data-approach="right" aria-hidden="true"></span>
           <label class="side-tile" data-tile="right">
-            <span class="side-name small" id="side-right">From the right</span>
+            <span class="side-name small" id="side-right">Right</span>
             <select class="select small" data-side="right" data-field="notchSides.right" aria-labelledby="side-right" disabled>
               <button><selectedcontent></selectedcontent></button>
             </select>
           </label>
-          <span class="approach" data-approach="below" aria-hidden="true"></span>
           <label class="side-tile" data-tile="below">
-            <span class="side-name small" id="side-below">From below</span>
+            <span class="side-name small" id="side-below">Below</span>
             <select class="select small" data-side="below" data-field="notchSides.below" aria-labelledby="side-below" disabled>
               <button><selectedcontent></selectedcontent></button>
             </select>
@@ -192,34 +158,19 @@
         <p class="field-error small" data-error-for="notchSides.left" hidden></p>
         <p class="field-error small" data-error-for="notchSides.right" hidden></p>
         <p class="field-error small" data-error-for="notchSides.below" hidden></p>
-        <p id="sides-help" class="card-note muted small">Each side opens its tab when the pointer comes into the notch that way. A session that has just come up with news always opens first.</p>
       </div>
     </section>
 
-    <section class="section" aria-labelledby="h-startup">
-      <h2 id="h-startup" class="label">Startup</h2>
+    <section class="section" aria-labelledby="h-status">
+      <h2 id="h-status" class="label">Status</h2>
       <div class="card glass">
-        <label class="setting">
-          <span class="setting-text">
-            <span class="strong">Start at login</span>
-            <span class="muted small">The tray icon and the shortcuts are there when you log in.</span>
-          </span>
-          <input class="switch" type="checkbox" role="switch" data-switch="startOnLogin" data-field="shell.startOnLogin">
-        </label>
-        <p class="field-error small" data-error-for="shell.startOnLogin" hidden></p>
-      </div>
-      <p class="field-error small" data-error-for="shell" hidden></p>
-      <p id="shell-missing" class="note muted small" hidden>The desktop app hasn't connected yet. Start it once and its shortcuts, dock and startup settings appear here.</p>
-    </section>
-
-    <section class="section" aria-labelledby="h-about">
-      <h2 id="h-about" class="label">About</h2>
-      <div class="card glass">
+        <ul id="setup" class="setup" aria-label="Status"></ul>
         <dl class="about">
           <div class="setting"><dt>Version</dt><dd id="version" class="num muted">…</dd></div>
           <div class="setting"><dt>Port</dt><dd id="port" class="num muted">…</dd></div>
         </dl>
       </div>
+      <p id="setup-error" class="field-error small" role="alert" hidden></p>
     </section>
   </main>
 
@@ -244,9 +195,9 @@
         <input class="input path mono" type="text" placeholder="/home/you/project" aria-label="Folder" spellcheck="false" autocomplete="off">
       </div>
       <div class="workspace-choices">
-        <select class="select mode" aria-label="Permission mode">
+        <select class="select mode" aria-label="Permissions">
           <button><selectedcontent></selectedcontent></button>
-          <option value="">As above</option>
+          <option value="">Default mode</option>
           <option value="auto">Auto</option>
           <option value="default">Ask</option>
         </select>
@@ -259,7 +210,7 @@
       </div>
       <div class="workspace-actions">
         <span class="exists small"></span>
-        <button class="quiet small up" type="button" aria-label="Move up" title="Move up: the first is the default">↑</button>
+        <button class="quiet small up" type="button" aria-label="Move up" title="Move up">↑</button>
         <button class="quiet small down" type="button" aria-label="Move down" title="Move down">↓</button>
         <button class="quiet small remove" type="button">Remove</button>
       </div>
