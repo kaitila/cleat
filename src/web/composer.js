@@ -57,7 +57,7 @@ export function sessionBody(workspace, prompt, images = [], agent = null) {
 }
 
 /** A picture as a base64 PNG, drawn no larger than MAX_IMAGE_SIDE on its longer side. */
-async function pngBase64(blob) {
+export async function pngBase64(blob) {
   const bitmap = await createImageBitmap(blob);
   const scale = Math.min(1, MAX_IMAGE_SIDE / Math.max(bitmap.width, bitmap.height));
   const canvas = document.createElement("canvas");

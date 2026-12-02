@@ -448,8 +448,8 @@ try {
   await card.locator("button", { hasText: "Allow" }).waitFor();
   check((await card.getAttribute("data-state")) === "open" && (await d.text(".approval-actions button")).join(",") === "Allow,Deny", "the open approval is a card with Allow and Deny");
   check((await card.locator(".approval-tool").textContent()) === "Write" && (await card.locator(".approval-path").textContent()) === `${runner.dir}/work/fake.txt`, "that names the tool and the file");
-  check((await page.locator("#reply-text").isDisabled()) && (await page.locator("#reply-text").getAttribute("placeholder")) === "Waiting for your answer above." && (await page.locator("#reply-hint").isHidden()),
-    "the reply box is off, its placeholder a short hint while it waits, and no line under it");
+  check(!(await page.locator("#reply-text").isDisabled()) && (await page.locator("#reply-text").getAttribute("placeholder")) === "Waiting for your answer above." && (await page.locator("#reply-hint").isHidden()),
+    "the reply box stays on to queue, its placeholder a short hint while it waits, and no line under it");
   check((await page.locator(".panel-head #switcher").isVisible()) && (await page.locator(".panel-head #workspace").count()) === 0 && (await page.locator("#sessions-list").isHidden()), "the panel's head is the session's switch, with the list of sessions closed under it (D0038)");
   check((await page.locator(".panel-head a", { hasText: "New task" }).getAttribute("href")) === "/prompt" && (await page.locator(".panel-head a").getAttribute("target")) === "_blank", "'New task' is a new window on /prompt");
   await d.settle("open");
@@ -580,8 +580,8 @@ try {
   await box.press("Enter");
   await page.locator(".msg.user", { hasText: reply }).waitFor();
   check(true, "typing a reply and pressing Enter shows the reply");
-  await page.locator("#reply-text[disabled]").waitFor();
-  check((await box.getAttribute("placeholder")) === "Working. You can reply when this turn ends.", "the box is off, with a hint, while the session runs");
+  await page.locator('#reply-text[placeholder^="Working."]').waitFor();
+  check(!(await box.isDisabled()) && (await box.getAttribute("placeholder")) === "Working. Enter queues a reply for when this turn ends.", "while the session runs the box stays on, and its hint says Enter queues");
   await page.locator(".msg.streaming").waitFor();
   check(true, "the new answer streams in");
   await page.locator(".msg.assistant:not(.streaming)", { hasText: `You said: ${reply}` }).waitFor();

@@ -106,63 +106,7 @@ button.agent-switch.small { height: var(--control); padding: 0 var(--space-3) 0 
 /* Its placeholder, while it holds nothing (prompt.js keeps an emptied box truly empty). */
 .task.empty::before { content: attr(data-placeholder); float: left; height: 0; color: var(--muted); pointer-events: none; }
 
-/* A chip in the text (composer.js): a picture's thumbnail and its number, or a long paste's page and
-   its size. It sits on the line like a word, pops in on the bouncy spring, and goes as one piece. */
-.chip {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  height: calc(var(--text-l) * var(--leading) - var(--space-1));
-  margin: 0 var(--hairline);
-  padding: 0 var(--space-2) 0 var(--space-1);
-  border: var(--hairline) solid var(--line);
-  border-radius: var(--radius-xs);
-  background: var(--surface);
-  color: var(--text);
-  font-size: var(--text-s);
-  line-height: 1;
-  letter-spacing: normal;
-  vertical-align: text-bottom;
-  white-space: nowrap;
-  user-select: none;
-  cursor: default;
-  transform-origin: 50% 70%;
-  animation: chip-in var(--dur-bouncy) var(--ease-bouncy) backwards, fade-in var(--dur-fade) var(--ease) backwards;
-  transition: background-color var(--motion) var(--ease), border-color var(--motion) var(--ease);
-}
-.chip:hover { background: var(--hover); border-color: var(--line-strong); }
-.chip[data-kind="paste"] { cursor: pointer; }
-.chip .tool-icon { color: var(--muted); }
-.chip-thumb {
-  height: calc(var(--text-l) * var(--leading) - var(--space-2));
-  width: auto;
-  max-width: calc(var(--control) * 2);
-  border-radius: var(--radius-xs);
-  object-fit: cover;
-  transition: opacity var(--motion) var(--ease);
-}
-/* While a picture goes up to the runner it breathes; one that didn't make it is marked. */
-.chip[data-state="uploading"] .chip-thumb { animation: uploading var(--dur-sweep) var(--ease) infinite; }
-.chip[data-state="failed"] { border-color: var(--danger); color: var(--danger); }
-/* Its ×, under the pointer only: the chip goes, and the caret stays where it stood. */
-.chip-remove {
-  display: none;
-  align-items: center;
-  justify-content: center;
-  width: var(--space-4);
-  height: var(--space-4);
-  margin-right: calc(var(--space-1) * -1);
-  padding: 0;
-  border: 0;
-  border-radius: var(--radius-pill);
-  background: transparent;
-  color: var(--muted);
-  font-size: var(--text-s);
-  line-height: 1;
-  cursor: pointer;
-}
-.chip:hover .chip-remove { display: inline-flex; }
-.chip-remove:hover { background: var(--hover); color: var(--text); }
+/* The chips themselves (a picture, a long paste) are base.css's: the reply box has them too. */
 
 /* A picture dragged over the card: its edge lights up, and it goes where it is let go. */
 .prompt[data-drop] { outline: var(--ring) dashed var(--accent); outline-offset: calc(var(--ring) * -2); }
@@ -191,8 +135,6 @@ button.agent-switch.small { height: var(--control); padding: 0 var(--space-3) 0 
 
 @keyframes page-in { from { transform: scale(calc((1 + var(--pop)) / 2)); } }
 @keyframes turn-in { from { transform: rotate(-60deg) scale(var(--pop)); } }
-@keyframes chip-in { from { transform: scale(0.6); } }
-@keyframes uploading { 50% { opacity: 0.45; } }
 /* The fade in clears a blur as it goes. */
 @keyframes fade-in { from { opacity: 0; filter: var(--blur-in); } }
 

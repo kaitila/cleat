@@ -25,6 +25,7 @@ import {
 } from "./chat-format.js";
 import { canStop, manage, menuItems, renameInline, sessionMenu, visible } from "./chat-manage.js";
 import { renderMarkdown } from "./markdown.js";
+import { replyBox } from "./reply-box.js";
 import { answersList, questionDecidedLabel, questionForm, questionsOf } from "./questions.js";
 import { agentMark, agentName, agentOf, agentSvg, setAgentMark } from "./agent.js";
 import { commandLabel, MAC } from "./keys.js";
@@ -121,6 +122,19 @@ const els = {
   chat: $("chat"),
   chatFrame: $("chat-frame"),
 };
+
+/** The box's pictures and its queue (reply-box.js, D0066). */
+const box = replyBox({
+  form: els.reply,
+  text: els.text,
+  session: (id) => sessions.get(id),
+  changed: () => {
+    if (stick) follow();
+  },
+  sent: (id) => {
+    if (id === selected) stick = true;
+  },
+});
 /** In the switch, before the title: the agent the session runs on, its glyph, its name as the tooltip. */
 const headAgent = h("span", "session-agent");
 headAgent.setAttribute("role", "img");
@@ -1187,6 +1201,8 @@ stopButton.addEventListener("click", async () => {
   const id = selected;
   if (!id || stopping) return;
   stopping = id;
+  // What was queued waits for the person: Stop means stop.
+  box.pause(id, "stopped");
   renderHead();
   await run("stop", id, "stop");
   stopping = null;
@@ -1239,7 +1255,8 @@ function grow() {
 function renderReply() {
   const session = selected ? sessions.get(selected) : undefined;
   const replying = replyState(session);
-  const enabled = replying.enabled && !sending;
+  // Mid-turn the box stays on: what is sent then is queued.
+  const enabled = (replying.enabled || replying.queues === true) && !sending;
   // Switched off under the person's caret (their reply was sent): the focus comes back with the box.
   if (!enabled && document.activeElement === els.text) {
     wantFocus = true;
@@ -1273,34 +1290,45 @@ function renderReply() {
   scheduleClose();
 }
 
-/** Sends the typed reply. `force`: even though the session looks open in a terminal ("Send anyway"). */
+/**
+ * Sends the typed reply, pictures and all. Mid-turn, or behind replies already queued, it is queued
+ * instead (reply-box.js, D0066). `force`: even though the session looks open in a terminal ("Send anyway").
+ */
 async function send(force = false) {
   const id = selected;
-  const prompt = els.text.value;
-  if (!id || sending || !prompt.trim() || !replyState(sessions.get(id)).enabled) return;
+  const state = replyState(id ? sessions.get(id) : undefined);
+  if (!id || sending || !els.text.value.trim() || !(state.enabled || state.queues)) return;
   sending = true;
   replyError = "";
   openElsewhere = null;
   renderReply();
   try {
-    const res = await fetch(`/api/sessions/${encodeURIComponent(id)}/messages`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(force ? { prompt, force: true } : { prompt }),
-    });
-    if (!res.ok) {
-      const error = await errorText(res);
-      // The typed text stays in the box for "Send anyway".
-      if (isOpenInTerminal(res.status, error)) {
-        openElsewhere = id;
-        return;
+    // Waits for pictures still uploading.
+    const { prompt, images } = await box.read();
+    const queue = !force && (state.queues === true || (box.queued(id) > 0 && !box.paused(id)));
+    if (queue) box.enqueue(id, { prompt, images });
+    else {
+      const body = { prompt, ...(images.length ? { images } : {}), ...(force ? { force: true } : {}) };
+      const res = await fetch(`/api/sessions/${encodeURIComponent(id)}/messages`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      if (!res.ok) {
+        const error = await errorText(res);
+        // The typed text stays in the box for "Send anyway".
+        if (isOpenInTerminal(res.status, error)) {
+          openElsewhere = id;
+          return;
+        }
+        throw new Error(error);
       }
-      throw new Error(error);
     }
     // The reply itself arrives as a user event on the WebSocket, like everything else in the stream.
     typed.delete(id);
     if (selected === id) {
       els.text.value = "";
+      box.clear();
       grow();
       stick = true;
     }
@@ -1364,6 +1392,7 @@ function select(id) {
     else typed.delete(selected);
   }
   selected = id;
+  box.show(id);
   generation += 1;
   lastSeq = 0;
   tools.clear();
@@ -1791,6 +1820,8 @@ function onMessage(message) {
       if (!session?.id) break;
       const started = justStarted(session, sessions.has(session.id), Date.now());
       sessions.set(session.id, session);
+      // Its queue moves on even while the dock is closed.
+      box.update(session);
       renderPill();
       checkPeek();
       if (started) showStarted(session);
@@ -1808,6 +1839,7 @@ function onMessage(message) {
       if (!sessions.delete(id)) break;
       streamed.delete(id);
       typed.delete(id);
+      box.forget(id);
       renderPill();
       checkPeek();
       if (state !== "open") break;

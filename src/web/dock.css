@@ -289,6 +289,46 @@ button.live-session { flex: 0 1 auto; min-width: var(--control-s); max-width: ca
 .reply textarea:focus-visible { border-color: var(--line-strong); outline-color: transparent; }
 .reply textarea::placeholder { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .reply-hint { margin-top: var(--space-1); padding-inline: var(--space-1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Above the box (reply-box.js, D0066): the replies queued for when the turn ends, then the pictures
+   pasted into this one. A queued reply is a quiet dashed row: what it says on one line, its × at the
+   end; a click takes it back into the box. The pictures are the pop-up's chips, a size smaller. */
+.queue { display: grid; gap: var(--space-1); margin-bottom: var(--space-2); }
+.queued {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  min-height: var(--control-s);
+  padding-inline: var(--space-2) 0;
+  border: var(--hairline) dashed var(--line-strong);
+  border-radius: var(--radius-s);
+  animation: rise var(--dur-gentle) var(--ease-gentle) backwards, fade-in var(--dur-fade) var(--ease) backwards;
+}
+.queued-mark { flex: none; }
+.queued-text {
+  flex: 1;
+  min-width: 0;
+  height: auto;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-size: var(--text-s);
+  text-align: start;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+.queued-text:hover { background: transparent; color: var(--accent); transform: none; }
+.queued-text:active { transform: none; }
+.queued-send { flex: none; }
+.queued-remove { flex: none; width: var(--control-s); padding: 0; }
+.queue-note { padding-inline: var(--space-1); }
+.reply-pictures { display: flex; flex-wrap: wrap; gap: var(--space-1); margin-bottom: var(--space-2); }
+.reply-pictures .chip { height: var(--control-s); margin: 0; }
+.reply-pictures .chip-thumb { height: calc(var(--control-s) - var(--space-2)); }
+/* A picture dragged over the reply: the box lights up, and the picture goes in at the caret. */
+.reply[data-drop] textarea { outline: var(--ring) dashed var(--accent); outline-offset: calc(var(--ring) * -2); }
 
 /* Managing a session from the open dock: Stop in the head, the head's "…" and the rows' right-click
    menu, which stays inside the panel and so inside the island. */
