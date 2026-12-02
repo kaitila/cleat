@@ -174,7 +174,7 @@ export function setupLines(platform, reachable, shell = null) {
   const report = connected ? (platform.shell.report ?? null) : null;
   if (!known) lines.push({ key: "shell", name: "Shell", tone: "unknown", value: "Unknown", detail: "Shown once the runner answers." });
   else if (connected) lines.push({ key: "shell", name: "Shell", tone: "ok", value: "Running", detail: report ? `On ${OS_NAMES[report.os] ?? report.os}: the tray, the shortcuts and the dock.` : "It hasn't said how it is yet." });
-  else lines.push({ key: "shell", name: "Shell", tone: "bad", value: "Not running", detail: `The tray, the shortcuts and the dock need it. ${where}: cleat up (or cleat shell start)` });
+  else lines.push({ key: "shell", name: "Shell", tone: "bad", value: "Not running", detail: `${where}: cleat up` });
 
   const notYet = connected ? "It hasn't said yet." : "Shown while the shell runs.";
   if (!report) lines.push({ key: "startOnLogin", name: "Start at login", tone: "unknown", value: "Unknown", detail: notYet });

@@ -2,7 +2,7 @@
 // with PUT /api/settings (the whole Settings each time), a quiet "Saved", and a 400's error shown
 // at the field it names (docs/protocol.md, "Settings"). Other windows' changes arrive as
 // { type: "settings" } on /ws. The theme is applied by theme.js, at once on a choice here.
-// The Setup section is GET /api/platform, followed by { type: "platform" } on /ws ("Platform").
+// The Status section is GET /api/platform, followed by { type: "platform" } on /ws ("Platform").
 // The Agents section's status lines are GET /api/agents (as `cleat doctor` checks them), asked
 // again when the page comes back into view, so a login made meanwhile shows.
 import { agentSvg } from "./agent.js";
@@ -261,13 +261,11 @@ function renderWorkspaces() {
     const mark = li.querySelector(".exists");
     const known = exists.get(w.name.trim());
     if (known && known.path === w.path.trim()) {
-      mark.textContent = known.exists ? "Found" : "Not found";
+      mark.textContent = known.exists ? "" : "Not found";
       mark.dataset.exists = String(known.exists);
-      mark.title = known.exists ? "The folder exists" : "There is no folder at this path";
     } else {
       mark.textContent = "";
       delete mark.dataset.exists;
-      mark.removeAttribute("title");
     }
   });
   $("workspaces-empty").hidden = rows.length > 0;
@@ -289,7 +287,7 @@ function renderShell() {
   }
   const missing = $("shell-missing");
   missing.hidden = Boolean(shell);
-  missing.textContent = "The desktop app hasn't connected yet. Start it once, and its shortcuts, dock and startup settings appear here.";
+  missing.textContent = "Start the desktop app to change the shortcuts, the dock and start at login.";
 }
 
 /** What each side of the notch opens. The options follow the plugins; the select's own button stays (its shown choice). */

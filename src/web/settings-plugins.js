@@ -16,11 +16,10 @@ export function toolWords(tool) {
   return m ? `${m[1].replace(/_/g, " ")} ${m[2].replace(/[_-]/g, " ")}` : tool;
 }
 
-/** The short line under a plugin's name in its row: built in or the person's own, and whether it is a tab; or why it can't load. */
+/** The line under a plugin's name in its row: why it can't load, or "Built in"; "" for the person's own (D0065). */
 export function pluginLine(p) {
   if (p.error) return `Can't be loaded: ${p.error}`;
-  const kind = p.builtIn ? "Built in" : "Yours";
-  return p.view || p.search ? `${kind} · a tab in the dock` : kind;
+  return p.builtIn ? "Built in" : "";
 }
 
 /** What a plugin may call, in words, for its opened row; "" when nothing. */
@@ -97,7 +96,7 @@ export function pluginSettings(doc, list, { filter = null, mac, taken, say, onPl
   function hotkeyRow(p) {
     const keys = h("div", "setting");
     const name = h("span", "setting-text");
-    name.append(h("span", "", "Hotkey"), h("span", "muted small", "Opens the dock on its tab"));
+    name.append(h("span", "", "Hotkey"));
     const button = h("button", "shortcut quiet");
     button.type = "button";
     button.dataset.focus = "hotkey";
@@ -164,7 +163,9 @@ export function pluginSettings(doc, list, { filter = null, mac, taken, say, onPl
     item.dataset.plugin = p.id;
     const head = h("div", "setting plugin-head");
     const text = h("span", "setting-text");
-    text.append(h("span", "strong plugin-name", p.title), h("span", p.error ? "plugin-error small" : "muted small", pluginLine(p)));
+    text.append(h("span", "strong plugin-name", p.title));
+    const line = pluginLine(p);
+    if (line) text.append(h("span", p.error ? "plugin-error small" : "muted small", line));
     const end = h("span", "plugin-end");
     if (p.hotkey && !p.error) {
       const shortcut = h("span", "keycaps plugin-hotkey");

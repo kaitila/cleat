@@ -103,7 +103,7 @@ describe("saving", () => {
   });
 });
 
-describe("the Setup section", () => {
+describe("the Status section", () => {
   const report = (r: Partial<ShellReport> = {}): PlatformResponse["shell"]["report"] => ({
     os: "macos", startOnLogin: true, hotkeys: { hotkey: true, snipHotkey: true }, dockTransparent: true, screenRecording: "granted", reportedAt: "2026-11-15T00:00:00.000Z", ...r,
   });
@@ -200,7 +200,7 @@ describe("the Setup section", () => {
 describe("the page", () => {
   test("has every section the task names, in order", () => {
     const sections = [...html.matchAll(/<h2 id="h-[a-z]+" class="label">([^<]+)<\/h2>/g)].map((m) => m[1]);
-    expect(sections).toEqual(["Setup", "Workspaces", "Agents", "Sessions", "Appearance", "Shortcuts", "Dock", "Plugins", "Startup", "About"]);
+    expect(sections).toEqual(["General", "Agents", "Workspaces", "Shortcuts", "Plugins", "Notch", "Status"]);
   });
 
   test("has a control for every setting of the contract, each named for the 400's field", () => {
