@@ -7,6 +7,9 @@ import { iconByKey } from "./tool-icons.js";
 import { relativeTime } from "./chat-format.js";
 import { pluginRows } from "./plugin-rows.js";
 import { timelineView } from "./timeline.js";
+import { MAC } from "./keys.js";
+import { capsText } from "./shortcuts.js";
+import { keycaps } from "./settings-model.js";
 
 /** The tab that is not a plugin's. */
 export const SESSIONS = "sessions";
@@ -21,6 +24,12 @@ export function iconFor(icon) {
 /** The plugins that get a tab: the ones that are on and loaded. */
 export function tabsOf(plugins) {
   return (Array.isArray(plugins) ? plugins : []).filter((p) => p && p.enabled === true && !p.error && (p.view || p.search));
+}
+
+/** A tab's tooltip: the plugin's title and its hotkey in the platform's keys (⌘⌥K on a Mac, Ctrl+Alt+K elsewhere). */
+export function tabLabel(plugin, mac = MAC) {
+  const keys = keycaps(plugin.hotkey, mac);
+  return keys.length ? `${plugin.title} (${capsText(keys, mac)})` : plugin.title;
 }
 
 /** The line under a view: when it was worked out, and that a new one loads, or that the last try failed. */
@@ -114,7 +123,7 @@ export function pluginDeck(doc, panel, { onTab, onTask }) {
     if (tabs.hidden) return;
     tabs.append(tabButton(SESSIONS, "Sessions", "bubble"));
     for (const p of plugins) {
-      const b = tabButton(p.id, p.hotkey ? `${p.title} (${p.hotkey})` : p.title, iconFor(p.icon));
+      const b = tabButton(p.id, tabLabel(p), iconFor(p.icon));
       tabs.append(b);
     }
     for (const b of tabs.children) b.setAttribute("aria-selected", String(b.dataset.tab === current));

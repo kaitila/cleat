@@ -4,7 +4,7 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { iconFor, LIVE_SEARCH_MS, safeUrl, SESSIONS, statusLine, tabsOf } from "../../src/web/dock-plugins.js";
+import { iconFor, LIVE_SEARCH_MS, safeUrl, SESSIONS, statusLine, tabLabel, tabsOf } from "../../src/web/dock-plugins.js";
 import { opens, withRow } from "../../src/web/plugin-rows.js";
 import { FILTER_FROM, matchesFilter, pluginCount, pluginLine, pluginUses, toolWords } from "../../src/web/settings-plugins.js";
 import { ICON_KEYS } from "../../src/web/tool-icons.js";
@@ -30,6 +30,13 @@ describe("the dock's tabs", () => {
     expect(tabsOf("x")).toEqual([]);
     expect(SESSIONS).toBe("sessions");
     expect(LIVE_SEARCH_MS).toBeGreaterThan(0);
+  });
+
+  test("a tab's tooltip writes its hotkey in the platform's keys, not the accelerator", () => {
+    expect(tabLabel({ title: "Calendar", hotkey: "CommandOrControl+Alt+K" }, true)).toBe("Calendar (⌘⌥K)");
+    expect(tabLabel({ title: "Calendar", hotkey: "CommandOrControl+Alt+K" }, false)).toBe("Calendar (Ctrl+Alt+K)");
+    expect(tabLabel({ title: "Calendar", hotkey: null }, true)).toBe("Calendar");
+    expect(tabLabel({ title: "Calendar" }, true)).toBe("Calendar");
   });
 
   test("the status line: when, and that it loads or failed", () => {

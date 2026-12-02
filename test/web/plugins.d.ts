@@ -4,6 +4,7 @@ declare module "*/web/dock-plugins.js" {
   export const LIVE_SEARCH_MS: number;
   export function iconFor(icon: string): string;
   export function tabsOf<T>(plugins: T[] | unknown): T[];
+  export function tabLabel(plugin: { title: string; hotkey?: string | null }, mac?: boolean): string;
   export function statusLine(response: { view: unknown; at: string | null; loading: boolean; error: string | null } | null | undefined, now?: number): string;
   export function safeUrl(url: unknown): string | null;
 }
