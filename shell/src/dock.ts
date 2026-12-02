@@ -56,7 +56,7 @@ export function chatSize(area: Pick<Area, "width" | "height">): Size {
   };
 }
 
-/** The one message the bridge sends: the state the page asks for. */
+/** The one message the bridge sends: the state the page asks for, and whether the idle pill shows its wings beside a notch (D0064). */
 export const DOCK_CHANNEL = "cleat-dock:set-state";
 /** The one message the shell sends the page: grow into the chat, on a session (its id) or on the page's own pick (null). */
 export const DOCK_CHAT_CHANNEL = "cleat-dock:chat";
@@ -123,11 +123,12 @@ export function dockBounds(area: Area, chat: Size = DOCK_SIZES.chat): Area {
 
 /**
  * The island's rectangle in a state, inside the window: top centre, the state's size. It is where
- * the shell takes the mouse. With a notch, idle's is the notch alone: its wings are drawn over the
- * menu bar and let every click through to it, so the notch is the handle.
+ * the shell takes the mouse. With a notch, idle's is the notch and its wings while the page shows
+ * them (`wings`: something going on, D0064), else the notch alone: nothing is drawn beside it, and
+ * the menu bar there takes its clicks.
  */
-export function islandRect(state: DockState, notch: Notch | null = null, chat: Size = DOCK_SIZES.chat): Area {
-  const { width, height } = state === "idle" && notch ? notch : dockSizes(notch, chat)[state];
+export function islandRect(state: DockState, notch: Notch | null = null, chat: Size = DOCK_SIZES.chat, wings = false): Area {
+  const { width, height } = state === "idle" && notch && !wings ? notch : dockSizes(notch, chat)[state];
   return { x: (dockWindow(chat).width - width) / 2, y: 0, width, height };
 }
 
@@ -135,8 +136,8 @@ export function islandRect(state: DockState, notch: Notch | null = null, chat: S
 export interface Spot { x: number; y: number }
 
 /** How far the cursor is from the island, in pixels: 0 on it. `win` is the window's bounds on the screen. */
-export function islandDistance(win: Area, state: DockState, cursor: Spot, notch: Notch | null = null, chat: Size = DOCK_SIZES.chat): number {
-  const r = islandRect(state, notch, chat);
+export function islandDistance(win: Area, state: DockState, cursor: Spot, notch: Notch | null = null, chat: Size = DOCK_SIZES.chat, wings = false): number {
+  const r = islandRect(state, notch, chat, wings);
   const left = win.x + r.x;
   const top = win.y + r.y;
   // The right and bottom edges are the first pixels outside.
@@ -150,8 +151,8 @@ export function islandDistance(win: Area, state: DockState, cursor: Spot, notch:
  * last reported. `state` is null until the page has reported one (not loaded yet, failed, crashed,
  * reloading): then the window lets every click through, so a broken page can block nothing.
  */
-export function takesMouse(win: Area, state: DockState | null, cursor: Spot, notch: Notch | null = null, chat: Size = DOCK_SIZES.chat): boolean {
-  return state !== null && islandDistance(win, state, cursor, notch, chat) === 0;
+export function takesMouse(win: Area, state: DockState | null, cursor: Spot, notch: Notch | null = null, chat: Size = DOCK_SIZES.chat, wings = false): boolean {
+  return state !== null && islandDistance(win, state, cursor, notch, chat, wings) === 0;
 }
 
 /** While the cursor is within this many pixels of the island it is watched closely. */
@@ -161,8 +162,8 @@ export const DOCK_WATCH_NEAR_MS = 20;
 export const DOCK_WATCH_FAR_MS = 120;
 
 /** How long until the cursor is looked at again. */
-export function watchMs(win: Area, state: DockState | null, cursor: Spot, notch: Notch | null = null, chat: Size = DOCK_SIZES.chat): number {
-  return state !== null && islandDistance(win, state, cursor, notch, chat) <= DOCK_NEAR ? DOCK_WATCH_NEAR_MS : DOCK_WATCH_FAR_MS;
+export function watchMs(win: Area, state: DockState | null, cursor: Spot, notch: Notch | null = null, chat: Size = DOCK_SIZES.chat, wings = false): number {
+  return state !== null && islandDistance(win, state, cursor, notch, chat, wings) <= DOCK_NEAR ? DOCK_WATCH_NEAR_MS : DOCK_WATCH_FAR_MS;
 }
 
 /**

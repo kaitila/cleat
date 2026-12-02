@@ -23,8 +23,9 @@ declare module "*/web/dock-state.js" {
   export const CLOSE_MS: number;
   export const PEEK_MAX: number;
   export const RECENT_EVENTS: number;
-  export function islandRect(state: DockState, notch?: Size | null, chat?: Size): { x: number; y: number; width: number; height: number };
+  export function islandRect(state: DockState, notch?: Size | null, chat?: Size, wings?: boolean): { x: number; y: number; width: number; height: number };
   export function islandSize(state: DockState, measured?: { pill?: number; panel?: number; quiet?: boolean }, notch?: Size | null, chat?: Size): Size;
+  export function showsWings(state: DockState, notch: Size | null, quiet: boolean): boolean;
   export function onIsland(state: DockState, drawn: Size, x: number, y: number, notch?: Size | null, chat?: Size): boolean;
   export function pillOf(sessions: Iterable<SessionLike>): Pill;
   export function asPeek(notification: unknown): Peek | null;

@@ -87,10 +87,11 @@ const KINDS = ["finished", "needs_approval", "error"];
 
 /**
  * The island's rectangle in a state, inside the window: the same as the shell's islandRect. With a
- * notch, idle's is the notch alone: the wings let clicks through to the menu bar.
+ * notch, idle's is the notch and its wings while they show (`wings`: something going on, D0064),
+ * else the notch alone: nothing is drawn beside it, and the menu bar there takes its clicks.
  */
-export function islandRect(state, notch = null, chat = DOCK_SIZES.chat) {
-  const { width, height } = state === "idle" && notch ? notch : dockSizes(notch, chat)[state];
+export function islandRect(state, notch = null, chat = DOCK_SIZES.chat, wings = false) {
+  const { width, height } = state === "idle" && notch && !wings ? notch : dockSizes(notch, chat)[state];
   return { x: (dockWindow(chat).width - width) / 2, y: 0, width, height };
 }
 
@@ -115,14 +116,22 @@ export function islandSize(state, measured, notch = null, chat = DOCK_SIZES.chat
 }
 
 /**
+ * Whether the idle pill shows its wings beside a notch (D0064): with something going on. The shell
+ * is told (setState's second argument), and takes the mouse on them then.
+ */
+export function showsWings(state, notch, quiet) {
+  return Boolean(notch) && state === "idle" && !quiet;
+}
+
+/**
  * Whether a point is on the island: `x` from the island's middle, `y` from the top edge. On what
  * is drawn (`drawn`), and, closed, anywhere in the state's rectangle, which is where the shell
  * takes the mouse: the dot of a quiet pill is small, its rectangle is the handle.
  */
 export function onIsland(state, drawn, x, y, notch = null, chat = DOCK_SIZES.chat) {
   const inside = (size) => y >= 0 && y < size.height && Math.abs(x) <= size.width / 2;
-  // Idle under a notch: the notch is the handle, as the shell takes the mouse there only.
-  if (state === "idle" && notch) return inside(notch);
+  // Idle under a notch: the notch, and its wings while they are drawn (D0064), as the shell takes the mouse there only.
+  if (state === "idle" && notch) return inside(notch) || inside(drawn);
   return inside(drawn) || (state !== "open" && inside(dockSizes(notch, chat)[state]));
 }
 
