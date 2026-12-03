@@ -10,7 +10,7 @@ The owner, on 2026-11-24: "the askuserquestion doesnt work in the UI??". A Claud
 - **The runner checks them** (`src/runner/questions.ts`). An `AskUserQuestion` whose input it can read (questions with distinct, non-empty texts) is allowed only with an answer to every question: each a non-empty string of at most 4000 characters, keyed by exactly those texts; otherwise 400. Answers with any other tool, or with Deny, are 400 too. The answers are stored, trimmed, on `approval_resolved`, so a reload shows them.
 - **Skip is Deny.** The call is denied and the model is told the person skipped the questions and to ask in its reply or go on without them (`SKIPPED`).
 - **The card** (`src/web/questions.js`, shared by the chat view and the dock): "Question", "Needs your answer"; each question with its header, its options as radio buttons (checkboxes when several may be picked), label over description, then a line for the person's own words (with one option to pick, typing there clears the pick and picking clears the words). Answer is off until every question has an answer; Enter in a line of words answers. Decided, the form gives way to each question over its answer, "Answered", "Skipped" or "Not answered".
-- **Summaries.** A tool row, a peek and a notification for the call show its first question, not its JSON. The reply box's hint while a card is open says "Waiting for your answer above." for every card.
+- **Summaries.** A tool row, a peek and a notification for the call show its first question, not its JSON. The reply box's hint while a card is open says "Answer above" for every card (D0067).
 
 ## Why
 - **The SDK's own route** keeps the runner's rule: only the person's POST allows a call, and the answers are what they picked or wrote.

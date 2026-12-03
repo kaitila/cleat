@@ -1,7 +1,8 @@
 // The clipboard handoff: POST and GET /api/clipboard, the image route, and imagePath on a session.
 // A temp folder stands in for /mnt (CI has none), with a "c" drive in it.
 import { afterAll, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { IMAGE_NAME } from "../../src/runner/images";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ClipboardCapture, EventsResponse, SessionMeta } from "../../src/shared/protocol";
@@ -274,8 +275,12 @@ describe("a session with an image", () => {
     expect(session.title).toBe("Describe it");
     await settled(socket, session.id);
     const stored = await events(session.id);
-    expect(stored[0]).toMatchObject({ kind: "user", text: "Describe it", imagePath: clip("clip-1.png") });
-    const seen = `Describe it\n\nAttached image (read this file): ${clip("clip-1.png")}`;
+    // The runner keeps a copy of the snip in its images folder (D0067): the event and the prompt name the copy.
+    const kept = (stored[0] as { imagePath?: string }).imagePath ?? "";
+    expect(stored[0]).toMatchObject({ kind: "user", text: "Describe it" });
+    expect(kept.split("/").at(-1)).toMatch(IMAGE_NAME);
+    expect(readFileSync(kept).equals(PNG)).toBe(true);
+    const seen = `Describe it\n\nAttached image (read this file): ${kept}`;
     expect(stored.find((e) => e.kind === "assistant_text")).toMatchObject({ text: fakeReply(seen) });
 
     // A reply with an image gets it the same way; one without has no imagePath on its event.
@@ -285,9 +290,11 @@ describe("a session with an image", () => {
     await socket.waitFor((m) => m.type === "session" && m.session.id === session.id && m.session.status === "idle" && m.session.lastSeq > stored.length);
     const after = await events(session.id);
     const user = after.filter((e) => e.kind === "user");
-    expect(user[1]).toMatchObject({ text: "And this one", imagePath: clip("clip-2.png") });
+    const kept2 = (user[1] as { imagePath?: string }).imagePath ?? "";
+    expect(user[1]).toMatchObject({ text: "And this one" });
+    expect(kept2.split("/").at(-1)).toMatch(IMAGE_NAME);
     expect(after.filter((e) => e.kind === "assistant_text")[1]).toMatchObject({
-      text: fakeReply(`And this one\n\nAttached image (read this file): ${clip("clip-2.png")}`),
+      text: fakeReply(`And this one\n\nAttached image (read this file): ${kept2}`),
     });
 
     const plain = await runner.post(`/api/sessions/${session.id}/messages`, { prompt: "No image now" });

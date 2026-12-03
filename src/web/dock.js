@@ -26,6 +26,7 @@ import {
 import { canStop, manage, menuItems, renameInline, sessionMenu, visible } from "./chat-manage.js";
 import { renderMarkdown } from "./markdown.js";
 import { replyBox } from "./reply-box.js";
+import { messagePictures } from "./pictures.js";
 import { answersList, questionDecidedLabel, questionForm, questionsOf } from "./questions.js";
 import { agentMark, agentName, agentOf, agentSvg, setAgentMark } from "./agent.js";
 import { commandLabel, MAC } from "./keys.js";
@@ -862,7 +863,10 @@ function apply(event) {
   lastSeq = event.seq;
   switch (event.kind) {
     case "user": {
-      add(h("div", "msg user card", event.text));
+      const el = add(h("div", "msg user card"));
+      el.append(h("div", "user-text", event.text));
+      const pics = messagePictures(event);
+      if (pics) el.append(pics);
       // The turn this message starts: the working indicator counts from here.
       const at = Date.parse(event.ts);
       turnStart = Number.isFinite(at) ? at : null;

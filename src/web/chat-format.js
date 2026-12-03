@@ -210,8 +210,8 @@ export function replyState(session) {
   // A turn in a terminal: a reply here may go in all the same (the runner asks for force).
   if (session.status === "running" && session.terminalTurn === true) return { enabled: true, hint: "A turn is arriving from the terminal." };
   // Mid-turn the box stays on, and Enter queues the reply for when the turn ends (reply-box.js, D0066).
-  if (session.status === "running") return { enabled: false, queues: true, hint: "Working. Enter queues a reply for when this turn ends." };
-  if (session.status === "waiting_approval") return { enabled: false, queues: true, hint: "Waiting for your answer above." };
+  if (session.status === "running") return { enabled: false, queues: true, hint: "Queue a reply" };
+  if (session.status === "waiting_approval") return { enabled: false, queues: true, hint: "Answer above" };
   if (session.status === "error") return { enabled: true, hint: "The last turn failed. A reply tries again." };
   return { enabled: true, hint: "Enter to send, Shift+Enter for a new line" };
 }

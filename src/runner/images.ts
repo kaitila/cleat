@@ -2,9 +2,11 @@
 // it (POST /api/images, base64 in JSON); the runner saves it as <dataDir>/images/<uuid>.png and
 // answers its path. A session started or replied to with `images` names such paths; each must be a PNG
 // directly in that folder, or a path the clipboard rule takes (a snip). GET /api/images/<uuid>.png
-// serves one back, for the chat's thumbnails.
-import { mkdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+// serves one back, for the chat's thumbnails. A snip the shell saved elsewhere is copied into the
+// folder when a message names it (keep), so the agent reads, and the pages show, a copy the shell's
+// clean-up of old clips doesn't take away (D0067).
+import { copyFileSync, mkdirSync, realpathSync, writeFileSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
 import { imagePathOf, type ImageRule } from "./clipboard";
 
 /** The most a pasted picture may weigh, decoded. */
@@ -36,6 +38,24 @@ export function savePasted(dataDir: string, data: unknown): { imagePath: string 
 }
 
 /**
+ * A checked picture's path in the runner's images folder: the path itself when it is there already,
+ * else a copy made under a new UUID. The path itself when the copy fails.
+ */
+export function keep(path: string, dataDir: string): string {
+  const folder = imagesFolder(dataDir);
+  try {
+    mkdirSync(folder, { recursive: true });
+    // The data folder may be reached through a link (/var and /private/var on a Mac): compare real paths.
+    if (realpathSync(dirname(path)) === realpathSync(folder) && IMAGE_NAME.test(basename(path))) return path;
+    const copy = join(folder, `${crypto.randomUUID()}.png`);
+    copyFileSync(path, copy);
+    return copy;
+  } catch {
+    return path;
+  }
+}
+
+/**
  * The paths of a request's `images`, as Claude is to read them: undefined without any, null when the
  * list or one of its paths is refused. A path is taken when it is a PNG directly in the runner's images
  * folder, or one the clipboard rule takes.
@@ -49,7 +69,7 @@ export function imagesOf(raw: unknown, dataDir: string, rule: ImageRule): string
   for (const item of raw) {
     const path = imagePathOf(item, folder) ?? imagePathOf(item, rule);
     if (path === null) return null;
-    paths.push(path);
+    paths.push(keep(path, dataDir));
   }
   return paths;
 }
