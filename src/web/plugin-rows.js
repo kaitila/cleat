@@ -2,6 +2,7 @@
 // when a row opens and are only ever in the page, under that row: closing it takes them out again.
 // Everything a plugin gives is set as text.
 import { detailsEl } from "./plugin-details.js";
+import { avatarEl, pictureUrl } from "./avatar.js";
 
 /** Whether a row opens: it has a key for its details, and its plugin gives details. */
 export function opens(plugin, row) {
@@ -65,17 +66,23 @@ export function pluginRows(doc, { safeUrl, onTask, load }) {
       status.textContent = `Failed: ${answer.error}`;
       return;
     }
-    box.replaceChildren(detailsEl(doc, withRow(answer.details, row), { safeUrl, onTask }));
+    box.replaceChildren(detailsEl(doc, withRow(answer.details, row), { safeUrl, onTask, picture: (key) => pictureUrl(plugin, key) }));
     item.scrollIntoView({ block: "nearest" });
   }
 
-  function fill(main, row) {
-    const dot = h("span", "dot plugin-dot");
-    if (row.tone) dot.dataset.tone = row.tone;
+  function fill(plugin, main, row) {
+    if (row.avatar) {
+      main.append(avatarEl(doc, row.avatar, { name: row.title, src: pictureUrl(plugin, row.avatar.picture), tone: row.tone }));
+      main.dataset.avatar = "";
+    } else {
+      const dot = h("span", "dot plugin-dot");
+      if (row.tone) dot.dataset.tone = row.tone;
+      main.append(dot);
+    }
     const text = h("span", "plugin-text");
     text.append(h("span", "plugin-row-title", row.title));
     if (row.detail) text.append(h("span", "plugin-row-detail muted small", row.detail));
-    main.append(dot, text);
+    main.append(text);
     if (row.meta) main.append(h("span", "plugin-meta muted small", row.meta));
   }
 
@@ -86,7 +93,7 @@ export function pluginRows(doc, { safeUrl, onTask, load }) {
       const button = h("button", "row plugin-row");
       button.type = "button";
       button.setAttribute("aria-expanded", "false");
-      fill(button, row);
+      fill(plugin, button, row);
       button.addEventListener("click", () => {
         if (open?.item === item) close();
         else void openRow(plugin, row, item, button);
@@ -102,7 +109,7 @@ export function pluginRows(doc, { safeUrl, onTask, load }) {
       main.target = "_blank";
       main.rel = "noopener noreferrer";
     }
-    fill(main, row);
+    fill(plugin, main, row);
     item.append(main);
     if (row.task) {
       const ask = h("button", "quiet small plugin-ask", "Ask");

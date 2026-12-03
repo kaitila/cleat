@@ -69,6 +69,7 @@ A plugin of yours, outside the repo, takes the types alone, as `cleat plugin new
 | `view(ctx)` | The tab's content when it opens, and while the find field is empty. |
 | `search` | `{ placeholder?, live?, run(query, ctx) }`: a find field at the tab's top. `run` gives a view for the query. A plugin with a search and no view is asked `run("")` when its tab opens, so a hint (a `note`) shows there; answer it without calling a tool. |
 | `details(key, ctx)` | What a row with `more` opens to, asked for each time one opens. See "Rows that open". |
+| `picture(key, ctx)` | An avatar's picture: the image's bytes for a row's or a person's `avatar.picture`, or `null` for none. See "Avatars". |
 | `login(ctx)` | A sign-in the plugin needs first, such as an OAuth grant for an API it calls directly. `cleat plugin login <id>` runs it in the terminal (not in the runner), and it gives back one line saying what it did. Its `ctx` has `id`, `options`, `dataDir` and `signal` as a view's does, plus `openUrl(url)` (the person's browser), `input(question, { secret?, initial? })` (asks in the terminal) and `log`. Keep what it gets (a refresh token) in `ctx.dataDir`, where `view()` and `search()` find it. |
 
 A plugin needs a `view()`, a `search`, or both. One that doesn't load (a syntax error, no default export, a field of the wrong kind) is listed in Settings with the reason and never runs.
@@ -90,12 +91,27 @@ A plugin needs a `view()`, a `search`, or both. One that doesn't load (a syntax 
   - `detail`: a second, muted line;
   - `meta`: small text at the right end (a time, a count, a word);
   - `tone`: a dot before the title, `"accent"` (now, live), `"muted"` (past: the title is muted too) or `"error"`;
+  - `avatar`: a picture in the dot's place, for a person or a company (see "Avatars"); the `tone` is then a small dot on its corner;
   - `url`: opens in your browser on a click. Only `http:` and `https:`; anything else is dropped;
   - `task`: a prompt. The row then has an **Ask** button that starts a session on it, in the workspace you used last, and grows the dock into the chat on it.
   - `more`: the row opens to its details (below).
 - `note`: an optional line under the sections.
 
 Everything is text. The dock sets it as text, never as markup, so a plugin can't break the page or run script in it. What doesn't fit is cut: at most 20 sections, 200 rows a section, 500 characters a field (80 for a section's title, 60 for `meta`, 8000 for `task`), with "…" where it was cut. Anything that isn't a view is an error, shown in the tab.
+
+### Avatars
+A row about a person or a company reads best with their face or logo. Give it an `avatar` ([D0068](decisions/D0068-plugin-avatars.md)):
+
+```ts
+{ title: "Ada Example", detail: "Founder at Example Oy", avatar: { picture: "person:ada" } }
+{ title: "Example Oy", avatar: { shape: "square", picture: "company:example" } }
+```
+
+- With no `picture`, or until it loads, or when it fails, the dock draws the `initials`: yours (one or two letters), else the first letters of the title's first and last words. `avatar: {}` is initials alone.
+- `shape` is `"round"` (the default, for people) or `"square"` (companies, things).
+- `picture` is a key of yours, not a link: the dock asks for it at `/api/plugins/<id>/picture`, and the runner asks your `picture(key, ctx)`, which gives back the image's bytes (a `Uint8Array` or an `ArrayBuffer`), or `null` for none. So a picture behind your own sign-in works, and the page fetches nothing from anywhere else. PNG, JPEG, GIF or WebP, at most 512 KB; a square of 96 to 160 pixels looks sharp. Anything else, or a throw, leaves the initials.
+- Pictures load as the rows show, at most four of a plugin at once. The runner keeps one in memory for half an hour, so a search shown again doesn't ask again, and never writes it to disk; the page keeps no copy either.
+- A person in details (`people`) can have an `avatar` too.
 
 ### Rows that open
 Give a row a `more`, a key of your own such as a record's id (1 to 200 characters), and the plugin a `details(key, ctx)`. The row is then a button: a click opens it in place and asks for its details. Another click, or Esc, closes it, and only one is open at a time.
@@ -122,6 +138,7 @@ export default definePlugin({
 ```
 
 - **Details** are `fields`, `people` (with an optional `peopleTitle` over them), `text` and `links`, all optional. They have the limits an event's have (below), and 80 characters for `peopleTitle`. A field with `copy: true` has a Copy button.
+- Give fields a `group` ("Contact", "Career") to put them under a quiet heading, one group after another, with a line between: a long record reads at a glance. Fields without one come first, as before.
 - The row's own `url` and `task` move into its details, as **Open link** and **Ask**. A session keeps its prompt, so leave private details out of `task`.
 - **They are never kept** ([D0062](decisions/D0062-row-details.md)), so they can hold what shouldn't be stored: Cleat doesn't write them to disk or log them, and the dock's page has them only while the row is open. Opening it again asks again. Your own code decides what it stores: don't log them or write them to `ctx.dataDir`.
 - A key longer than 200 characters, or an empty one, makes the whole view an error. A newer `details()` of the same plugin aborts the one before (its `ctx.signal`).

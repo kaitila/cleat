@@ -301,6 +301,21 @@ export const PLUGIN_ICONS = ["calendar", "search", "people", "mail", "note", "st
 export type PluginIcon = (typeof PLUGIN_ICONS)[number];
 
 /**
+ * A picture before a row or a person (D0068): a person's photo, a company's logo. The dock draws
+ * `initials` (by default the first letters of the row's title or the person's name) in a round or
+ * square shape, and over them the picture once it has loaded. `picture` is a key, 1 to 200
+ * characters, that the plugin's picture() is asked for through GET /api/plugins/:id/picture: never
+ * a link, so nothing is fetched from elsewhere and the plugin's own sign-in stays in the runner.
+ */
+export interface PluginAvatar {
+  picture?: string;
+  /** One or two letters. */
+  initials?: string;
+  /** "round" (the default) for a person, "square" for a company or a thing. */
+  shape?: "round" | "square";
+}
+
+/**
  * One row of a plugin's view. Text only: the dock sets it as text, never as markup. `url` (http or
  * https only) opens in the browser on a click; `task` is a prompt the row's Ask starts a session with.
  */
@@ -312,6 +327,8 @@ export interface PluginRow {
   meta?: string;
   /** A dot before the title: "accent" (now, live), "muted" (past), "error". */
   tone?: "accent" | "muted" | "error";
+  /** A picture before the title (D0068): with one, the tone is a small dot on its corner. */
+  avatar?: PluginAvatar;
   url?: string;
   task?: string;
   /**
@@ -328,11 +345,15 @@ export interface PluginSection {
   empty?: string;
 }
 
-/** A labelled line of details. `copy`: with a Copy button for its text. */
+/**
+ * A labelled line of details. `copy`: with a Copy button for its text. `group` (D0068): a heading
+ * over it and the fields right after it with the same group ("Contact", "Career").
+ */
 export interface PluginField {
   label: string;
   text: string;
   copy?: boolean;
+  group?: string;
 }
 
 /** Someone in the details of an event or a row: a participant and their answer, say. */
@@ -342,6 +363,8 @@ export interface PluginPerson {
   detail?: string;
   /** A dot before the name: "accent" (coming), "error" (not coming), "muted" (no word yet). */
   tone?: "accent" | "muted" | "error";
+  /** A small picture in the dot's place (D0068). */
+  avatar?: PluginAvatar;
 }
 
 /**
@@ -419,6 +442,8 @@ export interface PluginInfo {
   search: boolean;
   /** It has a details(): its rows with `more` open (D0062). */
   details: boolean;
+  /** It has a picture(): its avatars' `picture` keys load (D0068). */
+  pictures: boolean;
   /** The find field's placeholder. */
   placeholder: string | null;
   /** Searches as the person types (a cheap search), or only on Enter (one that runs an agent). */
@@ -444,6 +469,11 @@ export interface PluginSearchResponse { query: string; view: PluginView }
 /** POST /api/plugins/:id/details's body (a row's `more`) and answer. */
 export interface PluginDetailsRequest { key: string }
 export interface PluginDetailsResponse { details: PluginDetails }
+
+/**
+ * GET /api/plugins/:id/picture?key=<an avatar's picture> (D0068): the picture's bytes, PNG, JPEG, GIF
+ * or WebP, with `cache-control: no-store`; 404 when the plugin has none for that key.
+ */
 
 /** PUT /api/plugins/:id: turns it on or off and sets its hotkey (null: none; absent: unchanged). */
 export interface PluginSettingsRequest { enabled?: boolean; hotkey?: string | null }

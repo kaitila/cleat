@@ -33,6 +33,15 @@ export const MAX_TIMELINE_MS = 48 * 3_600_000;
 export const MAX_QUERY = 500;
 /** The longest key a row can have for its details (D0062). */
 export const MAX_KEY = 200;
+/** A picture's most bytes (D0068), how many the runner keeps in memory and for how long, and how many load at once per plugin. */
+export const MAX_PICTURE_BYTES = 512 * 1024;
+export const PICTURES_KEPT = 300;
+export const PICTURE_KEEP_MS = 30 * 60_000;
+export const PICTURES_AT_ONCE = 4;
+export const PICTURE_TIMEOUT_MS = 20_000;
+/** More than this many waiting for one plugin's slots is "busy" (503); and the most bytes of pictures kept. */
+export const PICTURES_WAITING = 16;
+export const PICTURE_BYTES_KEPT = 32 * 1024 * 1024;
 /** After a failed refresh, how long showing the tab waits before trying again (Refresh tries at once). */
 export const RETRY_MS = 60_000;
 
@@ -52,6 +61,7 @@ const Definition = z.object({
     })
     .optional(),
   details: z.custom<NonNullable<PluginDefinition["details"]>>((v) => typeof v === "function", "details must be a function").optional(),
+  picture: z.custom<NonNullable<PluginDefinition["picture"]>>((v) => typeof v === "function", "picture must be a function").optional(),
   login: z.custom<NonNullable<PluginDefinition["login"]>>((v) => typeof v === "function", "login must be a function").optional(),
 });
 
@@ -65,11 +75,22 @@ const link = z.string().transform((s) => {
     return undefined;
   }
 });
+/** One or two letters, drawn when there is no picture. */
+const initials = z.string().transform((v) => [...v.trim()].slice(0, 2).join("").toUpperCase());
+const Avatar = z
+  .object({
+    // A key, not text: cut, it would be another picture's, or none's.
+    picture: z.string().min(1).max(MAX_KEY).optional(),
+    initials: initials.optional(),
+    shape: z.enum(["round", "square"]).optional(),
+  })
+  .transform((a) => Object.fromEntries(Object.entries(a).filter(([, v]) => v !== undefined && v !== "")) as { picture?: string; initials?: string; shape?: "round" | "square" });
 const Row = z.object({
   title: text(),
   detail: text().optional(),
   meta: text(60).optional(),
   tone: z.enum(["accent", "muted", "error"]).optional(),
+  avatar: Avatar.optional(),
   url: link.optional(),
   task: text(MAX_TASK).optional(),
   // Not cut as text is: part of a key would be another row's, or none's.
@@ -78,11 +99,11 @@ const Row = z.object({
 /** What an event and a row's details have in common. */
 const shared = {
   fields: z
-    .array(z.object({ label: text(60), text: text(), copy: z.boolean().optional() }))
+    .array(z.object({ label: text(60), text: text(), copy: z.boolean().optional(), group: text(60).optional() }))
     .transform((f) => f.slice(0, MAX_FIELDS))
     .optional(),
   people: z
-    .array(z.object({ name: text(), detail: text(60).optional(), tone: z.enum(["accent", "muted", "error"]).optional() }))
+    .array(z.object({ name: text(), detail: text(120).optional(), tone: z.enum(["accent", "muted", "error"]).optional(), avatar: Avatar.optional() }))
     .transform((p) => p.slice(0, MAX_PEOPLE))
     .optional(),
   text: text(MAX_LONG_TEXT).optional(),
@@ -160,6 +181,22 @@ export function cleanView(value: unknown): PluginView | { error: string } {
 export function cleanDetails(value: unknown): PluginDetails | { error: string } {
   const parsed = Details.safeParse(value);
   return parsed.success ? parsed.data : { error: `the plugin gave back something that is not details: ${z.prettifyError(parsed.error)}` };
+}
+
+/** An image's type from its first bytes: PNG, JPEG, GIF or WebP, never SVG (it can hold script); or null. */
+export function pictureType(bytes: Uint8Array): string | null {
+  const at = (i: number, ...b: number[]) => b.every((x, j) => bytes[i + j] === x);
+  if (at(0, 0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a)) return "image/png";
+  if (at(0, 0xff, 0xd8, 0xff)) return "image/jpeg";
+  if (at(0, 0x47, 0x49, 0x46, 0x38)) return "image/gif";
+  if (at(0, 0x52, 0x49, 0x46, 0x46) && at(8, 0x57, 0x45, 0x42, 0x50)) return "image/webp";
+  return null;
+}
+
+/** A plugin's picture as the runner keeps and serves it. */
+export interface Picture {
+  type: string;
+  bytes: Uint8Array;
 }
 
 /** A plugin's definition from its module's default export, or why it is not one. */
@@ -253,6 +290,12 @@ export class Plugins {
   private searches = new Map<string, AbortController>();
   /** Each plugin's details under way, aborted by newer ones. */
   private opening = new Map<string, AbortController>();
+  /** Pictures (D0068) by plugin and key, in memory only, oldest first; null: the plugin has none. */
+  private pictures = new Map<string, { at: number; picture: Picture | null }>();
+  /** Pictures being loaded, so one asked for twice loads once; and each plugin's queue of them. */
+  private loadingPictures = new Map<string, Promise<Picture | null>>();
+  private pictureSlots = new Map<string, { busy: number; waiting: { go: () => void }[] }>();
+  private pictureBytes = 0;
   private stopping = new AbortController();
   private loads = 0;
 
@@ -286,6 +329,8 @@ export class Plugins {
     if (load !== this.loads) return;
     this.loaded = found;
     for (const id of this.cache.keys()) if (!found.has(id)) this.cache.delete(id);
+    // Every kept picture goes: a plugin loaded again may give others.
+    for (const name of [...this.pictures.keys()]) this.forgetPicture(name);
     this.changed();
   }
 
@@ -311,6 +356,7 @@ export class Plugins {
           view: Boolean(d?.view),
           search: Boolean(d?.search),
           details: Boolean(d?.details),
+          pictures: Boolean(d?.picture),
           placeholder: d?.search ? (d.search.placeholder ?? `Search ${d.title}`) : null,
           live: d?.search?.live === true,
           tools: d?.tools ?? [],
@@ -479,7 +525,105 @@ export class Plugins {
     }
   }
 
+  /**
+   * An avatar's picture (D0068), or null when the plugin is off, has no picture() or none for this key.
+   * Kept in memory for a while (a search shown again needs them again), never on disk; a failure isn't kept.
+   * `signal`: the page no longer wants it (its request was dropped), so one still waiting for a slot leaves.
+   */
+  async picture(id: string, key: string, signal?: AbortSignal): Promise<Picture | null> {
+    const p = this.usable(id);
+    if (!p?.definition.picture) return null;
+    const name = `${id}\n${key}`;
+    const kept = this.pictures.get(name);
+    if (kept && Date.now() - kept.at < PICTURE_KEEP_MS) return kept.picture;
+    const loading = this.loadingPictures.get(name);
+    if (loading) return loading;
+    const work = this.loadPicture(id, p.definition, key, signal).then((picture) => {
+      this.keepPicture(name, picture);
+      return picture;
+    });
+    this.loadingPictures.set(name, work);
+    try {
+      return await work;
+    } finally {
+      this.loadingPictures.delete(name);
+    }
+  }
+
+  /** Kept newest last, within PICTURES_KEPT and PICTURE_BYTES_KEPT: the oldest go first. */
+  private keepPicture(name: string, picture: Picture | null): void {
+    this.forgetPicture(name);
+    this.pictures.set(name, { at: Date.now(), picture });
+    this.pictureBytes += picture?.bytes.byteLength ?? 0;
+    while (this.pictures.size > PICTURES_KEPT || this.pictureBytes > PICTURE_BYTES_KEPT) this.forgetPicture(this.pictures.keys().next().value!);
+  }
+
+  private forgetPicture(name: string): void {
+    const kept = this.pictures.get(name);
+    if (!kept) return;
+    this.pictureBytes -= kept.picture?.bytes.byteLength ?? 0;
+    this.pictures.delete(name);
+  }
+
+  /**
+   * Waits for one of the plugin's slots: at most PICTURES_AT_ONCE load at once, and at most PICTURES_WAITING
+   * wait (more is "busy"). A waiter leaves when its signal ends; a freed slot goes straight to the next one.
+   */
+  private async takeSlot(id: string, signal: AbortSignal): Promise<() => void> {
+    const slots = this.pictureSlots.get(id) ?? { busy: 0, waiting: [] };
+    this.pictureSlots.set(id, slots);
+    const release = () => {
+      const next = slots.waiting.shift();
+      if (next) next.go();
+      else slots.busy--;
+    };
+    if (slots.busy < PICTURES_AT_ONCE) {
+      slots.busy++;
+      return release;
+    }
+    if (slots.waiting.length >= PICTURES_WAITING) throw new Error("busy: too many pictures are waiting");
+    signal.throwIfAborted();
+    await new Promise<void>((resolve, reject) => {
+      const waiter = {
+        go: () => {
+          signal.removeEventListener("abort", leave);
+          resolve();
+        },
+      };
+      const leave = () => {
+        const i = slots.waiting.indexOf(waiter);
+        if (i >= 0) slots.waiting.splice(i, 1);
+        reject(signal.reason ?? new Error("stopped"));
+      };
+      signal.addEventListener("abort", leave, { once: true });
+      slots.waiting.push(waiter);
+    });
+    // The slot was handed over as it is: busy counts it still.
+    return release;
+  }
+
+  private async loadPicture(id: string, definition: PluginDefinition, key: string, dropped?: AbortSignal): Promise<Picture | null> {
+    // The time waiting for a slot counts too, and so does the page dropping its request and the runner stopping.
+    const signal = AbortSignal.any([AbortSignal.timeout(PICTURE_TIMEOUT_MS), this.stopping.signal, ...(dropped ? [dropped] : [])]);
+    const release = await this.takeSlot(id, signal);
+    try {
+      signal.throwIfAborted();
+      const value = await withTimeout(definition.picture!(key, this.context(id, definition, signal)), PICTURE_TIMEOUT_MS, "its picture");
+      if (value === null || value === undefined) return null;
+      if (!(value instanceof Uint8Array) && !(value instanceof ArrayBuffer)) throw new Error("the plugin's picture() gave back something that is not bytes");
+      const bytes = value instanceof Uint8Array ? value : new Uint8Array(value);
+      if (bytes.byteLength > MAX_PICTURE_BYTES) throw new Error(`the picture is larger than ${MAX_PICTURE_BYTES / 1024} KB`);
+      const type = pictureType(bytes);
+      if (!type) throw new Error("the picture is not a PNG, JPEG, GIF or WebP");
+      return { type, bytes };
+    } finally {
+      release();
+    }
+  }
+
   stop(): void {
     this.stopping.abort();
+    this.pictures.clear();
+    this.pictureBytes = 0;
   }
 }

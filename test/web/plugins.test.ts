@@ -6,6 +6,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { iconFor, LIVE_SEARCH_MS, safeUrl, SESSIONS, statusLine, tabLabel, tabsOf } from "../../src/web/dock-plugins.js";
 import { opens, withRow } from "../../src/web/plugin-rows.js";
+import { fieldGroups } from "../../src/web/plugin-details.js";
+import { initialsOf, pictureUrl } from "../../src/web/avatar.js";
 import { FILTER_FROM, matchesFilter, pluginCount, pluginLine, pluginUses, toolWords } from "../../src/web/settings-plugins.js";
 import { ICON_KEYS } from "../../src/web/tool-icons.js";
 import { PLUGIN_ICONS } from "../../src/shared/protocol";
@@ -57,7 +59,7 @@ describe("the dock's tabs", () => {
   });
 
   test("a plugin's text is set as text, never as markup", () => {
-    for (const file of ["dock-plugins.js", "plugin-rows.js", "plugin-details.js", "settings-plugins.js"]) {
+    for (const file of ["dock-plugins.js", "plugin-rows.js", "plugin-details.js", "avatar.js", "settings-plugins.js"]) {
       const js = noComments(source(file));
       expect(js).not.toMatch(/innerHTML|outerHTML|insertAdjacentHTML|document\.write|\.html\s*=/);
     }
@@ -89,6 +91,36 @@ describe("the dock's tabs", () => {
     const link = { label: "Profile", url: "https://cleat.example/p" };
     expect(withRow({ links: [link] }, { url: "https://cleat.example/row", task: "Tell me" })).toEqual({ links: [link, { label: "Open link", url: "https://cleat.example/row" }], task: "Tell me" });
     expect(withRow({ text: "x" }, {})).toEqual({ text: "x", links: [] });
+  });
+
+  test("an avatar's initials are a name's first and last words' first letters (D0068)", () => {
+    expect(initialsOf("Ada Lovelace")).toBe("AL");
+    expect(initialsOf("ada king lovelace")).toBe("AL");
+    expect(initialsOf("Acme")).toBe("A");
+    expect(initialsOf("Bo Example (you)")).toBe("BE");
+    expect(initialsOf("Émile Zola")).toBe("ÉZ");
+    expect(initialsOf("  ")).toBe("");
+    expect(initialsOf(undefined)).toBe("");
+  });
+
+  test("a picture is loaded from the runner only, and only from a plugin that gives pictures (D0068)", () => {
+    expect(pictureUrl({ id: "crm", pictures: true }, "a/b?c")).toBe("/api/plugins/crm/picture?key=a%2Fb%3Fc");
+    for (const plugin of [{ id: "crm", pictures: false }, { id: "crm" }, null]) expect(pictureUrl(plugin, "ada")).toBeNull();
+    for (const key of ["", undefined, 3]) expect(pictureUrl({ id: "crm", pictures: true }, key)).toBeNull();
+    // Never a plugin's link.
+    expect(noComments(source("avatar.js"))).toContain("img.src = src;");
+    expect(noComments(source("plugin-rows.js"))).toContain("src: pictureUrl(plugin, row.avatar.picture)");
+  });
+
+  test("fields come in runs of their group, in their order (D0068)", () => {
+    const f = (label: string, group?: string) => ({ label, text: "x", ...(group ? { group } : {}) });
+    expect(fieldGroups([f("a"), f("b", "Contact"), f("c", "Contact"), f("d", "Career"), f("e", "Contact")]).map((r) => [r.group, r.fields.map((x) => x.label).join("")])).toEqual([
+      ["", "a"],
+      ["Contact", "bc"],
+      ["Career", "d"],
+      ["Contact", "e"],
+    ]);
+    expect(fieldGroups(undefined)).toEqual([]);
   });
 
   test("an event's details and a row's are drawn by the same code, and the dock clears them whenever it stops being open", () => {
@@ -139,7 +171,7 @@ describe("served by the runner", () => {
   afterAll(() => runner.stop());
 
   test("the plugin modules and the icons they import", async () => {
-    for (const file of ["dock-plugins.js", "plugin-rows.js", "plugin-details.js", "timeline.js", "settings-plugins.js", "tool-icons.js"]) {
+    for (const file of ["dock-plugins.js", "plugin-rows.js", "plugin-details.js", "avatar.js", "timeline.js", "settings-plugins.js", "tool-icons.js"]) {
       const res = await runner.get(`/assets/${file}`);
       expect(res.status).toBe(200);
     }

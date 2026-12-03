@@ -2,9 +2,9 @@
 // notch's open dock, with an optional hotkey: a view worked out when the tab opens (a calendar's day),
 // a search (a CRM's people), or both. It gives back plain data, sections of rows, and the dock draws
 // them: no HTML or CSS per plugin. How to write one: docs/plugins.md. Why it is built so: D0057.
-import type { PluginDetails, PluginEvent, PluginField, PluginIcon, PluginPerson, PluginRow, PluginSection, PluginTimeline, PluginView } from "./shared/protocol";
+import type { PluginAvatar, PluginDetails, PluginEvent, PluginField, PluginIcon, PluginPerson, PluginRow, PluginSection, PluginTimeline, PluginView } from "./shared/protocol";
 
-export type { PluginDetails, PluginEvent, PluginField, PluginIcon, PluginPerson, PluginRow, PluginSection, PluginTimeline, PluginView };
+export type { PluginAvatar, PluginDetails, PluginEvent, PluginField, PluginIcon, PluginPerson, PluginRow, PluginSection, PluginTimeline, PluginView };
 
 /** What the runner hands a plugin's view(), search() and details(). */
 export interface PluginContext {
@@ -86,6 +86,12 @@ export interface PluginDefinition {
    * and never kept, so it can hold what shouldn't be stored.
    */
   details?(key: string, ctx: PluginContext): Promise<PluginDetails>;
+  /**
+   * An avatar's picture (D0068): `key` is its `picture`. Gives back the image's bytes (PNG, JPEG, GIF or
+   * WebP, at most 512 KB: a small square, 96 to 160 pixels, looks sharp), or null when there is none.
+   * The runner keeps a picture in memory only, for a while, and never writes it to disk.
+   */
+  picture?(key: string, ctx: PluginContext): Promise<Uint8Array | ArrayBuffer | null>;
   /**
    * A sign-in the plugin needs before it can work, such as an OAuth grant for an API it calls
    * directly: `cleat plugin login <id>` runs it. Gives back one line saying what it did.
