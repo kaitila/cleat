@@ -259,7 +259,10 @@ button.live-session { flex: 0 1 auto; min-width: var(--control-s); max-width: ca
 .stream .md .table table { width: 100%; table-layout: fixed; }
 
 .msg { min-width: 0; overflow-wrap: anywhere; }
-.msg.user { align-self: flex-end; max-width: 85%; padding: var(--space-1) var(--space-3); white-space: pre-wrap; }
+.msg.user { align-self: flex-end; max-width: 85%; padding: var(--space-1) var(--space-3); }
+.user-text { white-space: pre-wrap; }
+.msg-images { display: flex; flex-wrap: wrap; gap: var(--space-1); margin-top: var(--space-1); }
+.msg-image { height: calc(var(--control) * 2); max-width: calc(var(--control) * 5); border-radius: var(--radius-s); object-fit: cover; }
 /* A new turn starts with air above it: the person's message after the last one's end. */
 .msg.user:not(:first-child) { margin-top: var(--space-3); }
 /* Inline code on the dark glass: a little lighter than it. */

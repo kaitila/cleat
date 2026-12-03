@@ -72,7 +72,7 @@ function seed(dataDir: string): string {
   const id = crypto.randomUUID();
   const at = new Date(Date.now() - 3 * 3_600_000).toISOString();
   store.create({ id, claudeSessionId: null, workspace: "work", cwd: "/nowhere", title: HOSTILE, status: "idle", createdAt: at, updatedAt: at, lastSeq: 0 });
-  store.append(id, { kind: "user", text: `${HOSTILE}\nsecond line` });
+  store.append(id, { kind: "user", text: `${HOSTILE}\nsecond line`, imagePath: "/mnt/c/Users/x/AppData/Local/Temp/cleat/clip-1.png" });
   store.append(id, { kind: "tool_use", toolUseId: "t1", name: "Read", input: { file_path: `/tmp/${HOSTILE}.txt` } });
   store.append(id, { kind: "tool_result", toolUseId: "t1", content: HOSTILE, isError: true });
   store.append(id, { kind: "approval_request", approvalId: "a1", toolUseId: "t2", toolName: HOSTILE, input: { command: `echo ${HOSTILE}` }, reason: `because ${HOSTILE}` });
@@ -448,7 +448,7 @@ try {
   await card.locator("button", { hasText: "Allow" }).waitFor();
   check((await card.getAttribute("data-state")) === "open" && (await d.text(".approval-actions button")).join(",") === "Allow,Deny", "the open approval is a card with Allow and Deny");
   check((await card.locator(".approval-tool").textContent()) === "Write" && (await card.locator(".approval-path").textContent()) === `${runner.dir}/work/fake.txt`, "that names the tool and the file");
-  check(!(await page.locator("#reply-text").isDisabled()) && (await page.locator("#reply-text").getAttribute("placeholder")) === "Waiting for your answer above." && (await page.locator("#reply-hint").isHidden()),
+  check(!(await page.locator("#reply-text").isDisabled()) && (await page.locator("#reply-text").getAttribute("placeholder")) === "Answer above" && (await page.locator("#reply-hint").isHidden()),
     "the reply box stays on to queue, its placeholder a short hint while it waits, and no line under it");
   check((await page.locator(".panel-head #switcher").isVisible()) && (await page.locator(".panel-head #workspace").count()) === 0 && (await page.locator("#sessions-list").isHidden()), "the panel's head is the session's switch, with the list of sessions closed under it (D0038)");
   check((await page.locator(".panel-head a", { hasText: "New task" }).getAttribute("href")) === "/prompt" && (await page.locator(".panel-head a").getAttribute("target")) === "_blank", "'New task' is a new window on /prompt");
@@ -580,8 +580,8 @@ try {
   await box.press("Enter");
   await page.locator(".msg.user", { hasText: reply }).waitFor();
   check(true, "typing a reply and pressing Enter shows the reply");
-  await page.locator('#reply-text[placeholder^="Working."]').waitFor();
-  check(!(await box.isDisabled()) && (await box.getAttribute("placeholder")) === "Working. Enter queues a reply for when this turn ends.", "while the session runs the box stays on, and its hint says Enter queues");
+  await page.locator('#reply-text[placeholder="Queue a reply"]').waitFor();
+  check(!(await box.isDisabled()) && (await box.getAttribute("placeholder")) === "Queue a reply", "while the session runs the box stays on, and its hint says Enter queues");
   await page.locator(".msg.streaming").waitFor();
   check(true, "the new answer streams in");
   await page.locator(".msg.assistant:not(.streaming)", { hasText: `You said: ${reply}` }).waitFor();
@@ -801,7 +801,8 @@ try {
   await page.locator(".note", { hasText: "Done · 4.2 s · $0.031" }).waitFor();
   check((await page.locator("#title").textContent()) === HOSTILE && (await page.locator('.session-row[aria-current="true"]').getAttribute("href")) === `/?session=${hostileId}`, "clicking a row selects that session");
   check((await page.locator("body img, body script").count()) === 0 && (await page.evaluate(() => (window as Any).__xss)) === undefined, "markup in a title, a prompt, an answer, a tool call and an approval made no element and ran nothing");
-  check((await d.text(".msg.user"))[0] === `${HOSTILE}\nsecond line` && (await d.text(".msg.assistant p"))[0] === `Markup stays text: ${HOSTILE}`, "the user's and the assistant's text are shown as text");
+  check((await d.text(".msg.user .user-text"))[0] === `${HOSTILE}\nsecond line` && (await d.text(".msg.assistant p"))[0] === `Markup stays text: ${HOSTILE}`, "the user's and the assistant's text are shown as text");
+  check((await d.text(".msg.user .attachment"))[0] === "Picture /mnt/c/Users/x/AppData/Local/Temp/cleat/clip-1.png", "a picture the runner does not keep is shown as its path under the message");
   check((await d.text(".tool-row .tool-line"))[0] === `/tmp/${HOSTILE}.txt` && (await d.text(".tool-row .tool-mark"))[0] === "failed", "a failed tool call is marked on its row");
   check((await page.locator(".approval").getAttribute("data-state")) === "deny" && (await page.locator(".approval button").count()) === 0 && (await page.locator(".approval-tool").textContent()) === HOSTILE, "a decided approval is a quiet card without buttons");
   check((await d.text(".msg.assistant p code"))[0] === "bun test" && (await d.text(".msg.assistant pre.code-block"))[0] === `const html = '${HOSTILE}';`, "inline code and a code block are rendered");

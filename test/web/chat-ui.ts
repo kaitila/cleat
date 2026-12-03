@@ -492,7 +492,7 @@ try {
   check((await bad.locator(".tool-result").textContent())?.startsWith(`${HOSTILE}\nline 1\n`), "a tool result containing <img onerror> is shown as text");
   check((await text(".msg.user .user-text"))[0] === `${HOSTILE}\nsecond line`, "so is the user's text");
   check((await text(".msg.assistant p"))[0] === `Markup stays text: ${HOSTILE}`, "and the assistant's");
-  check((await text(".msg.user .attachment"))[0] === "/mnt/c/Users/x/AppData/Local/Temp/cleat/clip-1.png", "an imagePath is shown as its path");
+  check((await text(".msg.user .attachment"))[0] === "Picture /mnt/c/Users/x/AppData/Local/Temp/cleat/clip-1.png", "an imagePath the runner does not keep is shown as its path");
   check((await text(".msg.assistant p code"))[0] === "bun test", "inline code is rendered");
   check((await text(".msg.assistant pre.code-block"))[0] === `const html = '${HOSTILE}';`, "a fenced code block is rendered");
   // ---- every markdown construct, in light and dark ----

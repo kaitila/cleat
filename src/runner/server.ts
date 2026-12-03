@@ -33,7 +33,7 @@ import { driverFor, type AgentDriver } from "./agent";
 import { fakeStatus, machineStatus, type AgentStatusSource } from "./agent-status";
 import { buildId } from "./build";
 import { Clipboard, defaultImageRule, type ImageRule, NOT_AN_IMAGE, imagePathOf } from "./clipboard";
-import { BAD_IMAGES, IMAGE_NAME, imagesFolder, imagesOf, savePasted } from "./images";
+import { BAD_IMAGES, IMAGE_NAME, imagesFolder, imagesOf, keep, savePasted } from "./images";
 import { DELETING, Manage, fakeOps, sdkOps, type Refused, type TranscriptOps } from "./manage";
 import { agentFor, applySettings, permissionModeFor, type Config } from "./config";
 import { Notifications } from "./notifications";
@@ -126,9 +126,11 @@ async function body(req: Request): Promise<Record<string, unknown> | null> {
   }
 }
 
-/** The request's imagePath as the path Claude reads, undefined without one, or null when it is refused. */
+/** The request's imagePath as the path Claude reads (a copy the runner keeps, images.ts keep), undefined without one, or null when it is refused. */
 function imageOf(b: Record<string, unknown>, app: App): string | undefined | null {
-  return b.imagePath === undefined ? undefined : imagePathOf(b.imagePath, app.mounts);
+  if (b.imagePath === undefined) return undefined;
+  const path = imagePathOf(b.imagePath, app.mounts);
+  return path === null ? null : keep(path, app.config.dataDir);
 }
 
 async function startSession(req: Request, app: App): Promise<Response> {

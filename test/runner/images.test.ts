@@ -2,10 +2,11 @@
 // folder, a session started or replied to names it in `images`, and the agent's prompt lists each by
 // its "[Image #n]". Anything that isn't a PNG, or a path the runner didn't save, is refused.
 import { afterAll, describe, expect, test } from "bun:test";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { basename, dirname, join } from "node:path";
 import type { EventsResponse, ImageUploadResponse } from "../../src/shared/protocol";
-import { BAD_IMAGES, IMAGE_NAME, MAX_IMAGES, NOT_A_PNG } from "../../src/runner/images";
+import { BAD_IMAGES, IMAGE_NAME, MAX_IMAGES, NOT_A_PNG, imagesFolder, keep } from "../../src/runner/images";
 import { promptWithImage } from "../../src/runner/sessions";
 import { testRunner } from "./helpers";
 
@@ -73,5 +74,20 @@ describe("pasted pictures", () => {
     expect(promptWithImage("Snip", "/tmp/cleat/snip.png", ["/d/a.png", "/d/b.png"])).toBe(
       "Snip\n\nAttached image (read this file): /tmp/cleat/snip.png\n\nAttached images (read these files):\n[Image #1]: /d/a.png\n[Image #2]: /d/b.png",
     );
+  });
+});
+
+describe("keep", () => {
+  test("a snip from elsewhere is copied into the images folder under a new name; one there already stays", () => {
+    const data = mkdtempSync(join(tmpdir(), "cleat-keep-"));
+    const snip = join(data, "snip-1.png");
+    writeFileSync(snip, Buffer.from(PIXEL, "base64"));
+    const kept = keep(snip, data);
+    expect(dirname(kept)).toBe(imagesFolder(data));
+    expect(basename(kept)).toMatch(IMAGE_NAME);
+    expect(readFileSync(kept).equals(readFileSync(snip))).toBe(true);
+    expect(keep(kept, data)).toBe(kept);
+    expect(keep(join(data, "gone.png"), data)).toBe(join(data, "gone.png"));
+    rmSync(data, { recursive: true, force: true });
   });
 });
