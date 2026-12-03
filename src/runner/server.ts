@@ -336,6 +336,35 @@ async function openDetails(req: Request, app: App, id: string): Promise<Response
   }
 }
 
+/**
+ * GET /api/plugins/:id/picture?key=: an avatar's picture (D0068), from the runner's memory or the plugin's
+ * picture(). Never stored by the browser, and never run as anything but an image.
+ */
+async function getPicture(req: Request, app: App, id: string, key: string | null): Promise<Response> {
+  // An <img> on another site sends no Origin, so refusal() lets it by: the browser's Sec-Fetch-Site says
+  // where it came from. An image is the one answer another site can load and measure.
+  const site = req.headers.get("sec-fetch-site");
+  if (site !== null && site !== "same-origin" && site !== "none") return fail(403, "pictures are for the runner's own pages");
+  if (!app.plugins.has(id)) return fail(404, "no such plugin");
+  if (!key || key.length > MAX_KEY) return fail(400, `key must be a string of 1 to ${MAX_KEY} characters`);
+  try {
+    const picture = await app.plugins.picture(id, key, req.signal);
+    if (!picture) return fail(404, "no picture");
+    return new Response(new Blob([picture.bytes as Uint8Array<ArrayBuffer>]), {
+      headers: {
+        "content-type": picture.type,
+        "cache-control": "no-store",
+        "x-content-type-options": "nosniff",
+        "content-security-policy": "default-src 'none'",
+        "cross-origin-resource-policy": "same-origin",
+      },
+    });
+  } catch (e) {
+    const why = e instanceof Error ? e.message : String(e);
+    return fail(why.startsWith("busy") ? 503 : 502, why);
+  }
+}
+
 async function searchPlugin(req: Request, app: App, id: string): Promise<Response> {
   if (!app.plugins.has(id)) return fail(404, "no such plugin");
   const b = await body(req);
@@ -400,6 +429,8 @@ async function handle(req: Request, app: App): Promise<Response> {
       const view = app.plugins.view(pluginView[1]!, fresh === "1");
       return view ? json(view) : fail(409, "the plugin is off or has no view");
     }
+    const pluginPicture = /^\/api\/plugins\/([a-z0-9-]+)\/picture$/.exec(path);
+    if (pluginPicture) return getPicture(req, app, pluginPicture[1]!, url.searchParams.get("key"));
     const events = /^\/api\/sessions\/([^/]+)\/events$/.exec(path);
     if (events) {
       if (!app.store.get(events[1]!)) return fail(404, "no such session");

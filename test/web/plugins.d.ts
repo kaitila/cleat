@@ -9,6 +9,15 @@ declare module "*/web/dock-plugins.js" {
   export function safeUrl(url: unknown): string | null;
 }
 
+declare module "*/web/avatar.js" {
+  export function initialsOf(name: unknown): string;
+  export function pictureUrl(plugin: unknown, key: unknown): string | null;
+}
+
+declare module "*/web/plugin-details.js" {
+  export function fieldGroups<F extends { group?: string }>(fields: F[] | undefined): { group: string; fields: F[] }[];
+}
+
 declare module "*/web/plugin-rows.js" {
   export function opens(plugin: unknown, row: unknown): boolean;
   export function withRow(details: Record<string, unknown>, row: { url?: string; task?: string }): Record<string, unknown>;

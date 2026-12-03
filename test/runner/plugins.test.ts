@@ -103,6 +103,7 @@ describe("loading", () => {
       view: true,
       search: false,
       details: false,
+      pictures: false,
       placeholder: null,
       live: false,
       tools: [],
@@ -124,6 +125,7 @@ describe("loading", () => {
       view: true,
       search: false,
       details: false,
+      pictures: false,
       placeholder: null,
       live: false,
       tools: [],
@@ -1025,5 +1027,110 @@ describe("cleat plugin new", () => {
     const env = envIn();
     const { file } = newPlugin("probe", env) as { file: string };
     expect("error" in definitionOf(await import(file))).toBe(false);
+  });
+});
+
+describe("avatars and GET /api/plugins/:id/picture (D0068)", () => {
+  const PNG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3];
+  const CRM = `let asked = 0;
+    export default { title: "Crm",
+    search: { async run() { return { sections: [{ rows: [{ title: "Ada Example", avatar: { picture: "ada" } }] }] }; } },
+    async picture(key, ctx) {
+      if (key === "asked") asked++;
+      if (key === "times") return asked === 1 ? new Uint8Array(${JSON.stringify(PNG)}) : null;
+      if (key === "none") return null;
+      if (key === "svg") return new TextEncoder().encode("<svg onload='x'></svg>");
+      if (key === "big") { const b = new Uint8Array(${512 * 1024 + 1}); b.set(${JSON.stringify(PNG)}); return b; }
+      if (key === "fail") throw new Error("the crm is down");
+      return new Uint8Array(${JSON.stringify(PNG)}).buffer;
+    } };`;
+
+  test("a row's avatar passes with its initials cut to two letters; details' groups and people's avatars too", () => {
+    expect("error" in cleanView({ sections: [{ rows: [{ title: "Bo", avatar: { shape: "oval" } }] }] })).toBe(true);
+    expect("error" in cleanView({ sections: [{ rows: [{ title: "Ada", avatar: { picture: "x".repeat(MAX_KEY + 1) } }] }] })).toBe(true);
+    expect(cleanView({ sections: [{ rows: [{ title: "Ada", avatar: { picture: "ada", initials: " ada ", shape: "square", extra: 1 } }] }] })).toEqual({
+      sections: [{ rows: [{ title: "Ada", avatar: { picture: "ada", initials: "AD", shape: "square" } }] }],
+    });
+    expect(cleanDetails({ fields: [{ label: "Email", text: "a@b.example", group: "Contact" }], people: [{ name: "Bo", avatar: { initials: "b" } }] })).toEqual({
+      fields: [{ label: "Email", text: "a@b.example", group: "Contact" }],
+      people: [{ name: "Bo", avatar: { initials: "B" } }],
+    });
+  });
+
+  test("serves the plugin's picture as an image the browser keeps no copy of", async () => {
+    const r = await runner();
+    expect(await withPlugin(r, "crm", CRM)).toMatchObject({ pictures: true });
+    expect((await withPlugin(r, "hello", HELLO)).pictures).toBe(false);
+    const res = await r.get("/api/plugins/crm/picture?key=ada");
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toBe("image/png");
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    expect(res.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(res.headers.get("cross-origin-resource-policy")).toBe("same-origin");
+    expect([...new Uint8Array(await res.arrayBuffer())]).toEqual(PNG);
+  });
+
+  test("another site's <img> is refused: it sends no Origin, but the browser says where it came from", async () => {
+    const r = await runner();
+    await withPlugin(r, "crm", CRM);
+    const get = (site: string) => fetch(r.url + "/api/plugins/crm/picture?key=ada", { headers: { "sec-fetch-site": site } });
+    for (const site of ["cross-site", "same-site"]) expect((await get(site)).status).toBe(403);
+    for (const site of ["same-origin", "none"]) expect((await get(site)).status).toBe(200);
+  });
+
+  test("at most four of a plugin load at once, a queue past sixteen is busy, and a dropped request leaves it", async () => {
+    const r = await runner();
+    await withPlugin(
+      r,
+      "slow",
+      `const g = globalThis.__slow ??= { now: 0, most: 0, started: [] };
+      export default { title: "Slow", search: { async run() { return { sections: [] }; } },
+      async picture(key, ctx) {
+        g.started.push(key);
+        g.now++; g.most = Math.max(g.most, g.now);
+        try { await new Promise((resolve) => { ctx.signal.addEventListener("abort", resolve, { once: true }); setTimeout(resolve, 400); }); }
+        finally { g.now--; }
+        return null;
+      } };`,
+    );
+    const g = () => (globalThis as unknown as { __slow: { now: number; most: number; started: string[] } }).__slow;
+    const dropped = new AbortController();
+    const all = [...Array(22)].map((_, i) => fetch(r.url + `/api/plugins/slow/picture?key=k${i}`, i === 10 ? { signal: dropped.signal } : {}).then((x) => x.status, () => 0));
+    await Bun.sleep(100);
+    dropped.abort();
+    const statuses = await Promise.all(all);
+    expect(g().most).toBe(4);
+    expect(statuses.filter((s) => s === 503)).toHaveLength(22 - 4 - 16);
+    expect(statuses.filter((s) => s === 404).length).toBeGreaterThanOrEqual(19);
+    // The dropped one never ran.
+    expect(g().started).not.toContain("k10");
+  });
+
+  test("none is a 404; not an image, too large or a throw is a 502; a bad key or plugin is refused", async () => {
+    const r = await runner();
+    await withPlugin(r, "crm", CRM);
+    await withPlugin(r, "hello", HELLO);
+    expect((await r.get("/api/plugins/crm/picture?key=none")).status).toBe(404);
+    for (const key of ["svg", "big", "fail"]) expect((await r.get(`/api/plugins/crm/picture?key=${key}`)).status).toBe(502);
+    expect((await r.get("/api/plugins/crm/picture")).status).toBe(400);
+    expect((await r.get(`/api/plugins/crm/picture?key=${"x".repeat(MAX_KEY + 1)}`)).status).toBe(400);
+    expect((await r.get("/api/plugins/nope/picture?key=ada")).status).toBe(404);
+    expect((await r.get("/api/plugins/hello/picture?key=ada")).status).toBe(404);
+    expect((await fetch(r.url + "/api/plugins/crm/picture?key=ada", { headers: { origin: "http://evil.example" } })).status).toBe(403);
+    expect((await put(r, "crm", { enabled: false })).status).toBe(200);
+    expect((await r.get("/api/plugins/crm/picture?key=ada")).status).toBe(404);
+  });
+
+  test("a picture asked for at once and again is asked of the plugin once, and nothing reaches the data folder", async () => {
+    const r = await runner();
+    await withPlugin(r, "crm", CRM);
+    const files = () => readdirSync(join(r.dir, "data"), { recursive: true }).map(String).filter((f) => statSync(join(r.dir, "data", f)).isFile()).sort();
+    const before = files();
+    const all = await Promise.all([1, 2, 3].map(() => r.get("/api/plugins/crm/picture?key=asked")));
+    expect(all.map((x) => x.status)).toEqual([200, 200, 200]);
+    expect((await r.get("/api/plugins/crm/picture?key=asked")).status).toBe(200);
+    // Asked once: "times" gives a picture only while the count is 1.
+    expect((await r.get("/api/plugins/crm/picture?key=times")).status).toBe(200);
+    expect(files()).toEqual(before);
   });
 });
