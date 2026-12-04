@@ -1782,6 +1782,18 @@ try {
   // An older bridge: the hotkey opens the chat through onChat.
 }
 
+// The pop-up is opening (the hotkey, New task): an open dock or chat goes back to the pill, so the
+// island does not cover the pop-up. The pointer may still be on it, or it was opened by a key: either
+// would hold it open (holds), so it is put away here rather than left to the blur.
+try {
+  window.cleatDock?.onAway?.(() => {
+    clearTimeout(openTimer);
+    close();
+  });
+} catch {
+  // An older bridge: the dock closes as it did, when the pointer leaves it.
+}
+
 // A plugin's hotkey (D0057): the shell hands the dock the plugin's id.
 try {
   window.cleatDock?.onPlugin?.((id) => typeof id === "string" && pluginKey(id));

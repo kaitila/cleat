@@ -64,6 +64,8 @@ export const DOCK_CHAT_CHANNEL = "cleat-dock:chat";
 export const DOCK_CHAT_KEY_CHANNEL = "cleat-dock:chat-key";
 /** A plugin's hotkey was pressed (D0057): the page opens on that plugin's tab (its id), or closes when it shows it. */
 export const DOCK_PLUGIN_CHANNEL = "cleat-dock:plugin";
+/** The pop-up is opening (the hotkey, New task): the page puts an open dock or chat away, so it does not cover the pop-up. Nothing else rides on it. */
+export const DOCK_AWAY_CHANNEL = "cleat-dock:away";
 /** The preload's bundle, beside main.cjs in the app folder. */
 export const DOCK_PRELOAD = "dock-preload.cjs";
 /** How often the shell asks whether the runner is there, to hide the dock or bring it back. */

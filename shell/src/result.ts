@@ -88,6 +88,8 @@ export interface SelfTestResult {
   dockChatNoWindow: boolean;
   /** The chat's hotkey, pressed with the dock on: it went to the dock's page (onChatKey), and no chat window opened. */
   dockChatKeyToDock: boolean;
+  /** The dock's page put its chat away (reported idle) when the dock's link opened the pop-up (onAway). */
+  dockAwayForPrompt: boolean;
   /** The pop-up's URL after the dock's page opened /prompt in a new window. */
   dockOpenedPromptUrl: string | null;
   /** New windows from the dock to another of the runner's paths and to another origin opened nothing. */
