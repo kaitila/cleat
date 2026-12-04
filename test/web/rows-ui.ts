@@ -146,9 +146,11 @@ try {
     await shot("open");
 
     const titles = await page.evaluate(() =>
-      [...document.querySelectorAll(".plugin-row-title")].map((t) => `${getComputedStyle(t).color} ${getComputedStyle(t).fontWeight}`),
+      [...document.querySelectorAll(".plugin-item:not([data-open]) .plugin-row-title")].map((t) => `${getComputedStyle(t).color} ${getComputedStyle(t).fontWeight}`),
     );
-    check(new Set(titles).size === 1, "every row's title looks the same: the open one, with a muted dot in its details, the ones that open and the ones that don't");
+    check(new Set(titles).size === 1, "every closed row's title looks the same: the ones that open and the ones that don't");
+    const size = (sel: string) => page.evaluate((s: string) => parseFloat(getComputedStyle(document.querySelector(s)!).fontSize), sel);
+    check((await size(".plugin-item[data-open] .plugin-row-title")) > (await size(".plugin-item:not([data-open]) .plugin-row-title")), "the open one's title is the card's title, larger (D0069)");
 
     // ---- Copy ----
     check((await details.locator(".event-copy").count()) === 2, "only the fields that ask for it have Copy");

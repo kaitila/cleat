@@ -112,7 +112,7 @@ const shared = {
     .transform((l) => l.filter((x) => x.url !== undefined).slice(0, MAX_LINKS) as { label: string; url: string }[])
     .optional(),
 };
-const Details = z.object({ ...shared, peopleTitle: text(80).optional() });
+const Details = z.object({ ...shared, peopleTitle: text(80).optional(), peopleGroup: text(60).optional() });
 /** An instant: ISO 8601 with its offset, so it means the same wherever it is read. */
 const instant = z.iso.datetime({ offset: true, error: "a time is ISO 8601 with an offset, such as 2026-11-30T09:30:00+02:00" });
 const Event = z
@@ -484,8 +484,9 @@ export class Plugins {
   /**
    * POST /api/plugins/:id/search: the plugin's search for `query`. A newer search of the same plugin
    * aborts this one (its signal), which then answers "stopped". Null for a plugin without a search.
+   * `submitted`: the person pressed Enter (D0069).
    */
-  async search(id: string, query: string): Promise<PluginView | null> {
+  async search(id: string, query: string, submitted = false): Promise<PluginView | null> {
     const p = this.usable(id);
     if (!p?.definition.search) return null;
     this.searches.get(id)?.abort();
@@ -493,7 +494,7 @@ export class Plugins {
     this.searches.set(id, controller);
     const signal = AbortSignal.any([controller.signal, this.stopping.signal]);
     try {
-      const value = await withTimeout(p.definition.search.run(query, this.context(id, p.definition, signal)), PLUGIN_TIMEOUT_MS, "the search");
+      const value = await withTimeout(p.definition.search.run(query, this.context(id, p.definition, signal), { submitted }), PLUGIN_TIMEOUT_MS, "the search");
       if (signal.aborted) throw new Error("stopped");
       const view = cleanView(value);
       if ("error" in view) throw new Error(view.error);

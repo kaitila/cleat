@@ -69,7 +69,7 @@ export default {
   title: "Crm", icon: "people",
   search: { run: async (q) => ({ sections: q ? [
     { title: "People", rows: [
-      { title: "Ada Example", detail: "Founder & CEO at Example Oy", meta: "strong", tone: "accent", avatar: { picture: "ada" }, more: "ada" },
+      { title: "Ada Example", detail: "Founder & CEO at Example Oy", meta: "strong", tone: "accent", avatar: { picture: "ada" }, more: "ada", task: "Tell me about Ada Example" },
       { title: "Bo Example", detail: "Partner at Example Capital", meta: "Team: warm", avatar: { picture: "bo" }, more: "bo" },
       { title: "Cy Example", detail: "Engineer · Helsinki", meta: "2 on the team know", avatar: { picture: "missing" }, more: "cy" },
       { title: "Dee Example", detail: "No contact yet", tone: "muted", avatar: {}, more: "dee" },
@@ -90,18 +90,19 @@ export default {
         { label: "Phone", text: "+358 40 000 0000", copy: true, group: "Contact" },
         { label: "Knows best", text: "You, strong", group: "Relationship" },
         { label: "Your warmth", text: "72 of 100 · both ways 3 Nov 2026", group: "Relationship" },
-        { label: "Now", text: "Founder & CEO, Example Oy (2024–now)", group: "Career" },
-        { label: "Before", text: "Product lead, Example Labs (2019–2024)", group: "Career" },
-        { label: "Studied", text: "Example University, MSc (2013–2018)", group: "Career" },
-        { label: "Based in", text: "Helsinki", group: "Tags" },
-        { label: "Tags", text: "fintech, repeat founder", group: "Tags" },
+        { label: "Based in", text: "Helsinki", group: "About" },
+        { label: "Tags", text: "fintech, repeat founder", group: "About" },
+        { label: "2024–now", text: "Founder & CEO, Example Oy", group: "Career" },
+        { label: "2019–2024", text: "Product lead, Example Labs", group: "Career" },
+        { label: "2013–2018", text: "Example University, MSc", group: "Career" },
       ],
       peopleTitle: "Who on the team knows them",
+      peopleGroup: "Relationship",
       people: [
         { name: "Max Example (you)", detail: "strong · last 3 Nov 2026 · 14 emails, 3 meetings", tone: "accent", avatar: {} },
         { name: "Robin Example", detail: "faded · last 2 May 2026 · 2 emails", tone: "muted", avatar: {} },
       ],
-      links: [{ label: "LinkedIn", url: "https://crm.example/in/ada" }],
+      links: [{ label: "Open in Crm", url: "https://crm.example/people/ada" }, { label: "LinkedIn", url: "https://crm.example/in/ada" }],
     };
   },
 };`,
@@ -151,7 +152,16 @@ try {
     const details = page.locator(".plugin-more[data-open] .event-details");
     await details.waitFor();
     await page.waitForTimeout(600);
-    check((await details.locator(".event-group-title").allTextContents()).join() === "Contact,Relationship,Career,Tags,Who on the team knows them", "details come in their groups, the people last");
+    check((await details.locator(".event-group-title").allTextContents()).join() === "Contact,Relationship,About,Career", "details come in their groups");
+    check((await details.locator(".event-group", { hasText: "Relationship" }).locator(".event-person").count()) === 2, "the people are in the group named for them, after its fields");
+    check((await details.locator(":scope > *").first().evaluate((el: Any) => el.className)) === "event-actions", "the actions come first");
+    check((await details.locator(".event-actions > *").allTextContents()).join() === "Open in Crm,LinkedIn,Ask", "its links, then Ask");
+    const copy = details.locator(".event-copy").first();
+    check((await copy.evaluate((el: Any) => getComputedStyle(el).opacity)) === "0", "Copy waits until its line is under the pointer");
+    await details.locator(".event-fields > dd").first().hover();
+    await page.waitForTimeout(300);
+    check((await copy.evaluate((el: Any) => getComputedStyle(el).opacity)) === "1", "and shows on it");
+    await page.mouse.move(0, 0);
     const big = (await page.locator(".plugin-more[data-open] > .plugin-row > .avatar").boundingBox())!;
     const small = (await page.locator(".plugin-row", { hasText: "Bo Example" }).locator(".avatar").boundingBox())!;
     check(big.width > small.width, "an opened row's picture is larger");

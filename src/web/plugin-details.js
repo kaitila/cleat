@@ -48,48 +48,8 @@ export function detailsEl(doc, details, { safeUrl, onTask, copy = (text) => navi
   }
 
   const box = h("div", "event-details");
-  for (const run of fieldGroups(details.fields)) {
-    const list = h("dl", "event-fields small");
-    for (const f of run.fields) {
-      const value = h("dd");
-      value.append(h("span", "event-value", f.text));
-      if (f.copy) value.append(copyButton(f));
-      list.append(h("dt", "muted", f.label), value);
-    }
-    if (run.group) {
-      const group = h("section", "event-group");
-      group.append(h("h4", "event-label event-group-title muted small", run.group), list);
-      box.append(group);
-    } else box.append(list);
-  }
-  if (details.people?.length) {
-    if (details.peopleTitle) box.append(h("h4", "event-label event-group-title muted small", details.peopleTitle));
-    const list = h("ul", "event-people small");
-    for (const p of details.people) {
-      const person = h("li", "event-person");
-      if (p.avatar) {
-        // A picture, then the name over its detail.
-        person.dataset.avatar = "";
-        const text = h("span", "event-person-text");
-        text.append(h("span", "event-name", p.name));
-        if (p.detail) text.append(h("span", "event-answer muted", p.detail));
-        person.append(avatarEl(doc, p.avatar, { name: p.name, src: picture(p.avatar.picture), tone: p.tone }), text);
-      } else {
-        const dot = h("span", "dot plugin-dot");
-        if (p.tone) dot.dataset.tone = p.tone;
-        person.append(dot, h("span", "event-name", p.name));
-        if (p.detail) person.append(h("span", "event-answer muted", p.detail));
-      }
-      list.append(person);
-    }
-    if (details.peopleTitle) {
-      // The title and its people are one group, as the fields' groups are.
-      const group = h("section", "event-group");
-      group.append(box.lastChild, list);
-      box.append(group);
-    } else box.append(list);
-  }
-  if (details.text) box.append(h("p", "event-text small", details.text));
+
+  // What to do with it comes first, under its head (D0069): its links, then Ask.
   const actions = h("div", "event-actions");
   for (const l of details.links ?? []) {
     const url = safeUrl(l.url);
@@ -108,6 +68,67 @@ export function detailsEl(doc, details, { safeUrl, onTask, copy = (text) => navi
     actions.append(ask);
   }
   if (actions.children.length) box.append(actions);
+
+  /** The people, under their own muted line when they have one. */
+  function peopleEls() {
+    const els = [];
+    if (details.peopleTitle) els.push(h("h4", "event-people-title muted small", details.peopleTitle));
+    const list = h("ul", "event-people small");
+    for (const p of details.people) {
+      const person = h("li", "event-person");
+      if (p.avatar) {
+        // A picture, then the name over its detail.
+        person.dataset.avatar = "";
+        const text = h("span", "event-person-text");
+        text.append(h("span", "event-name", p.name));
+        if (p.detail) text.append(h("span", "event-answer muted", p.detail));
+        person.append(avatarEl(doc, p.avatar, { name: p.name, src: picture(p.avatar.picture), tone: p.tone }), text);
+      } else {
+        const dot = h("span", "dot plugin-dot");
+        if (p.tone) dot.dataset.tone = p.tone;
+        person.append(dot, h("span", "event-name", p.name));
+        if (p.detail) person.append(h("span", "event-answer muted", p.detail));
+      }
+      list.append(person);
+    }
+    els.push(list);
+    return els;
+  }
+  const hasPeople = Boolean(details.people?.length);
+  const runs = fieldGroups(details.fields);
+  // The people go in their group, after its fields; with none named, or none of that name, after all of them.
+  const peopleIn = hasPeople && details.peopleGroup && runs.some((r) => r.group === details.peopleGroup) ? details.peopleGroup : null;
+  let placed = false;
+
+  for (const run of runs) {
+    const list = h("dl", "event-fields small");
+    for (const f of run.fields) {
+      const value = h("dd");
+      value.append(h("span", "event-value", f.text));
+      if (f.copy) value.append(copyButton(f));
+      list.append(h("dt", "muted", f.label), value);
+    }
+    if (run.group) {
+      const group = h("section", "event-group");
+      group.append(h("h4", "label event-group-title", run.group), list);
+      if (!placed && run.group === peopleIn) {
+        placed = true;
+        group.append(...peopleEls());
+      }
+      box.append(group);
+    } else box.append(list);
+  }
+  if (hasPeople && !placed) {
+    if (details.peopleTitle) {
+      // The title and its people are one group, as the fields' groups are.
+      const group = h("section", "event-group");
+      const [title, list] = peopleEls();
+      title.className = "label event-group-title";
+      group.append(title, list);
+      box.append(group);
+    } else box.append(...peopleEls());
+  }
+  if (details.text) box.append(h("p", "event-text small", details.text));
   if (!box.children.length) box.append(h("p", "event-label muted small", "Nothing more."));
   return box;
 }

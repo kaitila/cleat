@@ -67,7 +67,7 @@ A plugin of yours, outside the repo, takes the types alone, as `cleat plugin new
 | `enabled` | Whether it is on before Settings or the config says either way. Default: on for yours, off for the built-in ones. |
 | `refreshMs` | How long a view is shown before opening the tab works it out again. Default 5 minutes, at least 1000. |
 | `view(ctx)` | The tab's content when it opens, and while the find field is empty. |
-| `search` | `{ placeholder?, live?, run(query, ctx) }`: a find field at the tab's top. `run` gives a view for the query. A plugin with a search and no view is asked `run("")` when its tab opens, so a hint (a `note`) shows there; answer it without calling a tool. |
+| `search` | `{ placeholder?, live?, run(query, ctx, how) }`: a find field at the tab's top. `run` gives a view for the query; `how.submitted` says whether the person pressed Enter (D0069). A plugin with a search and no view is asked `run("")` when its tab opens, so a hint (a `note`) shows there; answer it without calling a tool. |
 | `details(key, ctx)` | What a row with `more` opens to, asked for each time one opens. See "Rows that open". |
 | `picture(key, ctx)` | An avatar's picture: the image's bytes for a row's or a person's `avatar.picture`, or `null` for none. See "Avatars". |
 | `login(ctx)` | A sign-in the plugin needs first, such as an OAuth grant for an API it calls directly. `cleat plugin login <id>` runs it in the terminal (not in the runner), and it gives back one line saying what it did. Its `ctx` has `id`, `options`, `dataDir` and `signal` as a view's does, plus `openUrl(url)` (the person's browser), `input(question, { secret?, initial? })` (asks in the terminal) and `log`. Keep what it gets (a refresh token) in `ctx.dataDir`, where `view()` and `search()` find it. |
@@ -137,7 +137,7 @@ export default definePlugin({
 });
 ```
 
-- **Details** are `fields`, `people` (with an optional `peopleTitle` over them), `text` and `links`, all optional. They have the limits an event's have (below), and 80 characters for `peopleTitle`. A field with `copy: true` has a Copy button.
+- **Details** are `fields`, `people` (with an optional `peopleTitle` over them), `text` and `links`, all optional. They have the limits an event's have (below), and 80 characters for `peopleTitle`. A field with `copy: true` has a Copy button, shown on its line under the pointer. The dock draws an opened row as a card (D0069): the row's name as its title, the links and Ask right under it, then each `group` of fields under a small caption. `peopleGroup` names the group the people go in, after its fields ("Relationship"); without it they come last.
 - Give fields a `group` ("Contact", "Career") to put them under a quiet heading, one group after another, with a line between: a long record reads at a glance. Fields without one come first, as before.
 - The row's own `url` and `task` move into its details, as **Open link** and **Ask**. A session keeps its prompt, so leave private details out of `task`.
 - **They are never kept** ([D0062](decisions/D0062-row-details.md)), so they can hold what shouldn't be stored: Cleat doesn't write them to disk or log them, and the dock's page has them only while the row is open. Opening it again asks again. Your own code decides what it stores: don't log them or write them to `ctx.dataDir`.
@@ -185,7 +185,7 @@ A view can also have a `timeline`, drawn as a calendar draws a day: hours down t
 At most 200 events are kept, each with 40 fields, 100 people, 10 links and 4000 characters of `text`. A time without an offset or an unknown time zone is an error, shown in the tab. The types are in `src/plugin.ts` (`PluginTimeline`, `PluginEvent`).
 
 ## The context
-`view(ctx)` and `search.run(query, ctx)` get a `PluginContext`:
+`view(ctx)` and `search.run(query, ctx, how)` get a `PluginContext` (and the search `how`, `{ submitted }`):
 
 | | |
 |---|---|
@@ -238,7 +238,7 @@ export default {
 };
 ```
 
-`live: true` searches as you type, 350 ms after the last key: only for a cheap search like this one. Without it a search runs when you press Enter, which is right for one that calls `ctx.tool`. A newer search aborts the one before (its `ctx.signal`). The built-in Calendar plugin (`plugins/calendar/plugin.ts`) is a view that calls an API directly, after a `login` (D0059).
+`live: true` searches as you type, 200 ms after the last key: only for a cheap search like this one. Without it a search runs when you press Enter, which is right for one that calls `ctx.tool`. A live search runs again on Enter with `how.submitted` true: a plugin that is cheap by name but slow by description (an agent) can keep the slow way for then and answer a live search with a `note` saying so (D0069). A newer search aborts the one before (its `ctx.signal`); the last answer stays on screen until the next one comes. Esc empties the find field, and the dock forgets every search once it has been away 10 seconds, so a hotkey opens a fresh field. The built-in Calendar plugin (`plugins/calendar/plugin.ts`) is a view that calls an API directly, after a `login` (D0059).
 
 ## Turning plugins on, hotkeys, options
 In Settings → Plugins each plugin is one row: its name, a line that says whether it is built in or yours and whether it is a tab, its hotkey if it has one, and its switch. Click the name to open the row: it lists the tools the plugin uses and has its hotkey (record it, or Clear for none). From six plugins on, a filter over the list finds one by its name, its id or a tool it uses (D0063). Settings refuses a plugin's hotkey that is one of Cleat's own three or another plugin's; set by hand in the file, Cleat's own win, then the first plugin (built-in ones first, then by id) that asks for the key. Both are saved into the config file, beside the plugin's `options`, which only the file sets:

@@ -355,6 +355,16 @@ describe("POST /api/plugins/:id/search", () => {
     expect((await res.json()) as PluginSearchResponse).toEqual({ query: "ada", view: { sections: [{ title: "You said", rows: [{ title: "[ada]" }] }] } });
   });
 
+  test("tells the plugin whether the person pressed Enter (D0069): false unless the body says so", async () => {
+    const r = await runner();
+    await withPlugin(r, "how", `export default { title: "How", search: { live: true, async run(q, ctx, how) { return { sections: [{ rows: [{ title: JSON.stringify(how) }] }] }; } } };`);
+    const how = async (body: Record<string, unknown>) => ((await (await r.post("/api/plugins/how/search", body)).json()) as PluginSearchResponse).view.sections[0]!.rows[0]!.title;
+    expect(await how({ query: "ada" })).toBe(JSON.stringify({ submitted: false }));
+    expect(await how({ query: "ada", submitted: false })).toBe(JSON.stringify({ submitted: false }));
+    expect(await how({ query: "ada", submitted: true })).toBe(JSON.stringify({ submitted: true }));
+    for (const bad of ["yes", 1, null]) expect((await r.post("/api/plugins/how/search", { query: "ada", submitted: bad })).status).toBe(400);
+  });
+
   test("refuses a bad query, an unknown plugin, one without a search, and a broken body", async () => {
     const r = await runner();
     await withPlugin(r, "echo", ECHO);
@@ -491,6 +501,9 @@ describe("cleanDetails", () => {
     expect(d.links).toEqual([{ label: "ok", url: "https://cleat.example/" }]);
     expect(d).not.toHaveProperty("html");
     expect(cleanDetails({})).toEqual({});
+    // The group the people are drawn in (D0069), cut to a group's length.
+    expect(cleanDetails({ peopleGroup: "Relationship" })).toEqual({ peopleGroup: "Relationship" });
+    expect((cleanDetails({ peopleGroup: "g".repeat(100) }) as { peopleGroup: string }).peopleGroup.length).toBe(60);
     for (const bad of [null, "x", [], { fields: "x" }, { people: [{}] }, { text: 3 }]) expect("error" in (cleanDetails(bad) as object)).toBe(true);
   });
 

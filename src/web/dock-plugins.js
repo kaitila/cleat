@@ -14,7 +14,9 @@ import { keycaps } from "./settings-model.js";
 /** The tab that is not a plugin's. */
 export const SESSIONS = "sessions";
 /** A live search waits this long after the last key. */
-export const LIVE_SEARCH_MS = 350;
+export const LIVE_SEARCH_MS = 200;
+/** The dock away this long, its find fields start empty again (D0069): a moment away keeps them. */
+export const RESET_AFTER_MS = 10_000;
 
 /** A plugin's icon name (protocol.ts, PLUGIN_ICONS) as one of the tool icons' keys. */
 export function iconFor(icon) {
@@ -92,9 +94,15 @@ export function pluginDeck(doc, panel, { onTab, onTask }) {
   let current = SESSIONS;
   /** Each plugin's last GET /api/plugins/:id/view answer. */
   const views = new Map();
-  /** Each plugin's last search: its query and answer (or error), and the query under way. */
+  /**
+   * Each plugin's last search: its query and answer (or error), and the one under way (`running`, its
+   * query, and `ticket`, so an answer for an older search of the same words isn't taken for it).
+   */
   const searches = new Map();
   let liveTimer = 0;
+  let tickets = 0;
+  /** Started when the dock goes away: when it runs out, the searches are forgotten (D0069). */
+  let resetTimer = 0;
   const timeline = timelineView(doc, scroller, { safeUrl, onTask });
   const rows = pluginRows(doc, { safeUrl, onTask, load: loadDetails });
   /** The view drawn now, and whose: drawn again only when it changes, so the focus and an open event stay. */
@@ -184,18 +192,15 @@ export function pluginDeck(doc, panel, { onTab, onTask }) {
     const query = find.value.trim();
     // A plugin with no view shows its search's answer to "" while the field is empty (its own hint).
     if (p.search && (query || !p.view)) {
-      if (s?.running === query) {
-        status.textContent = "Searching…";
-        if (s.query !== query) renderView(null);
-      } else if (s?.query === query) {
-        renderView(s.view);
-        status.textContent = s.error ? `Failed: ${s.error}` : "";
-      } else {
-        renderView(null);
-        status.textContent = p.live || !query ? "" : "Enter to search";
-      }
+      // The last answer stays until the next one comes, so the list doesn't blink empty as the person types (D0069).
+      renderView(s?.view ?? null);
+      body.toggleAttribute("aria-busy", s?.running === query);
+      if (s?.running === query) status.textContent = "Searching…";
+      else if (s?.query === query) status.textContent = s.error ? `Failed: ${s.error}` : "";
+      else status.textContent = p.live || !query ? "" : "Enter to search";
       return;
     }
+    body.removeAttribute("aria-busy");
     const v = views.get(p.id);
     renderView(v?.view ?? null);
     status.textContent = p.view ? statusLine(v) : "";
@@ -230,35 +235,55 @@ export function pluginDeck(doc, panel, { onTab, onTask }) {
     }
   }
 
-  async function search(query) {
+  /** Searches the plugin shown. `submitted`: the person pressed Enter, rather than a live search following their typing (D0069). */
+  async function search(query, submitted = false) {
     const p = plugin();
     if (!p?.search) return;
     const id = p.id;
+    const ticket = ++tickets;
     const s = searches.get(id) ?? {};
-    s.running = query;
-    searches.set(id, s);
+    searches.set(id, { ...s, running: query, ticket });
     render();
     let answer;
     let error = null;
     try {
-      const res = await fetch(`/api/plugins/${encodeURIComponent(id)}/search`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ query }) });
+      const res = await fetch(`/api/plugins/${encodeURIComponent(id)}/search`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ query, submitted }),
+      });
       answer = await res.json();
-      // A newer search took its place: that one's answer is the one shown.
-      if (res.status === 409 && searches.get(id)?.running !== query) return;
       if (!res.ok) error = answer?.error ?? `the runner answered ${res.status}`;
     } catch {
       error = "the runner is not reachable";
     }
-    const now = searches.get(id);
-    if (now?.running !== query) return;
-    searches.set(id, { query, view: error ? null : answer.view, error, running: null });
+    // A newer search took its place (the runner stopped this one): that one's answer is the one shown.
+    if (searches.get(id)?.ticket !== ticket) return;
+    searches.set(id, { query, view: error ? null : answer.view, error, running: null, ticket: 0 });
     if (current === id) render();
+  }
+
+  /** The find field is empty again: a plugin without a view shows its answer to "" (its hint) again. */
+  function emptied() {
+    const p = plugin();
+    if (p?.search && !p.view && searches.get(p.id)?.query !== "") void search("");
+  }
+
+  /** Forgets every search and empties the find field: the dock was away a while (D0069). */
+  function reset() {
+    clearTimeout(liveTimer);
+    rows.close();
+    searches.clear();
+    find.value = "";
+    scroller.scrollTop = 0;
+    drawnFor = "";
   }
 
   top.addEventListener("submit", (e) => {
     e.preventDefault();
+    clearTimeout(liveTimer);
     const query = find.value.trim();
-    if (query) void search(query);
+    if (query) void search(query, true);
   });
   find.addEventListener("input", () => {
     clearTimeout(liveTimer);
@@ -266,6 +291,7 @@ export function pluginDeck(doc, panel, { onTab, onTask }) {
     const p = plugin();
     const query = find.value.trim();
     if (p?.live && query) liveTimer = setTimeout(() => void search(query), LIVE_SEARCH_MS);
+    else if (!query) emptied();
     render();
   });
   refresh.addEventListener("click", () => {
@@ -275,6 +301,8 @@ export function pluginDeck(doc, panel, { onTab, onTask }) {
 
   /** Shows a tab: a plugin's, loading its view, or the sessions'. `focus`: the keyboard goes to its find field. */
   function show(id, focus = false) {
+    clearTimeout(resetTimer);
+    resetTimer = 0;
     const next = id === SESSIONS || plugins.some((p) => p.id === id) ? id : SESSIONS;
     const changed = next !== current;
     current = next;
@@ -327,10 +355,34 @@ export function pluginDeck(doc, panel, { onTab, onTask }) {
     holds() {
       return current !== SESSIONS && doc.hasFocus() && doc.activeElement === find && find.value !== "";
     },
-    /** Esc: closes the open row or the timeline's open event. False when there was none, and Esc is the dock's. */
-    escape: () => current !== SESSIONS && (rows.close(true) || timeline.close()),
-    /** The dock is no longer open: its page lives on, but an open row's details don't (D0062). */
-    closed: () => void rows.close(),
+    /**
+     * Esc: closes the open row or the timeline's open event, else empties the find field (D0069). False
+     * when there was none of these, and Esc is the dock's.
+     */
+    escape() {
+      if (current === SESSIONS) return false;
+      if (rows.close(true) || timeline.close()) return true;
+      if (!plugin()?.search || find.value === "") return false;
+      clearTimeout(liveTimer);
+      find.value = "";
+      find.focus({ preventScroll: true });
+      scroller.scrollTop = 0;
+      emptied();
+      render();
+      return true;
+    },
+    /**
+     * The dock is no longer open: its page lives on, but an open row's details don't (D0062), and after
+     * RESET_AFTER_MS away neither do the searches (D0069).
+     */
+    closed() {
+      rows.close();
+      if (!resetTimer) resetTimer = setTimeout(() => {
+        resetTimer = 0;
+        reset();
+        render();
+      }, RESET_AFTER_MS);
+    },
     /** Ticks the "Updated … ago" line, and a timeline's now. */
     tick() {
       if (current !== SESSIONS) render();

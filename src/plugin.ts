@@ -56,10 +56,17 @@ export interface PluginSearch {
   placeholder?: string;
   /**
    * Search as the person types, a moment after they stop: only for a cheap search (a fetch of an
-   * API). Off by default: a search that calls a tool runs when the person presses Enter.
+   * API). Off by default: a search that calls a tool runs when the person presses Enter. A live
+   * search runs again on Enter with `submitted` (D0069): the moment for anything slow, such as a tool.
    */
   live?: boolean;
-  run(query: string, ctx: PluginContext): Promise<PluginView>;
+  run(query: string, ctx: PluginContext, how: PluginSearchHow): Promise<PluginView>;
+}
+
+/** How a search came about (D0069). */
+export interface PluginSearchHow {
+  /** The person pressed Enter; false while a live search follows their typing. */
+  submitted: boolean;
 }
 
 export interface PluginDefinition {

@@ -370,9 +370,10 @@ async function searchPlugin(req: Request, app: App, id: string): Promise<Respons
   const b = await body(req);
   if (!b) return fail(400, "the body must be a JSON object");
   if (typeof b.query !== "string" || b.query.length > MAX_QUERY) return fail(400, `query must be a string of at most ${MAX_QUERY} characters`);
+  if (b.submitted !== undefined && typeof b.submitted !== "boolean") return fail(400, "submitted must be true or false");
   const query = b.query.trim();
   try {
-    const view = await app.plugins.search(id, query);
+    const view = await app.plugins.search(id, query, b.submitted === true);
     if (!view) return fail(409, "the plugin is off or has no search");
     return json({ query, view } satisfies PluginSearchResponse);
   } catch (e) {
