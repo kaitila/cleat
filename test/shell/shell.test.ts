@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import { parseArgs } from "../../shell/src/args";
 import { captureBody, clipFileName, clipsToPrune, isPng, KEEP_CLIPS, MAX_TEXT, PNG_SIGNATURE, saveClip } from "../../shell/src/clip";
 import { acceptedRect, acceptedSender, captureSize, cropPlan, isSnipPage, matchSources, SELF_TEST_CROP, SNIP_CAPTURE, SNIP_CLOSE, SNIP_CROP, SNIP_PATH, SNIP_PRELOAD, snipUrl, toPixels } from "../../shell/src/snip";
-import { acceptedState, chatSize, DOCK_CHANNEL, DOCK_CHAT_CHANNEL, DOCK_CHAT_KEY_CHANNEL, dockWindow, DOCK_CHECK_MS, DOCK_MISSES, DOCK_STALE_RUNNER, DOCK_PRELOAD, DOCK_NEAR, DOCK_SIZES, DOCK_STATES, DOCK_WATCH_FAR_MS, DOCK_WATCH_NEAR_MS, DOCK_WINDOW, dockBounds, type DockState, dockFocusable, isDockState, islandDistance, islandRect, takesMouse, watchMs } from "../../shell/src/dock";
+import { acceptedState, chatSize, DOCK_AWAY_CHANNEL, DOCK_CHANNEL, DOCK_CHAT_CHANNEL, DOCK_CHAT_KEY_CHANNEL, dockWindow, DOCK_CHECK_MS, DOCK_MISSES, DOCK_STALE_RUNNER, DOCK_PRELOAD, DOCK_NEAR, DOCK_SIZES, DOCK_STATES, DOCK_WATCH_FAR_MS, DOCK_WATCH_NEAR_MS, DOCK_WINDOW, dockBounds, type DockState, dockFocusable, isDockState, islandDistance, islandRect, takesMouse, watchMs } from "../../shell/src/dock";
 import { centred, markBitmap, tileBitmap } from "../../shell/src/geometry";
 import { APP_ID, loginItem, parseLogin } from "../../shell/src/login";
 import { chatUrl, dockUrl, externalLink, isSettingsLink, promptUrl, sameOrigin, sessionOf, settingsUrl, windowTarget } from "../../shell/src/origin";
@@ -35,7 +35,7 @@ describe("bundle", () => {
     expect(code.length).toBeLessThan(200_000);
   });
 
-  test("the dock's preload is its own small file beside it, and exposes setState, onChat, onChatKey and onPlugin and nothing else", async () => {
+  test("the dock's preload is its own small file beside it, and exposes setState, onChat, onChatKey, onPlugin and onAway and nothing else", async () => {
     const out = join(dir, "bundle-preload");
     await buildShell(out);
     expect(readdirSync(out).sort()).toEqual([DOCK_PRELOAD, SNIP_PRELOAD, POPUP_PRELOAD, BUNDLE].sort());
@@ -53,10 +53,13 @@ describe("bundle", () => {
     // One way out of the page: a send on the dock's channel. Two ways in: the chat's channel (D0042),
     // and what comes in is a session id or null, never the event or anything else the shell sent; and
     // the chat's hotkey (D0046), which hands the page nothing at all.
-    expect(src.match(/ipcRenderer\.\w+/g)).toEqual(["ipcRenderer.send", "ipcRenderer.on", "ipcRenderer.on", "ipcRenderer.on"]);
+    expect(src.match(/ipcRenderer\.\w+/g)).toEqual(["ipcRenderer.send", "ipcRenderer.on", "ipcRenderer.on", "ipcRenderer.on", "ipcRenderer.on"]);
     expect(code).toContain(DOCK_CHAT_CHANNEL);
     expect(code).toContain(DOCK_CHAT_KEY_CHANNEL);
     expect(src).toContain("ipcRenderer.on(DOCK_CHAT_KEY_CHANNEL, () => callback());");
+    // The pop-up opening (onAway) hands the page nothing either.
+    expect(code).toContain(DOCK_AWAY_CHANNEL);
+    expect(src).toContain("ipcRenderer.on(DOCK_AWAY_CHANNEL, () => callback());");
     expect(src).toContain("ipcRenderer.on(DOCK_CHAT_CHANNEL, (_event, session: unknown) => {\n      callback(typeof session === \"string\" && session ? session : null);");
   });
 
@@ -972,7 +975,7 @@ describe("self-test runner", () => {
     popupVisible: true, popupCentred: true, foreignNavigationRefused: true, foreignWindowRefused: true, pageClosedPopup: true,
     noWindowWithoutRunner: true, clipboardRestored: true, loginItemRead: true, openAtLogin: false,
     // On 2560x1440 the chat is 1180x860 (chatSize), and the window is as large as that.
-    dockOffNoWindow: true, dockCreated: true, dockUrl: "http://127.0.0.1:5000/dock?chat=1180x860", dockNotch: null, dockVisible: true, dockBridge: "object:setState,onChat,onChatKey,onPlugin:undefined:undefined",
+    dockOffNoWindow: true, dockCreated: true, dockUrl: "http://127.0.0.1:5000/dock?chat=1180x860", dockNotch: null, dockVisible: true, dockBridge: "object:setState,onChat,onChatKey,onPlugin,onAway:undefined:undefined",
     primaryDisplay: display, dockIgnoresMouseBeforeLoad: true, dockIdleBounds: { x: 690, y: 0, width: 1180, height: 860 }, dockIdleFocusable: false, dockIdleFocused: false,
     dockMouseOnIdleIsland: true, dockMouseAwayIgnored: true, dockMouseBelowPillIgnored: true,
     dockPeekBounds: { x: 690, y: 0, width: 1180, height: 860 }, dockPeekFocusable: false, dockMouseOnPeekIsland: true,
@@ -980,7 +983,7 @@ describe("self-test runner", () => {
     dockChatBounds: { x: 690, y: 0, width: 1180, height: 860 }, dockChatFocusable: true, dockMouseOnChatIsland: true,
     dockBackBounds: { x: 690, y: 0, width: 1180, height: 860 }, dockBackFocusable: false, dockForeignOriginIgnored: true,
     dockIgnoresMouseUnreported: true, dockIgnoresMouseAfterCrash: true,
-    dockChatSession: STUB_SESSION, dockChatNoWindow: true, dockChatKeyToDock: true, dockOpenedPromptUrl: "http://127.0.0.1:5000/prompt",
+    dockChatSession: STUB_SESSION, dockChatNoWindow: true, dockChatKeyToDock: true, dockOpenedPromptUrl: "http://127.0.0.1:5000/prompt", dockAwayForPrompt: true,
     dockOtherWindowRefused: true, dockHiddenWithoutRunner: true, dockShownAgain: true,
     snipHotkeyRegistered: true, snipDisplays: [{ bounds: display, scaleFactor: 1.5 }, { bounds: { x: 2560, y: 0, width: 1920, height: 1080 }, scaleFactor: 1 }],
     snipOverlayBounds: [display, { x: 2560, y: 0, width: 1920, height: 1080 }], snipOverlaysShown: true, snipUrl: "http://127.0.0.1:5000/assets/snip.html",

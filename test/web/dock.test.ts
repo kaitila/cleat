@@ -224,9 +224,9 @@ describe("the contract with the shell", () => {
     expect(noComments(source("dock.js"))).not.toMatch(/resizeTo|resizeBy|innerWidth|innerHeight/);
   });
 
-  test("the bridge is used for setState, onChat, onChatKey and onPlugin and nothing else, and the page works without it", () => {
+  test("the bridge is used for setState, onChat, onChatKey, onAway and onPlugin and nothing else, and the page works without it", () => {
     const js = noComments(source("dock.js"));
-    expect(js.match(/cleatDock[?.\w]*/g)).toEqual(["cleatDock?.setState", "cleatDock?.onChat?.", "cleatDock?.onChatKey?.", "cleatDock?.onPlugin?."]);
+    expect(js.match(/cleatDock[?.\w]*/g)).toEqual(["cleatDock?.setState", "cleatDock?.onChat?.", "cleatDock?.onChatKey?.", "cleatDock?.onAway?.", "cleatDock?.onPlugin?."]);
   });
 
   test("New task is a new window on /prompt; Open in chat grows the island into the chat, not a window (D0042)", () => {

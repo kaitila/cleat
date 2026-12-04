@@ -124,11 +124,13 @@ function instruments(bridge: boolean): void {
   // What the shell's preload gives the page: setState and nothing else. The window stays as it is.
   // And onChat, through which the shell grows the island into the chat (D0042): kept, for the test to call as the shell would.
   // And onChatKey, the chat's hotkey (D0046), kept for the test to press as the shell would.
+  // And onAway, the pop-up opening (the hotkey, New task), kept for the test to send as the shell would.
   if (bridge) {
     w.cleatDock = {
       setState: (state: string) => void w.__calls.push({ state, at: Date.now() }),
       onChat: (callback: (id: string | null) => void) => void (w.__onChat = callback),
       onChatKey: (callback: () => void) => void (w.__onChatKey = callback),
+      onAway: (callback: () => void) => void (w.__onAway = callback),
     };
   }
 
@@ -1390,6 +1392,24 @@ try {
       await c.settle("idle");
       // Closed under the pointer, the dock opens again only once the pointer has left.
       await c.leave();
+
+      // ---- the pop-up opening (onAway): the open dock and the chat go back to the pill, not covering it ----
+      await c.hover();
+      await p.locator("#panel").waitFor();
+      await c.settle("open");
+      await p.evaluate(() => (window as Any).__onAway());
+      await c.settle("idle");
+      await p.waitForTimeout(700);
+      check((await c.lastCall()).state === "idle", `${where}: the pop-up opening puts the open dock away, with the pointer still on it`);
+      await c.leave();
+      await p.evaluate(() => (window as Any).__onChatKey());
+      await c.settle("chat");
+      await p.evaluate(() => (window as Any).__onAway());
+      await c.settle("idle");
+      check((await c.lastCall()).state === "idle", `${where}: and the chat too`);
+      await p.evaluate(() => (window as Any).__onAway());
+      await p.waitForTimeout(300);
+      check((await c.lastCall()).state === "idle", `${where}: on the pill it changes nothing`);
 
       // ---- from the open dock: its head, or the notch's band over it ----
       await c.hover();

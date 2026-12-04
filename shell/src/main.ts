@@ -13,7 +13,7 @@ import { app, BrowserWindow, clipboard, ClipboardItem, desktopCapturer, globalSh
 import { dropOldLoginItem } from "./legacy";
 import { parseArgs } from "./args";
 import { type Capture, captureBody, isPng, saveClip } from "./clip";
-import { acceptedState, chatSize, DOCK_CHANNEL, DOCK_SIZES, DOCK_CHAT_CHANNEL, DOCK_CHAT_KEY_CHANNEL, DOCK_PLUGIN_CHANNEL, movesDock, DOCK_CHECK_MS, DOCK_STALE_RUNNER, DOCK_MISSES, DOCK_PRELOAD, DOCK_WATCH_FAR_MS, type DockState, dockBounds, dockFocusable, islandRect, type Notch, type Size, takesMouse, watchMs } from "./dock";
+import { acceptedState, chatSize, DOCK_AWAY_CHANNEL, DOCK_CHANNEL, DOCK_SIZES, DOCK_CHAT_CHANNEL, DOCK_CHAT_KEY_CHANNEL, DOCK_PLUGIN_CHANNEL, movesDock, DOCK_CHECK_MS, DOCK_STALE_RUNNER, DOCK_MISSES, DOCK_PRELOAD, DOCK_WATCH_FAR_MS, type DockState, dockBounds, dockFocusable, islandRect, type Notch, type Size, takesMouse, watchMs } from "./dock";
 import { centred, markBitmap, tileBitmap } from "./geometry";
 import { APP_ID, autostartEntry, autostartFile, launchAgentFile, launchAgentPlist, loginItem, type LoginResult } from "./login";
 import { chatUrl, dockUrl, externalLink, isSettingsLink, promptUrl, sameOrigin, settingsUrl, windowTarget } from "./origin";
@@ -305,8 +305,19 @@ function openExternal(url: string): void {
   else void shell.openExternal(link).catch((e) => console.error("opening a link in the browser failed", e));
 }
 
+/**
+ * The pop-up is opening: an open dock or its chat is put away (to the pill), so the island does not
+ * cover the pop-up. The dock's window sits on a higher level than the pop-up's on a Mac (setDockLevel),
+ * and a dock the pointer is still on, or one opened by a key, holds itself open when only the
+ * keyboard leaves it. The page decides, it knows its state.
+ */
+function dockAway(): void {
+  if (dockLoaded && dock && !dock.isDestroyed()) dock.webContents.send(DOCK_AWAY_CHANNEL);
+}
+
 /** Opens the pop-up on the display under the cursor, or focuses it when it is already up. */
 async function openPopup(inactive = false): Promise<BrowserWindow | null> {
+  dockAway();
   if (popup && popup.isVisible()) {
     popup.focus();
     return popup;
@@ -1616,7 +1627,7 @@ async function selfTest(): Promise<SelfTestResult> {
     dockIgnoresMouseBeforeLoad: false, dockIdleBounds: null, dockIdleFocusable: null, dockIdleFocused: null, dockMouseOnIdleIsland: false,
     dockMouseAwayIgnored: false, dockMouseBelowPillIgnored: false, dockPeekBounds: null, dockPeekFocusable: null, dockMouseOnPeekIsland: false,
     dockOpenBounds: null, dockOpenFocusable: null, dockMouseOnOpenIsland: false, dockOtherValueIgnored: false,
-    dockBackBounds: null, dockBackFocusable: null, dockForeignOriginIgnored: false, dockChatBounds: null, dockChatFocusable: null, dockMouseOnChatIsland: false, dockChatSession: null, dockChatNoWindow: false, dockChatKeyToDock: false, dockOpenedPromptUrl: null,
+    dockBackBounds: null, dockBackFocusable: null, dockForeignOriginIgnored: false, dockChatBounds: null, dockChatFocusable: null, dockMouseOnChatIsland: false, dockChatSession: null, dockChatNoWindow: false, dockChatKeyToDock: false, dockOpenedPromptUrl: null, dockAwayForPrompt: false,
     dockOtherWindowRefused: false, dockIgnoresMouseUnreported: false, dockIgnoresMouseAfterCrash: false,
     dockHiddenWithoutRunner: false, dockShownAgain: false,
     snipHotkeyRegistered: false, snipDisplays: null, snipOverlayBounds: null, snipOverlaysShown: false, snipUrl: null, snipMs: null, snipPhases: null,
@@ -1820,6 +1831,9 @@ async function selfTest(): Promise<SelfTestResult> {
     await run(`window.open(${JSON.stringify(promptUrl(real))}); 0`);
     for (let i = 0; i < 40 && !popup?.isVisible(); i++) await sleep(100);
     r.dockOpenedPromptUrl = popup?.webContents.getURL() ?? null;
+    // The chat the hotkey grew the dock into above was put away as the pop-up opened (onAway).
+    for (let i = 0; i < 40 && dockState !== "idle"; i++) await sleep(100);
+    r.dockAwayForPrompt = dockState === "idle";
     popup?.destroy();
     const windows = BrowserWindow.getAllWindows().length;
     await run(`window.open(${JSON.stringify(new URL("/assets/base.css", real).href)}); window.open("https://example.invalid/"); 0`);
