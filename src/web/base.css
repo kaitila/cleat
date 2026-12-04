@@ -136,6 +136,10 @@
   --control: 28px;
   --control-s: 20px;
   --dot: 7px;
+  /* A strength's four bars (D0070): each this wide, this far apart, the tallest this tall. */
+  --bar: 3px;
+  --bar-gap: 2px;
+  --bar-h: 11px;
   /* Chat view: the sidebar's width and the widest a line of the stream gets. */
   --sidebar: 256px;
   --measure: 720px;
@@ -699,6 +703,17 @@ button:disabled, .button[aria-disabled="true"] { opacity: 0.5; cursor: default; 
 .row:focus-visible { outline-offset: calc(0px - var(--ring)); }
 
 /* ---------- status dot: data-status is a session's status; a lit one glows, running breathes ---------- */
+/* A plugin's marks (D0070, plugin-marks.js): a glyph with a short count, and four rising bars, lit in the accent. */
+.marks { display: inline-flex; flex: none; align-items: center; gap: var(--space-3); color: var(--muted); font-size: var(--text-s); line-height: 1; }
+.badge { display: inline-flex; align-items: center; gap: var(--space-1); }
+.badge > .tool-icon { width: var(--text-m); height: var(--text-m); }
+.strength { display: inline-flex; align-items: flex-end; gap: var(--bar-gap); height: var(--bar-h); }
+.strength-bar { width: var(--bar); border-radius: var(--hairline); background: var(--line-strong); }
+.strength-bar:nth-child(1) { height: 40%; }
+.strength-bar:nth-child(2) { height: 60%; }
+.strength-bar:nth-child(3) { height: 80%; }
+.strength-bar:nth-child(4) { height: 100%; }
+.strength-bar[data-on] { background: var(--accent); }
 .dot { width: var(--dot); height: var(--dot); border-radius: 50%; background: var(--line-strong); flex: none; }
 .dot[data-status="running"] { background: var(--running); box-shadow: 0 0 var(--space-2) var(--edge) var(--glow-running); animation: breathe calc(var(--dur-bouncy) * 1.2) var(--ease-gentle) infinite alternate; }
 .dot[data-status="waiting_approval"] { background: var(--warn); box-shadow: 0 0 var(--space-2) var(--edge) var(--glow-warn); }

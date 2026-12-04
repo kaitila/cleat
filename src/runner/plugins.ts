@@ -28,6 +28,8 @@ export const MAX_EVENTS = 200;
 export const MAX_FIELDS = 40;
 export const MAX_PEOPLE = 100;
 export const MAX_LINKS = 10;
+/** The most badges on one row, field or person (D0070). */
+export const MAX_BADGES = 4;
 export const MAX_LONG_TEXT = 4000;
 export const MAX_TIMELINE_MS = 48 * 3_600_000;
 export const MAX_QUERY = 500;
@@ -85,12 +87,19 @@ const Avatar = z
     shape: z.enum(["round", "square"]).optional(),
   })
   .transform((a) => Object.fromEntries(Object.entries(a).filter(([, v]) => v !== undefined && v !== "")) as { picture?: string; initials?: string; shape?: "round" | "square" });
+/** A glyph and a short count (D0070); at most a few, so a line stays one line. */
+const Badges = z
+  .array(z.object({ icon: z.enum(PLUGIN_ICONS), text: text(12).optional(), label: text(80) }))
+  .transform((b) => b.slice(0, MAX_BADGES).map((x) => (x.text ? x : { icon: x.icon, label: x.label })));
+const Strength = z.object({ level: z.union([z.literal(0), z.literal(1), z.literal(2), z.literal(3), z.literal(4)]), label: text(80) });
 const Row = z.object({
   title: text(),
   detail: text().optional(),
   meta: text(60).optional(),
   tone: z.enum(["accent", "muted", "error"]).optional(),
   avatar: Avatar.optional(),
+  strength: Strength.optional(),
+  badges: Badges.optional(),
   url: link.optional(),
   task: text(MAX_TASK).optional(),
   // Not cut as text is: part of a key would be another row's, or none's.
@@ -99,11 +108,11 @@ const Row = z.object({
 /** What an event and a row's details have in common. */
 const shared = {
   fields: z
-    .array(z.object({ label: text(60), text: text(), copy: z.boolean().optional(), group: text(60).optional() }))
+    .array(z.object({ label: text(60), text: text(), copy: z.boolean().optional(), group: text(60).optional(), strength: Strength.optional(), badges: Badges.optional() }))
     .transform((f) => f.slice(0, MAX_FIELDS))
     .optional(),
   people: z
-    .array(z.object({ name: text(), detail: text(120).optional(), tone: z.enum(["accent", "muted", "error"]).optional(), avatar: Avatar.optional() }))
+    .array(z.object({ name: text(), detail: text(120).optional(), tone: z.enum(["accent", "muted", "error"]).optional(), avatar: Avatar.optional(), strength: Strength.optional(), badges: Badges.optional() }))
     .transform((p) => p.slice(0, MAX_PEOPLE))
     .optional(),
   text: text(MAX_LONG_TEXT).optional(),

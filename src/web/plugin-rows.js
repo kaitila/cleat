@@ -3,6 +3,7 @@
 // Everything a plugin gives is set as text.
 import { detailsEl } from "./plugin-details.js";
 import { avatarEl, pictureUrl } from "./avatar.js";
+import { marksEl } from "./plugin-marks.js";
 
 /** Whether a row opens: it has a key for its details, and its plugin gives details. */
 export function opens(plugin, row) {
@@ -83,6 +84,8 @@ export function pluginRows(doc, { safeUrl, onTask, load }) {
     text.append(h("span", "plugin-row-title", row.title));
     if (row.detail) text.append(h("span", "plugin-row-detail muted small", row.detail));
     main.append(text);
+    const marks = marksEl(doc, row, "marks plugin-marks");
+    if (marks) main.append(marks);
     if (row.meta) main.append(h("span", "plugin-meta muted small", row.meta));
   }
 

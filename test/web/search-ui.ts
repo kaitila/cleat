@@ -56,8 +56,15 @@ export default {
       // A slow one, so what shows while it runs can be seen.
       if (q.startsWith("slow")) await new Promise((r) => setTimeout(r, 1200));
       if (!q) return { sections: [], note: "Type a name." };
-      return { sections: [{ title: "People", rows: [{ title: "Found " + q + (how.submitted ? " on Enter" : "") }] }] };
+      return { sections: [{ title: "People", rows: [
+        { title: "Found " + q + (how.submitted ? " on Enter" : ""), more: "first" },
+        { title: "Second", more: "second" },
+        { title: "Third", more: "third" },
+      ] }] };
     },
+  },
+  async details(key) {
+    return { fields: [{ label: "Key", text: key }] };
   },
 };`,
 );
@@ -75,7 +82,7 @@ try {
   await page.locator('.tab[data-tab="crm"]').waitFor({ state: "attached" });
   const isState = (s: string) => page.waitForFunction((want: string) => document.getElementById("island")!.dataset.state === want, s);
   const find = page.locator(".find:visible");
-  const titles = () => page.locator(".plugin-row-title").allTextContents();
+  const titles = async () => (await page.locator(".plugin-row-title").allTextContents()).slice(0, 1);
   const status = () => page.locator(".plugin-status").textContent();
   const opened = async () => {
     await page.evaluate(() => (window as Any).__plugin("crm"));
@@ -114,6 +121,36 @@ try {
   await page.locator(".plugin-row-title", { hasText: "Found slow bo on Enter" }).waitFor();
   await page.waitForTimeout(300);
   check((await status()) === "", "Enter during a live search of the same words: its answer shows, and the stopped one is no error");
+
+  // ---- the arrow keys (D0070) ----
+  const picked = () => page.locator(".plugin-row[data-picked] .plugin-row-title").allTextContents();
+  const inFind = () => page.evaluate(() => document.activeElement?.classList.contains("find"));
+  await page.keyboard.press("ArrowDown");
+  check((await picked()).join() === "Found slow bo on Enter" && (await inFind()), "Down picks the first row, and the keyboard stays in the find field");
+  check((await page.locator(".find:visible").getAttribute("aria-activedescendant")) === (await page.locator(".plugin-row[data-picked]").getAttribute("id")), "the field names the picked row for a screen reader");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowDown");
+  check((await picked()).join() === "Third", "Down goes through the rows and stops at the last");
+  await page.keyboard.press("ArrowUp");
+  check((await picked()).join() === "Second", "Up goes back");
+  await page.keyboard.press("Enter");
+  await page.locator(".plugin-more[data-open] .event-details").waitFor();
+  check((await page.locator(".plugin-more[data-open] .plugin-row-title").textContent()) === "Second" && (await inFind()), "Enter opens the picked row, the keyboard still in the field");
+  check(searches().at(-1) === "slow bo (enter)", "and doesn't search");
+  await page.keyboard.press("Escape");
+  check((await page.locator(".plugin-more[data-open]").count()) === 0 && (await inFind()) && (await find.inputValue()) === "slow bo", "Esc closes the row and keeps the field and its words");
+  await page.keyboard.press("ArrowUp");
+  await page.keyboard.press("ArrowUp");
+  check((await picked()).length === 0, "Up from the first row picks none");
+  await page.keyboard.press("ArrowDown");
+  await find.press("End");
+  await find.pressSequentially("x");
+  check((await picked()).length === 0, "typing lets the pick go");
+  await find.fill("slow bo");
+  await page.keyboard.press("Enter");
+  await page.locator(".plugin-row-title", { hasText: "Found slow bo on Enter" }).waitFor();
+  await page.waitForTimeout(300);
 
   // ---- Esc: the field first, then the dock ----
   await page.keyboard.press("Escape");

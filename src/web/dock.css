@@ -384,6 +384,12 @@ a.plugin-row { border: var(--hairline) solid transparent; color: var(--text); }
 .plugin-row-title, .plugin-row-detail { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .plugin-meta { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .plugin-dot[data-tone="accent"] { background: var(--accent); }
+/* A row's, a field's and a person's marks (D0070): at a row's or a person's right end, after a field's text. */
+.plugin-marks { margin-left: auto; }
+.event-fields > dd > .marks { flex: none; }
+.event-person > .marks { margin-left: auto; }
+/* A row picked with the arrow keys, while the keyboard stays in the find field (D0070). */
+.plugin-row[data-picked] { background: var(--selected); }
 .plugin-dot[data-tone="muted"] { background: var(--line); }
 .plugin-dot[data-tone="error"] { background: var(--danger); }
 .plugin-item:has(> .plugin-row > .plugin-dot[data-tone="muted"]) .plugin-row-title { color: var(--muted); }
