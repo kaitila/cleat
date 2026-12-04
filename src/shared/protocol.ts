@@ -297,7 +297,7 @@ export interface SettingsErrorResponse { error: string; field: string }
 // ---------- Plugins (D0057, docs/plugins.md) ----------
 
 /** The glyphs a plugin's tab can carry (src/web/tool-icons.js draws them, through iconFor in dock-plugins.js). */
-export const PLUGIN_ICONS = ["calendar", "search", "people", "mail", "note", "star", "bolt", "globe", "chart", "list"] as const;
+export const PLUGIN_ICONS = ["calendar", "search", "people", "mail", "note", "star", "bolt", "globe", "chart", "list", "message", "phone", "link"] as const;
 export type PluginIcon = (typeof PLUGIN_ICONS)[number];
 
 /**
@@ -316,6 +316,22 @@ export interface PluginAvatar {
 }
 
 /**
+ * A glyph with a short count or word beside it (D0070): "✉ 14". `label` says it in words ("14 emails"):
+ * the tooltip and what a screen reader reads. `text` is left out for a glyph alone.
+ */
+export interface PluginBadge {
+  icon: PluginIcon;
+  text?: string;
+  label: string;
+}
+
+/** How strong something is, 0 to 4, drawn as four rising bars (D0070); `label` says it in words ("strong"). */
+export interface PluginStrength {
+  level: 0 | 1 | 2 | 3 | 4;
+  label: string;
+}
+
+/**
  * One row of a plugin's view. Text only: the dock sets it as text, never as markup. `url` (http or
  * https only) opens in the browser on a click; `task` is a prompt the row's Ask starts a session with.
  */
@@ -329,6 +345,9 @@ export interface PluginRow {
   tone?: "accent" | "muted" | "error";
   /** A picture before the title (D0068): with one, the tone is a small dot on its corner. */
   avatar?: PluginAvatar;
+  /** At the row's right end, before the meta (D0070). */
+  strength?: PluginStrength;
+  badges?: PluginBadge[];
   url?: string;
   task?: string;
   /**
@@ -354,6 +373,9 @@ export interface PluginField {
   text: string;
   copy?: boolean;
   group?: string;
+  /** Drawn before the text (the strength) and after it (the badges), D0070. `text` may then be "". */
+  strength?: PluginStrength;
+  badges?: PluginBadge[];
 }
 
 /** Someone in the details of an event or a row: a participant and their answer, say. */
@@ -365,6 +387,9 @@ export interface PluginPerson {
   tone?: "accent" | "muted" | "error";
   /** A small picture in the dot's place (D0068). */
   avatar?: PluginAvatar;
+  /** At the person's right end (D0070). */
+  strength?: PluginStrength;
+  badges?: PluginBadge[];
 }
 
 /**

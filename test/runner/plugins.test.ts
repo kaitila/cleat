@@ -8,7 +8,7 @@ import { join } from "node:path";
 import type { PluginDetailsResponse, PluginInfo, PluginSearchResponse, PluginView, PluginViewResponse, ServerMessage } from "../../src/shared/protocol";
 import { loadConfig, pluginSettingsOf, type PluginSettings } from "../../src/runner/config";
 import { fakePluginAgent, type AskCall, type PluginAgent, type ToolCall } from "../../src/runner/plugin-agent";
-import { BUILT_IN_DIR, cleanDetails, cleanView, definitionOf, MAX_EVENTS, MAX_FIELDS, MAX_KEY, MAX_LINKS, MAX_LONG_TEXT, MAX_PEOPLE, MAX_QUERY, MAX_ROWS, MAX_SECTIONS, MAX_TEXT, Plugins, RETRY_MS } from "../../src/runner/plugins";
+import { BUILT_IN_DIR, cleanDetails, cleanView, definitionOf, MAX_BADGES, MAX_EVENTS, MAX_FIELDS, MAX_KEY, MAX_LINKS, MAX_LONG_TEXT, MAX_PEOPLE, MAX_QUERY, MAX_ROWS, MAX_SECTIONS, MAX_TEXT, Plugins, RETRY_MS } from "../../src/runner/plugins";
 import { loginPlugin, newPlugin, openCommand, PLUGIN_API as CLI_PLUGIN_API, pluginFile, template, titleOf } from "../../src/cli/plugin";
 import { connect, testRunner, type TestRunner } from "./helpers";
 
@@ -505,6 +505,23 @@ describe("cleanDetails", () => {
     expect(cleanDetails({ peopleGroup: "Relationship" })).toEqual({ peopleGroup: "Relationship" });
     expect((cleanDetails({ peopleGroup: "g".repeat(100) }) as { peopleGroup: string }).peopleGroup.length).toBe(60);
     for (const bad of [null, "x", [], { fields: "x" }, { people: [{}] }, { text: 3 }]) expect("error" in (cleanDetails(bad) as object)).toBe(true);
+  });
+
+  test("badges and a strength (D0070): kept on rows, fields and people, cut to size, and refused when not one", () => {
+    const badge = { icon: "mail", text: "14", label: "14 emails" } as const;
+    const strength = { level: 3, label: "warm" } as const;
+    const view = cleanView({ sections: [{ rows: [{ title: "a", strength, badges: [badge, { icon: "link", text: "", label: "Connected" }] }] }] });
+    expect(view).toEqual({ sections: [{ rows: [{ title: "a", strength, badges: [badge, { icon: "link", label: "Connected" }] }] }] });
+    const d = cleanDetails({
+      fields: [{ label: "Warmth", text: "", strength }],
+      people: [{ name: "Bo", badges: Array.from({ length: MAX_BADGES + 3 }, () => ({ ...badge, text: "1234567890123456" })) }],
+    });
+    if ("error" in d) throw new Error(d.error);
+    expect(d.fields![0]).toEqual({ label: "Warmth", text: "", strength });
+    expect(d.people![0]!.badges!.length).toBe(MAX_BADGES);
+    expect(d.people![0]!.badges![0]!.text!.length).toBe(12);
+    for (const bad of [{ icon: "skull", label: "x" }, { icon: "mail" }, { icon: "mail", label: 3 }]) expect("error" in (cleanDetails({ people: [{ name: "Bo", badges: [bad] }] }) as object)).toBe(true);
+    for (const level of [5, -1, 2.5, "3"]) expect("error" in (cleanDetails({ fields: [{ label: "W", text: "", strength: { level, label: "x" } }] }) as object)).toBe(true);
   });
 
   test("a row's key is kept whole, or the view is refused", () => {

@@ -61,7 +61,7 @@ A plugin of yours, outside the repo, takes the types alone, as `cleat plugin new
 | Field | What it is |
 |---|---|
 | `title` | The tab's name, at most 40 characters. Required. |
-| `icon` | The tab's glyph: `calendar`, `search`, `people`, `mail`, `note`, `star`, `bolt`, `globe`, `chart` or `list` (the default). |
+| `icon` | The tab's glyph: `calendar`, `search`, `people`, `mail`, `note`, `star`, `bolt`, `globe`, `chart`, `message`, `phone`, `link` or `list` (the default). |
 | `hotkey` | An Electron accelerator (`"CommandOrControl+Alt+C"`) that opens the dock on the tab. The config's `hotkey` replaces it. |
 | `tools` | The MCP tools `ctx.tool()` and `ctx.ask()` may call, by full name (`mcp__<server>__<tool>`), at most 50. Nothing else runs for the plugin. |
 | `enabled` | Whether it is on before Settings or the config says either way. Default: on for yours, off for the built-in ones. |
@@ -92,6 +92,7 @@ A plugin needs a `view()`, a `search`, or both. One that doesn't load (a syntax 
   - `meta`: small text at the right end (a time, a count, a word);
   - `tone`: a dot before the title, `"accent"` (now, live), `"muted"` (past: the title is muted too) or `"error"`;
   - `avatar`: a picture in the dot's place, for a person or a company (see "Avatars"); the `tone` is then a small dot on its corner;
+  - `badges` and `strength`: marks at the right end, before `meta` (see "Marks");
   - `url`: opens in your browser on a click. Only `http:` and `https:`; anything else is dropped;
   - `task`: a prompt. The row then has an **Ask** button that starts a session on it, in the workspace you used last, and grows the dock into the chat on it.
   - `more`: the row opens to its details (below).
@@ -112,6 +113,18 @@ A row about a person or a company reads best with their face or logo. Give it an
 - `picture` is a key of yours, not a link: the dock asks for it at `/api/plugins/<id>/picture`, and the runner asks your `picture(key, ctx)`, which gives back the image's bytes (a `Uint8Array` or an `ArrayBuffer`), or `null` for none. So a picture behind your own sign-in works, and the page fetches nothing from anywhere else. PNG, JPEG, GIF or WebP, at most 512 KB; a square of 96 to 160 pixels looks sharp. Anything else, or a throw, leaves the initials.
 - Pictures load as the rows show, at most four of a plugin at once. The runner keeps one in memory for half an hour, so a search shown again doesn't ask again, and never writes it to disk; the page keeps no copy either.
 - A person in details (`people`) can have an `avatar` too.
+
+### Marks
+Say a count or a strength with a glyph rather than words ([D0070](decisions/D0070-arrow-keys-and-marks.md)). A row, a details field and a person in details can have:
+
+```ts
+badges: [{ icon: "mail", text: "14", label: "14 emails" }, { icon: "link", label: "Connected" }],
+strength: { level: 3, label: "Warm" },
+```
+
+- A badge is one of the tab icons with a short `text` (12 characters; left out, the glyph alone). At most four.
+- A strength is four rising bars, `level` 0 to 4 of them lit in the accent.
+- `label` is required: it is the tooltip and what a screen reader reads, so the line itself can stay short. A field with marks may have `text: ""`.
 
 ### Rows that open
 Give a row a `more`, a key of your own such as a record's id (1 to 200 characters), and the plugin a `details(key, ctx)`. The row is then a button: a click opens it in place and asks for its details. Another click, or Esc, closes it, and only one is open at a time.
@@ -282,7 +295,7 @@ Calendar calls Google with an OAuth client of your own (Google doesn't let a sha
 Signed out (no `google.json`, or the sign-in revoked or expired) the tab says to run the command again. By default it shows your primary calendar; `"options": { "calendars": ["primary", "team@group.calendar.google.com"] }` shows several (the ids are in Google Calendar's settings for each calendar).
 
 ## In the dock
-The tabs show when at least one plugin is on: Sessions first, then one per plugin, an icon each (the name and hotkey as the tooltip). On a Mac's notch they sit in the notch's band, on its left wing; without one, as a row at the panel's top. A plugin's tab has its title, the find field when it has a search, Refresh when it has a view, the rows, and a status line: when the view was worked out, "updating…" while a new one loads, or the last error.
+The tabs show when at least one plugin is on: Sessions first, then one per plugin, an icon each (the name and hotkey as the tooltip). On a Mac's notch they sit in the notch's band, on its left wing; without one, as a row at the panel's top. A plugin's tab has its title, the find field when it has a search, Refresh when it has a view, the rows, and a status line. In the find field, Down and Up pick a row that opens or links (the keyboard stays in the field, so typing goes on), Enter opens the picked one, and Esc lets it go (D0070). The status line says when the view was worked out, "updating…" while a new one loads, or the last error.
 
 Every opening of the dock, by the pointer or a click, starts on Sessions; a click on a tab or a plugin's hotkey shows a plugin's. A plugin's hotkey opens the dock on its tab with the keyboard in its find field. Pressed again on that tab, it closes the dock; from the chat it steps down to the tab. Opened by the key, the dock stays until the pointer has been on it and left, or Esc. Text in the find field holds the dock open, as a reply being typed does.
 

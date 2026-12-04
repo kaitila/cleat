@@ -1,6 +1,7 @@
 // What a plugin's row or a timeline's event opens to (D0062, D0060, docs/plugins.md): labelled fields,
 // people, text, links and Ask. One drawing for both. Everything a plugin gives is set as text.
 import { avatarEl } from "./avatar.js";
+import { marksEl } from "./plugin-marks.js";
 
 /** How long a Copy button says what came of it (ms). */
 export const COPIED_MS = 1500;
@@ -83,11 +84,15 @@ export function detailsEl(doc, details, { safeUrl, onTask, copy = (text) => navi
         text.append(h("span", "event-name", p.name));
         if (p.detail) text.append(h("span", "event-answer muted", p.detail));
         person.append(avatarEl(doc, p.avatar, { name: p.name, src: picture(p.avatar.picture), tone: p.tone }), text);
+        const marks = marksEl(doc, p);
+        if (marks) person.append(marks);
       } else {
         const dot = h("span", "dot plugin-dot");
         if (p.tone) dot.dataset.tone = p.tone;
         person.append(dot, h("span", "event-name", p.name));
         if (p.detail) person.append(h("span", "event-answer muted", p.detail));
+        const marks = marksEl(doc, p);
+        if (marks) person.append(marks);
       }
       list.append(person);
     }
@@ -104,7 +109,10 @@ export function detailsEl(doc, details, { safeUrl, onTask, copy = (text) => navi
     const list = h("dl", "event-fields small");
     for (const f of run.fields) {
       const value = h("dd");
-      value.append(h("span", "event-value", f.text));
+      const marks = marksEl(doc, f);
+      // A field that is only its marks has no text to take the line's width.
+      if (f.text || !marks) value.append(h("span", "event-value", f.text));
+      if (marks) value.append(marks);
       if (f.copy) value.append(copyButton(f));
       list.append(h("dt", "muted", f.label), value);
     }

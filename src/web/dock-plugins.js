@@ -10,6 +10,7 @@ import { timelineView } from "./timeline.js";
 import { MAC } from "./keys.js";
 import { capsText } from "./shortcuts.js";
 import { keycaps } from "./settings-model.js";
+import { iconFor } from "./plugin-marks.js";
 
 /** The tab that is not a plugin's. */
 export const SESSIONS = "sessions";
@@ -18,10 +19,7 @@ export const LIVE_SEARCH_MS = 200;
 /** The dock away this long, its find fields start empty again (D0069): a moment away keeps them. */
 export const RESET_AFTER_MS = 10_000;
 
-/** A plugin's icon name (protocol.ts, PLUGIN_ICONS) as one of the tool icons' keys. */
-export function iconFor(icon) {
-  return { note: "page", people: "people" }[icon] ?? icon;
-}
+export { iconFor };
 
 /** The plugins that get a tab: the ones that are on and loaded. */
 export function tabsOf(plugins) {
@@ -110,6 +108,26 @@ export function pluginDeck(doc, panel, { onTab, onTask }) {
   let drawnFor = "";
   /** The tab was just shown: its timeline scrolls to now once it is drawn. */
   let wantNow = false;
+  /** The row the arrow keys picked while the keyboard stays in the find field (D0070), or null. */
+  let picked = null;
+  let rowIds = 0;
+
+  /** The rows the arrow keys go through: the ones that open or have a link. */
+  const pickable = () => [...body.querySelectorAll(".plugin-item > .plugin-row")].filter((el) => el.tagName === "BUTTON" || el.tagName === "A");
+
+  /** Picks a row (null: none), and tells the find field which, for a screen reader. */
+  function pick(el) {
+    picked?.removeAttribute("data-picked");
+    picked = el;
+    if (!el) {
+      find.removeAttribute("aria-activedescendant");
+      return;
+    }
+    el.id ||= `plugin-row-${++rowIds}`;
+    el.dataset.picked = "";
+    find.setAttribute("aria-activedescendant", el.id);
+    el.scrollIntoView({ block: "nearest" });
+  }
 
   const plugin = () => plugins.find((p) => p.id === current) ?? null;
 
@@ -157,8 +175,9 @@ export function pluginDeck(doc, panel, { onTab, onTask }) {
   }
 
   function drawView(v) {
-    // The open row's details go with the rows they were under.
+    // The open row's details go with the rows they were under, and so does the picked row.
     rows.close();
+    pick(null);
     body.replaceChildren();
     // With no timeline to show, none of its events is open: Esc is the dock's again.
     timeline.draw(v?.timeline ?? null);
@@ -288,11 +307,42 @@ export function pluginDeck(doc, panel, { onTab, onTask }) {
   find.addEventListener("input", () => {
     clearTimeout(liveTimer);
     rows.close();
+    pick(null);
     const p = plugin();
     const query = find.value.trim();
     if (p?.live && query) liveTimer = setTimeout(() => void search(query), LIVE_SEARCH_MS);
     else if (!query) emptied();
     render();
+  });
+  // The arrow keys (D0070): from the find field they pick a row and Enter opens it, the keyboard staying
+  // in the field so typing goes on; on a row itself they move to the next one, and up from the first
+  // goes back to the field. With no row picked, Enter searches.
+  view.addEventListener("keydown", (e) => {
+    if (e.isComposing || e.altKey || e.metaKey || e.ctrlKey || e.shiftKey) return;
+    if (e.key !== "ArrowDown" && e.key !== "ArrowUp" && e.key !== "Enter") return;
+    const list = pickable();
+    const onFind = e.target === find;
+    const onRow = list.includes(e.target);
+    if (!onFind && !onRow) return;
+    if (e.key === "Enter") {
+      if (onFind && picked && list.includes(picked)) {
+        e.preventDefault();
+        picked.click();
+      }
+      return;
+    }
+    if (!list.length) return;
+    e.preventDefault();
+    const step = e.key === "ArrowDown" ? 1 : -1;
+    if (onRow) {
+      const i = list.indexOf(e.target) + step;
+      if (i < 0) find.focus({ preventScroll: true });
+      else list[Math.min(i, list.length - 1)].focus();
+      return;
+    }
+    const i = (picked ? list.indexOf(picked) : -1) + step;
+    pick(i < 0 ? null : list[Math.min(i, list.length - 1)]);
+    if (i < 0) scroller.scrollTop = 0;
   });
   refresh.addEventListener("click", () => {
     const p = plugin();
@@ -361,7 +411,12 @@ export function pluginDeck(doc, panel, { onTab, onTask }) {
      */
     escape() {
       if (current === SESSIONS) return false;
-      if (rows.close(true) || timeline.close()) return true;
+      // An open row closes; the keyboard stays in the find field if it was there, else goes to the row.
+      if (rows.close(doc.activeElement !== find) || timeline.close()) return true;
+      if (picked) {
+        pick(null);
+        return true;
+      }
       if (!plugin()?.search || find.value === "") return false;
       clearTimeout(liveTimer);
       find.value = "";

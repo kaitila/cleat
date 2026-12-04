@@ -71,7 +71,7 @@ export default {
     { title: "People", rows: [
       { title: "Ada Example", detail: "Founder & CEO at Example Oy", meta: "strong", tone: "accent", avatar: { picture: "ada" }, more: "ada", task: "Tell me about Ada Example" },
       { title: "Bo Example", detail: "Partner at Example Capital", meta: "Team: warm", avatar: { picture: "bo" }, more: "bo" },
-      { title: "Cy Example", detail: "Engineer · Helsinki", meta: "2 on the team know", avatar: { picture: "missing" }, more: "cy" },
+      { title: "Cy Example", detail: "Engineer · Helsinki", badges: [{ icon: "people", text: "2", label: "2 on the team know them" }], avatar: { picture: "missing" }, more: "cy" },
       { title: "Dee Example", detail: "No contact yet", tone: "muted", avatar: {}, more: "dee" },
     ] },
     { title: "Companies", rows: [
@@ -88,8 +88,9 @@ export default {
       fields: [
         { label: "Email", text: "ada@private.example", copy: true, group: "Contact" },
         { label: "Phone", text: "+358 40 000 0000", copy: true, group: "Contact" },
-        { label: "Knows best", text: "You, strong", group: "Relationship" },
-        { label: "Your warmth", text: "72 of 100 · both ways 3 Nov 2026", group: "Relationship" },
+        { label: "Knows best", text: "You", strength: { level: 4, label: "Strong" }, group: "Relationship" },
+        { label: "Your warmth", text: "72", strength: { level: 3, label: "72 of 100, peak 80" }, group: "Relationship" },
+        { label: "Talked", text: "3 Nov 2026", badges: [{ icon: "mail", text: "9", label: "5 emails sent, 4 received" }, { icon: "message", text: "5", label: "5 messages" }], group: "Relationship" },
         { label: "Based in", text: "Helsinki", group: "About" },
         { label: "Tags", text: "fintech, repeat founder", group: "About" },
         { label: "2024–now", text: "Founder & CEO, Example Oy", group: "Career" },
@@ -99,8 +100,8 @@ export default {
       peopleTitle: "Who on the team knows them",
       peopleGroup: "Relationship",
       people: [
-        { name: "Max Example (you)", detail: "strong · last 3 Nov 2026 · 14 emails, 3 meetings", tone: "accent", avatar: {} },
-        { name: "Robin Example", detail: "faded · last 2 May 2026 · 2 emails", tone: "muted", avatar: {} },
+        { name: "Max Example (you)", detail: "3 Nov 2026", tone: "accent", avatar: {}, strength: { level: 4, label: "Strong" }, badges: [{ icon: "mail", text: "14", label: "14 emails" }, { icon: "calendar", text: "3", label: "3 meetings" }, { icon: "link", label: "Connected" }] },
+        { name: "Robin Example", detail: "2 May 2026", tone: "muted", avatar: {}, strength: { level: 1, label: "Faded" }, badges: [{ icon: "mail", text: "2", label: "2 emails" }] },
       ],
       links: [{ label: "Open in Crm", url: "https://crm.example/people/ada" }, { label: "LinkedIn", url: "https://crm.example/in/ada" }],
     };
@@ -138,6 +139,8 @@ try {
     await page.waitForFunction(() => document.querySelectorAll(".avatar[data-loaded]").length === 3);
     await page.waitForTimeout(400);
     check((await page.locator(".plugin .avatar").count()) === 6, "every row with an avatar has one, in the dot's place");
+    const badge = page.locator(".plugin-row", { hasText: "Cy Example" }).locator(".badge");
+    check((await badge.getAttribute("aria-label")) === "2 on the team know them" && (await badge.textContent()) === "2" && (await badge.locator("svg").count()) === 1, "a badge is a glyph and its count, its words for a screen reader (D0070)");
     check((await page.locator(".plugin .avatar[data-loaded]").count()) === 3, "the three pictures the plugin has load");
     const cy = page.locator(".plugin-row", { hasText: "Cy Example" }).locator(".avatar");
     check((await cy.locator("img").count()) === 0 && (await cy.textContent()) === "CE", "one it hasn't leaves its initials");
@@ -166,6 +169,9 @@ try {
     const small = (await page.locator(".plugin-row", { hasText: "Bo Example" }).locator(".avatar").boundingBox())!;
     check(big.width > small.width, "an opened row's picture is larger");
     check((await details.locator(".event-person .avatar").count()) === 2, "the people have avatars");
+    check((await details.locator(".event-person").first().locator(".strength-bar[data-on]").count()) === 4 && (await details.locator(".event-person").nth(1).locator(".strength-bar[data-on]").count()) === 1, "a strength lights as many bars as its level");
+    check((await details.locator(".event-person").first().locator(".badge").count()) === 3, "and a person has their badges");
+    check((await details.locator('.strength[aria-label="72 of 100, peak 80"]').count()) === 1, "a field's strength says itself in words");
     check(await page.evaluate(() => { const s = document.querySelector(".plugin-scroll")!; return s.scrollWidth <= s.clientWidth; }), "nothing scrolls sideways");
     await shot("open");
     await page.locator(".plugin-scroll").evaluate((s: Any) => (s.scrollTop = s.scrollHeight));
