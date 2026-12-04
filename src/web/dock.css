@@ -440,7 +440,7 @@ button.event-bar:is(:hover, :active) { border-color: var(--accent); background: 
 .event-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 /* A row that opens (D0062): the row a button, its details under it, the two one card. */
 .plugin-more { flex-direction: column; align-items: stretch; border-radius: var(--radius-s); }
-.plugin-more[data-open] { border: var(--hairline) solid var(--line-strong); background: var(--bg); }
+.plugin-more[data-open] { border: var(--hairline) solid var(--line); background: var(--surface); }
 button.plugin-row { flex: none; width: 100%; height: auto; min-height: var(--control); justify-content: flex-start; gap: var(--space-2); padding: var(--space-1) var(--space-2); border-color: transparent; border-radius: var(--radius-s); background: transparent; color: var(--text); font-weight: var(--regular); text-align: left; }
 button.plugin-row:is(:hover, :active) { background: var(--hover); transform: none; }
 .plugin-more[data-open] .plugin-row-title, .plugin-more[data-open] .plugin-row-detail { white-space: normal; overflow-wrap: anywhere; }
@@ -448,6 +448,9 @@ button.plugin-row:is(:hover, :active) { background: var(--hover); transform: non
 .event-fields > dd { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
 .event-value { flex: 1; min-width: 0; overflow-wrap: anywhere; user-select: text; cursor: text; }
 .event-copy { flex: none; }
+/* Copy shows where it is wanted (D0069): on the line under the pointer, or reached by the keyboard. */
+.event-fields > dd > .event-copy { opacity: 0; transition: opacity var(--motion) var(--ease); }
+.event-fields > dd:is(:hover, :focus-within) > .event-copy { opacity: 1; }
 .plugin-empty, .plugin-note { margin: 0; padding-inline: var(--space-2); }
 .plugin-status { flex: none; margin: 0; padding: var(--space-1) var(--space-4) var(--space-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .plugin-status:empty { display: none; }
@@ -469,16 +472,21 @@ button.plugin-row:is(:hover, :active) { background: var(--hover); transform: non
 .plugin-row[data-avatar] { gap: var(--space-3); padding-block: var(--space-1); }
 .plugin-row[data-avatar] .plugin-row-title { font-weight: var(--medium); }
 .plugin-item:has(> .plugin-row > .avatar[data-tone="muted"]) .plugin-row-title { color: var(--muted); }
-/* Opened, the row is the card's head: its picture grows. */
+/* Opened, the row is the card's head: its picture grows, and its name is the card's title (D0069). */
+.plugin-more[data-open] > .plugin-row .plugin-row-title { font-size: var(--text-l); font-weight: var(--semibold); letter-spacing: var(--track-l); }
+.plugin-more[data-open] > .plugin-row:is(:hover, :active) { background: transparent; }
 .plugin-more[data-open] > .plugin-row > .avatar { width: calc(var(--control) + var(--space-3)); height: calc(var(--control) + var(--space-3)); font-size: var(--text-s); }
 .plugin-more[data-open] > .plugin-row[data-avatar] { padding: var(--space-2) var(--space-3); }
 .plugin-more[data-open] .plugin-meta { align-self: flex-start; }
-/* Its details line up under its text, not under its picture. */
-.plugin-more:has(> .plugin-row[data-avatar]) > .plugin-details > .event-details { padding: var(--space-1) var(--space-3) var(--space-3); gap: var(--space-3); }
-/* A group of details (D0068): a quiet heading over its fields, a line between groups. */
-.event-group { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
+/* Its details start where its picture does: the actions, then the groups, space between them (D0069). */
+.plugin-more:has(> .plugin-row[data-avatar]) > .plugin-details > .event-details { padding: var(--space-1) var(--space-3) var(--space-4); gap: var(--space-4); }
+/* A group of details (D0068): a caption over its fields. In a card, space is between groups; elsewhere a line. */
+.event-group { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
 .event-details > * + .event-group, .event-details > .event-group + * { padding-top: var(--space-3); border-top: var(--hairline) solid var(--line); }
-.event-group-title { font-weight: var(--medium); }
+.plugin-more .event-details > * + .event-group, .plugin-more .event-details > .event-group + * { padding-top: 0; border-top: none; }
+.event-group-title { margin: 0; }
+/* People in a group, after its fields, under their own muted line. */
+.event-people-title { margin: var(--space-1) 0 0; font-weight: var(--regular); }
 .event-group > .event-fields { grid-template-columns: minmax(0, 6em) minmax(0, 1fr); }
 .event-group > .event-fields > dt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* A person with a picture: the name over its detail. */

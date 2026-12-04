@@ -403,6 +403,11 @@ export interface PluginDetails {
   /** A line over the people. */
   peopleTitle?: string;
   people?: PluginPerson[];
+  /**
+   * The group the people are drawn in, after its fields (D0069): "Relationship". Left out, or no field
+   * has that group, they come after all the fields.
+   */
+  peopleGroup?: string;
   text?: string;
   links?: { label: string; url: string }[];
 }
@@ -446,7 +451,10 @@ export interface PluginInfo {
   pictures: boolean;
   /** The find field's placeholder. */
   placeholder: string | null;
-  /** Searches as the person types (a cheap search), or only on Enter (one that runs an agent). */
+  /**
+   * Searches as the person types (a cheap search), or only on Enter (one that runs an agent). A live
+   * search runs on Enter too, told so (`submitted`), and may keep a slow way for then (D0069).
+   */
   live: boolean;
   /** The MCP tools it may call (ctx.tool, ctx.ask), as declared: nothing else runs for it. */
   tools: string[];
@@ -462,8 +470,11 @@ export interface PluginsResponse { plugins: PluginInfo[] }
  */
 export interface PluginViewResponse { view: PluginView | null; at: string | null; loading: boolean; error: string | null }
 
-/** POST /api/plugins/:id/search's body and answer. */
-export interface PluginSearchRequest { query: string }
+/**
+ * POST /api/plugins/:id/search's body and answer. `submitted`: the person pressed Enter, rather than
+ * the field searching as they type (D0069). Left out: false.
+ */
+export interface PluginSearchRequest { query: string; submitted?: boolean }
 export interface PluginSearchResponse { query: string; view: PluginView }
 
 /** POST /api/plugins/:id/details's body (a row's `more`) and answer. */

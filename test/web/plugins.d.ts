@@ -2,6 +2,7 @@
 declare module "*/web/dock-plugins.js" {
   export const SESSIONS: string;
   export const LIVE_SEARCH_MS: number;
+  export const RESET_AFTER_MS: number;
   export function iconFor(icon: string): string;
   export function tabsOf<T>(plugins: T[] | unknown): T[];
   export function tabLabel(plugin: { title: string; hotkey?: string | null }, mac?: boolean): string;
