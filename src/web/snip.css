@@ -149,6 +149,9 @@ button.chip {
 button.chip:hover { background: var(--ink); color: var(--ink-text); }
 .chip kbd { border-color: var(--ink-text); color: var(--ink-text); }
 .chip span { overflow: hidden; text-overflow: ellipsis; }
+/* A reply's chip names a session, whose title may be long: it gives way to the hint line, cut short. */
+button.chip[data-target="reply"] { flex: 0 1 auto; min-width: 0; max-width: 40%; padding-right: var(--space-3); }
+.chip span { white-space: nowrap; }
 .chip kbd { height: calc(var(--control-s) - var(--space-1)); }
 /* The agent switch, beside the workspace: quiet, the agent's glyph and name. Alt+A or a click turns it. */
 .agent-switch { flex: none; display: inline-flex; align-items: center; gap: var(--space-1); }
@@ -206,7 +209,10 @@ button.target:hover { transform: none; }
 .status[data-kind="error"] { color: var(--danger); }
 /* An error has the line to itself: the hint line steps aside. */
 .status[data-kind="error"] ~ .keys { display: none; }
-.status .send-anyway { color: var(--text); }
+/* Refused as open in a terminal: the words give way, Send anyway never does. */
+.status:has(.send-anyway) { display: flex; align-items: center; gap: var(--space-1); }
+.status .why { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.status .send-anyway { flex: none; color: var(--text); }
 .keys { flex: none; display: flex; align-items: center; gap: var(--space-1); white-space: nowrap; font-size: var(--text-xs); }
 .keys span { margin-right: var(--space-1); }
 

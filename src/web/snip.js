@@ -87,7 +87,7 @@ function start() {
 
   const viewport = () => ({ width: window.innerWidth, height: window.innerHeight });
   const say = (text, kind = "") => {
-    status.textContent = text;
+    status.replaceChildren(text);
     status.dataset.kind = kind;
   };
   const tell = (text, kind = "") => {
@@ -123,18 +123,20 @@ function start() {
   function drawTarget() {
     const reply = target.kind === "reply";
     targetAgent.hidden = !reply;
+    chip.dataset.target = target.kind;
     agentButton.hidden = reply;
     if (reply) {
       const kind = agentOf(target.session);
       targetAgent.replaceChildren(agentSvg(document, kind));
       targetAgent.title = agentName(kind);
       chipName.textContent = sessionTitle(target.session);
-      targetKey.textContent = keyText("task.reply");
+      // Its key is in the hint line, beside it: the title has the room.
+      targetKey.hidden = true;
       chip.title = `${targetText(target)}, on ${agentName(kind)}. ${tip("Back to a new task", "task.reply")}`;
       chip.setAttribute("aria-keyshortcuts", MAC ? "Meta+K" : "Control+K");
       task.placeholder = taskPlaceholder(kind, true);
     } else {
-      targetKey.textContent = "Tab";
+      targetKey.hidden = false;
       chip.setAttribute("aria-keyshortcuts", "Tab");
       drawWorkspace();
     }
@@ -268,7 +270,11 @@ function start() {
     anyway.className = "send-anyway quiet small";
     anyway.textContent = "Send anyway";
     anyway.addEventListener("click", () => void submit(true));
-    status.replaceChildren(`${text} `, anyway);
+    const why = document.createElement("span");
+    why.className = "why";
+    why.textContent = text;
+    why.title = text;
+    status.replaceChildren(why, anyway);
     status.dataset.kind = "error";
   }
 

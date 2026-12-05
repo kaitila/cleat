@@ -113,7 +113,7 @@ describe("the guide's list", () => {
     expect(hintLine("snip", false).map((p) => p.caps.join("+"))).toEqual(["Ctrl+K", "Enter", "Esc"]);
     expect(hintLine("snip", true).map((p) => p.word)).toEqual(["reply", "start", "close"]);
     // While it replies to a session (D0072), the same key goes back to a new task.
-    expect(hintLine("snip-reply", true)).toEqual([{ caps: ["⌘", "K"], word: "new task" }, { caps: ["Enter"], word: "send" }, { caps: ["Esc"], word: "close" }]);
+    expect(hintLine("snip-reply", true)).toEqual([{ caps: ["⌘", "K"], word: "new task" }, { caps: ["Enter"], word: "send" }]);
   });
 });
 

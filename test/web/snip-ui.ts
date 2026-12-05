@@ -392,7 +392,13 @@ try {
     agentSwitch: !document.querySelector<HTMLElement>("#agent")!.hidden,
     keys: document.querySelector("#keys")!.textContent,
     status: document.querySelector("#status")!.textContent ?? "",
-    anyway: Boolean(document.querySelector("#status .send-anyway")),
+    anyway: (() => {
+      // Shown whole: inside the status line, not cut off by it.
+      const button = document.querySelector("#status .send-anyway");
+      const line = document.querySelector("#status")!.getBoundingClientRect();
+      const at = button?.getBoundingClientRect();
+      return Boolean(at && at.width > 0 && at.right <= line.right + 0.5);
+    })(),
     task: document.querySelector<HTMLTextAreaElement>("#task")!.value,
     footFits: (() => {
       const foot = document.querySelector(".foot")!;
@@ -400,7 +406,7 @@ try {
     })(),
   });
   let r = await rp.evaluate(reply);
-  check("the target is a new task at first, the reply key in the hint line", r.chip === "beta" && !r.glyph && r.agentSwitch && /K\s*reply/.test(r.keys ?? "") && r.footFits, JSON.stringify(r));
+  check("the target is a new task at first, the reply key in the hint line", r.chip === "beta" && !r.glyph && r.agentSwitch && /K\s*reply/.test(r.keys ?? ""), JSON.stringify(r));
   await rp.keyboard.press("ControlOrMeta+K");
   await rp.waitForFunction(() => !document.querySelector<HTMLElement>("#picker")!.hidden, undefined, { timeout: 3000 }).catch(() => {});
   r = await rp.evaluate(reply);

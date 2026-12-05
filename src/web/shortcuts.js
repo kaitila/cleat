@@ -81,8 +81,9 @@ export const HINTS = {
   prompt: [["task.send", "start"], ["task.newline", "new line"], ["task.agent", "agent"], ["task.close", "close"]],
   // The snip's box is narrow: its agent switch says ⌥A in its own tooltip, so the line has room for ⌘K (D0072).
   snip: [["task.reply", "reply"], ["task.send", "start"], ["task.close", "close"]],
-  // The snip while it replies to a session (D0072): the same key goes back to a new task.
-  "snip-reply": [["task.reply", "new task"], ["task.send", "send"], ["task.close", "close"]],
+  // The snip while it replies to a session (D0072): the same key goes back to a new task. Esc is left
+  // out, so the session's title has the room.
+  "snip-reply": [["task.reply", "new task"], ["task.send", "send"]],
 };
 
 const WORDS = {

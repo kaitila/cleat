@@ -9,7 +9,7 @@ The runner is one bun process on `127.0.0.1:4777` (`port` in the config file). I
 | `/prompt` | Pop-up prompt: workspace picker and task box, where pasted text and pictures go in at the caret ([D0056](decisions/D0056-pop-up-paste-at-the-caret.md)). |
 | `/dock` | The dock: a pill, a peek and an open view of the sessions, with a tab per plugin that is on. See "Dock" and "Plugins". |
 | `/settings` | The settings page: every setting of `GET /api/settings`, saved with `PUT /api/settings`. See "Settings". |
-| `/assets/<file>` | Files from `src/web/`. |
+| `/assets/<file>` | Files from `src/web/`. `/assets/snip.html` is the snip overlay: it starts a session (`POST /api/sessions`), or with ⌘K (Ctrl+K off a Mac) replies to one that exists (`GET /api/sessions`, then `POST /api/sessions/:id/messages` with `imagePath`), offering first the session in the dock's `cleat.dock.session` and setting it to the one replied to ([D0072](decisions/D0072-snip-reply-target.md)). |
 
 Pages are plain HTML, CSS and JavaScript modules served from `src/web/` with no build step.
 
