@@ -149,11 +149,55 @@ button.chip {
 button.chip:hover { background: var(--ink); color: var(--ink-text); }
 .chip kbd { border-color: var(--ink-text); color: var(--ink-text); }
 .chip span { overflow: hidden; text-overflow: ellipsis; }
+/* A reply's chip names a session, whose title may be long: it gives way to the hint line, cut short. */
+button.chip[data-target="reply"] { flex: 0 1 auto; min-width: 0; max-width: 40%; padding-right: var(--space-3); }
+.chip span { white-space: nowrap; }
 .chip kbd { height: calc(var(--control-s) - var(--space-1)); }
 /* The agent switch, beside the workspace: quiet, the agent's glyph and name. Alt+A or a click turns it. */
 .agent-switch { flex: none; display: inline-flex; align-items: center; gap: var(--space-1); }
 button.agent-switch { border-color: var(--line); border-radius: var(--radius-pill); }
 .agent-switch[data-in] .agent-glyph { animation: turn-in var(--dur-bouncy) var(--ease-bouncy) backwards; }
+/* A reply's chip: the session's agent glyph before its title (D0072). */
+.target-agent { display: inline-flex; flex: none; }
+
+/* The picker of the session to reply to, over the task: a find and the rows, the offered one first.
+   It scrolls past a few rows, so the box stays small. */
+.picker {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-2) 0;
+}
+.find {
+  width: 100%;
+  height: var(--control-s);
+  padding: 0 var(--space-2);
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--radius-s);
+  background: transparent;
+}
+.find::placeholder { color: var(--muted); }
+.find:focus-visible { outline: none; border-color: var(--accent); }
+.targets {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(var(--control) * 5);
+  overflow-y: auto;
+}
+button.target {
+  justify-content: flex-start;
+  flex: none;
+  width: 100%;
+  height: auto;
+  border: 0;
+  background: transparent;
+  text-align: left;
+}
+button.target[aria-selected="true"] { background: var(--selected); }
+button.target:hover { transform: none; }
+.target-title { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.targets .none { padding: var(--space-1) var(--space-2); }
+
 .status {
   flex: 1;
   min-width: 0;
@@ -163,6 +207,12 @@ button.agent-switch { border-color: var(--line); border-radius: var(--radius-pil
   color: var(--muted);
 }
 .status[data-kind="error"] { color: var(--danger); }
+/* An error has the line to itself: the hint line steps aside. */
+.status[data-kind="error"] ~ .keys { display: none; }
+/* Refused as open in a terminal: the words give way, Send anyway never does. */
+.status:has(.send-anyway) { display: flex; align-items: center; gap: var(--space-1); }
+.status .why { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.status .send-anyway { flex: none; color: var(--text); }
 .keys { flex: none; display: flex; align-items: center; gap: var(--space-1); white-space: nowrap; font-size: var(--text-xs); }
 .keys span { margin-right: var(--space-1); }
 

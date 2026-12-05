@@ -20,9 +20,15 @@
   <div id="size" class="size dark num mono" hidden aria-hidden="true"></div>
   <p id="hint" class="hint dark" role="status">Drag an area, or click for the whole screen. <kbd>Esc</kbd> cancels.</p>
   <form id="box" class="box glass-float" autocomplete="off" hidden>
+    <!-- The session to reply to (D0072): ⌘K (Ctrl+K off a Mac) opens it, the session the dock was last left on first. -->
+    <div id="picker" class="picker" hidden>
+      <input id="find" class="find" type="search" aria-label="Find a session" placeholder="Reply to which session?" spellcheck="false" aria-controls="targets">
+      <div id="targets" class="targets" role="listbox" aria-label="Sessions"></div>
+    </div>
     <textarea id="task" class="task" rows="1" aria-label="Task" placeholder="What should Claude do with this?" spellcheck="false"></textarea>
     <footer class="foot">
-      <button id="workspace" class="chip quiet small" type="button" title="Workspace: the next one (Tab, ⌘1–9)" aria-keyshortcuts="Tab"><span id="workspace-name"></span><kbd>Tab</kbd></button>
+      <!-- The target: the workspace a new task starts in, or the session it replies to (its agent's glyph and title). -->
+      <button id="workspace" class="chip quiet small" type="button" title="Workspace: the next one (Tab, ⌘1–9)" aria-keyshortcuts="Tab"><span id="target-agent" class="target-agent" hidden></span><span id="workspace-name"></span><kbd id="target-key">Tab</kbd></button>
       <!-- The agent the task starts on: the workspace's own until flipped (a click, or Alt+A). -->
       <button id="agent" class="agent-switch quiet small" type="button" aria-keyshortcuts="Alt+A"></button>
       <span id="status" class="status small" role="status" aria-live="polite"></span>
