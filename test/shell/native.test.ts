@@ -15,7 +15,7 @@ const islandRect = (state: Parameters<typeof rectFor>[0], notch: Notch | null = 
 const takesMouse = (win: Area, state: Parameters<typeof mouseFor>[1], cursor: { x: number; y: number }, notch: Notch | null = null, _chat?: undefined, wings = false) => mouseFor(win, state, cursor, notch, SMALL, wings);
 import { autostartEntry, autostartFile, LAUNCH_AGENT, launchAgentFile, launchAgentPlist } from "../../shell/src/login";
 import {
-  ACRYLIC_BUILD, CLEAR, defaultHotkeys, dockArea, dockNotchOf, NOTCH_PROBE, STAND_IN_NOTCH_HEIGHT, STAND_IN_NOTCH_WIDTH, parseNotch, materialOptions, windowMaterial, windowsBuild, dockTransparent, hasAppIndicator, isGnome, linuxNotices, linuxOzone, opaqueDockBounds, parseLocalRunner,
+  ACRYLIC_BUILD, CLEAR, defaultHotkeys, dockArea, dockNotchOf, NOTCH_BLEED, NOTCH_PROBE, STAND_IN_NOTCH_HEIGHT, STAND_IN_NOTCH_WIDTH, parseNotch, materialOptions, windowMaterial, windowsBuild, dockTransparent, hasAppIndicator, isGnome, linuxNotices, linuxOzone, opaqueDockBounds, parseLocalRunner,
   runnerDownHint, runnerSpawn, SCREEN_RECORDING_PANE, screenAllowed, shellOs,
 } from "../../shell/src/os";
 import { SHELL_DEFAULTS } from "../../shell/src/prefs";
@@ -137,7 +137,7 @@ describe("the dock per OS", () => {
     expect(NOTCH_PROBE.slice(0, 3)).toEqual(["-l", "JavaScript", "-e"]);
     expect(NOTCH_PROBE[3]).toContain("auxiliaryTopLeftArea");
     // A 14-inch MacBook Pro, at its default scale.
-    expect(parseNotch('{"width":1512,"left":666.5,"right":666.5,"top":38}\n', bounds)).toEqual({ x: 666.5, width: 179, height: 38 });
+    expect(parseNotch('{"width":1512,"left":666.5,"right":666.5,"top":38}\n', bounds)).toEqual({ x: 666.5 - NOTCH_BLEED, width: 179 + 2 * NOTCH_BLEED, height: 38 + NOTCH_BLEED });
     // No notch: the areas are empty.
     expect(parseNotch('{"width":1512,"left":0,"right":0,"top":0}', bounds)).toBeNull();
     // Another display than the primary Electron sees.

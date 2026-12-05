@@ -124,8 +124,16 @@ export function parseNotch(output: string, bounds: Area): Notch | null {
   const notch = { x: l, width: Math.round(w - l - r), height: Math.round(t) };
   // A notch is a small bar at the top: anything else is not one.
   if (notch.width < 40 || notch.width > 400 || notch.height < 16 || notch.height > 64) return null;
-  return notch;
+  // AppKit's numbers are the menu bar's gap, a hair inside the cutout itself (on a scaled display
+  // more so): the island covers a little more, so its wings meet the notch with no step (D0071).
+  return { x: notch.x - NOTCH_BLEED, width: notch.width + 2 * NOTCH_BLEED, height: notch.height + NOTCH_BLEED };
 }
+
+/**
+ * How far past AppKit's notch the island reaches, in points: on each side and below. Black on black,
+ * so a little too much shows nothing, where a little too little shows the hardware's edge (D0071).
+ */
+export const NOTCH_BLEED = 2;
 
 /** A stand-in notch's width, in points: about a MacBook's own (179 on a 14-inch, 185 on a 16-inch). */
 export const STAND_IN_NOTCH_WIDTH = 180;
