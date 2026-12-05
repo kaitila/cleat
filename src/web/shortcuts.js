@@ -69,6 +69,7 @@ export const PAGE_KEYS = [
       { id: "task.workspace", keys: [["cmd", "1–9"]], what: "Pick a workspace" },
       { id: "task.step", keys: [["Tab"], ["shift", "Tab"]], what: "Next or previous workspace (snip)" },
       { id: "task.agent", keys: [["alt", "A"]], what: "Switch between Claude and Codex" },
+      { id: "task.reply", keys: [["cmd", "K"]], what: "Snip: reply to a session instead, or back to a new task" },
       { id: "task.paste", keys: [["cmd", "V"]], what: "Paste text or a picture at the cursor" },
       { id: "task.close", keys: [["Esc"]], what: "Close without starting" },
     ],
@@ -78,7 +79,10 @@ export const PAGE_KEYS = [
 /** The compact hint lines under the pop-up's and the snip's task box: a row's first combo and a word. */
 export const HINTS = {
   prompt: [["task.send", "start"], ["task.newline", "new line"], ["task.agent", "agent"], ["task.close", "close"]],
-  snip: [["task.agent", "agent"], ["task.send", "start"], ["task.close", "close"]],
+  // The snip's box is narrow: its agent switch says ⌥A in its own tooltip, so the line has room for ⌘K (D0072).
+  snip: [["task.reply", "reply"], ["task.send", "start"], ["task.close", "close"]],
+  // The snip while it replies to a session (D0072): the same key goes back to a new task.
+  "snip-reply": [["task.reply", "new task"], ["task.send", "send"], ["task.close", "close"]],
 };
 
 const WORDS = {

@@ -1,7 +1,8 @@
 // Drives the snip overlay in headless Chromium as one display at 125% (1280x800 CSS pixels), against
 // a runner with the fake agent, with a stand-in for the shell's bridge: getCapture() hands over a
 // generated 1600x1000 image, crop(rect) is recorded and answers with a real PNG under the Windows
-// temp folder (the runner only takes images under /mnt/<drive>), close() is counted.
+// temp folder (the runner only takes images under /mnt/<drive>; on a Mac or Linux, directly in the
+// OS temp folder's cleat), close() is counted. It also turns the box to a reply (D0072).
 // Run it on this machine: `bun test/web/snip-ui.ts`. It uses the playwright installed globally for
 // bun, and prints "skipped" and exits 0 without one, or in CI.
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
@@ -14,6 +15,12 @@ import { startServer } from "../../src/runner/server";
 import { atRest, frameStrip, pauseAll, type FramePage } from "./motion-frames";
 
 interface Rect { x: number; y: number; width: number; height: number }
+interface Route {
+  abort(): Promise<void>;
+  continue(): Promise<void>;
+  fulfill(response: { status: number; contentType: string; body: string }): Promise<void>;
+  request(): { postData(): string | null };
+}
 // The little of playwright's API this script uses (the package isn't a dependency, so no types).
 interface Page {
   goto(url: string): Promise<unknown>;
@@ -24,7 +31,7 @@ interface Page {
   close(): Promise<void>;
   addInitScript<A>(fn: (arg: A) => void, arg: A): Promise<void>;
   exposeFunction(name: string, fn: (...args: never[]) => unknown): Promise<void>;
-  route(url: string, handler: (route: { abort(): Promise<void> }) => unknown): Promise<void>;
+  route(url: string, handler: (route: Route) => unknown): Promise<void>;
   unroute(url: string): Promise<void>;
   keyboard: { type(text: string): Promise<void>; press(key: string): Promise<void> };
   mouse: { move(x: number, y: number, options?: { steps?: number }): Promise<void>; down(): Promise<void>; up(): Promise<void>; click(x: number, y: number): Promise<void> };
@@ -119,11 +126,18 @@ mkdirSync(shots);
 const SIZE = { width: 1280, height: 800 };
 const SCALE = 1.25;
 const capture = `data:image/png;base64,${png(SIZE.width * SCALE, SIZE.height * SCALE).toString("base64")}`;
-const folder = windowsTemp();
-// What crop answers: the Windows path of a real PNG, as the shell's does.
-const cropFile = folder ? join(folder, "snip-20261113-120000-000.png") : null;
-if (cropFile) writeFileSync(cropFile, png(8, 8));
-const cropAnswer = cropFile ? Bun.spawnSync(["wslpath", "-w", cropFile]).stdout.toString().trim() : null;
+const wsl = existsSync("/mnt/c");
+const folder = wsl ? windowsTemp() : null;
+// What crop answers: the Windows path of a real PNG, as the shell's does; off WSL, the PNG's own
+// path directly in <temp>/cleat, where the macos and linux layouts' runner takes a snip.
+const cropFile = folder ? join(folder, "snip-20261113-120000-000.png") : wsl ? null : join(tmpdir(), "cleat", `snip-ui-${process.pid}.png`);
+if (cropFile) {
+  mkdirSync(join(cropFile, ".."), { recursive: true });
+  writeFileSync(cropFile, png(8, 8));
+}
+const cropAnswer = cropFile && folder ? Bun.spawnSync(["wslpath", "-w", cropFile]).stdout.toString().trim() : cropFile;
+/** True for the snip's picture as the runner stored it: the PNG crop answered, or the runner's copy of it in its images folder. */
+const isSnip = (path: unknown) => typeof path === "string" && (path === cropFile || (path.startsWith(join(env.CLEAT_DATA_DIR, "images")) && path.endsWith(".png")));
 
 const sessions = async () => ((await (await fetch(`${runner.url}/api/sessions`)).json()) as SessionsResponse).sessions;
 const userEvents = async (id: string) => ((await (await fetch(`${runner.url}/api/sessions/${id}/events`)).json()) as EventsResponse).events.flatMap((e) => (e.kind === "user" ? [e] : []));
@@ -337,7 +351,7 @@ try {
   const user = started ? await userEvents(started.id) : [];
   check("in the chosen workspace", started?.workspace === "beta", String(started?.workspace));
   check("on the agent the switch showed, Codex", started?.agent === "codex", String(started?.agent));
-  check("with the snip as its imagePath, apart from the text", user[0]?.text === "What is in this area?\nBe brief." && user[0]?.imagePath === cropFile, JSON.stringify(user));
+  check("with the snip as its imagePath, apart from the text", user[0]?.text === "What is in this area?\nBe brief." && isSnip(user[0]?.imagePath), JSON.stringify(user));
   check("then the overlays close", seen.closes === 1, String(seen.closes));
   await page.close();
 
@@ -357,6 +371,101 @@ try {
   check("Enter crops the whole image", JSON.stringify(whole.seen.crops) === JSON.stringify([{ x: 0, y: 0, width: SIZE.width, height: SIZE.height }]), JSON.stringify(whole.seen.crops));
   check("and starts a session", (await sessions()).some((x) => x.title === "Describe the whole screen") && whole.seen.closes === 1);
   await whole.page.close();
+
+  // A reply (D0072): ⌘K turns the target to the session the dock was left on, a picker finds the
+  // others, and Enter sends the task and the snip to it. The older session is the dock's, so it is
+  // offered before the newest.
+  const left = (await sessions()).find((x) => x.title === "What is in this area?")!;
+  const newest = (await sessions()).find((x) => x.title === "Describe the whole screen")!;
+  for (let i = 0; i < 30 && (await sessions()).some((x) => x.status === "running"); i++) await Bun.sleep(100);
+  const answer = await open("light");
+  const rp = answer.page;
+  await rp.evaluate((id: string) => localStorage.setItem("cleat.dock.session", id), left.id);
+  await drag(rp, { x: 300, y: 200 }, { x: 700, y: 450 });
+  const reply = () => ({
+    picker: !document.querySelector<HTMLElement>("#picker")!.hidden,
+    focus: document.activeElement?.id ?? "",
+    rows: [...document.querySelectorAll<HTMLElement>("#targets [role=option]")].map((r) => r.dataset.id),
+    highlighted: document.querySelector<HTMLElement>('#targets [aria-selected="true"]')?.dataset.id ?? null,
+    chip: document.querySelector("#workspace-name")!.textContent,
+    glyph: !document.querySelector<HTMLElement>("#target-agent")!.hidden,
+    agentSwitch: !document.querySelector<HTMLElement>("#agent")!.hidden,
+    keys: document.querySelector("#keys")!.textContent,
+    status: document.querySelector("#status")!.textContent ?? "",
+    anyway: Boolean(document.querySelector("#status .send-anyway")),
+    task: document.querySelector<HTMLTextAreaElement>("#task")!.value,
+    footFits: (() => {
+      const foot = document.querySelector(".foot")!;
+      return foot.scrollWidth <= foot.clientWidth;
+    })(),
+  });
+  let r = await rp.evaluate(reply);
+  check("the target is a new task at first, the reply key in the hint line", r.chip === "beta" && !r.glyph && r.agentSwitch && /K\s*reply/.test(r.keys ?? "") && r.footFits, JSON.stringify(r));
+  await rp.keyboard.press("ControlOrMeta+K");
+  await rp.waitForFunction(() => !document.querySelector<HTMLElement>("#picker")!.hidden, undefined, { timeout: 3000 }).catch(() => {});
+  r = await rp.evaluate(reply);
+  check("⌘K opens the picker on the session the dock was left on, first and highlighted, the newest next", r.picker && r.focus === "find" && r.rows[0] === left.id && r.rows[1] === newest.id && r.highlighted === left.id, JSON.stringify(r));
+  check("and the chip already replies to it, with its agent's glyph and no agent switch", r.chip === left.title && r.glyph && !r.agentSwitch, JSON.stringify(r));
+  await shot(rp, "light-reply-picker");
+  await rp.keyboard.type("whole");
+  r = await rp.evaluate(reply);
+  check("the find narrows the rows", JSON.stringify(r.rows) === JSON.stringify([newest.id]) && r.highlighted === newest.id, JSON.stringify(r.rows));
+  await rp.keyboard.press("Escape");
+  r = await rp.evaluate(reply);
+  check("Esc in the picker goes back to the box, the offered session kept, nothing closed", !r.picker && r.focus === "task" && r.chip === left.title && answer.seen.closes === 0, JSON.stringify(r));
+  await rp.keyboard.press("ControlOrMeta+K");
+  r = await rp.evaluate(reply);
+  check("⌘K again goes back to a new task", !r.picker && r.chip === "beta" && !r.glyph && r.agentSwitch && r.focus === "task", JSON.stringify(r));
+  await rp.keyboard.press("ControlOrMeta+K");
+  await rp.waitForFunction(() => !document.querySelector<HTMLElement>("#picker")!.hidden, undefined, { timeout: 3000 }).catch(() => {});
+  await rp.keyboard.press("ArrowDown");
+  await rp.keyboard.press("Enter");
+  r = await rp.evaluate(reply);
+  check("Down and Enter in the picker take the next session", !r.picker && r.chip === newest.title && r.focus === "task" && answer.seen.closes === 0, JSON.stringify(r));
+  await rp.evaluate(() => document.querySelector<HTMLElement>("#workspace")!.click());
+  r = await rp.evaluate(reply);
+  check("a click on the chip goes back to a new task", r.chip === "beta" && !r.glyph, JSON.stringify(r));
+  await rp.keyboard.press("ControlOrMeta+K");
+  await rp.waitForFunction(() => !document.querySelector<HTMLElement>("#picker")!.hidden, undefined, { timeout: 3000 }).catch(() => {});
+  await rp.keyboard.press("Enter");
+  await rp.keyboard.type("This button is misaligned");
+  await rp.keyboard.press("Tab");
+  await rp.keyboard.press("Alt+A");
+  r = await rp.evaluate(reply);
+  check("in reply mode Tab and Alt+A change nothing", r.chip === left.title && !r.agentSwitch && r.task === "This button is misaligned", JSON.stringify(r));
+  check("the reply's foot fits", r.footFits && /K\s*new task/.test(r.keys ?? ""), JSON.stringify(r));
+  await shot(rp, "light-reply");
+
+  // Refused while a turn runs, then as open in a terminal (each answered by a stand-in), then sent anyway.
+  const bodies: unknown[] = [];
+  let refusals = [{ error: "a turn is running: wait for it to finish" }, { error: "it looks open in a terminal: reply with force to continue it here anyway" }];
+  await rp.route("**/messages", (route) => {
+    bodies.push(JSON.parse(route.request().postData() ?? "null"));
+    const next = refusals.shift();
+    return next ? route.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify(next) }) : route.continue();
+  });
+  await rp.keyboard.press("Enter");
+  await rp.waitForFunction(() => document.querySelector<HTMLElement>("#status")!.dataset.kind === "error", undefined, { timeout: 3000 }).catch(() => {});
+  r = await rp.evaluate(reply);
+  check("a 409 while a turn runs says so in the runner's words, the task kept, nothing closed", r.status === "a turn is running: wait for it to finish" && !r.anyway && r.task === "This button is misaligned" && answer.seen.closes === 0, JSON.stringify(r));
+  await rp.evaluate(() => {
+    document.querySelector<HTMLElement>("#status")!.dataset.kind = "";
+  });
+  await rp.keyboard.press("Enter");
+  await rp.waitForFunction(() => Boolean(document.querySelector("#status .send-anyway")), undefined, { timeout: 3000 }).catch(() => {});
+  r = await rp.evaluate(reply);
+  check("a 409 as open in a terminal offers Send anyway, the task kept", r.anyway && r.status.startsWith("It looks open in a terminal.") && r.task === "This button is misaligned" && answer.seen.closes === 0, JSON.stringify(r));
+  await shot(rp, "light-reply-anyway");
+  await rp.evaluate(() => document.querySelector<HTMLElement>("#status .send-anyway")!.click());
+  await closed(answer.seen);
+  check("Send anyway sends it again with force", bodies.length === 3 && (bodies[2] as { force?: boolean }).force === true && (bodies[0] as { force?: boolean }).force === undefined, JSON.stringify(bodies));
+  check("each with the task and the snip's path, cropped once", (bodies as { prompt: string; imagePath: string }[]).every((b) => b.prompt === "This button is misaligned" && b.imagePath === cropAnswer) && answer.seen.crops.length === 1, JSON.stringify({ bodies, crops: answer.seen.crops }));
+  const replied = await userEvents(left.id);
+  check("the reply reached the session, with the snip", replied.some((e) => e.text === "This button is misaligned" && isSnip(e.imagePath)), JSON.stringify(replied));
+  check("then the overlays close, and the dock opens on that session next", answer.seen.closes === 1 && (await rp.evaluate(() => localStorage.getItem("cleat.dock.session"))) === left.id);
+  check("no new session was started", !(await sessions()).some((x) => x.title === "This button is misaligned"));
+  await rp.close();
+  refusals = [];
 
   // Dark: a selection in the bottom right corner puts the box above it; Esc closes without a crop.
   const corner = await open("dark");
@@ -422,6 +531,7 @@ try {
   await browser.close();
   await runner.stop();
   if (folder) rmSync(folder, { recursive: true, force: true });
+  else if (cropFile) rmSync(cropFile, { force: true });
 }
 console.log(failures ? `${failures} failed` : "all passed");
 process.exit(failures ? 1 : 0);

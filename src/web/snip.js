@@ -3,18 +3,24 @@
 // under it, centred, with the focus in it: type the task, Enter starts the session with the area attached.
 // Tab or ⌘1..9 (Ctrl+1..9 off a Mac) switches the workspace, Alt+A flips the agent (the workspace's own until flipped),
 // Shift+Enter is a new line, Esc closes every overlay.
+// ⌘K (Ctrl+K off a Mac) turns the target to a reply to a session that exists (D0072): a picker
+// offers the session the dock was last left on first, and finds the others; ⌘K again, or a click
+// on the chip, goes back to a new task. A reply posts the task and the area to that session.
 // The shell's half is window.cleatSnip (shell/src/snip-preload.ts): getCapture(), crop(rect)
-// and close(). The runner's half is POST /api/sessions (docs/protocol.md).
-import { agentName, agentSvg, flipAgent, isAgentKey, pickAgent, taskPlaceholder } from "./agent.js";
+// and close(). The runner's half is POST /api/sessions, or POST /api/sessions/:id/messages for a
+// reply (docs/protocol.md).
+import { agentMark, agentName, agentOf, agentSvg, flipAgent, isAgentKey, pickAgent, taskPlaceholder } from "./agent.js";
 import { workspaceDigit, anchorBox, anchorLabel, devicePixels, errorText, initialWorkspace, isClick, selectionOf, sessionBody, sizeText, stepWorkspace, UNREACHABLE, wholeDisplay } from "./snip-geometry.js";
-import { MAC } from "./keys.js";
+import { offeredSession, pickerRows, replyBody, replyRefusal, sessionTitle, stepRow, targetText } from "./snip-target.js";
+import { savedSession, saveSession } from "./dock-state.js";
+import { commandK, MAC } from "./keys.js";
 import { hintLine, keyText, tip } from "./shortcuts.js";
 import { renderHint, tooltips } from "./shortcuts-sheet.js";
 
 /** A selection narrower or shorter than this, in CSS pixels, shows no corner marks: they would cover it. */
 const SMALL = 32;
 
-/** Fetches JSON from the runner. Throws an Error whose message is the line to show. */
+/** Fetches JSON from the runner. Throws an Error whose message is the line to show, with the answer's `status`. */
 async function api(path, init) {
   let res;
   try {
@@ -23,8 +29,17 @@ async function api(path, init) {
     throw new Error(UNREACHABLE);
   }
   const body = await res.json().catch(() => null);
-  if (!res.ok) throw new Error(errorText(res.status, body));
+  if (!res.ok) throw Object.assign(new Error(errorText(res.status, body)), { status: res.status });
   return body;
+}
+
+/** localStorage, or null where the page may not have it. */
+function storage() {
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
 }
 
 function start() {
@@ -41,6 +56,12 @@ function start() {
   const chipName = $("workspace-name");
   const status = $("status");
   const agentButton = $("agent");
+  const targetAgent = $("target-agent");
+  const targetKey = $("target-key");
+  const keys = $("keys");
+  const picker = $("picker");
+  const find = $("find");
+  const targets = $("targets");
 
   /** The selection, in CSS pixels of this window, or null before the first. */
   let sel = null;
@@ -55,6 +76,14 @@ function start() {
   let busy = false;
   /** The selection last cropped and the Windows path it was saved as, so sending again after an error doesn't save it twice. */
   let cropped = null;
+  /** Where the task goes: { kind: "new" } in the workspace (the default), or { kind: "reply", session }. */
+  let target = { kind: "new" };
+  /** The sessions the picker lists (GET /api/sessions, when the switch was last turned), and the one it offered first. */
+  let replyList = [];
+  let offered = null;
+  /** The picker's highlighted row: Enter takes it. */
+  let highlight = null;
+  const picking = () => !picker.hidden;
 
   const viewport = () => ({ width: window.innerWidth, height: window.innerHeight });
   const say = (text, kind = "") => {
@@ -68,6 +97,7 @@ function start() {
   };
 
   function drawWorkspace() {
+    if (target.kind === "reply") return;
     chipName.textContent = workspace ?? "no workspace";
     const i = workspaces.findIndex((w) => w.name === workspace);
     chip.title = `Workspace${i >= 0 ? ` ${i + 1} of ${workspaces.length}` : ""}: the next one (${keyText("task.step")}, ${keyText("task.workspace")})`;
@@ -84,6 +114,162 @@ function start() {
     agentButton.title = `Starts on ${agentName(kind)}. ${tip(`Switch to ${agentName(flipAgent(kind))}`, "task.agent")}`;
     agentButton.setAttribute("aria-label", `Agent: ${agentName(kind)}. Switch to ${agentName(flipAgent(kind))}`);
     task.placeholder = taskPlaceholder(kind, true);
+  }
+
+  /**
+   * The chip and the hint line for the target. A reply's chip is the session's agent glyph and
+   * title; the agent switch goes, since a reply goes to the agent the session runs on.
+   */
+  function drawTarget() {
+    const reply = target.kind === "reply";
+    targetAgent.hidden = !reply;
+    agentButton.hidden = reply;
+    if (reply) {
+      const kind = agentOf(target.session);
+      targetAgent.replaceChildren(agentSvg(document, kind));
+      targetAgent.title = agentName(kind);
+      chipName.textContent = sessionTitle(target.session);
+      targetKey.textContent = keyText("task.reply");
+      chip.title = `${targetText(target)}, on ${agentName(kind)}. ${tip("Back to a new task", "task.reply")}`;
+      chip.setAttribute("aria-keyshortcuts", MAC ? "Meta+K" : "Control+K");
+      task.placeholder = taskPlaceholder(kind, true);
+    } else {
+      targetKey.textContent = "Tab";
+      chip.setAttribute("aria-keyshortcuts", "Tab");
+      drawWorkspace();
+    }
+    task.setAttribute("aria-label", `Task: ${targetText(target, workspace)}`);
+    renderHint(document, keys, hintLine(reply ? "snip-reply" : "snip", MAC));
+    fit();
+  }
+
+  /**
+   * Turns the target to a reply: the sessions are asked for again, the one the dock was last left on
+   * is offered first, and the picker opens on it with the keyboard in its find.
+   */
+  async function toReply() {
+    busy = true;
+    try {
+      const { sessions } = await api("/api/sessions");
+      replyList = Array.isArray(sessions) ? sessions : [];
+    } catch (e) {
+      say(e.message, "error");
+      return;
+    } finally {
+      busy = false;
+    }
+    offered = offeredSession(replyList, savedSession(storage()));
+    const session = replyList.find((s) => s.id === offered);
+    if (!session) {
+      say("no session to reply to yet", "error");
+      return;
+    }
+    target = { kind: "reply", session };
+    say("");
+    drawTarget();
+    openPicker();
+  }
+
+  /** Back to a new task in the workspace. */
+  function toNew() {
+    target = { kind: "new" };
+    closePicker();
+    say(workspace === null && loaded ? noWorkspaceText(workspaces) : "", workspace === null && loaded ? "error" : "");
+    drawTarget();
+    task.focus();
+  }
+
+  function openPicker() {
+    picker.hidden = false;
+    find.value = "";
+    highlight = target.kind === "reply" ? target.session.id : null;
+    renderRows();
+    find.focus();
+    fit();
+  }
+
+  /** The picker closes and the keyboard goes back to the task. */
+  function closePicker() {
+    if (picker.hidden) return;
+    picker.hidden = true;
+    fit();
+    task.focus();
+  }
+
+  /** The picker's rows, narrowed by its find: each the agent's glyph, the title and the workspace. */
+  function renderRows() {
+    const rows = pickerRows(replyList, { query: find.value, first: offered });
+    if (!rows.some((s) => s.id === highlight)) highlight = rows[0]?.id ?? null;
+    if (rows.length === 0) {
+      const none = document.createElement("p");
+      none.className = "none small muted";
+      none.textContent = "No session matches that.";
+      targets.replaceChildren(none);
+      return;
+    }
+    targets.replaceChildren(
+      ...rows.map((s) => {
+        const row = document.createElement("button");
+        row.type = "button";
+        row.className = "row target";
+        row.setAttribute("role", "option");
+        row.setAttribute("aria-selected", String(s.id === highlight));
+        row.dataset.id = s.id;
+        const title = document.createElement("span");
+        title.className = "target-title";
+        title.textContent = sessionTitle(s);
+        const where = document.createElement("span");
+        where.className = "small muted";
+        where.textContent = s.workspace ?? "";
+        row.append(agentMark(document, agentOf(s)), title, where);
+        row.addEventListener("click", () => choose(s.id));
+        return row;
+      }),
+    );
+    targets.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" });
+  }
+
+  /** A row taken: the task replies to that session, and the keyboard goes back to the task. */
+  function choose(id) {
+    const session = replyList.find((s) => s.id === id);
+    if (!session) return;
+    target = { kind: "reply", session };
+    say("");
+    closePicker();
+    drawTarget();
+  }
+
+  /** The picker's keys: Up and Down move the highlight, Enter takes it, Esc goes back to the box. */
+  function onPickerKey(e) {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      closePicker();
+      return;
+    }
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      highlight = stepRow(pickerRows(replyList, { query: find.value, first: offered }), highlight, e.key === "ArrowDown" ? 1 : -1);
+      renderRows();
+      return;
+    }
+    if (e.key === "Enter" && !e.isComposing) {
+      e.preventDefault();
+      if (highlight) choose(highlight);
+      return;
+    }
+    // Tab stays in the picker: nothing behind it is for the keyboard while it is open.
+    if (e.key === "Tab") e.preventDefault();
+  }
+
+  /** A reply refused as open in a terminal: say so, and offer to send it all the same (force). */
+  function offerAnyway(text) {
+    const anyway = document.createElement("button");
+    anyway.type = "button";
+    anyway.className = "send-anyway quiet small";
+    anyway.textContent = "Send anyway";
+    anyway.addEventListener("click", () => void submit(true));
+    status.replaceChildren(`${text} `, anyway);
+    status.dataset.kind = "error";
   }
 
   function flip() {
@@ -167,7 +353,8 @@ function start() {
     box.hidden = false;
     fit();
     // The focus first, so typing never waits for the spring.
-    task.focus();
+    if (picking()) find.focus();
+    else task.focus();
     replay(box, "data-in");
     replay(selection, "data-settle");
   }
@@ -202,17 +389,19 @@ function start() {
     showBox();
   }
 
-  async function submit() {
+  /** Sends the task: starts a session in the workspace, or replies to the target. `force`: send anyway, though it looks open in a terminal. */
+  async function submit(force = false) {
     const prompt = task.value;
-    if (busy || sel === null || !prompt.trim()) return;
+    if (busy || sel === null || !prompt.trim() || picking()) return;
+    const reply = target.kind === "reply" ? target.session : null;
     busy = true;
     try {
-      if (!loaded) await loadWorkspaces();
-      if (workspace === null) {
+      if (!reply && !loaded) await loadWorkspaces();
+      if (!reply && workspace === null) {
         if (!status.textContent) say("pick a workspace", "error");
         return;
       }
-      say("Starting…");
+      say(reply ? "Sending…" : "Starting…");
       const rect = { x: sel.x, y: sel.y, width: sel.width, height: sel.height };
       const same = cropped && ["x", "y", "width", "height"].every((k) => cropped.rect[k] === rect[k]);
       let imagePath = same ? cropped.path : null;
@@ -224,6 +413,18 @@ function start() {
         }
         cropped = { rect, path: imagePath };
       }
+      if (reply) {
+        await api(`/api/sessions/${encodeURIComponent(reply.id)}/messages`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(replyBody(prompt, imagePath, force)),
+        });
+        // The dock (and the chat in the notch) opens on that session next.
+        saveSession(storage(), reply.id);
+        say("Sent");
+        close();
+        return;
+      }
       await api("/api/sessions", {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -232,8 +433,11 @@ function start() {
       say("Started");
       close();
     } catch (e) {
-      // The task stays in the box, to send again.
-      say(e.message, "error");
+      // The task stays in the box, to send again. A reply refused while a turn runs or an approval is
+      // open says so in the runner's words; one refused as open in a terminal offers to send anyway.
+      const refusal = reply && typeof e.status === "number" ? replyRefusal(e.status, e.message) : null;
+      if (refusal?.anyway) offerAnyway(refusal.text);
+      else say(e.message, "error");
     } finally {
       busy = false;
     }
@@ -241,6 +445,14 @@ function start() {
 
   function onKey(e) {
     if (closing) return e.preventDefault();
+    if (!box.hidden && commandK(e)) {
+      e.preventDefault();
+      if (busy) return;
+      if (target.kind === "reply") toNew();
+      else void toReply();
+      return;
+    }
+    if (!box.hidden && picking()) return onPickerKey(e);
     if (e.key === "Escape") {
       e.preventDefault();
       close();
@@ -250,6 +462,11 @@ function start() {
     if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
       e.preventDefault();
       void submit();
+      return;
+    }
+    // A reply goes to the session's own agent, in its own workspace: Tab, ⌘1..9 and Alt+A do nothing.
+    if (target.kind === "reply") {
+      if (e.key === "Tab" || isAgentKey(e) || workspaceDigit(e) !== null) e.preventDefault();
       return;
     }
     if (e.key === "Tab" && !e.altKey && !e.ctrlKey && !e.metaKey) {
@@ -293,11 +510,16 @@ function start() {
   document.addEventListener("pointerup", onUp);
   document.addEventListener("keydown", onKey);
   task.addEventListener("input", fit);
+  // Enter is the page's own (onKey): the form never submits, not even from the picker's find.
+  box.addEventListener("submit", (e) => e.preventDefault());
+  find.addEventListener("input", renderRows);
   agentButton.addEventListener("click", () => {
     flip();
     task.focus();
   });
   chip.addEventListener("click", () => {
+    if (busy) return;
+    if (target.kind === "reply") return toNew();
     workspace = stepWorkspace(workspaces, workspace, 1);
     drawWorkspace();
     task.focus();
@@ -315,9 +537,8 @@ function start() {
     drawSelection();
     placeBox();
   });
-  renderHint(document, document.getElementById("keys"), hintLine("snip", MAC));
   tooltips(document, document.body);
-  drawWorkspace();
+  drawTarget();
   void loadWorkspaces().catch((e) => say(e.message, "error"));
 
   // The shell waits for this before it shows the window, so the screen never flashes unfrozen.

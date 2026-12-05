@@ -109,7 +109,11 @@ describe("the guide's list", () => {
     expect(hintLine("prompt", true)).toEqual([
       { caps: ["Enter"], word: "start" }, { caps: ["⇧", "Enter"], word: "new line" }, { caps: ["⌥", "A"], word: "agent" }, { caps: ["Esc"], word: "close" },
     ]);
-    expect(hintLine("snip", false).map((p) => p.caps.join("+"))).toEqual(["Alt+A", "Enter", "Esc"]);
+    // The snip's narrow box shows the reply key instead of the agent's, whose switch names it (D0072).
+    expect(hintLine("snip", false).map((p) => p.caps.join("+"))).toEqual(["Ctrl+K", "Enter", "Esc"]);
+    expect(hintLine("snip", true).map((p) => p.word)).toEqual(["reply", "start", "close"]);
+    // While it replies to a session (D0072), the same key goes back to a new task.
+    expect(hintLine("snip-reply", true)).toEqual([{ caps: ["⌘", "K"], word: "new task" }, { caps: ["Enter"], word: "send" }, { caps: ["Esc"], word: "close" }]);
   });
 });
 
@@ -129,6 +133,7 @@ describe("the guide and the handlers agree", () => {
     test(`the chat's find, the workspace digits and the agent's key (${os})`, () => {
       const checks: [string, (e: Ev) => boolean][] = [
         ["chat.find", (e) => commandK(e, mac)],
+        ["task.reply", (e) => commandK(e, mac)],
         ["task.workspace", (e) => workspaceDigit(e, mac) !== null],
         ["task.agent", (e) => isAgentKey(e)],
         ["dock.guide", (e) => isGuideKey(e)],
