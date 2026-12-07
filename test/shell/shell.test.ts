@@ -1370,8 +1370,9 @@ describe("starting the runner from Windows", () => {
     const main = readFileSync(join(REPO, "shell", "src", "main.ts"), "utf8");
     expect(RUNNER_START_MS).toBe(10_000);
     expect(main).toContain("spawn(how.file, how.args, { stdio: \"ignore\", windowsHide: true, shell: false, detached: how.detached })");
-    // The other spawns ask gnome-extensions what is enabled and osascript for the notch, also without a shell.
-    expect(main.match(/\bspawn\(/g)).toHaveLength(3);
+    // The other spawns ask gnome-extensions what is enabled, osascript for the notch and `id -A` for the login session (D0073), also without a shell.
+    expect(main.match(/\bspawn\(/g)).toHaveLength(4);
+    expect(main).toContain('spawn("/usr/bin/id", ["-A"], { stdio: ["ignore", "pipe", "ignore"], shell: false, timeout: 2000 })');
     expect(main).toContain('spawn("gnome-extensions", ["list", "--enabled"], { stdio: ["ignore", "pipe", "ignore"], shell: false, timeout: 3000 })');
     expect(main).not.toMatch(/\bexec(Sync|File|FileSync)?\(/);
     // The self-test never starts a runner.

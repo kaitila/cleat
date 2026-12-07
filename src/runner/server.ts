@@ -32,6 +32,7 @@ import {
 import { driverFor, type AgentDriver } from "./agent";
 import { fakeStatus, machineStatus, type AgentStatusSource } from "./agent-status";
 import { buildId } from "./build";
+import { loginSession } from "./login-session";
 import { Clipboard, defaultImageRule, type ImageRule, NOT_AN_IMAGE, imagePathOf } from "./clipboard";
 import { BAD_IMAGES, IMAGE_NAME, imagesFolder, imagesOf, keep, savePasted } from "./images";
 import { DELETING, Manage, fakeOps, sdkOps, type Refused, type TranscriptOps } from "./manage";
@@ -96,6 +97,8 @@ interface App {
   manage: Manage;
   /** The build id of the code this process loaded, taken once at its start (build.ts). */
   build: string;
+  /** The macOS login session this process runs in, taken once at its start (login-session.ts, D0073); null elsewhere. */
+  loginSession: string | null;
   /** Which image paths are taken: under the Windows drives' mounts (/mnt), or in the shell's temp folder on macOS and Linux. */
   mounts: ImageRule;
   /** The shell's side for GET /api/platform: its sockets and its last report. */
@@ -449,7 +452,7 @@ async function handle(req: Request, app: App): Promise<Response> {
     if (path === "/api/clipboard") return json(app.clipboard.get() ?? {});
     if (path === "/api/clipboard/image") return clipboardImage(app);
     if (path.startsWith("/api/images/")) return getImage(path.slice("/api/images/".length), app);
-    if (path === "/health") return json({ ok: true, version: VERSION, build: app.build } satisfies HealthResponse);
+    if (path === "/health") return json({ ok: true, version: VERSION, build: app.build, loginSession: app.loginSession } satisfies HealthResponse);
     if (path === "/") return page("chat.html");
     if (path === "/prompt") return page("prompt.html");
     if (path === "/dock") return page("dock.html");
@@ -503,7 +506,7 @@ export function startServer(
     agent: plugins.agent ?? (config.fakeAgent ? fakePluginAgent() : claudePluginAgent()),
     send,
   });
-  const app: App = { config, store, sessions, sync: transcriptSync, manage, clipboard: new Clipboard(mounts), notifications, build: buildId(config.buildId), mounts, shell, plugins: pluginSet, agentStatus, port: () => server.port ?? config.port, send, sendShell };
+  const app: App = { config, store, sessions, sync: transcriptSync, manage, clipboard: new Clipboard(mounts), notifications, build: buildId(config.buildId), loginSession: config.loginSession ?? loginSession(), mounts, shell, plugins: pluginSet, agentStatus, port: () => server.port ?? config.port, send, sendShell };
   const server = Bun.serve<SocketData>({
     hostname: HOST,
     port: config.port,

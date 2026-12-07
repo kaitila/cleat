@@ -22,7 +22,7 @@ import { REPORT_PATH, type ShellReport, shellAction, shellReport, shellSocketUrl
 import type { SelfTestResult } from "./result";
 import { dropLegacy, hasLegacy, loadSettings, PID_FILE, SETTINGS_FILE, type Settings } from "./settings";
 import { acceptedRect, acceptedSender, captureSize, cropPlan, matchSources, SNIP_CAPTURE, SNIP_CLOSE, SNIP_CROP, SNIP_PRELOAD, SELF_TEST_CROP, SNIP_SHOW_MS, SNIP_VIEW_QUALITY, snipUrl } from "./snip";
-import { dockArea, dockNotchOf, dockTransparent, materialOptions, NOTCH_PROBE, parseNotch, windowMaterial, isGnome, linuxNotices, linuxOzone, opaqueDockBounds, runnerDownHint, runnerSpawn, SCREEN_RECORDING_NOTICE, SCREEN_RECORDING_PANE, screenAllowed, shellOs } from "./os";
+import { dockArea, dockNotchOf, dockTransparent, materialOptions, NOTCH_PROBE, parseNotch, windowMaterial, isGnome, linuxNotices, linuxOzone, opaqueDockBounds, parseLoginSession, runnerDownHint, runnerFromOtherLogin, runnerSpawn, SCREEN_RECORDING_NOTICE, SCREEN_RECORDING_PANE, screenAllowed, shellOs } from "./os";
 import { RUNNER_START_MS } from "./wsl";
 import { type PluginKey, pluginKeys, pluginsMessage, PLUGINS_PATH } from "./plugin-keys";
 import { acceptedFit, fittedHeight, POPUP_FIT, POPUP_MAX_HEIGHT, POPUP_MIN_HEIGHT, POPUP_PRELOAD, POPUP_WIDTH } from "./popup";
@@ -34,6 +34,8 @@ const ICON_SIZE = 32;
 /** The tray icon's size in points: the Ledge alone in a Mac's menu bar, its tile in a taskbar or panel. */
 const TRAY_POINTS = { mac: 18, other: 16 } as const;
 const OS = shellOs();
+/** The macOS login session this shell runs in (`id -A`), taken once: a runner from another is replaced (D0073). Null elsewhere. */
+const LOGIN_SESSION: Promise<string | null> = OS === "macos" ? ownLoginSession() : Promise.resolve(null);
 /** False on a Linux X11 desktop without a compositor: the dock is then an opaque window the island's size. */
 const DOCK_TRANSPARENT = dockTransparent(OS);
 /** A dock page that has not loaded in this long is given up on, and its window replaced at the next check: a stuck page process must not wedge the dock. */
@@ -98,12 +100,33 @@ function notify(title: string, body: string): void {
 }
 
 async function runnerAnswers(): Promise<boolean> {
+  return (await runnerHealth()) !== null;
+}
+
+/** /health's answer, or null when the runner doesn't answer. */
+async function runnerHealth(): Promise<unknown> {
   try {
-    return (await fetch(new URL("/health", settings.runnerUrl), { signal: AbortSignal.timeout(1500) })).ok;
+    const res = await fetch(new URL("/health", settings.runnerUrl), { signal: AbortSignal.timeout(1500) });
+    if (!res.ok) return null;
+    return await res.json().catch(() => ({}));
   } catch {
-    return false;
+    return null;
   }
 }
+
+/** This process's macOS login session, as `/usr/bin/id -A` gives it, or null. */
+function ownLoginSession(): Promise<string | null> {
+  return new Promise((resolve) => {
+    let out = "";
+    const child = spawn("/usr/bin/id", ["-A"], { stdio: ["ignore", "pipe", "ignore"], shell: false, timeout: 2000 });
+    child.stdout?.on("data", (chunk: Buffer) => (out += chunk.toString("utf8")));
+    child.on("error", () => resolve(null));
+    child.on("close", (code) => resolve(code === 0 ? parseLoginSession(out) : null));
+  });
+}
+
+/** Set once the shell has asked `cleat start` to replace a runner from another login: a runner it kept (a turn running) stays until `cleat restart`. */
+let askedToReplace = false;
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -116,10 +139,15 @@ let starting: Promise<boolean> | null = null;
  */
 function ensureRunner(): Promise<boolean> {
   starting ??= (async () => {
-    if (await runnerAnswers()) return true;
-    // The self-test never starts a runner: it has its stub, and checks what happens without one.
+    const health = await runnerHealth();
     const how = runnerSpawn(OS, settings, process.env.SystemRoot);
+    const ours = await LOGIN_SESSION;
+    // A runner left from an earlier macOS login can't reach the keychain: `cleat start`, run from this login, replaces it (D0073).
+    const replace = health !== null && how !== null && !args.selfTest && !askedToReplace && runnerFromOtherLogin(OS, ours, health);
+    if (health !== null && !replace) return true;
+    // The self-test never starts a runner: it has its stub, and checks what happens without one.
     if (args.selfTest || !how) return false;
+    if (replace) askedToReplace = true;
     // An array of arguments and no shell. windowsHide: wsl.exe is a console program, and no console window may flash.
     // A local runner is a detached child of its own: `cleat start` hands off to the runner and exits, and the runner outlives the shell.
     const child = spawn(how.file, how.args, { stdio: "ignore", windowsHide: true, shell: false, detached: how.detached });
@@ -128,9 +156,11 @@ function ensureRunner(): Promise<boolean> {
     const end = Date.now() + RUNNER_START_MS;
     while (Date.now() < end) {
       await sleep(300);
-      if (await runnerAnswers()) return true;
+      const now = await runnerHealth();
+      // Replacing: done once the runner of this login answers. `start` may keep the old one (a turn running): then it is used as it is.
+      if (now !== null && !(replace && runnerFromOtherLogin(OS, ours, now))) return true;
     }
-    return false;
+    return replace ? runnerAnswers() : false;
   })()
     .then((up) => {
       // The runner is there, perhaps because the shell just started it: the dock comes with it.
