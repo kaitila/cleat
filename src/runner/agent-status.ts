@@ -29,6 +29,8 @@ export type Run = (cmd: string[]) => Promise<CommandRun>;
 /** How long an answer is kept: long enough for a page that reloads, short enough to see a login. */
 export const STATUS_TTL_MS = 30_000;
 export const TIMEOUT_MS = 10_000;
+/** How long what a command printed is waited for once it has exited. */
+const PIPE_GRACE_MS = 1000;
 
 /** Runs a command, killed after `timeout` ms. Never throws. */
 export function runCommand(timeout = TIMEOUT_MS): Run {
@@ -41,8 +43,13 @@ export function runCommand(timeout = TIMEOUT_MS): Run {
         timedOut = true;
         proc.kill();
       }, timeout);
-      const [stdout, stderr, exited] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
+      const streams = Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text()]);
+      const exited = await proc.exited;
       clearTimeout(timer);
+      // A child of the command (`sh -c` running another program) can keep the pipes open after the
+      // command itself has ended: what it printed is read for at most a moment more, none after a timeout.
+      const grace = new Promise<null>((resolve) => setTimeout(() => resolve(null), timedOut ? 0 : PIPE_GRACE_MS));
+      const [stdout, stderr] = (await Promise.race([streams, grace])) ?? ["", ""];
       return { cmd, code: timedOut ? null : exited, stdout, stderr, ms: Date.now() - start, timedOut, error: null };
     } catch (e) {
       return { cmd, code: null, stdout: "", stderr: "", ms: Date.now() - start, timedOut: false, error: e instanceof Error ? e.message : String(e) };

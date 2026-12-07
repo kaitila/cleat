@@ -281,8 +281,12 @@ export async function runAsync(cmd: string[]): Promise<CommandRun> {
   const start = Date.now();
   try {
     const p = Bun.spawn([exe, ...cmd.slice(1)], { stdin: "ignore", stdout: "pipe", stderr: "pipe", timeout: DOCTOR_TIMEOUT_MS });
-    const [stdout, stderr, code] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text(), p.exited]);
+    const streams = Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text()]);
+    const code = await p.exited;
     const timedOut = p.signalCode !== null && Date.now() - start >= DOCTOR_TIMEOUT_MS;
+    // A child of the command can hold the pipes after it ended (agent-status.ts runCommand): read for a moment more at most.
+    const grace = new Promise<null>((resolve) => setTimeout(() => resolve(null), timedOut ? 0 : 1000));
+    const [stdout, stderr] = (await Promise.race([streams, grace])) ?? ["", ""];
     return { cmd, code: timedOut ? null : code, stdout, stderr, ms: Date.now() - start, timedOut, error: null };
   } catch (e) {
     return notStarted(cmd, e instanceof Error ? e.message : String(e), Date.now() - start);

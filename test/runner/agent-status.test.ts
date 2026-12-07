@@ -139,7 +139,8 @@ describe("an agent's status, as doctor checks it", () => {
     const run = runCommand(300);
     const failed = await run(["/bin/sh", "-c", "echo oops >&2; exit 3"]);
     expect([failed.code, failed.stderr.trim(), failed.timedOut, failed.error]).toEqual([3, "oops", false, null]);
-    const slow = await run(["/bin/sh", "-c", "sleep 5"]);
+    // `; true` keeps sh from exec'ing sleep: sleep is a child that holds the pipes after sh is killed.
+    const slow = await run(["/bin/sh", "-c", "sleep 5; true"]);
     expect([slow.code, slow.timedOut]).toEqual([null, true]);
     expect(slow.ms).toBeLessThan(3000);
     const missing = await run(["/no/such/binary"]);
