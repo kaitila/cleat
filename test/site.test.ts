@@ -203,7 +203,9 @@ describe("the install script (D0047)", () => {
     expect(script).toContain("if ! command -v bun >/dev/null 2>&1; then");
     expect(script).toContain("curl -fsSL https://bun.sh/install | bash");
     expect(script).toContain("bun install -g github:kaitila/cleat");
-    expect(script).toContain("cleat setup </dev/tty");
+    expect(script).toContain('cleat setup <"$(term_dev)"');
+    // Never the /dev/tty alias as its input: macOS kqueue refuses it, and the first prompt fails (D0074).
+    expect(script).not.toContain("cleat setup </dev/tty");
     expect(script).toContain("cleat setup --yes");
     // Nothing else is fetched or run: the one other URL in it is the line's own, in a comment.
     const urls = [...script.matchAll(/https?:\/\/[^\s"')]+/g)].map((m) => m[0]);
