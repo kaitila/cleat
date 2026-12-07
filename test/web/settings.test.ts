@@ -227,7 +227,7 @@ describe("the page", () => {
 });
 
 describe("the Agents section", () => {
-  const status = (agent: "claude" | "codex", installed: boolean, loggedIn: boolean, detail = "", fix = ""): AgentStatus => ({ agent, installed, version: installed ? "1.0" : null, loggedIn, detail, fix });
+  const status = (agent: "claude" | "codex", installed: boolean, loggedIn: boolean, detail = "", fix = ""): AgentStatus => ({ agent, installed, version: installed ? "1.0" : null, loggedIn, login: loggedIn ? "in" : "out", reason: null, detail, fix });
   const answer = (...agents: AgentStatus[]): AgentsResponse => ({ agents, checkedAt: "2026-11-16T00:00:00Z" });
 
   test("one line per agent, Claude Code first, each saying what it needs and what doctor found", () => {
@@ -243,6 +243,16 @@ describe("the Agents section", () => {
     expect([claude!.tone, claude!.value, claude!.detail]).toEqual(["bad", "Not logged in", "Needs Claude Code installed and logged in. Log in: claude auth login"]);
     expect([codex!.tone, codex!.value]).toEqual(["off", "Not installed"]);
     expect(agentLines(missing, true, ["codex"])[1]!.tone).toBe("bad");
+  });
+
+  test("a login that couldn't be checked is not \"Not logged in\": amber, with the reason and what to try (D0073)", () => {
+    const reason = "claude auth status timed out after 10 s";
+    const unknown: AgentStatus = { agent: "claude", installed: true, version: "2.1.0", loggedIn: false, login: "unknown", reason, detail: `2.1.0, couldn't check the login: ${reason}`, fix: "Try: cleat restart" };
+    const [claude] = agentLines(answer(unknown, status("codex", true, true)), true, ["claude"]);
+    expect([claude!.tone, claude!.value]).toEqual(["off", "Couldn't check"]);
+    expect(claude!.detail).toBe(`Needs Claude Code installed and logged in. Couldn't check the login: ${reason}. Try: cleat restart`);
+    // A definite logout stays red.
+    expect(agentLines(answer(status("claude", true, false, "", "Log in: cleat login")), true, ["claude"])[0]!.value).toBe("Not logged in");
   });
 
   test("unknown before the answer, from a runner without the route, and while the runner is away", () => {

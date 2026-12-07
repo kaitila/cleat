@@ -235,7 +235,11 @@ export interface ClipboardCapture {
 
 // Request and response bodies.
 /** build: a hash of the code the runner process loaded. `start` and `up` restart a runner whose build differs from the repo's. */
-export interface HealthResponse { ok: true; version: string; build: string }
+/**
+ * `loginSession`: the macOS login (audit) session the runner runs in (login-session.ts, D0073), or
+ * null elsewhere or when it can't be told. `cleat start` replaces a runner from another one.
+ */
+export interface HealthResponse { ok: true; version: string; build: string; loginSession?: string | null }
 export interface WorkspacesResponse { workspaces: Workspace[]; lastUsed: string | null }
 export interface SessionsResponse { sessions: SessionMeta[] }
 /**
@@ -272,10 +276,17 @@ export interface ClipboardPostRequest { text?: string; imagePath?: string }
 export interface NotificationsResponse { notifications: Notification[]; latest: number }
 export interface ErrorResponse { error: string }
 /**
- * One agent as `cleat doctor` checks it: installed (its version) and logged in. `detail` is the
- * line to show, `fix` what to do when it can't run (empty when it can).
+ * Whether an agent is logged in (D0073): "in" or "out" when its own command answered that, "unknown"
+ * when the answer could not be had (the command timed out, could not start, failed without saying,
+ * or the macOS keychain it reads cannot be reached from the runner). Only "out" is a definite no.
  */
-export interface AgentStatus { agent: AgentKind; installed: boolean; version: string | null; loggedIn: boolean; detail: string; fix: string }
+export type AgentLogin = "in" | "out" | "unknown";
+/**
+ * One agent as `cleat doctor` checks it: installed (its version) and logged in. `loggedIn` is
+ * `login === "in"`. `reason` says why the login could not be checked (null unless `login` is
+ * "unknown"). `detail` is the line to show, `fix` what to do when it can't run (empty when it can).
+ */
+export interface AgentStatus { agent: AgentKind; installed: boolean; version: string | null; loggedIn: boolean; login: AgentLogin; reason: string | null; detail: string; fix: string }
 /** GET /api/agents: both agents, Claude Code first, and when they were checked (answers are kept 30 seconds). */
 export interface AgentsResponse { agents: AgentStatus[]; checkedAt: string }
 /** The body of PUT /api/settings: a whole Settings. A port in it is ignored. */

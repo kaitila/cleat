@@ -181,6 +181,36 @@ describe("a runner that runs older code", () => {
   });
 });
 
+// A runner outlives a macOS logout; the shell, at the next login, runs `start` (D0073).
+describe("a runner from an earlier login session", () => {
+  const { env, data } = folders();
+  started.push(env);
+  const as = (session: string) => ({ ...env, CLEAT_LOGIN_SESSION: session });
+  const pidNow = () => Number(readFileSync(join(data, PID_FILE), "utf8"));
+  const urlNow = () => readFileSync(join(data, URL_FILE), "utf8").trim();
+  const health = async () => (await (await fetch(`${urlNow()}/health`)).json()) as { loginSession: string | null };
+
+  test("the runner reports its login session on /health and in its log", async () => {
+    expect((await cli(as("100021"), "start")).code).toBe(0);
+    expect(await health()).toMatchObject({ ok: true, loginSession: "100021" });
+    expect(readFileSync(join(data, LOG_FILE), "utf8")).toContain("macOS login session: 100021");
+    expect(await cli(as("100021"), "start")).toEqual({ code: 0, out: `✓ already running: ${urlNow()} (pid ${pidNow()})\n` });
+  });
+
+  test("start from another login session replaces it, says why, and the new one is in this session", async () => {
+    const pid = pidNow();
+    const url = urlNow();
+    const { code, out } = await cli(as("100272"), "start");
+    expect(code).toBe(0);
+    expect(out).toStartWith("✓ cleat runner on ");
+    expect(out).toContain(`the runner at ${url} (pid ${pid}) was started in an earlier macOS login session (100021; this one is 100272), where it can't reach the keychain: restarting it`);
+    expect(isRunner(pid)).toBe(false);
+    expect(isRunner(pidNow())).toBe(true);
+    expect((await health()).loginSession).toBe("100272");
+    expect((await cli(env, "stop")).code).toBe(0);
+  });
+});
+
 describe("edges", () => {
   test("a pid file left by a dead runner, or naming another program, is not believed", async () => {
     const { env, data } = folders();

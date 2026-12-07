@@ -1,6 +1,6 @@
 # D0019: Three layouts behind one platform module, `runner` for the native shells, and no Chromium sandbox as root on Linux
 
-Date: 2026-11-15. Status: active. Task: T-0040.
+Date: 2026-11-15. Status: active. Task: T-0040. The login check (`claude auth status`) tells "not logged in" from "couldn't check" since D0073.
 
 ## Context
 The owner on 2026-11-15: intuition must set up on macOS and Linux as well as Windows with WSL, for everyone, from a clone. Until now the command line assumed one machine: the runner in WSL and the shell on Windows, installed from WSL through `/mnt/c`, `cmd.exe`, `wslpath` and `tasklist.exe`. T-0032 makes the shell's own code (`shell/src`) work on macOS and Linux; this decision is the command line's side.

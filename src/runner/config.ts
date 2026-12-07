@@ -100,6 +100,8 @@ export interface Config {
   fakeAgent: boolean;
   /** CLEAT_BUILD_ID: the build id the runner reports and `start` expects, instead of the hash of the code (tests only). */
   buildId: string | null;
+  /** CLEAT_LOGIN_SESSION: the macOS login session the runner reports and `start` compares, instead of `id -A`'s (tests only, D0073). */
+  loginSession: string | null;
 }
 
 export const DEFAULT_CONFIG = {
@@ -197,6 +199,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     pluginsDir: join(dirname(path), "plugins"),
     fakeAgent: env.CLEAT_FAKE_AGENT === "1",
     buildId: env.CLEAT_BUILD_ID || null,
+    loginSession: env.CLEAT_LOGIN_SESSION || null,
   };
   applySettings(config, settings);
   return config;
