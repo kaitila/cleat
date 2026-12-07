@@ -12,7 +12,7 @@ D0045 made the install need only bun's installer, but its line was four commands
   2. puts `$BUN_INSTALL/bin` (default `~/.bun/bin`) on its own PATH;
   3. without bun: installs `unzip` with apt when it is missing and there is a terminal to ask for sudo, otherwise stops and says so; then runs bun's own installer;
   4. `bun install -g github:kaitila/holm`;
-  5. runs `holm setup` with `/dev/tty` as its input (the script's own input is the pipe from curl), or `holm setup --yes` when there is no terminal;
+  5. runs `holm setup` with the terminal as its input (its real device since [D0074](D0074-install-terminal-device.md): `/dev/tty` broke the prompts on macOS) (the script's own input is the pipe from curl), or `holm setup --yes` when there is no terminal;
   6. says to open a new terminal if this one doesn't know `holm` yet (bun's installer adds its folder to the shell's profile).
 - **The rule's exception is this one file.** AGENTS.md says so. It stays small: it only gets bun and hands over to `holm setup`, which is TypeScript and does the rest.
 

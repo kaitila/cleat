@@ -24,6 +24,13 @@ export BUN_INSTALL PATH
 
 # The terminal, for what asks the person something: this script's own input is the pipe from curl.
 tty_ok() { (exec </dev/tty) 2>/dev/null; }
+# Its real device (/dev/ttys003, /dev/pts/0), named from stderr or stdout. Setup reads it rather than
+# /dev/tty: macOS kqueue can't watch /dev/tty, and bun's readline fails with "EINVAL ... kqueue" (D0074).
+term_dev() {
+  for d in "$(tty <&2 2>/dev/null)" "$(tty <&1 2>/dev/null)" /dev/tty; do
+    case "$d" in /dev/*) [ -r "$d" ] && { printf '%s\n' "$d"; return; } ;; esac
+  done
+}
 
 if ! command -v bun >/dev/null 2>&1; then
   if ! command -v unzip >/dev/null 2>&1; then
@@ -44,7 +51,7 @@ bun install -g github:kaitila/cleat
 
 # Setup asks its questions in the terminal; without one it takes every default.
 if tty_ok; then
-  cleat setup </dev/tty
+  cleat setup <"$(term_dev)"
 else
   cleat setup --yes
 fi
