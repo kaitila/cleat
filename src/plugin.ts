@@ -85,6 +85,12 @@ export interface PluginDefinition {
   enabled?: boolean;
   /** How long a view is shown before opening the tab works it out again. Default: five minutes. */
   refreshMs?: number;
+  /**
+   * Whether the runner may keep the last view on disk (view.json), so the tab shows it at once after a
+   * restart. Default true. False (D0076): the view is kept in memory only, for one that holds what must
+   * not be stored, such as sign-in codes.
+   */
+  keep?: boolean;
   /** The tab's content when it opens (and while the find field is empty). */
   view?(ctx: PluginContext): Promise<PluginView>;
   search?: PluginSearch;

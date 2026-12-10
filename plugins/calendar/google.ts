@@ -57,16 +57,16 @@ export async function pkce(): Promise<{ verifier: string; challenge: string }> {
 }
 
 /** Google's consent page for this client, coming back to `redirectUri`. */
-export function authUrl(clientId: string, redirectUri: string, challenge: string, state: string): string {
+export function authUrl(clientId: string, redirectUri: string, challenge: string, state: string, scope = SCOPE, prompt = "consent"): string {
   const u = new URL(AUTH_URL);
   u.search = new URLSearchParams({
     client_id: clientId,
     redirect_uri: redirectUri,
     response_type: "code",
-    scope: SCOPE,
+    scope,
     access_type: "offline",
     // Asked every time, so Google gives a refresh token again on a second sign-in.
-    prompt: "consent",
+    prompt,
     code_challenge: challenge,
     code_challenge_method: "S256",
     state,
@@ -105,14 +105,14 @@ export async function exchangeCode(
 const tokens = new Map<string, { token: string; until: number }>();
 
 /** An access token for the grant: the one kept while it is good, else a new one. */
-export async function accessToken(fetcher: Fetch, grant: Grant, signal?: AbortSignal, now = Date.now()): Promise<string> {
+export async function accessToken(fetcher: Fetch, grant: Grant, signal?: AbortSignal, now = Date.now(), plugin = "calendar"): Promise<string> {
   const kept = tokens.get(grant.refreshToken);
   if (kept && kept.until > now) return kept.token;
   let json: Record<string, unknown>;
   try {
     json = await tokenCall(fetcher, { client_id: grant.clientId, client_secret: grant.clientSecret, refresh_token: grant.refreshToken, grant_type: "refresh_token" }, signal);
   } catch (e) {
-    if (/invalid_grant/.test((e as Error).message)) throw new Error("the Google sign-in has expired or was revoked: run cleat plugin login calendar");
+    if (/invalid_grant/.test((e as Error).message)) throw new Error(`the Google sign-in has expired or was revoked: run cleat plugin login ${plugin}`);
     throw e;
   }
   if (typeof json.access_token !== "string") throw new Error("Google gave no access token");
@@ -149,8 +149,14 @@ export async function listEvents<E>(
 /**
  * Waits on 127.0.0.1 for Google's redirect after the person signs in: resolves with the code, or
  * rejects with what Google said (denied) or when `signal` ends. The page says to go back to the terminal.
+ * `plugin` is whose sign-in it is (its login command), `done` what the page says once signed in.
  */
-export function loopback(state: string, signal: AbortSignal): { redirectUri: string; code: Promise<string>; stop: () => void } {
+export function loopback(
+  state: string,
+  signal: AbortSignal,
+  plugin = "calendar",
+  done = "Signed in: Cleat's Calendar can read your calendar now.",
+): { redirectUri: string; code: Promise<string>; stop: () => void } {
   let settle: { ok: (code: string) => void; fail: (e: Error) => void } = { ok: () => {}, fail: () => {} };
   const code = new Promise<string>((ok, fail) => (settle = { ok, fail }));
   const page = (text: string) => new Response(`<!doctype html><meta charset="utf-8"><title>Cleat</title><p style="font:16px system-ui;margin:3em">${text}</p>`, { headers: { "content-type": "text/html; charset=utf-8" } });
@@ -160,16 +166,16 @@ export function loopback(state: string, signal: AbortSignal): { redirectUri: str
     fetch(req) {
       const u = new URL(req.url);
       if (u.pathname !== "/") return new Response("not found", { status: 404 });
-      if (u.searchParams.get("state") !== state) return page("This sign-in is not the one Cleat started. Run cleat plugin login calendar again.");
+      if (u.searchParams.get("state") !== state) return page(`This sign-in is not the one Cleat started. Run cleat plugin login ${plugin} again.`);
       const error = u.searchParams.get("error");
       if (error) {
         settle.fail(new Error(`Google said: ${error}`));
         return page("Signing in was cancelled. You can close this tab.");
       }
       const got = u.searchParams.get("code");
-      if (!got) return page("Google sent no code. Run cleat plugin login calendar again.");
+      if (!got) return page(`Google sent no code. Run cleat plugin login ${plugin} again.`);
       settle.ok(got);
-      return page("Signed in: Cleat's Calendar can read your calendar now. You can close this tab.");
+      return page(`${done} You can close this tab.`);
     },
   });
   // Gracefully: the page answering the redirect still reaches the browser.

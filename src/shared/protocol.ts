@@ -351,6 +351,12 @@ export interface PluginRow {
   url?: string;
   task?: string;
   /**
+   * Text the row puts on the clipboard (D0076): a sign-in code, a link. A row with nothing else to do
+   * (no `url`, no `more`) copies it on a click or Enter; one with a `url` has a Copy button beside it.
+   * Never cut: one longer than 2000 characters is dropped.
+   */
+  copy?: string;
+  /**
    * The row opens in place to its details (D0062): what the plugin's details() is asked for, 1 to 200
    * characters. Only with a details(); its link and Ask are then among the details.
    */

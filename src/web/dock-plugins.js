@@ -18,6 +18,12 @@ export const SESSIONS = "sessions";
 export const LIVE_SEARCH_MS = 200;
 /** The dock away this long, its find fields start empty again (D0069): a moment away keeps them. */
 export const RESET_AFTER_MS = 10_000;
+/**
+ * While the dock is open on a plugin's tab, its view is asked for this often (D0076): the runner works
+ * out a new one only when the kept one is older than the plugin's refreshMs, so a quick one (sign-in
+ * codes) stays fresh and a slow one costs nothing more.
+ */
+export const POLL_MS = 10_000;
 
 export { iconFor };
 
@@ -101,6 +107,8 @@ export function pluginDeck(doc, panel, { onTab, onTask }) {
   let tickets = 0;
   /** Started when the dock goes away: when it runs out, the searches are forgotten (D0069). */
   let resetTimer = 0;
+  /** The dock is not open: nothing is asked for. */
+  let away = true;
   const timeline = timelineView(doc, scroller, { safeUrl, onTask });
   const rows = pluginRows(doc, { safeUrl, onTask, load: loadDetails });
   /** The view drawn now, and whose: drawn again only when it changes, so the focus and an open event stay. */
@@ -353,6 +361,7 @@ export function pluginDeck(doc, panel, { onTab, onTask }) {
   function show(id, focus = false) {
     clearTimeout(resetTimer);
     resetTimer = 0;
+    away = false;
     const next = id === SESSIONS || plugins.some((p) => p.id === id) ? id : SESSIONS;
     const changed = next !== current;
     current = next;
@@ -392,6 +401,7 @@ export function pluginDeck(doc, panel, { onTab, onTask }) {
     },
     /** The dock opened: a plugin's tab shown gets its view again (the runner works out a new one only when it is old). */
     opened() {
+      away = false;
       const p = plugin();
       if (p?.view) void loadView(p.id);
     },
@@ -431,12 +441,23 @@ export function pluginDeck(doc, panel, { onTab, onTask }) {
      * RESET_AFTER_MS away neither do the searches (D0069).
      */
     closed() {
+      away = true;
       rows.close();
       if (!resetTimer) resetTimer = setTimeout(() => {
         resetTimer = 0;
         reset();
         render();
       }, RESET_AFTER_MS);
+    },
+    /**
+     * Asks for the view of the plugin shown again (every POLL_MS): only while the dock is open on its
+     * tab and the find field is empty. The runner decides whether that works out a new one.
+     */
+    poll() {
+      const p = plugin();
+      if (away || !p?.view || (p.search && find.value.trim())) return false;
+      void loadView(p.id);
+      return true;
     },
     /** Ticks the "Updated … ago" line, and a timeline's now. */
     tick() {
