@@ -1,6 +1,6 @@
 // The inboxes the codes plugin reads (D0076): any number of Gmail accounts (each its refresh token) and
 // IMAP inboxes (each its app password), in one file in the plugin's data folder, readable by the person only.
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 export const INBOXES_FILE = "inboxes.json";
@@ -54,8 +54,16 @@ export function readInboxes(dataDir: string): Inbox[] {
 export function writeInboxes(dataDir: string, inboxes: Inbox[]): string {
   mkdirSync(dataDir, { recursive: true });
   const file = join(dataDir, INBOXES_FILE);
-  writeFileSync(file, JSON.stringify(inboxes, null, 2) + "\n", { mode: 0o600 });
-  chmodSync(file, 0o600);
+  // A new file, made readable by the person only before anything is in it, then put in the old one's place:
+  // an old file with wider rights never holds the secrets, not even for a moment.
+  const fresh = `${file}.${process.pid}.${Date.now()}.tmp`;
+  try {
+    writeFileSync(fresh, JSON.stringify(inboxes, null, 2) + "\n", { mode: 0o600, flag: "wx" });
+    chmodSync(fresh, 0o600);
+    renameSync(fresh, file);
+  } finally {
+    rmSync(fresh, { force: true });
+  }
   return file;
 }
 

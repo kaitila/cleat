@@ -74,6 +74,11 @@ describe("mime", () => {
     expect(new TextDecoder().decode(quotedPrintable("a=3Db=\r\nc"))).toBe("a=bc");
   });
 
+  test("a part with no headers is text/plain, its first paragraph kept", () => {
+    const m = parseMail(["Subject: x", 'Content-Type: multipart/alternative; boundary="b"', "", "--b", "", "Your code is: 778899", "", "thanks", "--b--"].join("\r\n"));
+    expect(m.text).toBe("Your code is: 778899\r\n\r\nthanks");
+  });
+
   test("leaves attachments out and survives a message cut short", () => {
     const raw = ["Subject: x", 'Content-Type: multipart/mixed; boundary="z"', "", "--z", "Content-Type: text/plain", "", "body 1", "--z", "Content-Type: text/plain", "Content-Disposition: attachment", "", "attached 999999", "--z", "Content-Type: text/html", "", "<p>cut"].join("\r\n");
     const m = parseMail(raw);
@@ -102,6 +107,13 @@ describe("finding codes", () => {
     expect(code("Your sign-in code", "On 2026-12-10 at 12:30 you asked for a code. Call +358 40 1234567. Visit https://service.example/a/123456\nCode: 993311")).toBe("993311");
     expect(code("Invoice 4471", "Your invoice no. 447188 for $129.00 is attached")).toBeNull();
     expect(code("Your verification code", "Your code is 2026. Your real code is 640213")).toBe("640213");
+  });
+
+  test("signing in said on the code's own line is enough; a subject about signing in alone is not", () => {
+    expect(code("Sign in to Acme", "Use 123456 to sign in. Expires in 10 minutes.")).toBe("123456");
+    expect(code("Verify your email", "Enter 482913 to verify your email")).toBe("482913");
+    expect(code("Booking confirmed: room 4021", "See you soon.")).toBeNull();
+    expect(code("Order shipped, tracking 5551234 security", "")).toBeNull();
   });
 
   test("a mail about nothing like signing in has none", () => {
@@ -344,6 +356,39 @@ describe("the view", () => {
     const before = google.calls.filter((u) => u.includes("format=raw")).length;
     await codesView(ctx(dir), reach, now + 5_000);
     expect(google.calls.filter((u) => u.includes("format=raw")).length).toBe(before);
+  });
+
+  test("IMAP is signed in to at most every 30 s, and an inbox refused waits 15 minutes, unless added again with a new password", async () => {
+    const dir = tempDir();
+    const good: Inbox = { kind: "imap", email: "ok@mail.example", host: "imap.ok.example", port: 993, user: "ok", password: "pw" };
+    const bad: Inbox = { kind: "imap", email: "bad@mail.example", host: "imap.bad.example", port: 993, user: "bad", password: "old" };
+    writeInboxes(dir, [good, bad]);
+    const calls: string[] = [];
+    const reach: Reach = {
+      fetcher: fakeGmail([]).fetcher,
+      imap: async (server, login) => {
+        calls.push(server.host);
+        if (login.password === "old") throw new Error("the mail server said: Invalid credentials");
+        return [{ id: "1", at: new Date(now - 60_000), raw: new Uint8Array(Buffer.from(mail({ subject: "Your code", text: "Your code is 246810" }))) }];
+      },
+    };
+    expect((await codesView(ctx(dir), reach, now)).sections[0]!.rows.map((r) => r.copy)).toEqual(["246810"]);
+    expect(calls).toEqual(["imap.ok.example", "imap.bad.example"]);
+
+    // 15 s on: neither is asked; the code is still shown, the failure still said.
+    const later = await codesView(ctx(dir), reach, now + 15_000);
+    expect(calls).toHaveLength(2);
+    expect(later.sections[0]!.rows.map((r) => r.copy)).toEqual(["246810"]);
+    expect(later.sections[1]!.rows[0]!.detail).toBe("the mail server said: Invalid credentials (trying again in 15 min)");
+
+    // 40 s on: the good one again, the refused one not.
+    await codesView(ctx(dir), reach, now + 40_000);
+    expect(calls).toEqual(["imap.ok.example", "imap.bad.example", "imap.ok.example"]);
+
+    // Added again with a new password: tried at once.
+    writeInboxes(dir, [good, { ...bad, password: "new" }]);
+    await codesView(ctx(dir), reach, now + 45_000);
+    expect(calls.at(-1)).toBe("imap.bad.example");
   });
 
   test("minutes from the options, within bounds", () => {

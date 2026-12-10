@@ -102,9 +102,11 @@ interface Leaves {
 
 /** Collects the text and HTML of a part (a whole message, or one of a multipart's), at most `depth` deep. */
 function walk(part: string, into: Leaves, depth: number): void {
-  const split = part.search(/\r?\n\r?\n/);
-  const head = split < 0 ? part : part.slice(0, split);
-  const body = split < 0 ? "" : part.slice(split).replace(/^\r?\n\r?\n/, "");
+  // A part may have no headers at all (RFC 2046: then it is text/plain): its first line is empty.
+  const bare = /^\r?\n/.test(part);
+  const split = bare ? 0 : part.search(/\r?\n\r?\n/);
+  const head = bare ? "" : split < 0 ? part : part.slice(0, split);
+  const body = bare ? part.replace(/^\r?\n/, "") : split < 0 ? "" : part.slice(split).replace(/^\r?\n\r?\n/, "");
   const headers = parseHeaders(head);
   const type = parseParams(headers.get("content-type") ?? "text/plain");
   if (type.value.startsWith("multipart/")) {

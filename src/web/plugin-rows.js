@@ -33,6 +33,8 @@ export function pluginRows(doc, { safeUrl, onTask, load, copy = (text) => naviga
   /** The open row: its element, its button, the box its details are in and what stops their loading; or null. */
   let open = null;
   let made = 0;
+  /** What a row's meta or Copy button said before "Copied", and the timer that brings it back. */
+  const saying = new WeakMap();
 
   /** Closes the open row and takes its details out of the page. `focus`: its button keeps the keyboard. False when none was open. */
   function close(focus = false) {
@@ -97,15 +99,20 @@ export function pluginRows(doc, { safeUrl, onTask, load, copy = (text) => naviga
    * own words), where a screen reader hears it too.
    */
   async function copyRow(row, say) {
-    const before = say.textContent;
+    // Its own words, kept from the first click: a second one while it says "Copied" brings them back still.
+    if (!saying.has(say)) saying.set(say, { words: say.textContent, timer: 0 });
+    const s = saying.get(say);
+    clearTimeout(s.timer);
     try {
       await copy(row.copy);
       say.textContent = "Copied";
     } catch {
       say.textContent = "Couldn't copy";
     }
-    setTimeout(() => {
-      say.textContent = before;
+    clearTimeout(s.timer);
+    s.timer = setTimeout(() => {
+      say.textContent = s.words;
+      saying.delete(say);
     }, COPIED_MS);
   }
 

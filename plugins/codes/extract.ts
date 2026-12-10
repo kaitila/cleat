@@ -119,10 +119,13 @@ export function findCode(subject: string, text: string): { shown: string; copy: 
         const copy = copyOf(m);
         if (copy.length < 4 || copy.length > 8) continue;
         let score = 0;
+        // "Your code is", on its line or the one before; else signing in said on its own line ("Use 123456 to sign in").
         if (CODE_WORD.test(near)) score += 3;
-        else if (ABOUT.test(near)) score += 1;
+        else if (ABOUT.test(line)) score += 2;
+        else if (ABOUT.test(prev)) score += 1;
         if (line === shown) score += 2;
-        if (i === 0) score += 2;
+        // The subject counts only when it says code: "Booking confirmed: room 4021" has none.
+        if (i === 0 && CODE_WORD.test(line)) score += 2;
         if (/^\d{6}$/.test(copy)) score += 1;
         if (/^(?:19|20)\d\d$/.test(copy)) score -= 4;
         if (NOT_BEFORE.test(line.slice(0, m.index))) score -= 4;

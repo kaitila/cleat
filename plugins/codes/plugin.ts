@@ -31,9 +31,27 @@ interface Seen {
 }
 const seen = new Map<string, Seen>();
 
-/** Forgets every message read (tests). */
+/**
+ * Each inbox's last check (by its kind, address and secret, so one added again with a new password starts
+ * afresh): an IMAP inbox is signed in to at most every IMAP_EVERY_MS, and one that failed is left alone a
+ * while, longer when its sign-in was refused, so a wrong password never signs in again and again.
+ */
+interface Checked {
+  at: number;
+  keys: string[];
+  error: string | null;
+}
+const checked = new Map<string, Checked>();
+export const IMAP_EVERY_MS = 30_000;
+export const FAILED_WAIT_MS = 2 * 60_000;
+export const REFUSED_WAIT_MS = 15 * 60_000;
+/** An error that says the sign-in itself was refused: trying again soon won't help, and providers lock accounts for it. */
+const REFUSED = /authenticat|credential|password|login|logon|revoked|expired|invalid_grant|unauthori[sz]ed|\b401\b/i;
+
+/** Forgets every message read and every inbox checked (tests). */
 export function forgetSeen(): void {
   seen.clear();
+  checked.clear();
 }
 
 /** How the view reaches the inboxes: tests pass their own. */
@@ -69,6 +87,30 @@ async function inboxMail(inbox: Inbox, since: Date, signal: AbortSignal, reach: 
   });
 }
 
+/** One inbox checked, unless it was checked too lately (IMAP) or failed lately: then what it gave or said last. */
+async function checkInbox(inbox: Inbox, since: Date, signal: AbortSignal, reach: Reach, now: number): Promise<(Seen & { key: string })[]> {
+  const secret = inbox.kind === "gmail" ? inbox.refreshToken : inbox.password;
+  const id = `${inbox.kind}:${inbox.email}:${Bun.hash(secret).toString(36)}`;
+  const last = checked.get(id);
+  if (last && last.error !== null) {
+    const wait = REFUSED.test(last.error) ? REFUSED_WAIT_MS : FAILED_WAIT_MS;
+    if (now - last.at < wait) throw new Error(`${last.error} (trying again in ${Math.max(1, Math.ceil((last.at + wait - now) / 60_000))} min)`);
+  } else if (last && inbox.kind === "imap" && now - last.at < IMAP_EVERY_MS) {
+    return last.keys.flatMap((key) => {
+      const s = seen.get(key);
+      return s && s.at.getTime() >= since.getTime() ? [{ ...s, key }] : [];
+    });
+  }
+  try {
+    const mail = await inboxMail(inbox, since, signal, reach);
+    checked.set(id, { at: now, keys: mail.map((m) => m.key), error: null });
+    return mail;
+  } catch (e) {
+    checked.set(id, { at: now, keys: [], error: e instanceof Error ? e.message : String(e) });
+    throw e;
+  }
+}
+
 const clock = (d: Date) => d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
 
 /** The view: every inbox's codes and links, newest first, and a line for each inbox that failed. */
@@ -77,7 +119,7 @@ export async function codesView(ctx: { options: Record<string, unknown>; dataDir
   if (!inboxes.length) return { sections: [], note: NOT_SET_UP };
   const minutes = minutesOf(ctx.options);
   const since = new Date(now - minutes * 60_000);
-  const results = await Promise.allSettled(inboxes.map((inbox) => inboxMail(inbox, since, ctx.signal, reach)));
+  const results = await Promise.allSettled(inboxes.map((inbox) => checkInbox(inbox, since, ctx.signal, reach, now)));
   // Old ones go: nothing is kept longer than it is shown.
   for (const [key, s] of seen) if (s.at.getTime() < since.getTime()) seen.delete(key);
   const several = inboxes.length > 1;
