@@ -4,7 +4,8 @@
 // no model reads your mail. Codes are kept in memory only, never on disk (`keep: false`).
 // A built-in plugin (docs/plugins.md): off until turned on. `cleat plugin login codes` adds an inbox.
 import { definePlugin, type PluginLoginContext, type PluginRow, type PluginView } from "../../src/plugin";
-import { accessToken, authUrl, exchangeCode, type Fetch, loopback, pkce } from "../calendar/google";
+import { join } from "node:path";
+import { accessToken, authUrl, exchangeCode, type Fetch, loopback, pkce, readGrant } from "../calendar/google";
 import { extract, type Found } from "./extract";
 import { GMAIL_SCOPE, gmailAddress, gmailRecent, type RawMessage } from "./gmail";
 import { imapRecent, type ImapServer } from "./imap";
@@ -162,11 +163,14 @@ const listed = (inboxes: Inbox[]) => (inboxes.length ? inboxes.map((i) => `${i.e
 /** Adds a Gmail account: the person's OAuth client, Google's consent page, its refresh token saved. */
 async function addGmail(ctx: PluginLoginContext, fetcher: Fetch): Promise<string> {
   const inboxes = readInboxes(ctx.dataDir);
-  const before = inboxes.find((i) => i.kind === "gmail");
+  // The client of a Gmail inbox added before, else Calendar's (one client can do both): asked only when there is neither.
+  const before = inboxes.find((i) => i.kind === "gmail") ?? readGrant(join(ctx.dataDir, "..", "calendar"));
   const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : "");
   const clientId =
     str(ctx.options.clientId) ||
-    (await ctx.input("Your Google OAuth client ID (a Desktop app client with the Gmail API on; how: docs/plugins.md)", { initial: before?.clientId ?? "" })).trim();
+    before?.clientId ||
+    (await ctx.input("Your Google OAuth client ID (a Desktop app client with the Gmail API on; how: docs/plugins.md)")).trim();
+  if (before?.clientId === clientId && !str(ctx.options.clientId)) ctx.log(`Using the OAuth client you signed in with before (${clientId.slice(0, 12)}…).`);
   if (!clientId) throw new Error("no client ID given");
   const clientSecret = str(ctx.options.clientSecret) || (before?.clientId === clientId ? before.clientSecret : "") || (await ctx.input("Its client secret", { secret: true })).trim();
   if (!clientSecret) throw new Error("no client secret given");
