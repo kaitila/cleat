@@ -142,6 +142,23 @@ describe("finding sign-in links", () => {
     expect(findLink("Confirm your email", "Open https://service.example/verify?t=1 to confirm", "")?.url).toBe("https://service.example/verify?t=1");
   });
 
+  test("a bare link in an HTML mail without <a>, by the words on its line, in Finnish too", () => {
+    const raw = [
+      "From: noreply@koti.example",
+      "Subject: Kirjautuminen Koti -palveluun",
+      "Mime-Version: 1.0",
+      "Content-Transfer-Encoding: 7bit",
+      "Content-Type: text/html; charset=ascii",
+      "",
+      "Olet kirjautumassa Koti -palveluun. Kirjautumislinkkisi on https://asukas.koti.example/auth/redirect?token=abc123&u=9",
+      "",
+    ].join("\r\n");
+    expect(extract(parseMail(raw)).link?.url).toBe("https://asukas.koti.example/auth/redirect?token=abc123&u=9");
+    expect(findLink("Your sign-in link", "Here is your sign-in link: https://app.example/l/xyz.", "")?.url).toBe("https://app.example/l/xyz");
+    // An <a> already found is not counted twice, and a bare footer address about nothing is not a sign-in link.
+    expect(findLink("Sign in", "", `<p>Visit https://shop.example/</p><a href="https://app.example/login?t=1">Sign in</a>`)?.url).toBe("https://app.example/login?t=1");
+  });
+
   test("none in a mail that isn't about signing in, none that is a javascript: link, none that is 'not you'", () => {
     expect(findLink("Weekly news", "", `<a href="https://news.example/open">Open the article</a>`)).toBeNull();
     expect(findLink("Sign in", "", `<a href="javascript:alert(1)">Sign in</a>`)).toBeNull();
