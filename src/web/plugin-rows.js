@@ -16,11 +16,14 @@ export function withRow(details, row) {
   return { ...details, links, ...(row.task ? { task: row.task } : {}) };
 }
 
+/** How long a row says "Copied" before its own words come back. */
+export const COPIED_MS = 1500;
+
 /**
  * Makes rows. `load(id, key, signal)` gives { details } or { error }; `safeUrl` checks a link before
- * it becomes one; `onTask` starts a session.
+ * it becomes one; `onTask` starts a session; `copy(text)` puts text on the clipboard (a promise).
  */
-export function pluginRows(doc, { safeUrl, onTask, load }) {
+export function pluginRows(doc, { safeUrl, onTask, load, copy = (text) => navigator.clipboard.writeText(text) }) {
   const h = (tag, className, text) => {
     const el = doc.createElement(tag);
     if (className) el.className = className;
@@ -30,6 +33,8 @@ export function pluginRows(doc, { safeUrl, onTask, load }) {
   /** The open row: its element, its button, the box its details are in and what stops their loading; or null. */
   let open = null;
   let made = 0;
+  /** What a row's meta or Copy button said before "Copied", and the timer that brings it back. */
+  const saying = new WeakMap();
 
   /** Closes the open row and takes its details out of the page. `focus`: its button keeps the keyboard. False when none was open. */
   function close(focus = false) {
@@ -89,6 +94,28 @@ export function pluginRows(doc, { safeUrl, onTask, load }) {
     if (row.meta) main.append(h("span", "plugin-meta muted small", row.meta));
   }
 
+  /**
+   * Copies a row's `copy` (D0076) and says so for a moment in `say`'s place (its meta, or the button's
+   * own words), where a screen reader hears it too.
+   */
+  async function copyRow(row, say) {
+    // Its own words, kept from the first click: a second one while it says "Copied" brings them back still.
+    if (!saying.has(say)) saying.set(say, { words: say.textContent, timer: 0 });
+    const s = saying.get(say);
+    clearTimeout(s.timer);
+    try {
+      await copy(row.copy);
+      say.textContent = "Copied";
+    } catch {
+      say.textContent = "Couldn't copy";
+    }
+    clearTimeout(s.timer);
+    s.timer = setTimeout(() => {
+      say.textContent = s.words;
+      saying.delete(say);
+    }, COPIED_MS);
+  }
+
   /** A row of a plugin's view. */
   function rowEl(plugin, row) {
     if (opens(plugin, row)) {
@@ -106,14 +133,36 @@ export function pluginRows(doc, { safeUrl, onTask, load }) {
     }
     const item = h("li", "plugin-item");
     const url = row.url ? safeUrl(row.url) : null;
-    const main = h(url ? "a" : "div", "row plugin-row");
+    // A row with only text to copy is a button that copies it (D0076).
+    const copies = !url && typeof row.copy === "string" && row.copy !== "";
+    const main = h(url ? "a" : copies ? "button" : "div", "row plugin-row");
     if (url) {
       main.href = url;
       main.target = "_blank";
       main.rel = "noopener noreferrer";
     }
     fill(plugin, main, row);
+    if (copies) {
+      main.type = "button";
+      main.title = "Copy";
+      main.dataset.copy = "";
+      let say = main.querySelector(".plugin-meta");
+      if (!say) {
+        say = h("span", "plugin-meta muted small");
+        main.append(say);
+      }
+      say.setAttribute("aria-live", "polite");
+      main.addEventListener("click", () => void copyRow(row, say));
+    }
     item.append(main);
+    if (url && row.copy) {
+      const button = h("button", "quiet small plugin-ask", "Copy");
+      button.type = "button";
+      button.title = "Copy the link";
+      button.setAttribute("aria-live", "polite");
+      button.addEventListener("click", () => void copyRow(row, button));
+      item.append(button);
+    }
     if (row.task) {
       const ask = h("button", "quiet small plugin-ask", "Ask");
       ask.type = "button";

@@ -86,13 +86,14 @@ const HELLO = `export default {
 `;
 
 describe("loading", () => {
-  test("lists the built-in plugins, which is Calendar alone, off until turned on", async () => {
+  test("lists the built-in plugins, Calendar and Codes, off until turned on", async () => {
     const r = await runner();
     const res = await r.get("/api/plugins");
     expect(res.status).toBe(200);
     const { plugins } = (await res.json()) as { plugins: PluginInfo[] };
     const calendar = plugins.find((p) => p.id === "calendar");
-    expect(plugins.map((p) => p.id)).toEqual(["calendar"]);
+    expect(plugins.map((p) => p.id)).toEqual(["calendar", "codes"]);
+    expect(plugins.find((p) => p.id === "codes")).toMatchObject({ title: "Codes", icon: "mail", builtIn: true, enabled: false, hotkey: "CommandOrControl+Alt+O", view: true, tools: [], error: null });
     expect(calendar).toEqual({
       id: "calendar",
       title: "Calendar",
@@ -324,6 +325,27 @@ describe("GET /api/plugins/:id/view", () => {
     const r2 = await runner({ dir: r1.dir });
     const after = await viewOf(r2, "kept");
     expect(after).toEqual({ view: before.view, at: before.at, loading: false, error: null });
+  });
+
+  test("keep: false keeps the view in memory only: no view.json, an old one removed, none read after a restart (D0076)", async () => {
+    const r1 = await runner();
+    const folder = join(r1.dir, "data", "plugins", "secret");
+    mkdirSync(folder, { recursive: true });
+    // From before the plugin said keep: false.
+    writeFileSync(join(folder, "view.json"), JSON.stringify({ view: { sections: [{ rows: [{ title: "old 111111" }] }] }, at: new Date().toISOString() }));
+    const source = `export default { title: "Secret", keep: false, async view() { return { sections: [{ rows: [{ title: "123456", copy: "123456" }] }] }; } };`;
+    await withPlugin(r1, "secret", source);
+    expect((await viewOf(r1, "secret")).view).toBeNull();
+    await r1.plugins.settled("secret");
+    const view = await viewOf(r1, "secret");
+    expect(view.view?.sections[0]?.rows[0]).toEqual({ title: "123456", copy: "123456" });
+    expect(existsSync(join(folder, "view.json"))).toBe(false);
+    await stopRunner(r1);
+
+    writeFileSync(join(folder, "view.json"), JSON.stringify({ view: { sections: [] }, at: new Date().toISOString() }));
+    const r2 = await runner({ dir: r1.dir });
+    expect((await viewOf(r2, "secret")).view).toBeNull();
+    await r2.plugins.settled("secret");
   });
 
   test("a broken view.json is ignored", async () => {
@@ -821,6 +843,15 @@ describe("cleanView", () => {
     const rows = (v as PluginView).sections[0]!.rows;
     expect(rows.slice(0, urls.length).every((r) => r.url === undefined)).toBe(true);
     expect(rows.at(-1)!.url).toBe("https://cleat.example/a");
+  });
+
+  test("keeps a row's copy whole, and drops one too long or empty rather than cutting it (D0076)", () => {
+    const long = "https://cleat.example/?t=" + "x".repeat(2000);
+    const v = cleanView({ sections: [{ rows: [{ title: "a", copy: "123456" }, { title: "b", copy: long }, { title: "c", copy: "" }, { title: "d", copy: "y".repeat(600) }] }] });
+    expect("error" in v).toBe(false);
+    const rows = (v as PluginView).sections[0]!.rows;
+    expect(rows.map((r) => r.copy)).toEqual(["123456", undefined, undefined, "y".repeat(600)]);
+    expect("error" in cleanView({ sections: [{ rows: [{ title: "e", copy: 5 }] }] })).toBe(true);
   });
 
   test("cuts text, rows and sections to size", () => {

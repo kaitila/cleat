@@ -75,7 +75,7 @@ import {
   sideTab,
   stepSession,
 } from "./dock-state.js";
-import { pluginDeck, SESSIONS } from "./dock-plugins.js";
+import { pluginDeck, POLL_MS, SESSIONS } from "./dock-plugins.js";
 import { toolIcon } from "./tool-icons.js";
 import { workingIndicator } from "./working.js";
 
@@ -472,6 +472,8 @@ function go(next) {
   const before = state;
   state = next;
   if (next !== "open") deck.closed();
+  // Back on the open dock (from the chat, say): the tab shown is looked at again, and kept fresh.
+  else if (before !== "open") deck.opened();
   tellShell(next);
   els.island.dataset.state = next;
   clearTimeout(fromTimer);
@@ -1944,6 +1946,11 @@ setInterval(() => {
   for (const [id, row] of rows) row.time.textContent = relativeTime(sessions.get(id)?.updatedAt ?? "", now);
   deck.tick();
 }, 30_000);
+
+// The plugin tab shown is asked for its view again while the dock is open (D0076).
+setInterval(() => {
+  if (state === "open") deck.poll();
+}, POLL_MS);
 
 // The contract's sizes (docs/protocol.md, "Dock"). The island's box is the window; each state's
 // content has its own size and never changes with the island's shape.

@@ -66,6 +66,7 @@ A plugin of yours, outside the repo, takes the types alone, as `cleat plugin new
 | `tools` | The MCP tools `ctx.tool()` and `ctx.ask()` may call, by full name (`mcp__<server>__<tool>`), at most 50. Nothing else runs for the plugin. |
 | `enabled` | Whether it is on before Settings or the config says either way. Default: on for yours, off for the built-in ones. |
 | `refreshMs` | How long a view is shown before opening the tab works it out again. Default 5 minutes, at least 1000. |
+| `keep` | Whether the last view may be written to disk (`view.json`), so the tab shows it at once after a restart. Default `true`. `false` keeps it in memory only, for a view that holds what must not be stored, such as sign-in codes (D0076). |
 | `view(ctx)` | The tab's content when it opens, and while the find field is empty. |
 | `search` | `{ placeholder?, live?, run(query, ctx, how) }`: a find field at the tab's top. `run` gives a view for the query; `how.submitted` says whether the person pressed Enter (D0069). A plugin with a search and no view is asked `run("")` when its tab opens, so a hint (a `note`) shows there; answer it without calling a tool. |
 | `details(key, ctx)` | What a row with `more` opens to, asked for each time one opens. See "Rows that open". |
@@ -95,6 +96,7 @@ A plugin needs a `view()`, a `search`, or both. One that doesn't load (a syntax 
   - `badges` and `strength`: marks at the right end, before `meta` (see "Marks");
   - `url`: opens in your browser on a click. Only `http:` and `https:`; anything else is dropped;
   - `task`: a prompt. The row then has an **Ask** button that starts a session on it, in the workspace you used last, and grows the dock into the chat on it.
+  - `copy`: text for the clipboard, such as a code (D0076). A row with no `url` or `more` is then a button: a click, or Enter once the arrow keys picked it, copies the text, and its `meta` says "Copied" for a moment. A row with a `url` gets a Copy button beside it, shown under the pointer as Ask is. Kept whole: longer than 2000 characters, it is dropped rather than cut;
   - `more`: the row opens to its details (below).
 - `note`: an optional line under the sections.
 
@@ -278,11 +280,12 @@ Settings → Plugins, **When the pointer enters the notch**: pick what opens whe
 A session that is peeking with news still opens first. A side whose plugin is off or gone opens Sessions, and Settings marks it "(off)". On Linux the dock doesn't see the pointer before it is on the notch, so it goes by the nearest edge.
 
 ## The built-in plugins
-There is one, and it is off until turned on. A plugin only you can use is never built in: keep it beside your config file, out of the repo ([D0061](decisions/D0061-built-in-plugins-for-anyone.md)).
+There are two, and they are off until turned on. A plugin only you can use is never built in: keep it beside your config file, out of the repo ([D0061](decisions/D0061-built-in-plugins-for-anyone.md)).
 
 | Plugin | What it shows | Hotkey |
 |---|---|---|
 | `calendar` | Today as a timeline (D0060), read from the Google Calendar API directly (no Claude, a fraction of a second; D0059). An event expands to its participants and their answers, its place, room and organizer, its description, Join call and Open in Calendar; Ask prepares you for the meeting. The one on now is in the accent, past ones are muted, and declined ones are only an outline. An event over midnight is cut to today, with its real times in words. Refreshed every 2 minutes. Needs `cleat plugin login calendar` once (below). | CommandOrControl+Alt+C |
+| `codes` | The sign-in codes and links of the last 15 minutes from every inbox you connect, newest first ([D0076](decisions/D0076-sign-in-codes.md)): Gmail accounts through the Gmail API, other inboxes over IMAP. A click (or Enter, picked with the arrow keys) copies a code; a link opens in your browser, and its Copy button copies it. A code under 2 minutes old is in the accent, one over 10 is muted. Plain rules find the codes: no model reads your mail. Kept in memory only, never on disk. Refreshed every 15 s while you look at it. Needs `cleat plugin login codes` once per inbox (below). | CommandOrControl+Alt+O |
 
 ### Calendar: signing in to Google
 Calendar calls Google with an OAuth client of your own (Google doesn't let a shared one read calendars without its review). Making one takes a couple of minutes, once:
@@ -294,13 +297,21 @@ Calendar calls Google with an OAuth client of your own (Google doesn't let a sha
 
 Signed out (no `google.json`, or the sign-in revoked or expired) the tab says to run the command again. By default it shows your primary calendar; `"options": { "calendars": ["primary", "team@group.calendar.google.com"] }` shows several (the ids are in Google Calendar's settings for each calendar).
 
+### Codes: connecting inboxes
+Run `cleat plugin login codes` once for each inbox. It asks whether to add a Gmail account (`gmail`), another inbox over IMAP (`imap`), or remove one (`remove`). The inboxes are kept in `<data folder>/plugins/codes/inboxes.json`, readable by you only, and the tab shows them all together.
+
+- **Gmail** works like Calendar's sign-in above, with the **Gmail API** enabled instead (or as well: one OAuth client can do both), and the scope `gmail.readonly`. Google lists it as a restricted scope. Kept **Internal** in a Workspace it needs no review. A personal Gmail with an **External** app in testing mode has to sign in again every 7 days. The command uses the OAuth client Calendar already signed in with, or the one of a Gmail account added before (or `clientId` and `clientSecret` from `plugins.codes.options`), and asks for them only when there is none. Google's account picker shows each time, so pick the account to add.
+- **IMAP** is for any other inbox that takes an app password: iCloud, Fastmail, Yahoo, your own server. Make an app password in the account's security settings. The command guesses the server from the address (`imap.mail.me.com` for iCloud; TLS on port 993, or `host:port`), tries to sign in, and saves the inbox only if that worked. Outlook.com and Microsoft 365 no longer take app passwords over IMAP, so they can't be added this way yet.
+
+It only reads: IMAP looks at INBOX without marking anything read, and Gmail reads the inbox, never spam or trash. An inbox it can't read gets a line under "Couldn't read" with the reason. `"options": { "minutes": 30 }` looks further back (1 to 1440 minutes).
+
 ## In the dock
-The tabs show when at least one plugin is on: Sessions first, then one per plugin, an icon each (the name and hotkey as the tooltip). On a Mac's notch they sit in the notch's band, on its left wing; without one, as a row at the panel's top. A plugin's tab has its title, the find field when it has a search, Refresh when it has a view, the rows, and a status line. In the find field, Down and Up pick a row that opens or links (the keyboard stays in the field, so typing goes on), Enter opens the picked one, and Esc lets it go (D0070). The status line says when the view was worked out, "updating…" while a new one loads, or the last error.
+The tabs show when at least one plugin is on: Sessions first, then one per plugin, an icon each (the name and hotkey as the tooltip). On a Mac's notch they sit in the notch's band, on its left wing; without one, as a row at the panel's top. A plugin's tab has its title, the find field when it has a search, Refresh when it has a view, the rows, and a status line. In the find field, Down and Up pick a row that opens, links or copies (the keyboard stays in the field, so typing goes on), Enter opens or copies the picked one, and Esc lets it go (D0070). The status line says when the view was worked out, "updating…" while a new one loads, or the last error.
 
 Every opening of the dock, by the pointer or a click, starts on Sessions; a click on a tab or a plugin's hotkey shows a plugin's. A plugin's hotkey opens the dock on its tab with the keyboard in its find field. Pressed again on that tab, it closes the dock; from the chat it steps down to the tab. Opened by the key, the dock stays until the pointer has been on it and left, or Esc. Text in the find field holds the dock open, as a reply being typed does.
 
 ## How it runs
-- **Views** are kept, in memory and in `view.json`, so a tab shows its last view at once, after a restart too. Opening the tab works out a new one in the background when the kept one is older than `refreshMs` (or the last try failed, or you press Refresh), and the tab updates when it is done.
+- **Views** are kept, in memory and in `view.json`, so a tab shows its last view at once, after a restart too. A plugin with `keep: false` is kept in memory only, and a `view.json` left from before is removed (D0076). Opening the tab works out a new one in the background when the kept one is older than `refreshMs` (or the last try failed, or you press Refresh), and the tab updates when it is done. While the dock is open on the tab, the page asks again every 10 s, so a view with a short `refreshMs` stays fresh as you look at it.
 - **Timeouts**: a `view()` or a search that takes longer than 90 s is given up, with an error.
 - **Errors**: whatever a plugin throws, or gives back that isn't a view, is shown in its tab ("Failed: …", or "the last update failed" over the last good view) and logged. It never stops the runner or another plugin.
 - **Tests and CI** (`CLEAT_FAKE_AGENT=1`): `ctx.tool` answers `{ fake: true, tool, args }` and `ctx.ask` `{ fake: true, prompt }`, so nothing reaches Claude Code.
