@@ -25,7 +25,7 @@ const NOT_AFTER = /^\s*(?:[$€£¥%]|(?:eur|usd|gbp|sek|kr)\b)/i;
 
 /** Words on a link that signs in. */
 const LINK_WORDS =
-  /\b(?:sign(?:ing)?\s?(?:me\s)?in|log\s?(?:me\s)?in|log\s?on|magic link|verify|confirm|continue|access|open|join|accept|activate|approve)\b|kirjaudu|vahvista|jatka|hyväksy|logga in|bekräfta|anmelden|bestätigen|connexion/i;
+  /\b(?:sign(?:ing)?[\s-]?(?:me\s)?in|log(?:ging)?[\s-]?(?:me\s)?in|login|log[\s-]?on|magic[\s-]?link|verify|confirm|continue|access|open|join|accept|activate|approve)\b|kirjau|vahvist|jatka|hyväksy|logga in|inloggning|bekräfta|anmeld|bestätig|connexion|connecter/i;
 /** A link's address that signs in. */
 const LINK_PATH = /login|log-in|signin|sign-in|sign_in|magic|verify|verification|confirm|auth|token|session|otp|passwordless|callback|activate/i;
 /** A link that is never the sign-in one. */
@@ -142,10 +142,13 @@ export function findCode(subject: string, text: string): { shown: string; copy: 
 /** The sign-in link of a mail, or null. */
 export function findLink(subject: string, text: string, html: string): { url: string; label: string } | null {
   if (!ABOUT.test(subject) && !ABOUT.test(text) && !ABOUT.test(htmlText(html))) return null;
-  // A text mail's link has no words of its own: the words on its line stand for them.
-  const links = html
-    ? htmlLinks(html)
-    : text.split(/\r?\n/).flatMap((line) => [...line.matchAll(URLS)].map((m) => ({ url: m[0], label: line.replace(URLS, " ").replace(/\s+/g, " ").trim() })));
+  // A bare address has no words of its own: the words on its line stand for them. HTML mail can have
+  // them too, written as text without an <a> ("Your sign-in link is https://…").
+  const anchors = html ? htmlLinks(html) : [];
+  const bare = [text, html ? htmlText(html) : ""].flatMap((body) =>
+    body.split(/\r?\n/).flatMap((line) => [...line.matchAll(URLS)].map((m) => ({ url: m[0].replace(/[.,;:!?]+$/, ""), label: line.replace(URLS, " ").replace(/\s+/g, " ").trim() }))),
+  );
+  const links = [...anchors, ...bare.filter((b) => !anchors.some((a) => a.url === b.url))];
   let best: { url: string; label: string; score: number } | null = null;
   for (const { url, label } of links) {
     if (!isWeb(url) || NOT_LINK.test(label) || NOT_LINK.test(url)) continue;
