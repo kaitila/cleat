@@ -281,6 +281,17 @@ export interface AgentStatus { agent: AgentKind; installed: boolean; version: st
 /** GET /api/agents: both agents, Claude Code first, and when they were checked (answers are kept 30 seconds). */
 export interface AgentsResponse { agents: AgentStatus[]; checkedAt: string }
 
+// ---------- The first-run window (D0079) ----------
+
+/**
+ * GET /api/welcome: whether the config is new (`firstRun`: written by the runner or `cleat setup --yes`
+ * and not yet finished in the welcome window), whether the default `agent` is installed and logged in,
+ * and so whether the shell opens the window (`open`: either of the two). `suggestions`: folders under
+ * `home` that look like projects and are not workspaces yet, newest first. POST /api/welcome/done
+ * (body `{}`) takes the first run's mark away and answers the same, with `firstRun` false.
+ */
+export interface WelcomeResponse { firstRun: boolean; agent: AgentKind; loggedIn: boolean; open: boolean; home: string; suggestions: string[] }
+
 // ---------- Sign-ins (D0077) ----------
 
 /** What a sign-in is for: an agent's own login (Claude Code's `auth login`, `codex login`), or a plugin's login(). */

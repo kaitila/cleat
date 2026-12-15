@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <script src="/assets/theme.js"></script>
+  <title>Welcome to Cleat</title>
+  <link rel="preload" href="/assets/fonts/geist-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="icon" href="/assets/mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/assets/base.css">
+  <link rel="stylesheet" href="/assets/settings.css">
+  <link rel="stylesheet" href="/assets/welcome.css">
+  <script type="module" src="/assets/welcome.js"></script>
+</head>
+<!-- The first-run window (welcome.js, D0079): what `cleat setup` asks on a terminal, in the app. Each
+     step saves as it is changed, as Settings does; Done takes the first run's mark away. -->
+<body class="backdrop">
+  <main class="settings welcome" aria-busy="true">
+    <header class="head">
+      <h1 class="title">Welcome to Cleat</h1>
+      <span id="status" class="status small" role="status" aria-live="polite"></span>
+    </header>
+    <p class="muted intro">A few things to set, and you're ready. Everything here can be changed later in Settings.</p>
+    <p id="load-error" class="load-error small" role="alert" hidden></p>
+
+    <section class="section" aria-labelledby="h-login">
+      <h2 id="h-login" class="label">1 · Log in</h2>
+      <div class="card glass">
+        <div class="setting setup-line" id="login-step" data-tone="unknown">
+          <span class="setting-text">
+            <span class="strong" id="agent-name">Claude Code</span>
+            <span class="muted small" id="agent-detail">Checking…</span>
+          </span>
+          <span class="setup-end">
+            <button id="agent-login" class="small" type="button" hidden>Log in</button>
+            <span class="dot" aria-hidden="true"></span>
+          </span>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" aria-labelledby="h-workspaces">
+      <h2 id="h-workspaces" class="label">2 · Workspaces</h2>
+      <div class="card glass" data-field="workspaces">
+        <p class="muted small card-note">The folders sessions can run in. The first one on is the pop-up's default.</p>
+        <ul id="folders" class="folders" aria-labelledby="h-workspaces"></ul>
+        <p id="folders-empty" class="empty muted small" hidden>No projects found in your home folder: add one below.</p>
+        <form id="add-folder" class="add-folder">
+          <button id="pick-folder" class="small" type="button" hidden>Choose a folder…</button>
+          <input id="folder-path" class="input mono" type="text" placeholder="~/code/project" aria-label="Folder path" spellcheck="false" autocomplete="off">
+          <button class="small" type="submit">Add</button>
+        </form>
+      </div>
+      <p class="field-error small" data-error-for="workspaces" hidden></p>
+    </section>
+
+    <section class="section" aria-labelledby="h-shortcuts">
+      <h2 id="h-shortcuts" class="label">3 · Hotkeys</h2>
+      <div class="card glass">
+        <p id="shell-missing" class="muted small card-note" hidden>Start the desktop app to change the hotkeys.</p>
+        <div class="setting">
+          <span class="strong" id="hotkey-name">New task</span>
+          <button class="shortcut quiet" type="button" title="Click, then press the new keys" data-shortcut="hotkey" data-field="shell.hotkey" aria-labelledby="hotkey-name hotkey-keys"><span class="keycaps" id="hotkey-keys"></span></button>
+        </div>
+        <p class="field-error small" data-error-for="shell.hotkey" hidden></p>
+        <div class="setting">
+          <span class="strong" id="snip-name">Snip</span>
+          <button class="shortcut quiet" type="button" title="Click, then press the new keys" data-shortcut="snipHotkey" data-field="shell.snipHotkey" aria-labelledby="snip-name snip-keys"><span class="keycaps" id="snip-keys"></span></button>
+        </div>
+        <p class="field-error small" data-error-for="shell.snipHotkey" hidden></p>
+        <div class="setting">
+          <span class="strong" id="chat-name">Chat</span>
+          <button class="shortcut quiet" type="button" title="Click, then press the new keys" data-shortcut="chatHotkey" data-field="shell.chatHotkey" aria-labelledby="chat-name chat-keys"><span class="keycaps" id="chat-keys"></span></button>
+        </div>
+        <p class="field-error small" data-error-for="shell.chatHotkey" hidden></p>
+      </div>
+    </section>
+
+    <section class="section" aria-labelledby="h-plugins">
+      <h2 id="h-plugins" class="label">4 · Plugins</h2>
+      <div class="card glass">
+        <p class="muted small card-note">Tabs in the dock. Turn on the ones you want; Connect signs one in.</p>
+        <div id="plugins" class="plugins" aria-labelledby="h-plugins"></div>
+      </div>
+    </section>
+
+    <footer class="welcome-foot">
+      <a class="small" href="/settings" target="_blank">All settings</a>
+      <button id="done" class="primary" type="button">Done</button>
+    </footer>
+    <p id="done-note" class="muted small done-note" role="status" hidden>All set. You can close this window.</p>
+  </main>
+
+  <!-- The sign-in dialog (login-dialog.js, D0077), as in Settings. -->
+  <dialog id="login" class="login glass-float" aria-labelledby="login-title" aria-describedby="login-status">
+    <div class="login-body">
+      <h2 id="login-title" class="strong login-title"></h2>
+      <p id="login-status" class="small login-status" role="status" aria-live="polite"></p>
+      <ol class="small mono muted login-lines" aria-label="Steps" hidden></ol>
+      <p class="small login-link" hidden>The sign-in page: <a target="_blank" rel="noopener noreferrer"></a></p>
+      <form id="login-question" class="login-question" hidden>
+        <label class="small login-question-text" for="login-answer"></label>
+        <input id="login-answer" class="input login-answer" type="text" spellcheck="false" autocomplete="off">
+        <div class="login-choices" role="radiogroup" aria-labelledby="login-answer" hidden></div>
+      </form>
+      <form id="login-code-form" class="login-code" hidden>
+        <label class="small" for="login-code">Paste the code the page shows</label>
+        <input id="login-code" class="input mono" type="text" spellcheck="false" autocomplete="off">
+      </form>
+      <p class="field-error small login-error" role="alert" hidden></p>
+      <div class="login-actions">
+        <button class="small login-close" type="button">Cancel</button>
+        <button class="primary small login-continue" type="submit" form="login-question" hidden>Continue</button>
+        <button class="primary small login-send" type="submit" form="login-code-form" hidden>Send code</button>
+      </div>
+    </div>
+  </dialog>
+
+  <template id="folder-row">
+    <li class="folder">
+      <label class="setting">
+        <span class="setting-text">
+          <span class="strong folder-name"></span>
+          <span class="muted small mono folder-path"></span>
+        </span>
+        <input class="switch" type="checkbox" role="switch">
+      </label>
+    </li>
+  </template>
+</body>
+</html>
