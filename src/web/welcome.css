@@ -1,0 +1,19 @@
+/* The welcome page (welcome.js, D0079): the settings page's column and cards (settings.css) as four
+   numbered steps, then Done. Layout only: every colour, size, radius and border is a token or a
+   component of base.css (docs/design.md). */
+.intro { margin: calc(var(--space-3) * -1) 0 0; padding-inline: var(--space-1); }
+.card-note { margin: 0; padding: var(--space-3) var(--space-4) 0; }
+.card-note[hidden] + .setting { border-top: 0; }
+
+/* The folders: one switch each, the list scrolling past a dozen rows. */
+.folders { margin: 0; padding: 0; list-style: none; max-height: calc(var(--control) * 12); overflow-y: auto; }
+.folder + .folder { border-top: var(--hairline) solid var(--line); }
+.folder .setting { cursor: pointer; }
+.folder-name, .folder-path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.add-folder { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-3) var(--space-4); border-top: var(--hairline) solid var(--line); }
+.add-folder .input { flex: 1; min-width: 0; height: var(--control); }
+.add-folder > button { flex: none; }
+
+.welcome-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding-inline: var(--space-1); }
+.welcome-foot a { color: var(--accent); }
+.done-note { margin: 0; padding-inline: var(--space-1); text-align: right; }

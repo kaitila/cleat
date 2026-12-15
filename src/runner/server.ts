@@ -1,5 +1,6 @@
 // The runner's HTTP and WebSocket server. Routes are added in handle().
 import { existsSync } from "node:fs";
+import { homedir } from "node:os";
 import { join, normalize } from "node:path";
 import {
   AGENTS,
@@ -30,6 +31,7 @@ import {
   type SessionsResponse,
   type Settings,
   type SettingsErrorResponse,
+  type WelcomeResponse,
   type WorkspacesResponse,
 } from "../shared/protocol";
 import { driverFor, type AgentDriver } from "./agent";
@@ -48,6 +50,7 @@ import { NO_APPROVAL, Sessions, busy } from "./sessions";
 import { settingsOf, validateSettings, writePluginSetting, writeSettings } from "./settings";
 import { Store } from "./store";
 import { Sync, noThreads, noTranscripts, type SyncOptions } from "./sync";
+import { clearFirstRun, isFirstRun, suggestWorkspaces, welcomeOf } from "./welcome";
 
 export const VERSION = "0.1.0";
 const WEB_DIR = join(import.meta.dir, "..", "web");
@@ -110,6 +113,8 @@ interface App {
   agentStatus: AgentStatusSource;
   /** The sign-ins the runner runs (logins.ts, D0077). */
   logins: Logins;
+  /** Where GET /api/welcome looks for folders to suggest (D0079): the home folder, a temporary one in tests. */
+  welcomeHome: string;
   /** The port the server listens on (config.port may be 0 in tests). */
   port(): number;
   send(message: ServerMessage): void;
@@ -420,6 +425,12 @@ async function loginAction(req: Request, app: App, id: string, action: string): 
   return "error" in result ? fail(result.status, result.error) : json({ login: result } satisfies LoginResponse);
 }
 
+/** GET /api/welcome, and what POST /api/welcome/done answers after taking the first run's mark away (D0079). */
+async function welcome(app: App): Promise<WelcomeResponse> {
+  const agents = await app.agentStatus().catch(() => null);
+  return welcomeOf(isFirstRun(app.config.dataDir), app.config.agent, agents, suggestWorkspaces(app.welcomeHome), app.config.workspaces.map((w) => w.path), app.welcomeHome);
+}
+
 async function handle(req: Request, app: App): Promise<Response> {
   const url = new URL(req.url);
   const path = url.pathname;
@@ -433,6 +444,11 @@ async function handle(req: Request, app: App): Promise<Response> {
     if (path === "/api/clipboard") return postClipboard(req, app);
     if (path === "/api/images") return postImage(req, app);
     if (path === "/api/logins") return startLogin(req, app);
+    if (path === "/api/welcome/done") {
+      if (!(await body(req))) return fail(400, "the body must be a JSON object");
+      clearFirstRun(app.config.dataDir);
+      return json((await welcome(app)) satisfies WelcomeResponse);
+    }
     const login = /^\/api\/logins\/([0-9a-f-]{36})\/(answer|code|cancel)$/.exec(path);
     if (login) return loginAction(req, app, login[1]!, login[2]!);
     if (path === "/api/plugins/reload") {
@@ -461,6 +477,7 @@ async function handle(req: Request, app: App): Promise<Response> {
     if (path === "/api/settings") return json(settingsOf(app.config.settings, app.port()) satisfies Settings);
     if (path === "/api/platform") return json(app.shell.response() satisfies PlatformResponse);
     if (path === "/api/agents") return json((await app.agentStatus()) satisfies AgentsResponse);
+    if (path === "/api/welcome") return json((await welcome(app)) satisfies WelcomeResponse);
     if (path === "/api/sessions") return listSessions(app, url);
     if (path === "/api/plugins") return json({ plugins: app.plugins.list() } satisfies PluginsResponse);
     const loginGet = /^\/api\/logins\/([0-9a-f-]{36})$/.exec(path);
@@ -500,6 +517,7 @@ async function handle(req: Request, app: App): Promise<Response> {
     if (path === "/prompt") return page("prompt.html");
     if (path === "/dock") return page("dock.html");
     if (path === "/settings") return page("settings.html");
+    if (path === "/welcome") return page("welcome.html");
     if (path.startsWith("/assets/")) {
       const rel = normalize(path.slice("/assets/".length));
       if (rel.startsWith("..") || rel.startsWith("/")) return fail(404, "not found");
@@ -520,6 +538,7 @@ const SHELL_TOPIC = "shell";
  * CI has no /mnt/c and no transcripts). With the fake agent there are no transcripts to read, Claude Code's or Codex's.
  * `ops` replaces what renames, forks and deletes transcripts (manage.ts): with the fake agent, nothing does.
  * `logins.agent` replaces the agents' login commands (with the fake agent: login-fake.ts, which signs nothing in).
+ * `welcomeHome` is where the welcome page's suggested folders are looked for (D0079).
  */
 export function startServer(
   config: Config,
@@ -530,6 +549,7 @@ export function startServer(
   agentStatus: AgentStatusSource = config.fakeAgent ? fakeStatus() : machineStatus(),
   plugins: { agent?: PluginAgent; builtInDir?: string } = {},
   logins: { agent?: (agent: AgentKind) => AgentLogin | null; timeoutMs?: number } = {},
+  welcomeHome: string = homedir(),
 ): Runner {
   const store = new Store(config.dataDir);
   const send = (message: ServerMessage) => void server.publish(TOPIC, JSON.stringify(message));
@@ -565,7 +585,7 @@ export function startServer(
     },
     ...(logins.timeoutMs !== undefined ? { timeoutMs: logins.timeoutMs } : {}),
   });
-  const app: App = { config, store, sessions, sync: transcriptSync, manage, clipboard: new Clipboard(mounts), notifications, build: buildId(config.buildId), mounts, shell, plugins: pluginSet, agentStatus, logins: loginSet, port: () => server.port ?? config.port, send, sendShell };
+  const app: App = { config, store, sessions, sync: transcriptSync, manage, clipboard: new Clipboard(mounts), notifications, build: buildId(config.buildId), mounts, shell, plugins: pluginSet, agentStatus, logins: loginSet, welcomeHome, port: () => server.port ?? config.port, send, sendShell };
   const server = Bun.serve<SocketData>({
     hostname: HOST,
     port: config.port,

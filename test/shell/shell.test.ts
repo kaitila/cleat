@@ -14,6 +14,7 @@ import type { SelfTestResult } from "../../shell/src/result";
 import { DEFAULT_SETTINGS, dropLegacy, hasLegacy, loadSettings, parseSettings, PID_FILE, SETTINGS_FILE, withoutLegacy, withWsl } from "../../shell/src/settings";
 import { parseWsl, RUNNER_START_MS, runnerCommand } from "../../shell/src/wsl";
 import { acceptedFit, fittedHeight, POPUP_FIT, POPUP_MAX_HEIGHT, POPUP_MIN_HEIGHT, POPUP_PRELOAD, POPUP_WIDTH } from "../../shell/src/popup";
+import { acceptedPick, runnerPath, WELCOME_PICK, WELCOME_PRELOAD, welcomeUrl, welcomeWanted } from "../../shell/src/welcome";
 import { shellRunning } from "../../src/cli/up";
 import { buildShell, BUNDLE, isCurrent, isInstalled, pidFile, runnerLocation, wantedElectron, writeRunnerLocation } from "../../src/shell/install";
 import { REPO } from "../../src/shell/paths";
@@ -38,7 +39,7 @@ describe("bundle", () => {
   test("the dock's preload is its own small file beside it, and exposes setState, onChat, onChatKey, onPlugin and onAway and nothing else", async () => {
     const out = join(dir, "bundle-preload");
     await buildShell(out);
-    expect(readdirSync(out).sort()).toEqual([DOCK_PRELOAD, SNIP_PRELOAD, POPUP_PRELOAD, BUNDLE].sort());
+    expect(readdirSync(out).sort()).toEqual([DOCK_PRELOAD, SNIP_PRELOAD, POPUP_PRELOAD, WELCOME_PRELOAD, BUNDLE].sort());
     const code = readFileSync(join(out, DOCK_PRELOAD), "utf8");
     expect(code).toContain('require("electron")');
     expect(code).not.toMatch(/^\s*(import|export)\s/m);
@@ -99,6 +100,51 @@ describe("bundle", () => {
     expect(src.match(/ipcRenderer\.\w+\([^)]*\)/g)).toEqual(["ipcRenderer.send(POPUP_FIT, height)"]);
   });
 
+  test("the welcome window's preload is its own small file, and exposes pickFolder and nothing else (D0079)", async () => {
+    const out = join(dir, "bundle-welcome-preload");
+    await buildShell(out);
+    const code = readFileSync(join(out, WELCOME_PRELOAD), "utf8");
+    expect(code.match(/require\("[^"]+"\)/g)).toEqual(['require("electron")']);
+    expect(code).not.toMatch(/^\s*(import|export)\s/m);
+    expect(code).toContain(WELCOME_PICK);
+    expect(code.length).toBeLessThan(5_000);
+
+    const src = readFileSync(join(REPO, "shell", "src", "welcome-preload.ts"), "utf8");
+    expect(src.match(/exposeInMainWorld\(/g)).toHaveLength(1);
+    expect(src).toContain('contextBridge.exposeInMainWorld("cleatWelcome", {');
+    const bridge = src.slice(src.indexOf("exposeInMainWorld"));
+    expect([...bridge.matchAll(/^  (\w+):/gm)].map((m) => m[1])).toEqual(["pickFolder"]);
+    // One call, and the page hands nothing over: the dialog is the shell's.
+    expect(src.match(/ipcRenderer\.\w+\([^)]*\)/g)).toEqual(["ipcRenderer.invoke(WELCOME_PICK)"]);
+  });
+
+  test("the welcome window: its page, when it opens, and only its own page may pick a folder (D0079)", () => {
+    const runner = "http://127.0.0.1:4777";
+    expect(welcomeUrl(runner)).toBe(`${runner}/welcome`);
+    expect(welcomeWanted({ open: true, firstRun: true })).toBe(true);
+    expect(welcomeWanted({ open: false, firstRun: true })).toBe(false);
+    expect(welcomeWanted({ open: "true" })).toBe(false);
+    expect(welcomeWanted(null)).toBe(false);
+    expect(acceptedPick({ fromWelcome: true, mainFrame: true, url: `${runner}/welcome` }, runner)).toBe(true);
+    expect(acceptedPick({ fromWelcome: false, mainFrame: true, url: `${runner}/welcome` }, runner)).toBe(false);
+    expect(acceptedPick({ fromWelcome: true, mainFrame: false, url: `${runner}/welcome` }, runner)).toBe(false);
+    expect(acceptedPick({ fromWelcome: true, mainFrame: true, url: "https://example.com/" }, runner)).toBe(false);
+    const main = readFileSync(join(REPO, "shell", "src", "main.ts"), "utf8");
+    // Asked once per start, never in the self-test.
+    expect(main).toContain("if (welcomeAsked || args.selfTest) return;");
+  });
+
+  test("a picked folder as the runner sees it: as it is on macOS and Linux; /mnt or the distribution's own path from Windows", () => {
+    expect(runnerPath("macos", "/Users/me/code")).toEqual({ path: "/Users/me/code" });
+    expect(runnerPath("linux", "/home/me/code")).toEqual({ path: "/home/me/code" });
+    expect(runnerPath("windows", String.raw`C:\Users\me\code`, "Ubuntu")).toEqual({ path: "/mnt/c/Users/me/code" });
+    expect(runnerPath("windows", "D:\\", "Ubuntu")).toEqual({ path: "/mnt/d" });
+    expect(runnerPath("windows", String.raw`\\wsl.localhost\Ubuntu\home\me\code`, "Ubuntu")).toEqual({ path: "/home/me/code" });
+    expect(runnerPath("windows", String.raw`\\wsl$\ubuntu\home\me`, "Ubuntu")).toEqual({ path: "/home/me" });
+    expect(runnerPath("windows", String.raw`\\wsl.localhost\Debian\home\me`, "Ubuntu")).toMatchObject({ error: expect.stringContaining("another WSL distribution") });
+    expect(runnerPath("windows", String.raw`\\server\share\x`, "Ubuntu")).toMatchObject({ error: expect.stringContaining("can't reach") });
+  });
+
   test("the pop-up opens small and grows with its task, within its range, and only its own page may ask (D0056)", () => {
     expect(POPUP_WIDTH).toBe(520);
     expect(POPUP_MIN_HEIGHT).toBeLessThan(POPUP_MAX_HEIGHT);
@@ -132,6 +178,9 @@ describe("bundle", () => {
     // Nor without the pop-up's (D0056).
     expect(isInstalled(paths)).toBe(false);
     writeFileSync(join(app, POPUP_PRELOAD), "");
+    // Nor without the welcome window's (D0079).
+    expect(isInstalled(paths)).toBe(false);
+    writeFileSync(join(app, WELCOME_PRELOAD), "");
     expect(isInstalled(paths)).toBe(true);
   });
 
@@ -198,23 +247,24 @@ describe("bundle", () => {
     expect(wantedElectron()).toBe(root.devDependencies.electron);
   });
 
-  test("only main.ts and the preloads import electron, and the windows are sandboxed without Node; only the dock, the snip and the pop-up have a preload", () => {
+  test("only main.ts and the preloads import electron, and the windows are sandboxed without Node; only the dock, the snip, the pop-up and the welcome window have a preload", () => {
     const src = join(REPO, "shell", "src");
     for (const name of readdirSync(src)) {
       const imports = /from "electron"|require\("electron"\)/.test(readFileSync(join(src, name), "utf8"));
-      expect(`${name}: ${imports}`).toBe(`${name}: ${["main.ts", "dock-preload.ts", "snip-preload.ts", "popup-preload.ts"].includes(name)}`);
+      expect(`${name}: ${imports}`).toBe(`${name}: ${["main.ts", "dock-preload.ts", "snip-preload.ts", "popup-preload.ts", "welcome-preload.ts"].includes(name)}`);
     }
     const main = readFileSync(join(src, "main.ts"), "utf8");
     expect(main).toContain("sandbox: true, contextIsolation: true, nodeIntegration: false");
-    expect(main.match(/new BrowserWindow\(/g)).toHaveLength(6);
+    expect(main.match(/new BrowserWindow\(/g)).toHaveLength(7);
     // The chat, the Settings window and the dock's keyboard sink (a Mac's, it loads nothing): no preload.
     // The dock, the snip overlays and the pop-up: the same preferences, plus their preload.
     expect(main.match(/webPreferences: WEB_PREFERENCES/g)).toHaveLength(3);
-    expect(main.match(/webPreferences:/g)).toHaveLength(6);
+    expect(main.match(/webPreferences:/g)).toHaveLength(7);
     expect(main).toContain("webPreferences: { ...WEB_PREFERENCES, preload: join(app.getAppPath(), DOCK_PRELOAD) }");
     expect(main).toContain("webPreferences: { ...WEB_PREFERENCES, backgroundThrottling: false, preload: join(app.getAppPath(), SNIP_PRELOAD) }");
     expect(main).toContain("webPreferences: { ...WEB_PREFERENCES, preload: join(app.getAppPath(), POPUP_PRELOAD) }");
-    expect(main.match(/preload\s*:/g)).toHaveLength(3);
+    expect(main).toContain("webPreferences: { ...WEB_PREFERENCES, preload: join(app.getAppPath(), WELCOME_PRELOAD) }");
+    expect(main.match(/preload\s*:/g)).toHaveLength(4);
     expect(main).not.toMatch(/nodeIntegration: true|sandbox: false|contextIsolation: false|webSecurity: false/);
   });
 });
@@ -786,8 +836,8 @@ describe("the dock", () => {
 
   test("main.ts: one listener on the dock's channel, and it takes a state only through the validation", () => {
     const main = readFileSync(join(REPO, "shell", "src", "main.ts"), "utf8");
-    // The dock's one channel, and the snip's three (see "the snip" for those).
-    expect(main.match(/ipcMain\.\w+\([^)]*\)/g)).toEqual(["ipcMain.on(POPUP_FIT, onPopupFit)", "ipcMain.handle(SNIP_CAPTURE, onSnipCapture)", "ipcMain.handle(SNIP_CROP, onSnipCrop)", "ipcMain.on(SNIP_CLOSE, onSnipClose)", "ipcMain.on(DOCK_CHANNEL, onDockState)"]);
+    // The dock's one channel, the pop-up's, the snip's three (see "the snip" for those) and the welcome window's (D0079).
+    expect(main.match(/ipcMain\.\w+\([^)]*\)/g)).toEqual(["ipcMain.on(POPUP_FIT, onPopupFit)", "ipcMain.handle(SNIP_CAPTURE, onSnipCapture)", "ipcMain.handle(SNIP_CROP, onSnipCrop)", "ipcMain.on(SNIP_CLOSE, onSnipClose)", "ipcMain.handle(WELCOME_PICK, onWelcomePick)", "ipcMain.on(DOCK_CHANNEL, onDockState)"]);
     expect(main).toContain("ipcMain.on(DOCK_CHANNEL, onDockState);");
     const handler = main.slice(main.indexOf("function onDockState("), main.indexOf("/** Listens for the page's setState"));
     expect(handler).toContain("event.sender === dock.webContents");

@@ -1,0 +1,22 @@
+# D0079: After the install line, setup is finished in the app's own window
+
+Date: 2026-12-15. Status: active. Foreman task T-0029. Builds on D0077 (sign-ins in the runner), D0030 (`cleat setup`) and D0047 (the install line); replaces the terminal part of D0074.
+
+## Context
+The install line (`curl … | sh`) ran `cleat setup` on the terminal: requirements, workspaces, hotkeys, permissions, start at login, each a terminal prompt. For a tray app that was the wrong place: the terminal is where the person was least likely to be afterwards (on Windows it is WSL's), the folder list was a long multiselect of paths, a hotkey had to be typed as an Electron accelerator, and the terminal needed the tty-device workaround of D0074. Since D0077 every sign-in runs in the runner and is followed from a page, so the terminal is no longer needed for any step.
+
+## Decision
+- **The install line runs `cleat setup --yes`.** It installs and starts everything with defaults and asks nothing. `cleat setup` in a terminal (or with its flags, for scripts) still asks every question as before.
+- **A new config leaves a mark**, `<dataDir>/first-run` (`src/runner/welcome.ts`): written by `cleat setup --yes` when there was no config before, and by the runner when it writes the default config itself (`loadConfig`). `cleat setup` without `--yes` takes it away: the person answered on the terminal. `--yes` over a config that is there leaves it as it is, so running the install line again to update opens nothing.
+- **`GET /api/welcome`** says whether the window should open: `open` is `firstRun` (the mark is there) or the default agent not installed and logged in (`GET /api/agents`' answer). It also gives the folders to suggest (the same scan `cleat setup` uses, moved to `welcome.ts`) and the home folder. **`POST /api/welcome/done`** takes the mark away.
+- **The shell opens the welcome window** (`/welcome`, 640 × 720) when it first reaches the runner after it starts, once per start, never in the self-test, if `open` says so. A shell whose runner is older (404) opens nothing. While the agent isn't logged in the window comes back at each start, as nothing works until it is.
+- **The page** (`src/web/welcome.html`, `welcome.js`, its logic in `welcome-model.js`) is four numbered steps on the settings page's cards, each saved the moment it changes, as Settings saves: 1. log in to the default agent (the sign-in dialog of D0077); 2. workspaces: the suggested folders as switches, Choose a folder… (the OS's dialog, through the window's preload) and a path field; 3. the three hotkeys, recorded as in Settings; 4. the plugins, with their switches and Connect, as in Settings. Done takes the mark away and closes the window (in a browser tab it says it can be closed). A link opens all of Settings.
+- **The folder picker is the shell's**: `welcome-preload.ts` exposes one function, `window.cleatWelcome.pickFolder()`, answered only for the welcome window's own main frame on the runner's origin. It runs `dialog.showOpenDialog` and turns the answer into the runner's path (`runnerPath`): as it is on macOS and Linux; on Windows `C:\code` is `/mnt/c/code` and `\\wsl.localhost\<distro>\home\me` (or `\\wsl$\…`) is `/home/me` for the runner's own distribution, and anything else is refused with why. Without the shell (a browser) the button is hidden and the path field stays.
+- **Setup's last lines** say where to finish: "The Cleat window that opened walks you through the rest", or, with no shell on this machine, the runner's `/welcome` address.
+
+## Why not
+- **Keep the terminal prompts in the install line**: the reasons above, and on macOS the tty device of D0074 was a workaround for asking there at all.
+- **A wizard of pages with Next and Back**: every step is optional and already saves as it changes; one page of four short sections is calmer and lets the person skip what they don't care about.
+- **Decide in the shell whether to open it** (a file of the shell's): the shell would have to know whether the agent is logged in, which only the runner checks, and on windows-wsl the config lives in WSL.
+- **The mark in the config file** (`"welcomed": false`): the config is the person's file and the contract of `PUT /api/settings`; a flag of the app's own state there would be sent and validated with every save.
+- **`<input type="file" webkitdirectory>` as the picker**: a page gets no path from it, and on windows-wsl the runner needs a WSL path anyway.

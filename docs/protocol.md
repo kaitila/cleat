@@ -9,6 +9,7 @@ The runner is one bun process on `127.0.0.1:4777` (`port` in the config file). I
 | `/prompt` | Pop-up prompt: workspace picker and task box, where pasted text and pictures go in at the caret ([D0056](decisions/D0056-pop-up-paste-at-the-caret.md)). |
 | `/dock` | The dock: a pill, a peek and an open view of the sessions, with a tab per plugin that is on. See "Dock" and "Plugins". |
 | `/settings` | The settings page: every setting of `GET /api/settings`, saved with `PUT /api/settings`. See "Settings". |
+| `/welcome` | The first-run window: log in, workspaces, hotkeys and plugins, each saved as it changes, then Done. See "First run". |
 | `/assets/<file>` | Files from `src/web/`. `/assets/snip.html` is the snip overlay: it starts a session (`POST /api/sessions`), or with ⌘K (Ctrl+K off a Mac) replies to one that exists (`GET /api/sessions`, then `POST /api/sessions/:id/messages` with `imagePath`), offering first the session in the dock's `cleat.dock.session` and setting it to the one replied to ([D0072](decisions/D0072-snip-reply-target.md)). |
 
 Pages are plain HTML, CSS and JavaScript modules served from `src/web/` with no build step.
@@ -40,6 +41,8 @@ JSON in, JSON out. Errors are `{ "error": "<text>" }` with a 4xx or 5xx status.
 | `PUT /api/settings` | `SettingsRequest` | 200 the stored `Settings`, after the file is written and the change is in effect. 400 `SettingsErrorResponse` `{ error, field }` naming the first bad field as a dotted path (`"theme"`, `"workspaces.1.path"`, `""` for the body itself); the file is untouched. See "Settings". |
 | `GET /api/platform` | | `PlatformResponse`: the layout, the runner, and the shell as it last reported. See "Platform". |
 | `GET /api/agents` | | `AgentsResponse`: each agent as `cleat doctor` checks it, Claude Code first: `installed` (its version), `loggedIn`, a `detail` line and a `fix` (empty when it can run). The runner asks `claude --version`, `claude auth status`, and the Codex binary the SDK runs (`--version`, `login status`), at most once every 30 seconds. With the fake agent no command runs and both are ready. The settings page shows it beside the agent choice. |
+| `GET /api/welcome` | | `WelcomeResponse`: whether the config is new, whether the default agent is logged in, so whether the shell opens the welcome window, and the folders to suggest. See "First run". |
+| `POST /api/welcome/done` | `{}` | 200 `WelcomeResponse` with `firstRun` false: the first run's mark is taken away. 400 for a body that isn't a JSON object. |
 | `PUT /api/platform/shell` | `ShellReport` | 200 `PlatformResponse`. Sent by the shell. 400 naming the first bad field. See "Platform". |
 | `POST /api/platform/open-screen-recording` | `{}` | 202 `SentResponse` `{ sent: true }`: the shell is asked to open System Settings at Screen Recording. 409 `NO_MAC_SHELL` when no shell on macOS is connected. See "Platform". |
 | `POST /api/logins` | `LoginRequest` `{ agent }` or `{ plugin }` | 201 `LoginResponse` `{ login }`: a sign-in started (see "Sign-ins"); 200 with the one already running for that agent or plugin. 400 without exactly one of the two or for an unknown agent, 404 for an unknown plugin, 409 for a plugin with no `login()` or an agent that isn't installed. |
@@ -216,6 +219,13 @@ Every sign-in runs in the runner, so none needs a terminal ([D0077](decisions/D0
 - Once one ends `done`, the agents' status is asked again (`GET /api/agents` answers the fresh one), or the plugin list is sent again (with `signedIn`) and its view worked out again.
 - **The settings page**: Log in beside an installed agent (Log in again once ready), Connect beside a plugin with a login. Each opens a dialog that shows the steps, opens the sign-in page once (`window.open`, which the shell hands to the browser) with a link for again, the question (a field, a hidden field, or radio choices), a box for the code, how it ended, and Cancel (Esc too).
 - With the fake agent (`CLEAT_FAKE_AGENT`), an agent's login is `src/runner/login-fake.ts`: it prints Claude Code's lines, takes any code but `bad`, and signs nothing in.
+
+## First run
+After the install line, setup is finished in the app ([D0079](decisions/D0079-first-run-window.md), `src/runner/welcome.ts`).
+- **The mark.** `<dataDir>/first-run` is there while the config is new: written by `cleat setup --yes` when there was no config, and by the runner when it writes the default config; taken away by `POST /api/welcome/done` and by `cleat setup` answered on a terminal or with flags.
+- **`WelcomeResponse`**: `{ firstRun, agent, loggedIn, open, home, suggestions }`. `agent` is the config's default agent; `loggedIn` is its `GET /api/agents` line's `installed && loggedIn` (true when there is none); `open` is `firstRun || !loggedIn`. `suggestions` are folders under `home`, one or two levels down, with a `.git` or a `CLAUDE.md`, newest first, at most 12, less those that are workspaces.
+- **The shell** asks `GET /api/welcome` once per start, when its socket first opens, and opens the welcome window on `/welcome` when `open` is true (never in its self-test). The window's preload gives the page `window.cleatWelcome.pickFolder()`: the OS's folder dialog, answering `{ path }` as the runner sees it (on Windows, `/mnt/<drive>/…` or the runner's WSL distribution's own path), `{ error }`, or null when closed.
+- **The page** saves workspaces and hotkeys with `PUT /api/settings` and plugins with `PUT /api/plugins/:id`, as the settings page does, and signs in through "Sign-ins". Done posts `POST /api/welcome/done`, then closes the window.
 
 ## Platform
 The settings page's Setup section ([D0025](decisions/D0025-setup-section.md)).

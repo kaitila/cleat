@@ -1,6 +1,6 @@
 # D0074: The install script gives setup the terminal's real device, not /dev/tty
 
-Date: 2026-12-07. Status: active. Foreman task T-0024. Amends step 5 of [D0047](D0047-one-line-install-script.md).
+Date: 2026-12-07. Status: partly replaced by [D0079](D0079-first-run-window.md): the install line now runs `cleat setup --yes` and asks nothing on the terminal, so it no longer hands setup a terminal device. Foreman task T-0024. Amends step 5 of [D0047](D0047-one-line-install-script.md).
 
 ## Context
 On a Mac, `curl -fsSL https://cleat.kaitila.dev/install.sh | sh` installed bun and cleat, then crashed at setup's first prompt ("Log in to Claude Code now?"):
