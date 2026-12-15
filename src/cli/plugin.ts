@@ -2,7 +2,7 @@
 // config file (D0057, docs/plugins.md). It searches Hacker News as the person types (a plain fetch,
 // no connector), and shows in comments how a view calls a connector's tool.
 // `cleat plugin login <id>`: runs a plugin's login() in the terminal (D0059), such as Calendar's
-// Google sign-in.
+// Google sign-in. Settings' Connect runs the same login() in the runner (D0077, src/runner/logins.ts).
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { PluginLoginContext } from "../plugin";

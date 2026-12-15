@@ -108,6 +108,8 @@ describe("loading", () => {
       placeholder: null,
       live: false,
       tools: [],
+      login: true,
+      signedIn: false,
       error: null,
     });
   });
@@ -130,6 +132,8 @@ describe("loading", () => {
       placeholder: null,
       live: false,
       tools: [],
+      login: false,
+      signedIn: null,
       error: null,
     });
     const ids = (await reload(r)).map((p) => p.id);
@@ -965,7 +969,7 @@ describe("Calendar (built in)", () => {
     await h.plugins.load();
     const v = await settle(h, "calendar");
     expect(v?.error).toBeNull();
-    expect(v!.view!.note).toContain("cleat plugin login calendar");
+    expect(v!.view!.note).toContain("Settings → Plugins");
     expect(h.tools).toHaveLength(0);
     expect(h.asks).toHaveLength(0);
   });

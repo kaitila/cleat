@@ -444,4 +444,21 @@ describe("adding inboxes", () => {
     expect(readInboxes(dir)).toEqual([]);
     expect(JSON.parse(readFileSync(join(dir, INBOXES_FILE), "utf8"))).toEqual([]);
   });
+  test("its questions are choices for Settings' dialog (D0077): what to do (remove only with an inbox), which inbox; signedIn follows the inboxes", async () => {
+    const dir = tempDir();
+    const asked: { question: string; choices?: unknown }[] = [];
+    const ctx = { ...loginCtx(dir, []), input: async (question: string, o: { choices?: unknown } = {}) => (asked.push({ question, choices: o.choices }), asked.length === 1 ? "remove" : "a@mail.example") };
+    const reach: Reach = { fetcher: fakeGmail([]).fetcher, imap: async () => [] };
+    const signedIn = () => plugin.signedIn!({ id: "codes", options: {}, dataDir: dir });
+    expect(signedIn()).toBe(false);
+    expect(await codesLogin(ctx, reach)).toBe("no inboxes to remove");
+    expect((asked[0]!.choices as { value: string }[]).map((c) => c.value)).toEqual(["gmail", "imap"]);
+    writeInboxes(dir, [{ kind: "imap", email: "a@mail.example", host: "h", port: 993, user: "a", password: "p" }]);
+    expect(signedIn()).toBe(true);
+    asked.length = 0;
+    expect(await codesLogin(ctx, reach)).toContain("removed a@mail.example");
+    expect((asked[0]!.choices as { value: string }[]).map((c) => c.value)).toEqual(["gmail", "imap", "remove"]);
+    expect(asked[1]!.choices).toEqual([{ value: "a@mail.example", label: "a@mail.example (IMAP)" }]);
+    expect(signedIn()).toBe(false);
+  });
 });

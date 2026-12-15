@@ -1,12 +1,13 @@
 // Calendar: today as a timeline (D0060), read from the Google Calendar API directly (D0059): no
-// Claude in between. `cleat plugin login calendar` signs in once with the person's own OAuth client.
+// Claude in between. Settings → Plugins → Connect (or `cleat plugin login calendar`) signs in once with
+// the person's own OAuth client (D0077).
 // A built-in plugin (docs/plugins.md): off until turned on in Settings or the config file.
 import { definePlugin, type PluginEvent, type PluginLoginContext, type PluginPerson, type PluginView } from "../../src/plugin";
 import { accessToken, authUrl, exchangeCode, type Fetch, listEvents, loopback, pkce, readGrant, writeGrant } from "./google";
 
 /** How long the sign-in waits for the person in the browser. */
 export const LOGIN_WAIT_MS = 5 * 60_000;
-export const NOT_SIGNED_IN = "Not signed in to Google Calendar: run cleat plugin login calendar in a terminal.";
+export const NOT_SIGNED_IN = "Not signed in to Google Calendar: press Connect beside Calendar in Settings → Plugins.";
 
 interface When {
   dateTime?: string;
@@ -281,4 +282,5 @@ export default definePlugin({
   refreshMs: 2 * 60_000,
   view: (ctx) => calendarView(ctx),
   login: (ctx) => calendarLogin(ctx),
+  signedIn: (ctx) => readGrant(ctx.dataDir) !== null,
 });

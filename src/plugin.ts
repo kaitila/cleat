@@ -34,21 +34,39 @@ export interface PluginContext {
 }
 
 /**
- * What `cleat plugin login <id>` hands a plugin's login(): it runs in the terminal, not the runner, so
- * it can open the browser and ask the person (D0059). It keeps what it gets (a refresh token) in
- * `dataDir`, where view() and search() find it.
+ * What a plugin's login() is handed: by the runner when the person presses Connect in Settings, whose
+ * dialog shows its steps (D0077), or by `cleat plugin login <id>` in a terminal (D0059). It keeps what
+ * it gets (a refresh token) in `dataDir`, where view() and search() find it.
  */
 export interface PluginLoginContext {
   id: string;
   options: Record<string, unknown>;
   dataDir: string;
+  /** Ends when the person cancels the sign-in, or it has waited too long. */
   signal: AbortSignal;
-  /** Opens a link in the person's browser (and prints it, for when that can't happen). */
+  /** Opens a link in the person's browser (and shows it, for when that can't happen). http and https only. */
   openUrl(url: string): Promise<void>;
-  /** Asks the person in the terminal; `secret` hides what they type. Empty when they give nothing. */
-  input(question: string, options?: { secret?: boolean; initial?: string }): Promise<string>;
-  /** A line in the terminal. */
+  /**
+   * Asks the person: in Settings' dialog, or in the terminal. `secret` hides what they type; `choices`
+   * makes it a pick of one, answered with its `value` (`initial` then names the one offered). Empty when
+   * they give nothing.
+   */
+  input(question: string, options?: PluginInputOptions): Promise<string>;
+  /** A line the person sees: in the dialog, or in the terminal. */
   log(...parts: unknown[]): void;
+}
+
+/** How login()'s input() asks. */
+export interface PluginInputOptions {
+  secret?: boolean;
+  initial?: string;
+  choices?: PluginChoice[];
+}
+
+/** One answer of a choice question. */
+export interface PluginChoice {
+  value: string;
+  label?: string;
 }
 
 export interface PluginSearch {
@@ -107,9 +125,15 @@ export interface PluginDefinition {
   picture?(key: string, ctx: PluginContext): Promise<Uint8Array | ArrayBuffer | null>;
   /**
    * A sign-in the plugin needs before it can work, such as an OAuth grant for an API it calls
-   * directly: `cleat plugin login <id>` runs it. Gives back one line saying what it did.
+   * directly: Settings' Connect runs it in the runner (D0077), and `cleat plugin login <id>` in a
+   * terminal. Gives back one line saying what it did.
    */
   login?(ctx: PluginLoginContext): Promise<string>;
+  /**
+   * Whether login() has been done: Settings says Connect before, Reconnect after. Quick and without the
+   * network (a file in `dataDir`, say). Left out: Settings can't tell, and says Connect.
+   */
+  signedIn?(ctx: { id: string; options: Record<string, unknown>; dataDir: string }): boolean;
 }
 
 /** Marks a plugin's definition, for the types: `export default definePlugin({ ... })`. */
