@@ -1,11 +1,12 @@
 // `cleat setup` and `cleat uninstall`: their flow with the machine's steps faked and the questions
 // scripted, against a temp config, data folder and HOME, and the pieces they are built from.
 import { describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type Actions, type Ask, CANCEL, CANCELLED, DEFAULTS, firstRun, MAX_SUGGESTIONS, NO_TERMINAL, nameFor, parseSetupArgs, parseWorkspaceFlag, setup, type SetupOptions, shellOsOf, suggestWorkspaces, unanswered, workspacesFor } from "../../src/cli/setup";
 import { makeUi } from "../../src/cli/ui";
+import { FIRST_RUN_FILE } from "../../src/runner/welcome";
 import { parseUninstallArgs, uninstall, type UninstallActions } from "../../src/cli/uninstall";
 import { removeShell } from "../../src/shell/install";
 import { platformFor, type Platform } from "../../src/shell/platform";
@@ -246,6 +247,30 @@ describe("setup", () => {
     expect(r.text).toContain("none for now");
   });
 
+  test("--yes on a new config marks the first run, and says the window finishes it; answered on a terminal, the mark goes (D0079)", async () => {
+    const f = folders();
+    const mark = join(f.env.CLEAT_DATA_DIR, FIRST_RUN_FILE);
+    const first = await run({ yes: true }, DEFAULTS, { f, interactive: false });
+    expect(first.code).toBe(0);
+    expect(existsSync(mark)).toBe(true);
+    expect(first.text).toContain("The Cleat window that opened walks you through the rest");
+    // --yes again over that config (the install line run again): the mark is left as it is.
+    rmSync(mark);
+    const again = await run({ yes: true }, DEFAULTS, { f, interactive: false });
+    expect(existsSync(mark)).toBe(false);
+    expect(again.text).not.toContain("walks you through");
+    // Asked on a terminal: the person answered there, so no window is opened for it.
+    writeFileSync(mark, "");
+    const asked = await run({}, DEFAULTS, { f });
+    expect(asked.code).toBe(0);
+    expect(existsSync(mark)).toBe(false);
+  });
+
+  test("--yes without a shell points to /welcome on the runner instead", async () => {
+    const r = await run({ yes: true }, DEFAULTS, { platform: { ...linux, unavailable: () => "no display" }, interactive: false });
+    expect(r.text).toContain("Finish in the app: http://127.0.0.1:4999/welcome");
+  });
+
   test("without a terminal and without --yes it asks nothing: it says to pass --yes or the flags, writes nothing, exit 2", async () => {
     const ask = scripted([]);
     const r = await run({}, ask, { interactive: false });
@@ -393,7 +418,7 @@ describe("setup", () => {
     const r = await run({ yes: true }, DEFAULTS, { probes: probes({ "claude auth status": '{ "loggedIn": false }' }), interactive: false });
     expect(r.code).toBe(0);
     expect(r.text).toContain("✗ Claude Code login  not logged in");
-    expect(r.text).toContain("sessions fail until you log in: run cleat login");
+    expect(r.text).toContain("sessions fail until you log in: press Log in in the app's welcome window, or run cleat login");
   });
 
   test("not logged in, on a terminal: it asks, and a yes runs the agent's login, then checks again", async () => {

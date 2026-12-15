@@ -199,14 +199,12 @@ describe("the install script (D0047)", () => {
     expect({ code: parsed.exitCode, err: parsed.stderr.toString() }).toEqual({ code: 0, err: "" });
   });
 
-  test("gets bun only when it is missing, installs cleat from GitHub, and runs setup on the terminal", () => {
+  test("gets bun only when it is missing, installs cleat from GitHub, and runs setup with defaults: the app asks the rest (D0079)", () => {
     expect(script).toContain("if ! command -v bun >/dev/null 2>&1; then");
     expect(script).toContain("curl -fsSL https://bun.sh/install | bash");
     expect(script).toContain("bun install -g github:kaitila/cleat");
-    expect(script).toContain('cleat setup <"$(term_dev)"');
-    // Never the /dev/tty alias as its input: macOS kqueue refuses it, and the first prompt fails (D0074).
-    expect(script).not.toContain("cleat setup </dev/tty");
-    expect(script).toContain("cleat setup --yes");
+    // Setup asks nothing on the terminal: the welcome window does.
+    expect([...script.matchAll(/^\s*cleat setup.*$/gm)].map((m) => m[0].trim())).toEqual(["cleat setup --yes"]);
     // Nothing else is fetched or run: the one other URL in it is the line's own, in a comment.
     const urls = [...script.matchAll(/https?:\/\/[^\s"')]+/g)].map((m) => m[0]);
     expect([...new Set(urls)].sort()).toEqual(["https://bun.sh/install", INSTALL_SCRIPT]);
