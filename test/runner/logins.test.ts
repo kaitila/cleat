@@ -88,7 +88,7 @@ describe("a plugin's login in the runner", () => {
     expect(end.result).toBe("signed in Ann 8 a me /tmp/cleat-test-mail");
     expect(end.url).toBe("https://accounts.example.com/auth?x=1&y=2");
     expect(end.open).toBe(true);
-    expect(end.lines).toEqual(["Your name: Ann", "A password: given", "Which?: First", "Opening the sign-in page in your browser.", "Waiting 2 seconds"]);
+    expect(end.lines).toEqual(["Your name: Ann", "A password: given", "Which? First", "Opening the sign-in page in your browser.", "Waiting 2 seconds"]);
     expect(JSON.stringify(h.sent)).not.toContain("hunter22");
     expect(h.done).toEqual([{ plugin: "mail" }]);
     expect(h.sent.every((m) => m.type === "login")).toBe(true);

@@ -312,6 +312,8 @@ export interface LoginState {
   lines: string[];
   result: string | null;
   startedAt: string;
+  /** Goes up with each change: of two states of one sign-in (an answer and a message), the higher is newer. */
+  version: number;
 }
 /** POST /api/logins (201, or 200 with the one already running for that target), GET /api/logins/:id, and the answers to its actions. */
 export interface LoginResponse { login: LoginState }

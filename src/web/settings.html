@@ -174,6 +174,31 @@
     </section>
   </main>
 
+  <!-- The sign-in dialog (login-dialog.js, D0077): Log in beside an agent, Connect beside a plugin. -->
+  <dialog id="login" class="login glass-float" aria-labelledby="login-title" aria-describedby="login-status">
+    <div class="login-body">
+      <h2 id="login-title" class="strong login-title"></h2>
+      <p id="login-status" class="small login-status" role="status" aria-live="polite"></p>
+      <ol class="small mono muted login-lines" aria-label="Steps" hidden></ol>
+      <p class="small login-link" hidden>The sign-in page: <a target="_blank" rel="noopener noreferrer"></a></p>
+      <form id="login-question" class="login-question" hidden>
+        <label class="small login-question-text" for="login-answer"></label>
+        <input id="login-answer" class="input login-answer" type="text" spellcheck="false" autocomplete="off">
+        <div class="login-choices" role="radiogroup" aria-labelledby="login-answer" hidden></div>
+      </form>
+      <form id="login-code-form" class="login-code" hidden>
+        <label class="small" for="login-code">Paste the code the page shows</label>
+        <input id="login-code" class="input mono" type="text" spellcheck="false" autocomplete="off">
+      </form>
+      <p class="field-error small login-error" role="alert" hidden></p>
+      <div class="login-actions">
+        <button class="small login-close" type="button">Cancel</button>
+        <button class="primary small login-continue" type="submit" form="login-question" hidden>Continue</button>
+        <button class="primary small login-send" type="submit" form="login-code-form" hidden>Send code</button>
+      </div>
+    </div>
+  </dialog>
+
   <template id="setup-row">
     <li class="setting setup-line">
       <span class="setting-text">

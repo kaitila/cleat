@@ -292,3 +292,34 @@ label.setting { cursor: pointer; }
   .settings { animation: fade-in var(--dur-fade) var(--ease) backwards !important; }
   .settings > .section { animation: none !important; }
 }
+
+/* The sign-in dialog (D0077): a card in the middle of a dimmed page, as the chat's confirmation. Its
+   steps are a short scrolling list in the mono face; the question or the code box sits under them. */
+.login {
+  width: min(calc(var(--measure) * 0.7), calc(100vw - var(--space-5) * 2));
+  padding: var(--space-5);
+  border: 0;
+  border-radius: var(--radius-l);
+  color: var(--text);
+}
+.login::backdrop { background: var(--bg); opacity: 0.6; }
+.login-body, .login-question, .login-code { display: grid; gap: var(--space-3); }
+.login-status { color: var(--muted); }
+.login-status[data-tone="ok"] { color: var(--running); }
+.login-status[data-tone="error"] { color: var(--danger); }
+.login-lines {
+  display: grid;
+  gap: var(--space-1);
+  max-height: calc(var(--control) * 5);
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  overflow: auto;
+  list-style: none;
+  border-radius: var(--radius-s);
+  background: var(--sunken);
+  overflow-wrap: anywhere;
+}
+.login-link a { color: var(--accent); overflow-wrap: anywhere; }
+.login-choices { display: grid; gap: var(--space-2); }
+.login-choice { display: flex; align-items: center; gap: var(--space-2); }
+.login-actions { display: flex; justify-content: flex-end; gap: var(--space-2); }

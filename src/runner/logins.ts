@@ -175,9 +175,8 @@ export class Logins {
     r.answer = undefined;
     r.state.question = null;
     // What was answered shows among the steps, a secret never.
-    if (q.kind === "secret") this.line(r, `${q.text}: given`, false);
-    else if (q.kind === "choice") this.line(r, `${q.text}: ${q.choices.find((c) => c.value === value)!.label}`, false);
-    else this.line(r, `${q.text}: ${value || "(nothing)"}`, false);
+    const shown = q.kind === "secret" ? "given" : q.kind === "choice" ? q.choices.find((c) => c.value === value)!.label : value || "(nothing)";
+    this.line(r, `${q.text}${/[?:]$/.test(q.text) ? "" : ":"} ${shown}`, false);
     this.changed(r);
     answer(value);
     return r.state;
@@ -211,7 +210,7 @@ export class Logins {
   }
 
   private make(target: LoginTarget, title: string, open: boolean): Running {
-    const state: LoginState = { id: crypto.randomUUID(), target, title, status: "running", url: null, open, question: null, code: false, lines: [], result: null, startedAt: new Date().toISOString() };
+    const state: LoginState = { id: crypto.randomUUID(), target, title, status: "running", url: null, open, question: null, code: false, lines: [], result: null, startedAt: new Date().toISOString(), version: 0 };
     const r: Running = {
       state,
       stop: new AbortController(),
@@ -226,6 +225,7 @@ export class Logins {
   }
 
   private changed(r: Running): void {
+    r.state.version += 1;
     this.options.send({ type: "login", login: r.state });
   }
 

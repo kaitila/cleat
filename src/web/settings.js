@@ -4,8 +4,10 @@
 // { type: "settings" } on /ws. The theme is applied by theme.js, at once on a choice here.
 // The Status section is GET /api/platform, followed by { type: "platform" } on /ws ("Platform").
 // The Agents section's status lines are GET /api/agents (as `cleat doctor` checks them), asked
-// again when the page comes back into view, so a login made meanwhile shows.
+// again when the page comes back into view, so a login made meanwhile shows. Log in beside an agent
+// and Connect beside a plugin open the sign-in dialog (login-dialog.js, D0077), followed on /ws.
 import { agentSvg } from "./agent.js";
+import { loginDialog } from "./login-dialog.js";
 import { MAC } from "./keys.js";
 import { GLOBAL, guide, hotkeysOf } from "./shortcuts.js";
 import { renderGuide, tooltips } from "./shortcuts-sheet.js";
@@ -178,6 +180,7 @@ function renderSetup() {
     const button = li.querySelector(".setup-action");
     button.hidden = !line.action;
     button.dataset.action = line.action ?? "";
+    button.textContent = line.actionLabel ?? "";
   });
 }
 
@@ -214,9 +217,35 @@ function renderAgents() {
     }
     li.querySelector(".setup-detail").textContent = line.detail;
     li.querySelector(".setup-value").textContent = line.value;
-    li.querySelector(".setup-action").hidden = true;
+    const button = li.querySelector(".setup-action");
+    button.hidden = !line.action;
+    button.dataset.action = line.action ?? "";
+    button.textContent = line.actionLabel ?? "";
+    button.setAttribute("aria-label", `${line.actionLabel ?? ""} ${line.name}`.trim());
   });
 }
+
+// ---------- sign-ins (D0077) ----------
+
+const login = loginDialog(document, $("login"), {
+  // Signed in or not, the agents' lines are asked again (the runner checked anew); a plugin's list comes on /ws.
+  onEnd: (l) => {
+    if ("agent" in l.target) void loadAgents();
+  },
+});
+
+/** Opens the sign-in dialog for an agent or a plugin; a refusal shows in the status line. */
+async function signIn(target) {
+  const started = await login.start(target);
+  if (started.error) showStatus(`Can't start the sign-in: ${started.error}`, "error");
+}
+
+agentList.addEventListener("click", (e) => {
+  const button = e.target.closest(".setup-action");
+  if (!button || button.dataset.action !== "login") return;
+  const agent = button.closest("[data-agent]")?.dataset.agent;
+  if (agent === "claude" || agent === "codex") void signIn({ agent });
+});
 
 async function loadAgents() {
   const res = await api("/api/agents");
@@ -463,6 +492,7 @@ const plugins = pluginSettings(document, $("plugins"), {
   mac: MAC,
   taken: () => GLOBAL.map((g) => state?.shell?.[g.key]),
   say: (text, tone) => showStatus(text, tone),
+  onLogin: (id) => void signIn({ plugin: id }),
   onPlugins: (list) => {
     sidePlugins = list;
     renderSides();
@@ -535,6 +565,10 @@ function connect() {
     }
     if (message?.type === "plugins") {
       plugins.set(message.plugins);
+      return;
+    }
+    if (message?.type === "login" && message.login) {
+      login.update(message.login);
       return;
     }
     if (message?.type === "platform" && message.platform) {

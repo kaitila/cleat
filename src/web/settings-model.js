@@ -203,7 +203,7 @@ export function setupLines(platform, reachable, shell = null) {
     const action = connected && report?.os === "macos" ? "open_screen_recording" : undefined;
     if (!report || status === undefined) lines.push({ key: "screenRecording", name: "Screen Recording", tone: "unknown", value: "Unknown", detail: `The snip needs it. ${notYet}` });
     else if (status === "granted") lines.push({ key: "screenRecording", name: "Screen Recording", tone: "ok", value: "Allowed", detail: "The snip can see the screens." });
-    else lines.push({ key: "screenRecording", name: "Screen Recording", tone: "bad", value: "Not allowed", detail: "Until it is, a snip shows only the wallpaper. Open System Settings, allow Electron under Screen Recording, then quit the shell and start it again.", action });
+    else lines.push({ key: "screenRecording", name: "Screen Recording", tone: "bad", value: "Not allowed", detail: "Until it is, a snip shows only the wallpaper. Open System Settings, allow Electron under Screen Recording, then quit the shell and start it again.", action, actionLabel: "Open System Settings" });
   }
   return lines;
 }
@@ -220,6 +220,7 @@ const AGENT_NEEDS = {
  * runner without the route), as setupLines draws them: one per agent, Claude Code first. `detail`
  * says what the agent needs, then what doctor found, or what to do. An agent that isn't ready is
  * "bad" when sessions would run on it (`used`: the default agent or a workspace's), else "off".
+ * An installed agent's line has the action "login" (D0077): Log in, or Log in again once it is.
  */
 export function agentLines(response, reachable, used = ["claude"]) {
   return ["claude", "codex"].map((agent) => {
@@ -227,11 +228,11 @@ export function agentLines(response, reachable, used = ["claude"]) {
     const status = reachable && Array.isArray(response?.agents) ? response.agents.find((a) => a?.agent === agent) : undefined;
     if (!status) return { key: agent, name, tone: "unknown", value: "Unknown", detail: `${needs} ${reachable ? "Checking." : "Shown once the runner answers."}` };
     const ready = status.installed === true && status.loggedIn === true;
-    if (ready) return { key: agent, name, tone: "ok", value: "Ready", detail: `${needs} Found ${status.detail}.` };
+    if (ready) return { key: agent, name, tone: "ok", value: "Ready", detail: `${needs} Found ${status.detail}.`, action: "login", actionLabel: "Log in again" };
     const tone = used.includes(agent) ? "bad" : "off";
     const value = status.installed ? "Not logged in" : "Not installed";
     const fix = typeof status.fix === "string" && status.fix ? ` ${status.fix}` : "";
-    return { key: agent, name, tone, value, detail: `${needs}${fix}` };
+    return { key: agent, name, tone, value, detail: `${needs}${fix}`, ...(status.installed ? { action: "login", actionLabel: "Log in" } : {}) };
   });
 }
 
