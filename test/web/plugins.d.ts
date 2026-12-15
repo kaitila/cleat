@@ -50,4 +50,19 @@ declare module "*/web/settings-plugins.js" {
   export function pluginUses(p: { tools?: string[] }): string;
   export function matchesFilter(p: { id: string; title: string; tools?: string[] }, query: string): boolean;
   export function pluginCount(plugins: { enabled: boolean; error: string | null }[], shown: number): string;
+  export function connectLabel(p: { login?: boolean; signedIn?: boolean | null; error: string | null }): string | null;
+}
+
+declare module "*/web/login-dialog.js" {
+  export function openable(url: unknown): boolean;
+  export function loginView(login: import("../../src/shared/protocol").LoginState): {
+    heading: string;
+    status: string;
+    tone: "muted" | "ok" | "error";
+    link: string | null;
+    question: import("../../src/shared/protocol").LoginQuestion | null;
+    code: boolean;
+    lines: string[];
+    close: "Cancel" | "Close";
+  };
 }

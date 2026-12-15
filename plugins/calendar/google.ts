@@ -26,6 +26,9 @@ export interface Fetch {
 const isGrant = (v: unknown): v is Grant =>
   typeof v === "object" && v !== null && ["clientId", "clientSecret", "refreshToken"].every((k) => typeof (v as Record<string, unknown>)[k] === "string" && (v as Record<string, string>)[k]!.length > 0);
 
+/** A plugin's id as Settings names it: "codes" is "Codes". */
+const title = (plugin: string) => plugin.charAt(0).toUpperCase() + plugin.slice(1);
+
 /** The saved grant, or null when there is none (or it is not one). */
 export function readGrant(dataDir: string): Grant | null {
   const file = join(dataDir, GRANT_FILE);
@@ -112,7 +115,7 @@ export async function accessToken(fetcher: Fetch, grant: Grant, signal?: AbortSi
   try {
     json = await tokenCall(fetcher, { client_id: grant.clientId, client_secret: grant.clientSecret, refresh_token: grant.refreshToken, grant_type: "refresh_token" }, signal);
   } catch (e) {
-    if (/invalid_grant/.test((e as Error).message)) throw new Error(`the Google sign-in has expired or was revoked: run cleat plugin login ${plugin}`);
+    if (/invalid_grant/.test((e as Error).message)) throw new Error(`the Google sign-in has expired or was revoked: press Reconnect beside ${title(plugin)} in Settings → Plugins`);
     throw e;
   }
   if (typeof json.access_token !== "string") throw new Error("Google gave no access token");
@@ -148,8 +151,8 @@ export async function listEvents<E>(
 
 /**
  * Waits on 127.0.0.1 for Google's redirect after the person signs in: resolves with the code, or
- * rejects with what Google said (denied) or when `signal` ends. The page says to go back to the terminal.
- * `plugin` is whose sign-in it is (its login command), `done` what the page says once signed in.
+ * rejects with what Google said (denied) or when `signal` ends. The page says to go back to Cleat.
+ * `plugin` is whose sign-in it is (its id), `done` what the page says once signed in.
  */
 export function loopback(
   state: string,
@@ -166,14 +169,14 @@ export function loopback(
     fetch(req) {
       const u = new URL(req.url);
       if (u.pathname !== "/") return new Response("not found", { status: 404 });
-      if (u.searchParams.get("state") !== state) return page(`This sign-in is not the one Cleat started. Run cleat plugin login ${plugin} again.`);
+      if (u.searchParams.get("state") !== state) return page(`This sign-in is not the one Cleat started. Connect ${title(plugin)} again from Cleat's Settings.`);
       const error = u.searchParams.get("error");
       if (error) {
         settle.fail(new Error(`Google said: ${error}`));
         return page("Signing in was cancelled. You can close this tab.");
       }
       const got = u.searchParams.get("code");
-      if (!got) return page(`Google sent no code. Run cleat plugin login ${plugin} again.`);
+      if (!got) return page(`Google sent no code. Connect ${title(plugin)} again from Cleat's Settings.`);
       settle.ok(got);
       return page(`${done} You can close this tab.`);
     },

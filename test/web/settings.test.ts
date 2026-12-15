@@ -235,6 +235,7 @@ describe("the Agents section", () => {
     expect(lines.map((l) => [l.key, l.name, l.tone, l.value])).toEqual([["claude", "Claude Code", "ok", "Ready"], ["codex", "Codex", "ok", "Ready"]]);
     expect(lines[0]!.detail).toBe("Needs Claude Code installed and logged in. Found 2.1.0 (Claude Code), logged in.");
     expect(lines[1]!.detail).toContain("Needs Codex installed and logged in.");
+    expect(lines.map((l) => l.actionLabel)).toEqual(["Log in again", "Log in again"]);
   });
 
   test("an agent that can't run says what to do: red when sessions would run on it, amber when nothing uses it", () => {
@@ -242,6 +243,9 @@ describe("the Agents section", () => {
     const [claude, codex] = agentLines(missing, true, ["claude"]);
     expect([claude!.tone, claude!.value, claude!.detail]).toEqual(["bad", "Not logged in", "Needs Claude Code installed and logged in. Log in: claude auth login"]);
     expect([codex!.tone, codex!.value]).toEqual(["off", "Not installed"]);
+    // Log in beside one that is installed (D0077); nothing to log in to beside one that isn't.
+    expect([claude!.action, claude!.actionLabel]).toEqual(["login", "Log in"]);
+    expect(codex!.action).toBeUndefined();
     expect(agentLines(missing, true, ["codex"])[1]!.tone).toBe("bad");
   });
 

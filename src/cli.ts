@@ -279,8 +279,13 @@ const commands: Record<string, (rest: string[]) => Promise<number | void> | numb
       input: async (message, o = {}) => {
         if (!term.interactive) return o.initial ?? "";
         const out = { output: output as NodeJS.WriteStream, message };
-        const v = o.secret ? await p.password(out) : await p.text({ ...out, initialValue: o.initial });
-        return p.isCancel(v) ? "" : (v ?? "");
+        const choices = o.choices ?? [];
+        const v = choices.length
+          ? await p.select({ ...out, options: choices.map((c) => ({ value: c.value, label: c.label ?? c.value })), ...(choices.some((c) => c.value === o.initial) ? { initialValue: o.initial } : {}) })
+          : o.secret
+            ? await p.password(out)
+            : await p.text({ ...out, initialValue: o.initial });
+        return p.isCancel(v) ? "" : String(v ?? "");
       },
     });
     if ("error" in result) {

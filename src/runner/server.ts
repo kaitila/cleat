@@ -4,6 +4,7 @@ import { join, normalize } from "node:path";
 import {
   AGENTS,
   HOST,
+  NO_LOGIN,
   NO_MAC_SHELL,
   NOT_RUNNING,
   OPEN_IN_TERMINAL,
@@ -14,6 +15,8 @@ import {
   type ErrorResponse,
   type EventsResponse,
   type HealthResponse,
+  type LoginResponse,
+  type LoginTarget,
   type ImageUploadResponse,
   type NotificationsResponse,
   type PlatformResponse,
@@ -36,6 +39,7 @@ import { Clipboard, defaultImageRule, type ImageRule, NOT_AN_IMAGE, imagePathOf 
 import { BAD_IMAGES, IMAGE_NAME, imagesFolder, imagesOf, keep, savePasted } from "./images";
 import { DELETING, Manage, fakeOps, sdkOps, type Refused, type TranscriptOps } from "./manage";
 import { agentFor, applySettings, permissionModeFor, type Config } from "./config";
+import { agentLogin, fakeAgentLogin, Logins, type AgentLogin } from "./logins";
 import { Notifications } from "./notifications";
 import { claudePluginAgent, fakePluginAgent, type PluginAgent } from "./plugin-agent";
 import { BUILT_IN_DIR, MAX_KEY, MAX_QUERY, Plugins } from "./plugins";
@@ -104,6 +108,8 @@ interface App {
   plugins: Plugins;
   /** GET /api/agents: each agent's doctor status (agent-status.ts). */
   agentStatus: AgentStatusSource;
+  /** The sign-ins the runner runs (logins.ts, D0077). */
+  logins: Logins;
   /** The port the server listens on (config.port may be 0 in tests). */
   port(): number;
   send(message: ServerMessage): void;
@@ -382,6 +388,38 @@ async function searchPlugin(req: Request, app: App, id: string): Promise<Respons
   }
 }
 
+/** POST /api/logins: starts a sign-in for an agent or a plugin (D0077), or gives back the one running for it. */
+async function startLogin(req: Request, app: App): Promise<Response> {
+  const b = await body(req);
+  if (!b) return fail(400, "the body must be a JSON object");
+  let target: LoginTarget;
+  if (b.agent !== undefined && b.plugin === undefined) {
+    if (!AGENTS.includes(b.agent as AgentKind)) return fail(400, `agent must be one of ${AGENTS.join(", ")}`);
+    target = { agent: b.agent as AgentKind };
+  } else if (b.plugin !== undefined && b.agent === undefined) {
+    if (typeof b.plugin !== "string" || !app.plugins.has(b.plugin)) return fail(404, "no such plugin");
+    target = { plugin: b.plugin };
+  } else return fail(400, "give agent or plugin");
+  const started = app.logins.start(target);
+  if ("error" in started) return fail(409, started.error);
+  return json({ login: started.login } satisfies LoginResponse, started.started ? 201 : 200);
+}
+
+/** POST /api/logins/:id/<action>: answer its question, give its code, or cancel it. */
+async function loginAction(req: Request, app: App, id: string, action: string): Promise<Response> {
+  const b = await body(req);
+  if (!b) return fail(400, "the body must be a JSON object");
+  let result;
+  if (action === "answer") {
+    if (typeof b.question !== "string" || typeof b.value !== "string") return fail(400, "question and value must be strings");
+    result = app.logins.answer(id, b.question, b.value);
+  } else if (action === "code") {
+    if (typeof b.code !== "string") return fail(400, "code must be a string");
+    result = app.logins.code(id, b.code);
+  } else result = app.logins.cancel(id);
+  return "error" in result ? fail(result.status, result.error) : json({ login: result } satisfies LoginResponse);
+}
+
 async function handle(req: Request, app: App): Promise<Response> {
   const url = new URL(req.url);
   const path = url.pathname;
@@ -394,6 +432,9 @@ async function handle(req: Request, app: App): Promise<Response> {
     if (path === "/api/platform/open-screen-recording") return openScreenRecording(req, app);
     if (path === "/api/clipboard") return postClipboard(req, app);
     if (path === "/api/images") return postImage(req, app);
+    if (path === "/api/logins") return startLogin(req, app);
+    const login = /^\/api\/logins\/([0-9a-f-]{36})\/(answer|code|cancel)$/.exec(path);
+    if (login) return loginAction(req, app, login[1]!, login[2]!);
     if (path === "/api/plugins/reload") {
       if (!(await body(req))) return fail(400, "the body must be a JSON object");
       await app.plugins.load();
@@ -422,6 +463,11 @@ async function handle(req: Request, app: App): Promise<Response> {
     if (path === "/api/agents") return json((await app.agentStatus()) satisfies AgentsResponse);
     if (path === "/api/sessions") return listSessions(app, url);
     if (path === "/api/plugins") return json({ plugins: app.plugins.list() } satisfies PluginsResponse);
+    const loginGet = /^\/api\/logins\/([0-9a-f-]{36})$/.exec(path);
+    if (loginGet) {
+      const login = app.logins.get(loginGet[1]!);
+      return login ? json({ login } satisfies LoginResponse) : fail(404, NO_LOGIN);
+    }
     const pluginView = /^\/api\/plugins\/([a-z0-9-]+)\/view$/.exec(path);
     if (pluginView) {
       if (!app.plugins.has(pluginView[1]!)) return fail(404, "no such plugin");
@@ -473,6 +519,7 @@ const SHELL_TOPIC = "shell";
  * paths (by default this layout's: /mnt for windows-wsl, <temp>/cleat/ on macOS and Linux), and `sync` the transcript sync's reader and timings (all for tests:
  * CI has no /mnt/c and no transcripts). With the fake agent there are no transcripts to read, Claude Code's or Codex's.
  * `ops` replaces what renames, forks and deletes transcripts (manage.ts): with the fake agent, nothing does.
+ * `logins.agent` replaces the agents' login commands (with the fake agent: login-fake.ts, which signs nothing in).
  */
 export function startServer(
   config: Config,
@@ -482,6 +529,7 @@ export function startServer(
   ops: TranscriptOps = config.fakeAgent ? fakeOps() : sdkOps(),
   agentStatus: AgentStatusSource = config.fakeAgent ? fakeStatus() : machineStatus(),
   plugins: { agent?: PluginAgent; builtInDir?: string } = {},
+  logins: { agent?: (agent: AgentKind) => AgentLogin | null; timeoutMs?: number } = {},
 ): Runner {
   const store = new Store(config.dataDir);
   const send = (message: ServerMessage) => void server.publish(TOPIC, JSON.stringify(message));
@@ -503,7 +551,21 @@ export function startServer(
     agent: plugins.agent ?? (config.fakeAgent ? fakePluginAgent() : claudePluginAgent()),
     send,
   });
-  const app: App = { config, store, sessions, sync: transcriptSync, manage, clipboard: new Clipboard(mounts), notifications, build: buildId(config.buildId), mounts, shell, plugins: pluginSet, agentStatus, port: () => server.port ?? config.port, send, sendShell };
+  const loginSet = new Logins({
+    send,
+    agent: logins.agent ?? (config.fakeAgent ? () => fakeAgentLogin() : (agent) => agentLogin(agent, layoutOrNull())),
+    plugin: (id) => pluginSet.loginOf(id),
+    // Signed in: the agents' lines are asked again, and the plugin's switch line and tab are brought up to date.
+    done: (target) => {
+      if ("agent" in target) void agentStatus(true);
+      else {
+        pluginSet.changed();
+        pluginSet.view(target.plugin, true);
+      }
+    },
+    ...(logins.timeoutMs !== undefined ? { timeoutMs: logins.timeoutMs } : {}),
+  });
+  const app: App = { config, store, sessions, sync: transcriptSync, manage, clipboard: new Clipboard(mounts), notifications, build: buildId(config.buildId), mounts, shell, plugins: pluginSet, agentStatus, logins: loginSet, port: () => server.port ?? config.port, send, sendShell };
   const server = Bun.serve<SocketData>({
     hostname: HOST,
     port: config.port,
@@ -549,6 +611,7 @@ export function startServer(
     plugins: pluginSet,
     pluginsLoaded,
     async stop() {
+      loginSet.stop();
       pluginSet.stop();
       await transcriptSync.stop();
       await sessions.stop();

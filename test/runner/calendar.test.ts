@@ -61,7 +61,9 @@ describe("Calendar's view", () => {
     const g = google({});
     const v = await calendarView(ctx(folder()), g.fetcher);
     expect(v).toEqual({ sections: [], note: NOT_SIGNED_IN });
-    expect(NOT_SIGNED_IN).toContain("cleat plugin login calendar");
+    expect(NOT_SIGNED_IN).toContain("Connect beside Calendar in Settings → Plugins");
+    expect(calendar.signedIn!({ id: "calendar", options: {}, dataDir: folder() })).toBe(false);
+    expect(calendar.signedIn!({ id: "calendar", options: {}, dataDir: signedIn() })).toBe(true);
     expect(g.calls).toHaveLength(0);
   });
 
@@ -231,7 +233,7 @@ describe("Calendar's view", () => {
 
   test("a revoked sign-in says to sign in again; an API error says what Google said", async () => {
     const revoked = google({}, { tokenStatus: 400, tokenError: "invalid_grant" });
-    expect(calendarView(ctx(signedIn()), revoked.fetcher)).rejects.toThrow("cleat plugin login calendar");
+    expect(calendarView(ctx(signedIn()), revoked.fetcher)).rejects.toThrow("press Reconnect beside Calendar in Settings → Plugins");
     const failing = async (input: string | URL) =>
       String(input) === TOKEN_URL ? Response.json({ access_token: "access-1", expires_in: 3599 }) : Response.json({ error: { message: "Calendar usage limits exceeded." } }, { status: 403 });
     expect(calendarView(ctx(signedIn()), failing)).rejects.toThrow("Google Calendar answered 403: Calendar usage limits exceeded.");

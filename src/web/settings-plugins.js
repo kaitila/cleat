@@ -2,8 +2,9 @@
 // (its name, a short line, its hotkey if it has one, and its switch) that opens to its own settings:
 // what it may call and its hotkey. From a handful of plugins on, a filter shows over the list, so many
 // plugins stay a short list of names. Saved with PUT /api/plugins/:id; Reload reads the plugin files
-// again (POST /api/plugins/reload). A plugin's title, tools and error are text from its file: set as
-// text, never as markup.
+// again (POST /api/plugins/reload). A plugin with a login has Connect (Reconnect once signed in) beside
+// its switch, which opens the sign-in dialog (D0077). A plugin's title, tools and error are text from
+// its file: set as text, never as markup.
 import { keycaps, recordKey } from "./settings-model.js";
 
 const TOOL_WORDS = /^mcp__claude_ai_(.+?)__(.+)$/;
@@ -20,6 +21,12 @@ export function toolWords(tool) {
 export function pluginLine(p) {
   if (p.error) return `Can't be loaded: ${p.error}`;
   return p.builtIn ? "Built in" : "";
+}
+
+/** The word on a plugin's sign-in button, or null when it has no login (or can't load). */
+export function connectLabel(p) {
+  if (!p.login || p.error) return null;
+  return p.signedIn === true ? "Reconnect" : "Connect";
 }
 
 /** What a plugin may call, in words, for its opened row; "" when nothing. */
@@ -57,9 +64,9 @@ export function sideOptions(plugins, chosen) {
  * The section: `list` (the <div> the rows go in), `filter` (the bar with the filter's input and its
  * count, shown from FILTER_FROM plugins on; optional), `mac` for the keycaps, `taken()` the shell's own
  * hotkeys (a plugin's may not be one of them), `say(text, tone)` the page's status line, `onPlugins(plugins)`
- * is told each new list.
+ * is told each new list, `onLogin(id)` that its Connect was pressed.
  */
-export function pluginSettings(doc, list, { filter = null, mac, taken, say, onPlugins = () => {} }) {
+export function pluginSettings(doc, list, { filter = null, mac, taken, say, onPlugins = () => {}, onLogin = () => {} }) {
   let plugins = [];
   let recording = null;
   /** The plugins whose rows are open; kept over a new list. */
@@ -172,6 +179,15 @@ export function pluginSettings(doc, list, { filter = null, mac, taken, say, onPl
       shortcut.setAttribute("aria-hidden", "true");
       caps(shortcut, p.hotkey);
       end.append(shortcut);
+    }
+    const connect = connectLabel(p);
+    if (connect) {
+      const button = h("button", "small plugin-connect", connect);
+      button.type = "button";
+      button.dataset.focus = "connect";
+      button.setAttribute("aria-label", `${connect} ${p.title}`);
+      button.addEventListener("click", () => onLogin(p.id));
+      end.append(button);
     }
     const sw = h("input", "switch");
     sw.type = "checkbox";

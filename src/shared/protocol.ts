@@ -136,7 +136,9 @@ export type ServerMessage =
   /** GET /api/plugins's answer, whenever it changes (loaded again, a plugin turned on or off, a hotkey changed). The shell registers the hotkeys from it. */
   | { type: "plugins"; plugins: PluginInfo[] }
   /** A plugin's view, each time it is worked out again (a refresh that GET /api/plugins/:id/view started). */
-  | { type: "plugin_view"; plugin: string; view: PluginViewResponse };
+  | { type: "plugin_view"; plugin: string; view: PluginViewResponse }
+  /** A sign-in the runner runs (POST /api/logins, D0077), each time it changes: a line, a link, a question, its end. */
+  | { type: "login"; login: LoginState };
 
 export type Theme = "system" | "light" | "dark";
 
@@ -278,6 +280,54 @@ export interface ErrorResponse { error: string }
 export interface AgentStatus { agent: AgentKind; installed: boolean; version: string | null; loggedIn: boolean; detail: string; fix: string }
 /** GET /api/agents: both agents, Claude Code first, and when they were checked (answers are kept 30 seconds). */
 export interface AgentsResponse { agents: AgentStatus[]; checkedAt: string }
+
+// ---------- Sign-ins (D0077) ----------
+
+/** What a sign-in is for: an agent's own login (Claude Code's `auth login`, `codex login`), or a plugin's login(). */
+export type LoginTarget = { agent: AgentKind } | { plugin: string };
+/** One answer a choice question offers: `value` is what is sent back, `label` what the page shows. */
+export interface LoginChoice { value: string; label: string }
+/**
+ * What the sign-in asks the person now. `text` and `secret` take a line (a secret is typed hidden and
+ * never shown again); `choice` takes one of `choices`' values. `initial`: the answer offered ("" for none).
+ */
+export interface LoginQuestion { id: string; text: string; kind: "text" | "secret" | "choice"; choices: LoginChoice[]; initial: string }
+export type LoginStatus = "running" | "done" | "failed" | "cancelled";
+/**
+ * A sign-in as the pages follow it. `url`: the page to sign in on (http or https), null before there is
+ * one; `open`: whether the page should open it in the browser itself (false when the agent opens it).
+ * `code`: the agent waits for a code pasted from that page (Claude Code). `lines`: what it said, the
+ * last ones, never a secret. `result`: once it ended, the line it gave or why it failed.
+ */
+export interface LoginState {
+  id: string;
+  target: LoginTarget;
+  /** "Claude Code", "Codex", or the plugin's title. */
+  title: string;
+  status: LoginStatus;
+  url: string | null;
+  open: boolean;
+  question: LoginQuestion | null;
+  code: boolean;
+  lines: string[];
+  result: string | null;
+  startedAt: string;
+  /** Goes up with each change: of two states of one sign-in (an answer and a message), the higher is newer. */
+  version: number;
+}
+/** POST /api/logins (201, or 200 with the one already running for that target), GET /api/logins/:id, and the answers to its actions. */
+export interface LoginResponse { login: LoginState }
+/** POST /api/logins's body: one of the two. */
+export type LoginRequest = { agent: AgentKind } | { plugin: string };
+/** POST /api/logins/:id/answer's body: the question's id and the answer (a choice's value for a choice). */
+export interface LoginAnswerRequest { question: string; value: string }
+/** POST /api/logins/:id/code's body: the code the sign-in page showed. */
+export interface LoginCodeRequest { code: string }
+export const NO_LOGIN = "no such sign-in";
+export const LOGIN_OVER = "this sign-in has ended";
+export const NO_QUESTION = "the sign-in is not asking that now";
+export const NO_CODE = "the sign-in is not waiting for a code";
+
 /** The body of PUT /api/settings: a whole Settings. A port in it is ignored. */
 /**
  * agent left out keeps the current one, at the top and on a workspace of the same name; a
@@ -489,6 +539,10 @@ export interface PluginInfo {
   live: boolean;
   /** The MCP tools it may call (ctx.tool, ctx.ask), as declared: nothing else runs for it. */
   tools: string[];
+  /** It has a login(): Settings offers Connect, and the runner runs it (POST /api/logins, D0077). */
+  login: boolean;
+  /** Whether it is signed in, as its signedIn() says; null when it has no login or can't tell. */
+  signedIn: boolean | null;
   /** Why it could not be loaded. A plugin with an error is listed, never run. */
   error: string | null;
 }

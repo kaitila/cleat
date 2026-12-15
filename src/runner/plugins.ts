@@ -68,6 +68,7 @@ const Definition = z.object({
   details: z.custom<NonNullable<PluginDefinition["details"]>>((v) => typeof v === "function", "details must be a function").optional(),
   picture: z.custom<NonNullable<PluginDefinition["picture"]>>((v) => typeof v === "function", "picture must be a function").optional(),
   login: z.custom<NonNullable<PluginDefinition["login"]>>((v) => typeof v === "function", "login must be a function").optional(),
+  signedIn: z.custom<NonNullable<PluginDefinition["signedIn"]>>((v) => typeof v === "function", "signedIn must be a function").optional(),
 });
 
 const text = (max = MAX_TEXT) => z.string().transform((s) => (s.length > max ? s.slice(0, max - 1) + "…" : s));
@@ -377,6 +378,8 @@ export class Plugins {
           placeholder: d?.search ? (d.search.placeholder ?? `Search ${d.title}`) : null,
           live: d?.search?.live === true,
           tools: d?.tools ?? [],
+          login: Boolean(d?.login),
+          signedIn: d?.login ? this.signedIn(p.id, d) : null,
           error: p.error,
         } satisfies PluginInfo;
       });
@@ -384,6 +387,28 @@ export class Plugins {
 
   has(id: string): boolean {
     return this.loaded.has(id);
+  }
+
+  /** What the plugin's signedIn() says; null without one, or when it throws or answers something else. */
+  private signedIn(id: string, d: PluginDefinition): boolean | null {
+    if (!d.signedIn) return null;
+    try {
+      const answer: unknown = d.signedIn({ id, options: this.options.settings()[id]?.options ?? {}, dataDir: join(this.options.dataDir, "plugins", id) });
+      return typeof answer === "boolean" ? answer : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * What the runner's sign-in needs to run plugin `id`'s login() (logins.ts, D0077): its title, its
+   * login, its options and its data folder. Null when it isn't loaded, can't load, or has no login.
+   * A plugin that is off can still be signed in, so it works once it is turned on.
+   */
+  loginOf(id: string): { title: string; login: NonNullable<PluginDefinition["login"]>; options: Record<string, unknown>; dataDir: string } | null {
+    const d = this.loaded.get(id)?.definition;
+    if (!d?.login) return null;
+    return { title: d.title, login: d.login, options: this.options.settings()[id]?.options ?? {}, dataDir: this.folder(id) };
   }
 
   /** The plugin, when it is loaded, has no error and is on. */

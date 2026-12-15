@@ -2,7 +2,8 @@
 // newest first; a click copies a code or opens a link. Gmail accounts through the Gmail API with your
 // own OAuth client (as Calendar, D0059), IMAP inboxes with an app password. Plain rules find the codes:
 // no model reads your mail. Codes are kept in memory only, never on disk (`keep: false`).
-// A built-in plugin (docs/plugins.md): off until turned on. `cleat plugin login codes` adds an inbox.
+// A built-in plugin (docs/plugins.md): off until turned on. Settings → Plugins → Connect (or
+// `cleat plugin login codes`) adds an inbox (D0077).
 import { definePlugin, type PluginLoginContext, type PluginRow, type PluginView } from "../../src/plugin";
 import { join } from "node:path";
 import { accessToken, authUrl, exchangeCode, type Fetch, loopback, pkce, readGrant } from "../calendar/google";
@@ -12,7 +13,7 @@ import { imapRecent, type ImapServer } from "./imap";
 import { guessServer, type Inbox, parseServer, readInboxes, withInbox, writeInboxes } from "./inboxes";
 import { parseMail } from "./mime";
 
-export const NOT_SET_UP = "No inbox connected yet: run cleat plugin login codes in a terminal to add one.";
+export const NOT_SET_UP = "No inbox connected yet: press Connect beside Codes in Settings → Plugins to add one.";
 /** How far back it looks, by default and at most, in minutes. */
 export const DEFAULT_MINUTES = 15;
 export const MAX_MINUTES = 24 * 60;
@@ -215,18 +216,23 @@ async function addImap(ctx: PluginLoginContext, imap: Reach["imap"]): Promise<st
 async function removeInbox(ctx: PluginLoginContext): Promise<string> {
   const inboxes = readInboxes(ctx.dataDir);
   if (!inboxes.length) return "no inboxes to remove";
-  const email = (await ctx.input(`Which one? (${listed(inboxes)})`)).trim().toLowerCase();
+  const email = (await ctx.input("Which inbox should go?", { choices: inboxes.map((i) => ({ value: i.email, label: `${i.email} (${kindName(i)})` })) })).trim().toLowerCase();
   const next = inboxes.filter((i) => i.email !== email);
   if (next.length === inboxes.length) throw new Error(`no inbox is ${email}`);
   writeInboxes(ctx.dataDir, next);
   return `removed ${email}. Inboxes: ${listed(next)}`;
 }
 
-/** `cleat plugin login codes`: adds an inbox, Gmail or IMAP, or removes one. Each run adds one more. */
+/** Connect in Settings (or `cleat plugin login codes`): adds an inbox, Gmail or IMAP, or removes one. Each run adds one more. */
 export async function codesLogin(ctx: PluginLoginContext, reach: Reach = REAL): Promise<string> {
   const inboxes = readInboxes(ctx.dataDir);
   ctx.log(`Inboxes now: ${listed(inboxes)}`);
-  const what = (await ctx.input("Add a Gmail account (gmail), another inbox over IMAP (imap), or remove one (remove)?", { initial: "gmail" })).trim().toLowerCase();
+  const choices = [
+    { value: "gmail", label: "Add a Gmail account" },
+    { value: "imap", label: "Add another inbox over IMAP" },
+    ...(inboxes.length ? [{ value: "remove", label: "Remove an inbox" }] : []),
+  ];
+  const what = (await ctx.input("What would you like to do?", { initial: "gmail", choices })).trim().toLowerCase();
   if (what === "gmail" || what === "g") return addGmail(ctx, reach.fetcher);
   if (what === "imap" || what === "i") return addImap(ctx, reach.imap);
   if (what === "remove" || what === "r") return removeInbox(ctx);
@@ -243,4 +249,5 @@ export default definePlugin({
   keep: false,
   view: (ctx) => codesView(ctx),
   login: (ctx) => codesLogin(ctx),
+  signedIn: (ctx) => readInboxes(ctx.dataDir).length > 0,
 });
