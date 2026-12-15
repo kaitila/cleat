@@ -1,12 +1,12 @@
 // Codes: the sign-in codes and links of the last few minutes from every inbox you connect (D0076),
-// newest first; a click copies a code or opens a link. Gmail accounts through the Gmail API with your
-// own OAuth client (as Calendar, D0059), IMAP inboxes with an app password. Plain rules find the codes:
-// no model reads your mail. Codes are kept in memory only, never on disk (`keep: false`).
+// newest first; a click copies a code or opens a link. Gmail accounts through the Gmail API with Cleat's
+// OAuth client or your own (as Calendar, D0059, D0078), IMAP inboxes with an app password. Plain rules
+// find the codes: no model reads your mail. Codes are kept in memory only, never on disk (`keep: false`).
 // A built-in plugin (docs/plugins.md): off until turned on. Settings → Plugins → Connect (or
 // `cleat plugin login codes`) adds an inbox (D0077).
 import { definePlugin, type PluginLoginContext, type PluginRow, type PluginView } from "../../src/plugin";
 import { join } from "node:path";
-import { accessToken, authUrl, exchangeCode, type Fetch, loopback, pkce, readGrant } from "../calendar/google";
+import { accessToken, authUrl, CLEAT_CLIENT, exchangeCode, type Fetch, isOwnClient, loopback, ownClient, ownInOptions, pkce, readGrant } from "../calendar/google";
 import { extract, type Found } from "./extract";
 import { GMAIL_SCOPE, gmailAddress, gmailRecent, type RawMessage } from "./gmail";
 import { imapRecent, type ImapServer } from "./imap";
@@ -161,20 +161,14 @@ export async function codesView(ctx: { options: Record<string, unknown>; dataDir
 const kindName = (i: Inbox) => (i.kind === "gmail" ? "Gmail" : "IMAP");
 const listed = (inboxes: Inbox[]) => (inboxes.length ? inboxes.map((i) => `${i.email} (${kindName(i)})`).join(", ") : "none");
 
-/** Adds a Gmail account: the person's OAuth client, Google's consent page, its refresh token saved. */
-async function addGmail(ctx: PluginLoginContext, fetcher: Fetch): Promise<string> {
-  const inboxes = readInboxes(ctx.dataDir);
-  // The client of a Gmail inbox added before, else Calendar's (one client can do both): asked only when there is neither.
-  const before = inboxes.find((i) => i.kind === "gmail") ?? readGrant(join(ctx.dataDir, "..", "calendar"));
-  const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : "");
-  const clientId =
-    str(ctx.options.clientId) ||
-    before?.clientId ||
-    (await ctx.input("Your Google OAuth client ID (a Desktop app client with the Gmail API on; how: docs/plugins.md)")).trim();
-  if (before?.clientId === clientId && !str(ctx.options.clientId)) ctx.log(`Using the OAuth client you signed in with before (${clientId.slice(0, 12)}…).`);
-  if (!clientId) throw new Error("no client ID given");
-  const clientSecret = str(ctx.options.clientSecret) || (before?.clientId === clientId ? before.clientSecret : "") || (await ctx.input("Its client secret", { secret: true })).trim();
-  if (!clientSecret) throw new Error("no client secret given");
+/**
+ * Adds a Gmail account: Cleat's OAuth client, or the person's own (from options, or `own`: chosen as the
+ * advanced way), Google's consent page, its refresh token saved.
+ */
+async function addGmail(ctx: PluginLoginContext, fetcher: Fetch, own: boolean): Promise<string> {
+  // An own client offered again: a Gmail inbox's added before, else Calendar's (one client can do both).
+  const before = [...readInboxes(ctx.dataDir).filter((i) => i.kind === "gmail"), readGrant(join(ctx.dataDir, "..", "calendar"))].find(isOwnClient) ?? null;
+  const { clientId, clientSecret } = own || ownInOptions(ctx.options) ? await ownClient(ctx, before, "a Desktop app client with the Gmail API on") : CLEAT_CLIENT;
   const { verifier, challenge } = await pkce();
   const state = crypto.randomUUID();
   const back = loopback(state, AbortSignal.any([ctx.signal, AbortSignal.timeout(LOGIN_WAIT_MS)]), "codes", "Signed in: Cleat's Codes can read this inbox's recent mail now.");
@@ -229,14 +223,16 @@ export async function codesLogin(ctx: PluginLoginContext, reach: Reach = REAL): 
   ctx.log(`Inboxes now: ${listed(inboxes)}`);
   const choices = [
     { value: "gmail", label: "Add a Gmail account" },
+    { value: "gmail-own", label: "Add a Gmail account with your own Google OAuth client (advanced)" },
     { value: "imap", label: "Add another inbox over IMAP" },
     ...(inboxes.length ? [{ value: "remove", label: "Remove an inbox" }] : []),
   ];
   const what = (await ctx.input("What would you like to do?", { initial: "gmail", choices })).trim().toLowerCase();
-  if (what === "gmail" || what === "g") return addGmail(ctx, reach.fetcher);
+  if (what === "gmail" || what === "g") return addGmail(ctx, reach.fetcher, false);
+  if (what === "gmail-own") return addGmail(ctx, reach.fetcher, true);
   if (what === "imap" || what === "i") return addImap(ctx, reach.imap);
   if (what === "remove" || what === "r") return removeInbox(ctx);
-  throw new Error(`"${what}" is not gmail, imap or remove`);
+  throw new Error(`"${what}" is not gmail, gmail-own, imap or remove`);
 }
 
 export default definePlugin({
