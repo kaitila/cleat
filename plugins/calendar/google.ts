@@ -1,8 +1,10 @@
 // The Google Calendar API, called directly (D0059): an installed app's OAuth sign-in (a loopback
 // redirect on 127.0.0.1 and PKCE), the refresh token kept in the plugin's data folder, and
 // events.list with plain fetch. No Claude Code in between, so a view takes a fraction of a second.
+// It signs in with Cleat's own Desktop OAuth client unless the person brings theirs (D0078).
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import type { PluginLoginContext } from "../../src/plugin";
 
 export const AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth";
 export const TOKEN_URL = "https://oauth2.googleapis.com/token";
@@ -18,6 +20,31 @@ export interface Grant {
   clientSecret: string;
   refreshToken: string;
 }
+
+export interface Client {
+  clientId: string;
+  clientSecret: string;
+}
+
+/**
+ * Cleat's own Google OAuth client (D0078): a Desktop app in the owner's Google Cloud project "Cleat",
+ * with calendar.readonly and gmail.readonly. A Desktop client's secret is not a secret by Google's own
+ * rules (it ships inside every copy of an installed app), so it is here in the open; PKCE and the
+ * loopback redirect are what keep a sign-in the person's own.
+ */
+export const CLEAT_CLIENT: Client = {
+  clientId: "483840449664-q9gombb4sjpa3u00uu2lm5omkki8qv69.apps.googleusercontent.com",
+  clientSecret: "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",
+};
+
+/** Whether a client is the person's own, not Cleat's. */
+export const isOwnClient = (c: Client | null | undefined): c is Client => Boolean(c && c.clientId && c.clientId !== CLEAT_CLIENT.clientId);
+
+/** The sign-in's choice between Cleat's client and the person's own. */
+export const CLIENT_CHOICES = [
+  { value: "cleat", label: "Sign in with Google (just pick your account)" },
+  { value: "own", label: "Use my own Google OAuth client (advanced)" },
+];
 
 export interface Fetch {
   (input: string | URL, init?: RequestInit): Promise<Response>;
@@ -51,6 +78,27 @@ export function writeGrant(dataDir: string, grant: Grant): string {
 }
 
 const base64url = (bytes: Uint8Array) => Buffer.from(bytes).toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+
+const text = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : "");
+
+/**
+ * The person's own OAuth client: `clientId` and `clientSecret` from the plugin's options, else asked,
+ * offering `before` (one they signed in with earlier) and reusing its secret when the id is the same.
+ * `what` says what kind of client in the question.
+ */
+export async function ownClient(ctx: PluginLoginContext, before: Client | null, what: string): Promise<Client> {
+  // An empty answer takes the one offered.
+  const clientId =
+    text(ctx.options.clientId) || (await ctx.input(`Your Google OAuth client ID (${what}; how: docs/plugins.md)`, { initial: before?.clientId ?? "" })).trim() || (before?.clientId ?? "");
+  if (!clientId) throw new Error("no client ID given");
+  const clientSecret =
+    text(ctx.options.clientSecret) || (before?.clientId === clientId ? before.clientSecret : "") || (await ctx.input("Its client secret", { secret: true })).trim();
+  if (!clientSecret) throw new Error("no client secret given");
+  return { clientId, clientSecret };
+}
+
+/** Whether the plugin's options name the person's own client: then it is used without asking. */
+export const ownInOptions = (options: Record<string, unknown>) => text(options.clientId) !== "";
 
 /** A PKCE verifier and its S256 challenge. */
 export async function pkce(): Promise<{ verifier: string; challenge: string }> {

@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { addDays, calendarLogin, calendarsOf, calendarView, dateIn, midnightIn, NOT_SIGNED_IN, overlaps, plainText, whenOf } from "../../plugins/calendar/plugin";
 import calendar from "../../plugins/calendar/plugin";
-import { accessToken, authUrl, EVENTS_URL, forgetTokens, type Grant, GRANT_FILE, pkce, readGrant, TOKEN_URL, writeGrant } from "../../plugins/calendar/google";
+import { accessToken, authUrl, CLEAT_CLIENT, EVENTS_URL, forgetTokens, type Grant, GRANT_FILE, pkce, readGrant, TOKEN_URL, writeGrant } from "../../plugins/calendar/google";
 import { cleanView, definitionOf } from "../../src/runner/plugins";
 
 const dirs: string[] = [];
@@ -292,7 +292,72 @@ describe("Calendar's sign-in", () => {
     });
   });
 
-  test("login: asks for the client, opens Google, takes the redirect on 127.0.0.1, keeps the refresh token", async () => {
+  /** The person signs in: Google sends the browser back to the loopback address with a code. */
+  const signIn = async (url: string) => {
+    const u = new URL(url);
+    void fetch(`${u.searchParams.get("redirect_uri")}?state=${u.searchParams.get("state")}&code=code-1`).catch(() => {});
+  };
+
+  test("login: Cleat's own client by default (D0078): one choice, then only Google's account picker", async () => {
+    const d = folder();
+    const g = google({ primary: { items: [] } });
+    const asked: { q: string; initial?: string; choices?: string[] }[] = [];
+    let opened = "";
+    const said = await calendarLogin(
+      {
+        id: "calendar",
+        options: {},
+        dataDir: d,
+        signal: new AbortController().signal,
+        input: async (q, o) => (asked.push({ q, initial: o?.initial, choices: o?.choices?.map((c) => c.value) }), ""),
+        log: () => {},
+        openUrl: async (url) => {
+          opened = url;
+          await signIn(url);
+        },
+      },
+      g.fetcher,
+    );
+    // An empty answer takes the one offered: Cleat's client.
+    expect(asked).toEqual([{ q: "How should Cleat sign in to Google?", initial: "cleat", choices: ["cleat", "own"] }]);
+    expect(new URL(opened).searchParams.get("client_id")).toBe(CLEAT_CLIENT.clientId);
+    const exchange = new URLSearchParams(String(g.calls.find((c) => c.url.href === TOKEN_URL)!.init?.body));
+    expect(exchange.get("client_id")).toBe(CLEAT_CLIENT.clientId);
+    expect(exchange.get("client_secret")).toBe(CLEAT_CLIENT.clientSecret);
+    // The grant carries the client it was made with.
+    expect(readGrant(d)).toEqual({ ...CLEAT_CLIENT, refreshToken: "refresh-new" });
+    expect(said).toContain("signed in to Google Calendar");
+  });
+
+  test("login: a grant made with an own client keeps working, and Reconnect offers that client again", async () => {
+    const d = signedIn();
+    const g = google({ primary: { items: [] } });
+    // The view refreshes with the grant's own client.
+    await calendarView(ctx(d), g.fetcher);
+    const refresh = new URLSearchParams(String(g.calls.find((c) => c.url.href === TOKEN_URL)!.init?.body));
+    expect([refresh.get("client_id"), refresh.get("client_secret")]).toEqual(["client-1", "secret-1"]);
+    const asked: { q: string; initial?: string }[] = [];
+    await calendarLogin(
+      {
+        id: "calendar",
+        options: {},
+        dataDir: d,
+        signal: new AbortController().signal,
+        // Empty answers: the choice and the client ID offered are taken, and the secret is not asked again.
+        input: async (q, o) => (asked.push({ q, initial: o?.initial }), ""),
+        log: () => {},
+        openUrl: signIn,
+      },
+      g.fetcher,
+    );
+    expect(asked).toEqual([
+      { q: "How should Cleat sign in to Google?", initial: "own" },
+      { q: "Your Google OAuth client ID (a Desktop app client; how: docs/plugins.md)", initial: "client-1" },
+    ]);
+    expect(readGrant(d)).toEqual({ clientId: "client-1", clientSecret: "secret-1", refreshToken: "refresh-new" });
+  });
+
+  test("login: the advanced choice asks for the person's own client, opens Google, takes the redirect on 127.0.0.1, keeps the refresh token", async () => {
     const d = folder();
     const g = google({ primary: { items: [] } });
     const asked: string[] = [];
@@ -303,7 +368,7 @@ describe("Calendar's sign-in", () => {
         options: {},
         dataDir: d,
         signal: new AbortController().signal,
-        input: async (q, o) => (asked.push(`${q}${o?.secret ? " (secret)" : ""}`), o?.secret ? "secret-9" : "client-9"),
+        input: async (q, o) => (asked.push(`${q}${o?.secret ? " (secret)" : ""}`), o?.choices ? "own" : o?.secret ? "secret-9" : "client-9"),
         log: () => {},
         // The person signs in: Google sends the browser back to the loopback address with a code.
         openUrl: async (url) => {
@@ -319,7 +384,7 @@ describe("Calendar's sign-in", () => {
       },
       g.fetcher,
     );
-    expect(asked).toEqual(["Your Google OAuth client ID (a Desktop app client; how: docs/plugins.md)", "Its client secret (secret)"]);
+    expect(asked).toEqual(["How should Cleat sign in to Google?", "Your Google OAuth client ID (a Desktop app client; how: docs/plugins.md)", "Its client secret (secret)"]);
     expect(new URL(opened).searchParams.get("client_id")).toBe("client-9");
     expect(readGrant(d)).toEqual({ clientId: "client-9", clientSecret: "secret-9", refreshToken: "refresh-new" });
     const exchange = new URLSearchParams(String(g.calls.find((c) => c.url.href === TOKEN_URL)!.init?.body));

@@ -1,9 +1,9 @@
 // Calendar: today as a timeline (D0060), read from the Google Calendar API directly (D0059): no
-// Claude in between. Settings → Plugins → Connect (or `cleat plugin login calendar`) signs in once with
-// the person's own OAuth client (D0077).
+// Claude in between. Settings → Plugins → Connect (or `cleat plugin login calendar`) signs in once (D0077),
+// with Cleat's own OAuth client or, chosen as the advanced way, the person's (D0078).
 // A built-in plugin (docs/plugins.md): off until turned on in Settings or the config file.
 import { definePlugin, type PluginEvent, type PluginLoginContext, type PluginPerson, type PluginView } from "../../src/plugin";
-import { accessToken, authUrl, exchangeCode, type Fetch, listEvents, loopback, pkce, readGrant, writeGrant } from "./google";
+import { accessToken, authUrl, CLEAT_CLIENT, CLIENT_CHOICES, exchangeCode, type Fetch, isOwnClient, listEvents, loopback, ownClient, ownInOptions, pkce, readGrant, writeGrant } from "./google";
 
 /** How long the sign-in waits for the person in the browser. */
 export const LOGIN_WAIT_MS = 5 * 60_000;
@@ -246,17 +246,19 @@ export async function calendarView(
   };
 }
 
-/** The sign-in: the person's OAuth client, Google's consent page, the refresh token kept in dataDir. */
+/**
+ * The sign-in: Cleat's OAuth client, or the person's own (from options, or chosen as the advanced way),
+ * Google's consent page, the refresh token kept in dataDir.
+ */
 export async function calendarLogin(ctx: PluginLoginContext, fetcher: Fetch = fetch): Promise<string> {
   const saved = readGrant(ctx.dataDir);
-  const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : "");
-  const clientId =
-    str(ctx.options.clientId) ||
-    (await ctx.input("Your Google OAuth client ID (a Desktop app client; how: docs/plugins.md)", { initial: saved?.clientId ?? "" })).trim();
-  if (!clientId) throw new Error("no client ID given");
-  const clientSecret =
-    str(ctx.options.clientSecret) || (saved?.clientId === clientId ? saved.clientSecret : "") || (await ctx.input("Its client secret", { secret: true })).trim();
-  if (!clientSecret) throw new Error("no client secret given");
+  const before = isOwnClient(saved) ? saved : null;
+  // An empty answer takes the one offered: the own client signed in with before, else Cleat's.
+  const offered = before ? "own" : "cleat";
+  const own =
+    ownInOptions(ctx.options) ||
+    ((await ctx.input("How should Cleat sign in to Google?", { initial: offered, choices: CLIENT_CHOICES })).trim().toLowerCase() || offered) === "own";
+  const { clientId, clientSecret } = own ? await ownClient(ctx, before, "a Desktop app client") : CLEAT_CLIENT;
   const { verifier, challenge } = await pkce();
   const state = crypto.randomUUID();
   const back = loopback(state, AbortSignal.any([ctx.signal, AbortSignal.timeout(LOGIN_WAIT_MS)]));

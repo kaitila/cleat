@@ -5,7 +5,7 @@ import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { forgetTokens, TOKEN_URL } from "../../plugins/calendar/google";
+import { CLEAT_CLIENT, forgetTokens, TOKEN_URL, writeGrant } from "../../plugins/calendar/google";
 import { extract, findCode, findLink, htmlLinks, htmlText } from "../../plugins/codes/extract";
 import { GMAIL_URL } from "../../plugins/codes/gmail";
 import { imapDate, imapRecent, internalDate, quoted } from "../../plugins/codes/imap";
@@ -279,11 +279,17 @@ describe("imap", () => {
 /** A fake Google: the token endpoint and Gmail's list and get, with these raw messages. */
 function fakeGmail(messages: { id: string; at: number; raw: string }[]) {
   const calls: string[] = [];
-  const fetcher = async (input: string | URL) => {
+  /** What was posted to the token endpoint. */
+  const tokens: URLSearchParams[] = [];
+  const fetcher = async (input: string | URL, init?: RequestInit) => {
     const url = String(input);
     calls.push(url);
     const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
-    if (url === TOKEN_URL) return json({ access_token: "at", expires_in: 3600 });
+    if (url === TOKEN_URL) {
+      const body = new URLSearchParams(String(init?.body));
+      tokens.push(body);
+      return json({ access_token: "at", expires_in: 3600, ...(body.get("grant_type") === "authorization_code" ? { refresh_token: "refresh-new" } : {}) });
+    }
     if (url.startsWith(`${GMAIL_URL}/messages?`)) {
       const after = Number(new URL(url).searchParams.get("q")!.match(/after:(\d+)/)![1]) * 1000;
       return json({ messages: messages.filter((m) => m.at >= after).map((m) => ({ id: m.id })) });
@@ -296,7 +302,7 @@ function fakeGmail(messages: { id: string; at: number; raw: string }[]) {
     if (url === `${GMAIL_URL}/profile`) return json({ emailAddress: "Me@Gmail.example" });
     return json({ error: { message: "unknown" } }, 404);
   };
-  return { fetcher, calls };
+  return { fetcher, calls, tokens };
 }
 
 describe("the view", () => {
@@ -409,8 +415,11 @@ describe("adding inboxes", () => {
       dataDir,
       signal: new AbortController().signal,
       opened,
+      // The person signs in: Google sends the browser back to the loopback address with a code.
       openUrl: async (url) => {
         opened.push(url);
+        const u = new URL(url);
+        void fetch(`${u.searchParams.get("redirect_uri")}?state=${u.searchParams.get("state")}&code=code-1`).catch(() => {});
       },
       input: async () => answers.shift() ?? "",
       log: () => {},
@@ -427,6 +436,54 @@ describe("adding inboxes", () => {
     expect(tried).toEqual([{ server: { host: "imap.mail.me.com", port: 993, tls: true }, login: { user: "me@icloud.com", password: "app-pass" } }]);
     expect(done).toContain("added me@icloud.com (IMAP");
     expect(readInboxes(dir).map((i) => `${i.kind}:${i.email}`)).toEqual(["gmail:me@gmail.example", "imap:me@icloud.com"]);
+  });
+
+  test("a Gmail account with Cleat's own client (D0078): no client asked, only Google's account picker", async () => {
+    const dir = tempDir();
+    const g = fakeGmail([]);
+    const ctx = loginCtx(dir, ["gmail"]);
+    expect(await codesLogin(ctx, { fetcher: g.fetcher, imap: async () => [] })).toContain("added me@gmail.example (Gmail)");
+    const u = new URL(ctx.opened[0]!);
+    expect(u.searchParams.get("client_id")).toBe(CLEAT_CLIENT.clientId);
+    expect(u.searchParams.get("prompt")).toBe("select_account consent");
+    expect(g.tokens.map((t) => [t.get("grant_type"), t.get("client_id"), t.get("client_secret")])).toEqual([
+      ["authorization_code", CLEAT_CLIENT.clientId, CLEAT_CLIENT.clientSecret],
+      ["refresh_token", CLEAT_CLIENT.clientId, CLEAT_CLIENT.clientSecret],
+    ]);
+    expect(readInboxes(dir)).toEqual([{ kind: "gmail", email: "me@gmail.example", ...CLEAT_CLIENT, refreshToken: "refresh-new" }]);
+  });
+
+  test("a Gmail account with an own client: options win without asking; the advanced choice offers the one used before", async () => {
+    const dir = join(tempDir(), "codes");
+    const reach = (g: ReturnType<typeof fakeGmail>): Reach => ({ fetcher: g.fetcher, imap: async () => [] });
+    // From the options: Cleat's client is not used, and nothing about the client is asked.
+    const g1 = fakeGmail([]);
+    const asked: string[] = [];
+    const fromOptions = { ...loginCtx(dir, []), options: { clientId: "opt-client", clientSecret: "opt-secret" }, input: async (q: string) => (asked.push(q), "gmail") };
+    await codesLogin(fromOptions, reach(g1));
+    expect(asked).toEqual(["What would you like to do?"]);
+    expect(new URL(fromOptions.opened[0]!).searchParams.get("client_id")).toBe("opt-client");
+    expect(g1.tokens[0]!.get("client_secret")).toBe("opt-secret");
+    // Calendar's own client is offered for gmail-own; an empty answer takes it, and its secret is reused.
+    rmSync(join(dir, INBOXES_FILE));
+    writeGrant(join(dir, "..", "calendar"), { clientId: "cal-client", clientSecret: "cal-secret", refreshToken: "r" });
+    const g2 = fakeGmail([]);
+    const ctx = loginCtx(dir, ["gmail-own", ""]);
+    await codesLogin(ctx, reach(g2));
+    expect(new URL(ctx.opened[0]!).searchParams.get("client_id")).toBe("cal-client");
+    expect(readInboxes(dir)).toEqual([{ kind: "gmail", email: "me@gmail.example", clientId: "cal-client", clientSecret: "cal-secret", refreshToken: "refresh-new" }]);
+    // A grant made with Cleat's client is not offered as an own one.
+    rmSync(join(dir, INBOXES_FILE));
+    writeGrant(join(dir, "..", "calendar"), { ...CLEAT_CLIENT, refreshToken: "r" });
+    const g3 = fakeGmail([]);
+    const questions: { q: string; initial?: string }[] = [];
+    const fresh = { ...loginCtx(dir, []), input: async (q: string, o?: { initial?: string }) => (questions.push({ q, initial: o?.initial }), ["gmail-own", "mine", "mine-secret"][questions.length - 1]!) };
+    await codesLogin(fresh, reach(g3));
+    expect(questions.slice(1)).toEqual([
+      { q: "Your Google OAuth client ID (a Desktop app client with the Gmail API on; how: docs/plugins.md)", initial: "" },
+      { q: "Its client secret", initial: undefined },
+    ]);
+    expect(g3.tokens[0]!.get("client_id")).toBe("mine");
   });
 
   test("a failed try saves nothing, and remove takes one out", async () => {
@@ -452,12 +509,12 @@ describe("adding inboxes", () => {
     const signedIn = () => plugin.signedIn!({ id: "codes", options: {}, dataDir: dir });
     expect(signedIn()).toBe(false);
     expect(await codesLogin(ctx, reach)).toBe("no inboxes to remove");
-    expect((asked[0]!.choices as { value: string }[]).map((c) => c.value)).toEqual(["gmail", "imap"]);
+    expect((asked[0]!.choices as { value: string }[]).map((c) => c.value)).toEqual(["gmail", "gmail-own", "imap"]);
     writeInboxes(dir, [{ kind: "imap", email: "a@mail.example", host: "h", port: 993, user: "a", password: "p" }]);
     expect(signedIn()).toBe(true);
     asked.length = 0;
     expect(await codesLogin(ctx, reach)).toContain("removed a@mail.example");
-    expect((asked[0]!.choices as { value: string }[]).map((c) => c.value)).toEqual(["gmail", "imap", "remove"]);
+    expect((asked[0]!.choices as { value: string }[]).map((c) => c.value)).toEqual(["gmail", "gmail-own", "imap", "remove"]);
     expect(asked[1]!.choices).toEqual([{ value: "a@mail.example", label: "a@mail.example (IMAP)" }]);
     expect(signedIn()).toBe(false);
   });
