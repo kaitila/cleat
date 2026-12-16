@@ -52,7 +52,7 @@ Then press the hotkey anywhere. Every other key is in the dock's and the chat's 
 cleat update
 ```
 
-It installs cleat again from GitHub (or, in a clone, runs `git pull` and `bun install`), then `cleat up`, which restarts the runner and the tray app when they are older than the code. A runner with a session still running is kept until the session ends (`cleat restart --force` to stop it anyway).
+It installs main's newest commit from GitHub by its sha, so bun's cache can't hand back an older copy (or, in a clone, runs `git pull` and `bun install`), says which commit it was at and which it installed, then runs `cleat up`, which restarts the runner and the tray app when they are older than the code. A runner with a session still running is kept until the session ends (`cleat restart --force` to stop it anyway).
 
 ## Uninstall
 ```sh
