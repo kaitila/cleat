@@ -251,8 +251,10 @@ export function windowsBuild(release: string): number | null {
 }
 
 /**
- * The material a window gets. Only the pop-up has one: its page fills the whole window, which the OS
- * rounds, so the material is exactly the pop-up's shape. The dock never does: its window is a fixed
+ * The material a window gets. Only the pop-up on Windows 11 has one: its page fills the whole window,
+ * which the OS rounds, so the material is exactly the pop-up's shape. Not on macOS (D0084): its
+ * vibrancy is drawn as a lighter rounded rectangle of its own behind the page, a second frame that
+ * shows around the card. The dock never does: its window is a fixed
  * rectangle bigger than the island, and neither acrylic nor vibrancy can be clipped to the island's
  * rounded shape (setShape takes rectangles only, and not on macOS), so a material would be a blurred
  * rectangle across the top of the screen. The snip's overlay covers a display, and Settings is a normal window.
@@ -260,7 +262,6 @@ export function windowsBuild(release: string): number | null {
  */
 export function windowMaterial(which: MaterialWindow, os: ShellOs, release: string, transparent: boolean): WindowMaterial {
   if (which !== "popup" || !transparent) return "none";
-  if (os === "macos") return "vibrancy";
   if (os === "windows") return (windowsBuild(release) ?? 0) >= ACRYLIC_BUILD ? "acrylic" : "none";
   return "none";
 }
