@@ -7,11 +7,21 @@ import { dirname, join } from "node:path";
 import { DEFAULT_SETTINGS } from "../shell/src/settings";
 import { checks, doctor, type Probes, report } from "../src/cli/doctor";
 import { makeUi } from "../src/cli/ui";
+import type { CommandRun } from "../src/runner/agent-status";
+import type { AgentsResponse } from "../src/shared/protocol";
 import { autostart, BUNDLE, withLocalRunner, writeRunnerLocation } from "../src/shell/install";
 import type { ShellPaths } from "../src/shell/paths";
 import { autostartEntry, detectLayout, electronExe, LAYOUTS, nativeHome, parseLocalRunner, platformFor } from "../src/shell/platform";
 
 const REPO = join(import.meta.dir, "..");
+
+/** A command's run: `answer` when given, else what the probes' `output` says (exit 0), or exit 1 when it says nothing. */
+function runFrom(probes: Pick<Probes, "output">, cmd: string[], answer?: Partial<CommandRun>): CommandRun {
+  const base: CommandRun = { cmd, code: 0, stdout: "", stderr: "", ms: 1, timedOut: false, error: null };
+  if (answer) return { ...base, ...answer };
+  const said = probes.output(cmd);
+  return said === null ? { ...base, code: 1 } : { ...base, stdout: said };
+}
 const CLI = join(REPO, "src", "cli.ts");
 const dir = mkdtempSync(join(tmpdir(), "cleat-platform-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
@@ -235,12 +245,64 @@ describe("cleat doctor", () => {
     const missing = await checks(platformFor("linux"), all({ codex: () => null }), display);
     expect(missing.find((c) => c.name === "Codex")).toMatchObject({ ok: false, needed: false, detail: "not installed" });
     expect(missing.some((c) => c.name === "Codex login")).toBe(false);
-    const out = all({ output: (cmd) => (cmd[0] === "/c/codex" && cmd[1] === "login" ? null : all().output(cmd)) });
+    // What `codex login status` does when it isn't logged in: exit 1, "Not logged in" on stderr.
+    const out = all({ run: (cmd) => runFrom(all(), cmd, cmd[0] === "/c/codex" && cmd[1] === "login" ? { code: 1, stderr: "Not logged in\n" } : undefined) });
     const lines: string[] = [];
     expect(await doctor(display, (l) => lines.push(l), platformFor("linux"), out, {}, ui)).toBe(0);
     const at = lines.findIndex((l) => /^– Codex login +not logged in/.test(l));
     expect(at).toBeGreaterThan(0);
     expect(lines[at + 1]).toContain("cleat login codex");
+  });
+
+  describe("a login that couldn't be checked is not \"not logged in\" (D0073)", () => {
+    const claudeAuth = (answer: Partial<CommandRun>) => all({ run: (cmd) => runFrom(all(), cmd, cmd[0] === "claude" && cmd[1] === "auth" ? answer : undefined) });
+
+    test("Claude Code exits 1 with loggedIn false when it is logged out: that is \"not logged in\"", async () => {
+      const list = await checks(platformFor("linux"), claudeAuth({ code: 1, stdout: '{ "loggedIn": false, "authMethod": "none" }' }), display);
+      expect(list.find((c) => c.name === "Claude Code login")).toMatchObject({ ok: false, needed: true, detail: "not logged in", fix: "log in: `cleat login`" });
+    });
+
+    test("a timeout or a failure without an answer: couldn't check, with why, and not \"log in\"", async () => {
+      const timedOut = await checks(platformFor("linux"), claudeAuth({ code: null, timedOut: true, ms: 20_000 }), display);
+      const c = timedOut.find((x) => x.name === "Claude Code login")!;
+      expect(c).toMatchObject({ ok: false, needed: true, detail: "couldn't check: claude auth status timed out after 20 s" });
+      expect(c.fix).not.toContain("log in");
+      const failed = await checks(platformFor("linux"), claudeAuth({ code: 2, stderr: "Error: keychain locked\n" }), display);
+      expect(failed.find((x) => x.name === "Claude Code login")!.detail).toBe("couldn't check: claude auth status exited with code 2: Error: keychain locked");
+      const lines: string[] = [];
+      expect(await doctor(display, (l) => lines.push(l), platformFor("linux"), claudeAuth({ code: null, timedOut: true, ms: 20_000 }), {}, ui)).toBe(1);
+      expect(lines.join("\n")).toMatch(/✗ Claude Code login +couldn't check: claude auth status timed out after 20 s/);
+    });
+
+    test("on macOS, a logout stands only when the keychain can be reached", async () => {
+      const logout = { code: 1, stdout: '{ "loggedIn": false }' };
+      const run = (keychain: Partial<CommandRun>) =>
+        all({ run: (cmd) => runFrom(all(), cmd, cmd[0] === "claude" && cmd[1] === "auth" ? logout : cmd[0] === "/usr/bin/security" ? keychain : undefined) });
+      const reachable = await checks(platformFor("macos"), run({ code: 0, stdout: "login.keychain-db" }), {});
+      expect(reachable.find((c) => c.name === "Claude Code login")!.detail).toBe("not logged in");
+      const gone = await checks(platformFor("macos"), run({ code: 1, stderr: "security: SecKeychainCopySearchList: One or more parameters passed to a function were not valid.\n" }), {});
+      expect(gone.find((c) => c.name === "Claude Code login")!.detail).toContain("couldn't check: the macOS keychain can't be reached from here");
+    });
+
+    test("the runner's own view, where it differs from this terminal's: shown with `cleat restart`, not a failure", async () => {
+      const reason = "the macOS keychain can't be reached from here (security list-keychains exited with code 1)";
+      const theirs: AgentsResponse = {
+        checkedAt: "2026-12-07T12:00:00Z",
+        agents: [
+          { agent: "claude", installed: true, version: "2.1.0", loggedIn: false, login: "unknown", reason, detail: "", fix: "Try: cleat restart" },
+          { agent: "codex", installed: true, version: "0.169.0", loggedIn: true, login: "in", reason: null, detail: "", fix: "" },
+        ],
+      };
+      const lines: string[] = [];
+      expect(await doctor(display, (l) => lines.push(l), platformFor("linux"), all({ runnerAgents: async () => theirs }), {}, ui)).toBe(0);
+      const at = lines.findIndex((l) => l.startsWith("– runner: Claude Code login"));
+      expect(lines[at]).toContain(`the runner finds couldn't check: ${reason}`);
+      expect(lines[at + 1]).toContain("`cleat restart`");
+      expect(lines.some((l) => l.includes("runner: Codex login"))).toBe(false);
+      // The same view: nothing more to say.
+      const same = await checks(platformFor("linux"), all({ runnerAgents: async () => ({ ...theirs, agents: [{ ...theirs.agents[0]!, loggedIn: true, login: "in", reason: null }] }) }), display);
+      expect(same.some((c) => c.name.startsWith("runner: "))).toBe(false);
+    });
   });
 
   test("windows-wsl checks the Windows disk, and needs it; macOS has no display check", async () => {

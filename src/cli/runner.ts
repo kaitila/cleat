@@ -5,6 +5,7 @@ import { userInfo } from "node:os";
 import { basename, join } from "node:path";
 import { buildId } from "../runner/build";
 import { type Config, loadConfig } from "../runner/config";
+import { loginSession, otherSession } from "../runner/login-session";
 import { HOST, type SessionMeta, type SessionsResponse } from "../shared/protocol";
 
 export const PID_FILE = "runner.pid";
@@ -82,16 +83,36 @@ export async function answers(url: string): Promise<boolean> {
   }
 }
 
-/** The build id /health reports: null when nothing answers, "" for a runner from before build ids. */
-export async function buildOf(url: string): Promise<string | null> {
+/**
+ * What /health reports: the build id ("" for a runner from before build ids) and the macOS login
+ * session (null when it doesn't say). Null when nothing answers.
+ */
+export async function healthOf(url: string): Promise<{ build: string; loginSession: string | null } | null> {
   try {
     const res = await fetch(new URL("/health", url), { signal: AbortSignal.timeout(1000) });
     if (!res.ok) return null;
-    const body = (await res.json()) as { ok?: unknown; build?: unknown };
-    return body.ok === true ? (typeof body.build === "string" ? body.build : "") : null;
+    const body = (await res.json()) as { ok?: unknown; build?: unknown; loginSession?: unknown };
+    if (body.ok !== true) return null;
+    return { build: typeof body.build === "string" ? body.build : "", loginSession: typeof body.loginSession === "string" ? body.loginSession : null };
   } catch {
     return null;
   }
+}
+
+/** The build id /health reports: null when nothing answers, "" for a runner from before build ids. */
+export async function buildOf(url: string): Promise<string | null> {
+  return (await healthOf(url))?.build ?? null;
+}
+
+/**
+ * Why a runner that answers should be replaced, or null when it is the one to keep: it runs other
+ * code than the repo's (D0011), or it was started in another macOS login session, where it can't
+ * reach the keychain and so no agent finds its login (D0073).
+ */
+export function staleBecause(health: { build: string; loginSession: string | null }, want: string, ours: string | null): string | null {
+  if (health.build !== want) return "runs older code than this repo's";
+  if (otherSession(ours, health.loginSession)) return `was started in an earlier macOS login session (${health.loginSession}; this one is ${ours}), where it can't reach the keychain`;
+  return null;
 }
 
 /** The runner's sessions that a restart would cut off: a turn running, or a tool call waiting for Allow or Deny. */
@@ -166,38 +187,43 @@ export interface StartOptions {
 export async function start(env: Env = process.env, log: Log = console.log, options: StartOptions = {}): Promise<number> {
   let f = files(env);
   const want = buildId(f.config.buildId);
+  const ours = f.config.loginSession ?? loginSession();
   const running = recorded(f);
   if (running) {
     if (!(await waitFor(() => answers(running.url), START_MS))) {
       log(`pid ${running.pid} is a runner but nothing answers at ${running.url}: run \`cleat stop\`, then start again`);
       return 1;
     }
-    if ((await buildOf(running.url)) === want) {
+    const health = await healthOf(running.url);
+    const why = health === null ? "runs older code than this repo's" : staleBecause(health, want, ours);
+    if (why === null) {
       log(`already running: ${running.url} (pid ${running.pid})`);
       return 0;
     }
     const blocked = await inTheWay(running.url);
     if (blocked.length > 0) {
       log(
-        `the runner at ${running.url} (pid ${running.pid}) runs older code than this repo's, and was kept: restarting it would cut off\n` +
+        `the runner at ${running.url} (pid ${running.pid}) ${why}, and was kept: restarting it would cut off\n` +
           `${describeSessions(blocked)}\n` +
           "run `cleat restart` once they are done, or `cleat restart --force` now",
       );
       return KEPT;
     }
-    log(`the runner at ${running.url} (pid ${running.pid}) runs older code than this repo's: restarting it`);
+    log(`the runner at ${running.url} (pid ${running.pid}) ${why}: restarting it`);
     await kill(f, running.pid);
     // A runner from before the rename ran from the old folders, which move now that it has stopped (runner/legacy.ts).
     f = files(env);
   } else {
     const configured = configuredUrl(f.config);
-    const build = configured ? await buildOf(configured) : null;
-    if (configured && build !== null) {
-      if (build === want) {
+    const health = configured ? await healthOf(configured) : null;
+    if (configured && health !== null) {
+      const why = staleBecause(health, want, ours);
+      if (why === null) {
         log(`already running: ${configured} (not started by this command)`);
         return 0;
       }
-      log(`already running: ${configured} (not started by this command), with older code than this repo's: restart it where it runs`);
+      const said = health.build !== want ? "with older code than this repo's" : `and it ${why}`;
+      log(`already running: ${configured} (not started by this command), ${said}: restart it where it runs`);
       return KEPT;
     }
   }

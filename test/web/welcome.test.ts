@@ -45,7 +45,7 @@ describe("folders", () => {
 });
 
 describe("the login step", () => {
-  const response = (over: Partial<AgentsResponse["agents"][number]>): AgentsResponse => ({ agents: [{ agent: "claude", installed: true, version: "2.1.0", loggedIn: false, detail: "2.1.0, not logged in", fix: "Press Log in.", ...over }], checkedAt: "" });
+  const response = (over: Partial<AgentsResponse["agents"][number]>): AgentsResponse => ({ agents: [{ agent: "claude", installed: true, version: "2.1.0", loggedIn: false, login: "out", reason: null, detail: "2.1.0, not logged in", fix: "Press Log in.", ...over }], checkedAt: "" });
 
   test("offers Sign in while the agent is installed and not signed in; done once it is", () => {
     expect(loginStep(response({}), "claude")).toEqual({ done: false, name: "Claude Code", detail: "Sessions run on it: sign in to start.", action: true });

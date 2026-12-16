@@ -23,7 +23,7 @@ function temp(): string {
   return dir;
 }
 
-const status = (agent: "claude" | "codex", over: Partial<AgentStatus> = {}): AgentStatus => ({ agent, installed: true, version: "1.0", loggedIn: true, detail: "", fix: "", ...over });
+const status = (agent: "claude" | "codex", over: Partial<AgentStatus> = {}): AgentStatus => ({ agent, installed: true, version: "1.0", loggedIn: true, login: "in", reason: null, detail: "", fix: "", ...over });
 const agents = (...list: AgentStatus[]): AgentsResponse => ({ agents: list, checkedAt: "2026-12-15T00:00:00.000Z" });
 
 describe("welcomeOf", () => {

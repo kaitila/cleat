@@ -16,8 +16,9 @@ const takesMouse = (win: Area, state: Parameters<typeof mouseFor>[1], cursor: { 
 import { autostartEntry, autostartFile, LAUNCH_AGENT, launchAgentFile, launchAgentPlist } from "../../shell/src/login";
 import {
   ACRYLIC_BUILD, CLEAR, defaultHotkeys, dockArea, dockNotchOf, NOTCH_BLEED, NOTCH_PROBE, STAND_IN_NOTCH_HEIGHT, STAND_IN_NOTCH_WIDTH, parseNotch, materialOptions, windowMaterial, windowsBuild, dockTransparent, hasAppIndicator, isGnome, linuxNotices, linuxOzone, opaqueDockBounds, parseLocalRunner,
-  runnerDownHint, runnerSpawn, SCREEN_RECORDING_PANE, screenAllowed, shellOs,
+  parseLoginSession, runnerDownHint, runnerFromOtherLogin, runnerSpawn, SCREEN_RECORDING_PANE, screenAllowed, shellOs,
 } from "../../shell/src/os";
+import { parseAsid as runnerParseAsid } from "../../src/runner/login-session";
 import { SHELL_DEFAULTS } from "../../shell/src/prefs";
 import { parseSettings } from "../../shell/src/settings";
 import { autostartEntry as cliAutostartEntry, parseLocalRunner as cliParseLocalRunner } from "../../src/shell/platform";
@@ -68,6 +69,20 @@ describe("starting the runner", () => {
     for (const os of ["macos", "linux"] as const) {
       expect(runnerSpawn(os, { runner: { ...runner, repo: "/home/a/cleat/" } })).toEqual({ file: runner.bun, args: ["/home/a/cleat/src/cli.ts", "start", "--login-env"], detached: true });
     }
+  });
+
+  test("a runner from another macOS login session is to be replaced (D0073); not knowing is never a reason", () => {
+    expect(parseLoginSession("auid=501\nasid=100272\nflags=0x2030\n")).toBe("100272");
+    expect(parseLoginSession("auid=501\n")).toBeNull();
+    // The runner reads `id -A` with the same function.
+    expect(runnerParseAsid).toBe(parseLoginSession);
+    expect(runnerFromOtherLogin("macos", "100272", { ok: true, build: "b", loginSession: "100021" })).toBe(true);
+    expect(runnerFromOtherLogin("macos", "100272", { ok: true, build: "b", loginSession: "100272" })).toBe(false);
+    // An older runner without the field, a shell that couldn't ask, another OS, no answer.
+    expect(runnerFromOtherLogin("macos", "100272", { ok: true, build: "b" })).toBe(false);
+    expect(runnerFromOtherLogin("macos", null, { ok: true, loginSession: "100021" })).toBe(false);
+    expect(runnerFromOtherLogin("linux", "100272", { ok: true, loginSession: "100021" })).toBe(false);
+    expect(runnerFromOtherLogin("macos", "100272", null)).toBe(false);
   });
 
   test("each OS reads only its own kind: nothing to start without it", () => {

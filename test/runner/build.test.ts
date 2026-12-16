@@ -73,7 +73,8 @@ describe("GET /health", () => {
 
   test("says ok, the version and the build id of the code the runner loaded", async () => {
     const body = (await (await runner.get("/health")).json()) as HealthResponse;
-    expect(body).toEqual({ ok: true, version: expect.any(String), build: buildId() });
+    // And the macOS login session it runs in (D0073): null on another OS.
+    expect(body).toEqual({ ok: true, version: expect.any(String), build: buildId(), loginSession: process.platform === "darwin" ? expect.stringMatching(/^\d+$/) : null });
   });
 
   test("a runner started with CLEAT_BUILD_ID reports that", async () => {

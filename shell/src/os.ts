@@ -53,6 +53,23 @@ export interface RunnerSpawn {
   detached: boolean;
 }
 
+/** The macOS login (audit) session in `/usr/bin/id -A`'s output (its `asid=` line), or null. src/runner/login-session.ts reads it the same way. */
+export function parseLoginSession(idOutput: string | null): string | null {
+  const m = idOutput === null ? null : /^asid=(\d+)\s*$/m.exec(idOutput);
+  return m ? m[1]! : null;
+}
+
+/**
+ * Whether the runner that answers was started in another macOS login session than the shell's: it
+ * outlived a logout and can't reach the keychain, so no agent finds its login (D0073). The shell then
+ * runs `cleat start`, which replaces it. Not knowing either session is never a reason.
+ */
+export function runnerFromOtherLogin(os: ShellOs, ours: string | null, health: unknown): boolean {
+  if (os !== "macos" || ours === null || typeof health !== "object" || health === null) return false;
+  const theirs = (health as { loginSession?: unknown }).loginSession;
+  return typeof theirs === "string" && theirs !== "" && theirs !== ours;
+}
+
 /**
  * The command that starts the runner, from what the settings say: wsl.exe on Windows, or bun on the
  * repo's cli on macOS and Linux. Both pass --login-env, so the runner gets the person's login shell's
