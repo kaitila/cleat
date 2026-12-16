@@ -200,8 +200,19 @@ describe("the Status section", () => {
 
 describe("the page", () => {
   test("has every section the task names, in order", () => {
-    const sections = [...html.matchAll(/<h2 id="h-[a-z]+" class="label">([^<]+)<\/h2>/g)].map((m) => m[1]);
-    expect(sections).toEqual(["General", "Agents", "Workspaces", "Shortcuts", "Accounts", "Plugins", "Notch", "Status"]);
+    const sections = [...html.matchAll(/<h2 id="h-[a-z]+" class="section-title">([^<]+)<\/h2>/g)].map((m) => m[1]);
+    expect(sections).toEqual(["Accounts", "General", "Agents", "Workspaces", "Shortcuts", "Plugins", "Notch", "About"]);
+  });
+
+  test("Accounts holds every sign-in (D0082): the agents, Google and its accounts, then the plugins' own", () => {
+    const accounts = html.slice(html.indexOf('id="h-accounts"'), html.indexOf('id="h-general"'));
+    const order = ['id="agents"', 'id="google-help"', 'id="link-google"', 'id="google-accounts"', 'id="plugin-accounts"'].map((id) => accounts.indexOf(id));
+    expect(order.every((at) => at >= 0)).toBe(true);
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    expect(html).toContain('<template id="account-row">');
+    // Calm: no glass card, no backdrop on the body.
+    expect(html).not.toContain("card glass");
+    expect(html).toMatch(/<body>/);
   });
 
   test("has a control for every setting of the contract, each named for the 400's field", () => {
@@ -253,23 +264,32 @@ describe("the Agents section", () => {
     expect(lines.map((l) => [l.key, l.name, l.tone, l.value])).toEqual([["claude", "Claude Code", "ok", "Ready"], ["codex", "Codex", "ok", "Ready"]]);
     expect(lines[0]!.detail).toBe("Needs Claude Code installed and logged in. Found 2.1.0 (Claude Code), logged in.");
     expect(lines[1]!.detail).toContain("Needs Codex installed and logged in.");
-    expect(lines.map((l) => l.actionLabel)).toEqual(["Log in again", "Log in again"]);
+    expect(lines.map((l) => l.actionLabel)).toEqual(["Sign in again", "Sign in again"]);
+    // The row's own line: signed in, and the version doctor found.
+    expect(lines.map((l) => l.line)).toEqual(["Signed in · 1.0", "Signed in · 1.0"]);
+    expect(agentLines(answer({ ...status("claude", true, true), version: null }), true)[0]!.line).toBe("Signed in");
   });
 
   test("an agent that can't run says what to do: red when sessions would run on it, amber when nothing uses it", () => {
     const missing = answer(status("claude", true, false, "", "Log in: claude auth login"), status("codex", false, false, "", "bun install in the repo installs it"));
     const [claude, codex] = agentLines(missing, true, ["claude"]);
-    expect([claude!.tone, claude!.value, claude!.detail]).toEqual(["bad", "Not logged in", "Needs Claude Code installed and logged in. Log in: claude auth login"]);
-    expect([codex!.tone, codex!.value]).toEqual(["off", "Not installed"]);
-    // Log in beside one that is installed (D0077); nothing to log in to beside one that isn't.
-    expect([claude!.action, claude!.actionLabel]).toEqual(["login", "Log in"]);
+    expect([claude!.tone, claude!.value, claude!.detail]).toEqual(["bad", "Not signed in", "Needs Claude Code installed and logged in. Log in: claude auth login"]);
+    expect(claude!.line).toBe("Not signed in: sessions need it");
+    expect([codex!.tone, codex!.value, codex!.line]).toEqual(["off", "Not installed", "Not installed. bun install in the repo installs it"]);
+    // Sign in beside one that is installed (D0077); nothing to sign in to beside one that isn't.
+    expect([claude!.action, claude!.actionLabel]).toEqual(["login", "Sign in"]);
     expect(codex!.action).toBeUndefined();
     expect(agentLines(missing, true, ["codex"])[1]!.tone).toBe("bad");
+    // Installed, not signed in, and nothing uses it: said quietly.
+    const quiet = agentLines(answer(status("claude", true, true), status("codex", true, false)), true, ["claude"])[1]!;
+    expect([quiet.tone, quiet.line]).toEqual(["off", "Not signed in"]);
   });
 
   test("unknown before the answer, from a runner without the route, and while the runner is away", () => {
     expect(agentLines(null, true).map((l) => [l.tone, l.value])).toEqual([["unknown", "Unknown"], ["unknown", "Unknown"]]);
     expect(agentLines(answer(status("claude", true, true)), false)[0]!.detail).toContain("Shown once the runner answers.");
+    expect(agentLines(answer(status("claude", true, true)), false)[0]!.line).toBe("Shown once the runner answers.");
+    expect(agentLines(null, true)[0]!.line).toBe("Checking…");
   });
 
   test("the agents in use: the default and each workspace's own", () => {

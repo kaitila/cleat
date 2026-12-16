@@ -134,7 +134,7 @@ describe("tokens", () => {
     const s = store(g);
     writeAccounts(s.data, withGrant([], ME, { ...CLEAT_CLIENT, refreshToken: "r", scopes: [CALENDAR_SCOPE] }));
     expect(s.accounts.token("nobody@example.com", CALENDAR_SCOPE)).rejects.toThrow("nobody@example.com is not linked to Cleat any more: link it again in Settings → Accounts");
-    expect(s.accounts.token(ME, GMAIL_SCOPE)).rejects.toThrow(`${ME} hasn't given Cleat Gmail access: press Connect beside the plugin in Settings → Plugins to add it`);
+    expect(s.accounts.token(ME, GMAIL_SCOPE)).rejects.toThrow(`${ME} hasn't given Cleat Gmail access: link it again in Settings → Accounts, or press Choose… in the plugin's row, to add it`);
     expect(s.accounts.token(ME, CALENDAR_SCOPE)).rejects.toThrow(`the Google sign-in of ${ME} has expired or was revoked: link it again in Settings → Accounts`);
   });
 });
@@ -372,7 +372,10 @@ describe("Settings → Accounts → Google, through the runner", () => {
     const tokensBefore = g.tokenPosts().length;
     expect((await t.view("calendar")).view).toEqual({ sections: [], note: NOT_SIGNED_IN });
     const after = await t.view("codes");
-    expect(after.view!.sections[1]!.rows).toContainEqual({ title: ME, detail: "not linked any more: link it again in Settings → Accounts, or remove the inbox", tone: "error" });
+    // Codes reads only what is linked still (D0082): the other account's Gmail and the IMAP inbox, never the removed one.
+    expect(after.error).toBeNull();
+    expect(JSON.stringify(after.view)).not.toContain(ME);
+    expect(after.view!.sections.at(-1)!.rows.map((r) => r.title)).toEqual(["me@icloud.example"]);
     // Nothing of the removed account was refreshed again (the other inbox's token is still kept).
     expect(g.tokenPosts().slice(tokensBefore).every((p) => !["cal-r", "gm-r"].includes(p.get("refresh_token")!))).toBe(true);
     const listed = ((await (await t.get("/api/plugins")).json()) as { plugins: PluginInfo[] }).plugins;

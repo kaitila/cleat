@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { extract, findCode, findLink, htmlLinks, htmlText } from "../../plugins/codes/extract";
 import { GMAIL_URL } from "../../plugins/codes/gmail";
 import { imapDate, imapRecent, internalDate, quoted } from "../../plugins/codes/imap";
-import { guessServer, type Inbox, INBOXES_FILE, parseServer, readInboxes, withInbox, writeInboxes } from "../../plugins/codes/inboxes";
+import { guessServer, type Inbox, INBOXES_FILE, inboxesRead, parseServer, readInboxes, withInbox, writeInboxes } from "../../plugins/codes/inboxes";
 import { decodeWords, parseFrom, parseMail, quotedPrintable } from "../../plugins/codes/mime";
 import plugin, { codesLogin, codesView, forgetSeen, minutesOf, NOT_SET_UP, type Reach } from "../../plugins/codes/plugin";
 import type { PluginGoogle } from "../../src/plugin";
@@ -187,6 +187,18 @@ describe("inboxes", () => {
     // An old Gmail entry's grant is never read by the plugin: only its address (the runner imports the rest, D0081).
     writeFileSync(join(dir, INBOXES_FILE), JSON.stringify([{ kind: "gmail", email: "Old@Gmail.example", clientId: "c", clientSecret: "s", refreshToken: "r" }]));
     expect(readInboxes(dir)).toEqual([{ kind: "gmail", email: "old@gmail.example" }]);
+    // A Gmail inbox the person took out keeps its mark (D0082); anything but true is not one.
+    writeFileSync(join(dir, INBOXES_FILE), JSON.stringify([{ kind: "gmail", email: "Off@Gmail.example", off: true }, { kind: "gmail", email: "on@gmail.example", off: "yes" }]));
+    expect(readInboxes(dir)).toEqual([{ kind: "gmail", email: "off@gmail.example", off: true }, { kind: "gmail", email: "on@gmail.example" }]);
+  });
+
+  test("read (D0082): every linked account's Gmail with Gmail access, save the ones taken out, then the IMAP ones", () => {
+    const imap: Inbox = { kind: "imap", email: "a@mail.example", host: "imap.mail.example", port: 993, user: "a", password: "pw" };
+    const linked = [account("me@gmail.example"), account("off@gmail.example"), account("cal@gmail.example", [CALENDAR_SCOPE])];
+    const saved: Inbox[] = [imap, { kind: "gmail", email: "off@gmail.example", off: true }, { kind: "gmail", email: "unlinked@gmail.example" }];
+    // Not linked (removed in Settings → Accounts): not read, whatever the file says.
+    expect(inboxesRead(saved, linked, GMAIL_SCOPE)).toEqual([{ kind: "gmail", email: "me@gmail.example" }, imap]);
+    expect(inboxesRead([], [], GMAIL_SCOPE)).toEqual([]);
   });
 
   test("guesses a known service's IMAP server, else imap.<domain>; reads host:port", () => {
@@ -335,7 +347,15 @@ describe("the view", () => {
   });
 
   test("with no inbox it says how to add one", async () => {
-    expect(await codesView(ctx(tempDir()))).toEqual({ sections: [], note: NOT_SET_UP });
+    expect(await codesView(ctx(tempDir(), {}, staticGoogle([])))).toEqual({ sections: [], note: NOT_SET_UP });
+    expect(NOT_SET_UP).toBe("No inbox yet: link a Google account in Settings → Accounts, or add an IMAP inbox with Connect beside Codes.");
+    // A linked account without Gmail access, or one taken out, is no inbox either.
+    expect(await codesView(ctx(tempDir(), {}, staticGoogle([account("me@gmail.example", [CALENDAR_SCOPE])])))).toEqual({ sections: [], note: NOT_SET_UP });
+    const off = tempDir();
+    writeInboxes(off, [{ kind: "gmail", email: "me@gmail.example", off: true }]);
+    const google = staticGoogle([account("me@gmail.example")]);
+    expect(await codesView(ctx(off, {}, google))).toEqual({ sections: [], note: NOT_SET_UP });
+    expect(google.asked).toEqual([]);
   });
 
   test("every inbox's codes and links together, newest first, and a line for an inbox that failed", async () => {
@@ -414,13 +434,14 @@ describe("the view", () => {
 
   test("a Gmail inbox's token is the runner's for its address and Gmail's scope; one whose account was removed is not read", async () => {
     const dir = tempDir();
+    // gone@ is in the file from before (D0081), but no longer linked: it isn't read, and nothing fails.
     writeInboxes(dir, [{ kind: "gmail", email: "me@gmail.example" }, { kind: "gmail", email: "gone@gmail.example" }]);
     const g = fakeGmail([{ id: "g1", at: now - 60_000, raw: mail({ subject: "Your code", text: "Your code is 112233" }) }]);
     const google = staticGoogle([account("me@gmail.example")]);
     const view = await codesView(ctx(dir, {}, google), { fetcher: g.fetcher, imap: async () => [] }, now);
     expect(google.asked).toEqual([["me@gmail.example", GMAIL_SCOPE]]);
-    expect(view.sections[0]!.rows.map((r) => r.copy)).toEqual(["112233"]);
-    expect(view.sections[1]!.rows).toEqual([{ title: "gone@gmail.example", detail: "not linked any more: link it again in Settings → Accounts, or remove the inbox", tone: "error" }]);
+    expect(view.sections.map((x) => x.rows.map((r) => r.copy))).toEqual([["112233"]]);
+    expect(JSON.stringify(view)).not.toContain("gone@gmail.example");
     expect(g.calls.every((u) => !u.includes("gone"))).toBe(true);
   });
 
@@ -446,23 +467,28 @@ describe("adding inboxes", () => {
 
   test("an IMAP inbox is tried, then saved beside the ones already there", async () => {
     const s = setup(["imap", "Me@iCloud.com", "", "", "app-pass"]);
-    writeInboxes(s.dir, [{ kind: "gmail", email: "me@gmail.example" }]);
+    writeAccounts(s.data, withGrant([], "me@gmail.example", { clientId: "c", clientSecret: "s", refreshToken: "r", scopes: [GMAIL_SCOPE] }));
+    writeInboxes(s.dir, [{ kind: "imap", email: "other@mail.example", host: "imap.mail.example", port: 993, user: "o", password: "p" }]);
     const tried: unknown[] = [];
     const reach: Reach = { fetcher: fakeGmail([]).fetcher, imap: async (server, login) => (tried.push({ server, login }), []) };
     const done = await codesLogin(s.ctx, reach);
+    expect(s.asked[0]!.q).toBe("Codes reads me@gmail.example (Gmail), other@mail.example (IMAP).");
     // Empty answers take the server and user name offered.
     expect(tried).toEqual([{ server: { host: "imap.mail.me.com", port: 993, tls: true }, login: { user: "me@icloud.com", password: "app-pass" } }]);
-    expect(done).toContain("added me@icloud.com (IMAP");
-    expect(readInboxes(s.dir).map((i) => `${i.kind}:${i.email}`)).toEqual(["gmail:me@gmail.example", "imap:me@icloud.com"]);
+    expect(done).toBe("Codes reads me@gmail.example (Gmail), other@mail.example (IMAP), me@icloud.com (IMAP).");
+    // The linked account's Gmail is read without an entry: only the IMAP ones are saved.
+    expect(readInboxes(s.dir).map((i) => `${i.kind}:${i.email}`)).toEqual(["imap:other@mail.example", "imap:me@icloud.com"]);
   });
 
   test("a Gmail account with none linked yet: linked inline, one consent for Calendar and Gmail; only the address is kept", async () => {
     const s = setup(["gmail"]);
-    expect(await codesLogin(s.ctx, noImap)).toContain("added me@gmail.example (Gmail)");
-    expect(s.asked.map((a) => a.q)).toEqual(["What would you like to do?", "How should Cleat sign in to Google?"]);
+    expect(await codesLogin(s.ctx, noImap)).toBe("Codes reads me@gmail.example (Gmail).");
+    expect(s.asked.map((a) => a.q)).toEqual(["Codes reads no inbox yet.", "How should Cleat sign in to Google?"]);
     const consent = new URL(s.opened[0]!).searchParams;
     expect(consent.get("scope")!.split(" ").sort()).toEqual(["email", "openid", CALENDAR_SCOPE, GMAIL_SCOPE].sort());
-    expect(readInboxes(s.dir)).toEqual([{ kind: "gmail", email: "me@gmail.example" }]);
+    // Nothing is saved for it: a linked account with Gmail access is read as it is.
+    expect(readInboxes(s.dir)).toEqual([]);
+    expect(plugin.signedIn!({ id: "codes", options: {}, dataDir: s.dir, googleAccounts: s.accounts.list() })).toBe(true);
     expect(readFileSync(join(s.dir, INBOXES_FILE), "utf8")).not.toMatch(/refresh|secret|clientId/);
     // The grant is the runner's.
     expect(readAccounts(s.data).map((a) => [a.email, a.grants[0]!.refreshToken])).toEqual([["me@gmail.example", "refresh-1"]]);
@@ -471,17 +497,20 @@ describe("adding inboxes", () => {
   test("a linked account is picked without a consent; one without Gmail access is asked for it on a yes", async () => {
     const s = setup(["gmail", "", "yes"]);
     writeAccounts(s.data, withGrant(withGrant([], "a@gmail.example", { clientId: "c", clientSecret: "s", refreshToken: "ra", scopes: [GMAIL_SCOPE] }), "b@gmail.example", { clientId: "c", clientSecret: "s", refreshToken: "rb", scopes: [CALENDAR_SCOPE] }));
-    // a@ has Gmail: picked (the one offered first), nothing opened.
-    expect(await codesLogin(s.ctx, noImap)).toContain("added a@gmail.example (Gmail)");
+    // a@ has Gmail but was taken out: offered first, picked, nothing opened.
+    writeInboxes(s.dir, [{ kind: "gmail", email: "a@gmail.example", off: true }]);
+    expect(await codesLogin(s.ctx, noImap)).toBe("Codes reads a@gmail.example (Gmail).");
     expect(s.asked[1]).toEqual({ q: "Which Google account's Gmail?", initial: "a@gmail.example", choices: ["a@gmail.example", "b@gmail.example", "link"] });
     expect(s.opened).toEqual([]);
-    // b@ lacks Gmail: asked, then the consent for that account, its client again.
+    expect(readInboxes(s.dir)).toEqual([]);
+    // b@ lacks Gmail: asked, then the consent for that account, its client again. a@, read now, isn't offered.
     s.g.state.email = "b@gmail.example";
     const again = loginContext(s.accounts, s.g, { id: "codes", dataDir: s.dir, scopes: [GMAIL_SCOPE], answers: ["gmail", "b@gmail.example", "yes"] });
-    expect(await codesLogin(again.ctx, noImap)).toContain("added b@gmail.example (Gmail)");
+    expect(await codesLogin(again.ctx, noImap)).toBe("Codes reads a@gmail.example (Gmail), b@gmail.example (Gmail).");
+    expect(again.asked[1]!.choices).toEqual(["b@gmail.example", "link"]);
     expect(again.asked[2]!.q).toBe("b@gmail.example hasn't given Cleat access to its Gmail. Ask Google for it now?");
     expect(new URL(again.opened[0]!).searchParams.get("login_hint")).toBe("b@gmail.example");
-    expect(readInboxes(s.dir).map((i) => i.email)).toEqual(["a@gmail.example", "b@gmail.example"]);
+    expect(readInboxes(s.dir)).toEqual([]);
   });
 
   test("an own OAuth client from the options is used without asking which", async () => {
@@ -491,7 +520,7 @@ describe("adding inboxes", () => {
     const accounts = new GoogleAccounts({ dataDir: data, fetcher: g.fetcher, log: () => {} });
     const l = loginContext(accounts, g, { id: "codes", dataDir: dir, scopes: [GMAIL_SCOPE], answers: ["gmail"], options: { clientId: "opt-client", clientSecret: "opt-secret" } });
     await codesLogin(l.ctx, noImap);
-    expect(l.asked.map((a) => a.q)).toEqual(["What would you like to do?"]);
+    expect(l.asked.map((a) => a.q)).toEqual(["Codes reads no inbox yet."]);
     expect(new URL(l.opened[0]!).searchParams.get("client_id")).toBe("opt-client");
     expect(g.tokenPosts()[0]!.get("client_secret")).toBe("opt-secret");
     expect(accounts.list()).toEqual([expect.objectContaining({ email: "me@gmail.example", ownClient: true })]);
@@ -508,32 +537,67 @@ describe("adding inboxes", () => {
     expect(codesLogin(s.ctx, reach)).rejects.toThrow("Invalid credentials");
     expect(readInboxes(s.dir)).toEqual([]);
     writeInboxes(s.dir, [{ kind: "imap", email: "a@mail.example", host: "h", port: 993, user: "a", password: "p" }]);
-    const r = setup(["remove", "a@mail.example"]);
+    const r = setup(["remove", "imap:a@mail.example"]);
     writeInboxes(r.dir, [{ kind: "imap", email: "a@mail.example", host: "h", port: 993, user: "a", password: "p" }]);
-    expect(await codesLogin(r.ctx, reach)).toContain("removed a@mail.example");
+    expect(await codesLogin(r.ctx, reach)).toBe("Codes reads no inbox now.");
     expect(readInboxes(r.dir)).toEqual([]);
     expect(JSON.parse(readFileSync(join(r.dir, INBOXES_FILE), "utf8"))).toEqual([]);
   });
 
-  test("its questions are choices for Settings' dialog (D0077): what to do (remove only with an inbox), which inbox; signedIn follows the inboxes and linked accounts", async () => {
+  test("its questions are choices for Settings' dialog (D0077): what to do (stop reading only with an inbox), which inbox; signedIn follows the inboxes and linked accounts", async () => {
     const s = setup([]);
     const asked: { question: string; choices?: unknown }[] = [];
-    const ctx = { ...s.ctx, input: async (question: string, o: { choices?: unknown } = {}) => (asked.push({ question, choices: o.choices }), asked.length === 1 ? "remove" : "a@mail.example") };
+    const ctx = { ...s.ctx, input: async (question: string, o: { choices?: unknown } = {}) => (asked.push({ question, choices: o.choices }), asked.length === 1 ? "remove" : "imap:a@mail.example") };
     const signedIn = (googleAccounts = [account("me@gmail.example")]) => plugin.signedIn!({ id: "codes", options: {}, dataDir: s.dir, googleAccounts });
-    expect(signedIn()).toBe(false);
-    expect(await codesLogin(ctx, noImap)).toBe("no inboxes to remove");
-    expect((asked[0]!.choices as { value: string }[]).map((c) => c.value)).toEqual(["gmail", "imap"]);
-    writeInboxes(s.dir, [{ kind: "gmail", email: "me@gmail.example" }]);
-    expect(signedIn()).toBe(true);
-    // Its account removed in Settings → Accounts, or without Gmail access: not signed in.
+    // Nothing linked, nothing saved.
     expect(signedIn([])).toBe(false);
-    expect(signedIn([account("me@gmail.example", [CALENDAR_SCOPE])])).toBe(false);
-    writeInboxes(s.dir, [{ kind: "imap", email: "a@mail.example", host: "h", port: 993, user: "a", password: "p" }]);
+    expect(await codesLogin(ctx, noImap)).toBe("Codes reads no inbox.");
+    expect(asked[0]!.question).toBe("Codes reads no inbox yet.");
+    expect(asked[0]!.choices).toEqual([
+      { value: "gmail", label: "Add a Gmail account" },
+      { value: "imap", label: "Add an inbox over IMAP (iCloud, Fastmail, Yahoo…)" },
+    ]);
+    // A linked account with Gmail access is enough; one removed in Settings → Accounts, or without Gmail access, isn't.
     expect(signedIn()).toBe(true);
-    asked.length = 0;
-    expect(await codesLogin(ctx, noImap)).toContain("removed a@mail.example");
-    expect((asked[0]!.choices as { value: string }[]).map((c) => c.value)).toEqual(["gmail", "imap", "remove"]);
-    expect(asked[1]!.choices).toEqual([{ value: "a@mail.example", label: "a@mail.example (IMAP)" }]);
+    expect(signedIn([account("me@gmail.example", [CALENDAR_SCOPE])])).toBe(false);
+    writeInboxes(s.dir, [{ kind: "gmail", email: "me@gmail.example", off: true }]);
     expect(signedIn()).toBe(false);
+    writeInboxes(s.dir, [{ kind: "imap", email: "a@mail.example", host: "h", port: 993, user: "a", password: "p" }]);
+    expect(signedIn([])).toBe(true);
+    asked.length = 0;
+    expect(await codesLogin(ctx, noImap)).toBe("Codes reads no inbox now.");
+    expect(asked[0]!.question).toBe("Codes reads a@mail.example (IMAP).");
+    expect((asked[0]!.choices as { value: string; label: string }[]).at(-1)).toEqual({ value: "remove", label: "Stop reading an inbox" });
+    expect(asked[1]).toEqual({ question: "Which inbox should Codes stop reading?", choices: [{ value: "imap:a@mail.example", label: "a@mail.example (IMAP)" }] });
+    expect(signedIn([])).toBe(false);
+  });
+
+  test("a linked account's Gmail is read without Connect (D0082); stopping it marks it off, the account stays linked; adding it again reads it again", async () => {
+    const s = setup(["remove", "gmail:me@gmail.example"]);
+    writeAccounts(s.data, withGrant([], "me@gmail.example", { clientId: "c", clientSecret: "s", refreshToken: "r", scopes: [GMAIL_SCOPE] }));
+    const signedIn = () => plugin.signedIn!({ id: "codes", options: {}, dataDir: s.dir, googleAccounts: s.accounts.list() });
+    const g = fakeGmail([{ id: "g1", at: Date.parse("2026-12-10T12:09:00Z"), raw: mail({ subject: "Your code", text: "Your code is 556677" }) }]);
+    const view = (google = staticGoogle(s.accounts.list())) => codesView({ options: {}, dataDir: s.dir, signal: new AbortController().signal, google }, { fetcher: g.fetcher, imap: async () => [] }, Date.parse("2026-12-10T12:10:00Z"));
+    // No inboxes.json: signed in, and the view reads its Gmail.
+    expect(signedIn()).toBe(true);
+    forgetSeen();
+    const reading = staticGoogle(s.accounts.list());
+    expect((await view(reading)).sections[0]!.rows.map((r) => r.copy)).toEqual(["556677"]);
+    expect(reading.asked).toEqual([["me@gmail.example", GMAIL_SCOPE]]);
+    // Stop reading it: an off entry, not read any more, still linked.
+    expect(await codesLogin(s.ctx, noImap)).toBe("Codes reads no inbox now.");
+    expect(s.asked[1]).toEqual({ q: "Which inbox should Codes stop reading?", choices: ["gmail:me@gmail.example"] });
+    expect(readInboxes(s.dir)).toEqual([{ kind: "gmail", email: "me@gmail.example", off: true }]);
+    expect(signedIn()).toBe(false);
+    const stopped = staticGoogle(s.accounts.list());
+    expect(await view(stopped)).toEqual({ sections: [], note: NOT_SET_UP });
+    expect(stopped.asked).toEqual([]);
+    expect(s.accounts.list().map((a) => a.email)).toEqual(["me@gmail.example"]);
+    // Added again: the off entry goes, no consent asked, read again.
+    const again = loginContext(s.accounts, s.g, { id: "codes", dataDir: s.dir, scopes: [GMAIL_SCOPE], answers: ["gmail", "me@gmail.example"] });
+    expect(await codesLogin(again.ctx, noImap)).toBe("Codes reads me@gmail.example (Gmail).");
+    expect(again.opened).toEqual([]);
+    expect(readInboxes(s.dir)).toEqual([]);
+    expect(signedIn()).toBe(true);
   });
 });

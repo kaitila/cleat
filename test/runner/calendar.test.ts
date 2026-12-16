@@ -2,10 +2,10 @@
 // fetch, with tokens from the runner's Google accounts (ctx.google, D0081); picking accounts in its
 // Connect; no Claude Code anywhere.
 import { afterAll, describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { addDays, calendarLogin, calendarsOf, calendarView, dateIn, midnightIn, NOT_SIGNED_IN, overlaps, plainText, readSelection, whenOf, writeSelection } from "../../plugins/calendar/plugin";
+import { addDays, calendarLogin, calendarsOf, calendarView, dateIn, midnightIn, NOT_SIGNED_IN, overlaps, plainText, readHidden, SELECTION_FILE, shown, whenOf, writeHidden } from "../../plugins/calendar/plugin";
 import calendar from "../../plugins/calendar/plugin";
 import { EVENTS_URL, SCOPE } from "../../plugins/calendar/google";
 import type { PluginGoogle } from "../../src/plugin";
@@ -45,10 +45,13 @@ function google(byCalendar: Record<string, { items?: unknown[]; timeZone?: strin
   return { fetcher, calls, events: () => calls.filter((c) => c.url.href.startsWith(EVENTS_URL)) };
 }
 
-/** A folder whose selection is `emails` (ME by default). */
-function signedIn(emails = [ME]): string {
+/** Calendar's folder hiding nothing: every linked account with Calendar access is shown (D0082). */
+const signedIn = folder;
+
+/** A folder that hides `emails`. */
+function hiding(emails: string[]): string {
   const d = folder();
-  writeSelection(d, emails);
+  writeHidden(d, emails);
   return d;
 }
 
@@ -57,19 +60,48 @@ const ctx = (dataDir: string, options: Record<string, unknown> = {}, google: Plu
 describe("Calendar's view", () => {
   test("not signed in: no call, and the tab says how to sign in", async () => {
     const g = google({});
-    const v = await calendarView(ctx(folder()), g.fetcher);
-    expect(v).toEqual({ sections: [], note: NOT_SIGNED_IN });
-    expect(NOT_SIGNED_IN).toContain("Connect beside Calendar in Settings → Plugins");
-    const linked = [account(ME)];
-    expect(calendar.signedIn!({ id: "calendar", options: {}, dataDir: folder(), googleAccounts: linked })).toBe(false);
-    expect(calendar.signedIn!({ id: "calendar", options: {}, dataDir: signedIn(), googleAccounts: linked })).toBe(true);
-    // Picked, but removed in Settings → Accounts, or without Calendar access: not signed in, and not read.
-    expect(calendar.signedIn!({ id: "calendar", options: {}, dataDir: signedIn(), googleAccounts: [] })).toBe(false);
-    expect(calendar.signedIn!({ id: "calendar", options: {}, dataDir: signedIn(), googleAccounts: [account(ME, [GMAIL_SCOPE])] })).toBe(false);
     const none = staticGoogle([]);
-    expect(await calendarView(ctx(signedIn(), {}, none), g.fetcher)).toEqual({ sections: [], note: NOT_SIGNED_IN });
-    expect(none.asked).toEqual([]);
+    const v = await calendarView(ctx(folder(), {}, none), g.fetcher);
+    expect(v).toEqual({ sections: [], note: NOT_SIGNED_IN });
+    expect(NOT_SIGNED_IN).toBe("No Google account with Calendar access yet: link one in Settings → Accounts.");
+    const signed = (dataDir: string, googleAccounts: ReturnType<typeof account>[]) => calendar.signedIn!({ id: "calendar", options: {}, dataDir, googleAccounts });
+    // No account linked, or removed in Settings → Accounts, or one without Calendar access: not signed in, and not read.
+    expect(signed(folder(), [])).toBe(false);
+    expect(signed(folder(), [account(ME, [GMAIL_SCOPE])])).toBe(false);
+    expect(await calendarView(ctx(folder(), {}, staticGoogle([account(ME, [GMAIL_SCOPE])])), g.fetcher)).toEqual({ sections: [], note: NOT_SIGNED_IN });
+    // Hidden: not signed in either, and not read.
+    const hidden = staticGoogle([account(ME)]);
+    expect(signed(hiding([ME]), [account(ME)])).toBe(false);
+    expect(await calendarView(ctx(hiding([ME]), {}, hidden), g.fetcher)).toEqual({ sections: [], note: NOT_SIGNED_IN });
+    expect([...none.asked, ...hidden.asked]).toEqual([]);
     expect(g.calls).toHaveLength(0);
+  });
+
+  test("a linked account with Calendar access is shown without any Connect (D0082); hidden ones are left out", async () => {
+    const g = google({ primary: { items: [] } });
+    const linked = [account(ME), account("work@example.com"), account("mail@example.com", [GMAIL_SCOPE])];
+    const dir = folder();
+    // No accounts.json at all.
+    expect(calendar.signedIn!({ id: "calendar", options: {}, dataDir: dir, googleAccounts: linked })).toBe(true);
+    expect(shown(readHidden(dir), linked)).toEqual([ME, "work@example.com"]);
+    const all = staticGoogle(linked);
+    await calendarView(ctx(dir, {}, all), g.fetcher, new Date("2026-11-30T10:00:00Z"));
+    expect(all.asked).toEqual([[ME, SCOPE], ["work@example.com", SCOPE]]);
+    // One hidden: only the other is read.
+    const some = staticGoogle(linked);
+    await calendarView(ctx(hiding(["work@example.com"]), {}, some), g.fetcher, new Date("2026-11-30T10:00:00Z"));
+    expect(some.asked).toEqual([[ME, SCOPE]]);
+    // The file keeps addresses, lower case, once each; anything else in it is nothing hidden.
+    const odd = folder();
+    writeHidden(odd, ["a@example.com", "a@example.com"]);
+    expect(JSON.parse(readFileSync(join(odd, SELECTION_FILE), "utf8"))).toEqual({ hidden: ["a@example.com"] });
+    writeFileSync(join(odd, SELECTION_FILE), JSON.stringify({ hidden: ["A@Example.com", "a@example.com", "no-at", 7] }));
+    expect(readHidden(odd)).toEqual(["a@example.com"]);
+    // The old file (the accounts picked, D0081) hides nothing.
+    writeFileSync(join(odd, SELECTION_FILE), JSON.stringify({ accounts: [ME] }));
+    expect(readHidden(odd)).toEqual([]);
+    writeFileSync(join(odd, SELECTION_FILE), "not json");
+    expect(readHidden(odd)).toEqual([]);
   });
 
   // A fixed day in Helsinki (UTC+2), so nothing here depends on this machine's zone or the time it runs.
@@ -224,11 +256,11 @@ describe("Calendar's view", () => {
   test("several accounts: each one's calendar, ids kept apart; one that fails is a note, all failing an error", async () => {
     const g = google({ primary: { items: [{ id: "x", summary: "Standup", start: { dateTime: "2026-11-30T08:00:00Z" }, end: { dateTime: "2026-11-30T08:15:00Z" } }], timeZone: "Europe/Helsinki" } });
     const two = staticGoogle([account(ME), account("work@example.com")]);
-    const v = await calendarView(ctx(signedIn([ME, "work@example.com"]), {}, two), g.fetcher, new Date("2026-11-30T10:00:00Z"));
+    const v = await calendarView(ctx(signedIn(), {}, two), g.fetcher, new Date("2026-11-30T10:00:00Z"));
     expect(two.asked.map(([e]) => e).sort()).toEqual([ME, "work@example.com"]);
     expect(v.timeline!.events.map((e) => e.id)).toEqual([`${ME}/primary/x`, "work@example.com/primary/x"]);
     const one = staticGoogle([account(ME), account("work@example.com")], { "work@example.com": "work@example.com hasn't given Cleat Calendar access" });
-    const partly = await calendarView(ctx(signedIn([ME, "work@example.com"]), {}, one), g.fetcher, new Date("2026-11-30T10:00:00Z"));
+    const partly = await calendarView(ctx(signedIn(), {}, one), g.fetcher, new Date("2026-11-30T10:00:00Z"));
     expect(partly.timeline!.events).toHaveLength(1);
     expect(partly.note).toBe("Couldn't read work@example.com: work@example.com hasn't given Cleat Calendar access");
     const none = staticGoogle([account(ME)], { [ME]: "the Google sign-in of me@example.com has expired or was revoked: link it again in Settings → Accounts" });
@@ -267,7 +299,7 @@ describe("Calendar's view", () => {
   });
 });
 
-describe("Calendar's Connect: picking linked accounts (D0081)", () => {
+describe("Calendar's Connect: hiding, showing and linking accounts (D0081, D0082)", () => {
   /** A runner's store in a data folder, with Calendar's folder in it. */
   function store(g: ReturnType<typeof fakeGoogle>) {
     const data = folder();
@@ -287,10 +319,11 @@ describe("Calendar's Connect: picking linked accounts (D0081)", () => {
     // One consent for both plugins' scopes, the ones given before kept.
     expect(consent.get("scope")!.split(" ").sort()).toEqual(["email", "openid", GMAIL_SCOPE, SCOPE].sort());
     expect(consent.get("include_granted_scopes")).toBe("true");
-    expect(readSelection(s.dir)).toEqual([ME]);
-    expect(said).toBe(`Calendar shows ${ME}: 0 events today`);
+    expect(readHidden(s.dir)).toEqual([]);
+    expect(shown(readHidden(s.dir), await s.accounts.list())).toEqual([ME]);
+    expect(said).toBe(`Calendar shows ${ME}: 0 events today.`);
     // The plugin's folder holds addresses only.
-    expect(JSON.stringify(readSelection(s.dir))).not.toContain("refresh");
+    expect(readFileSync(join(s.dir, SELECTION_FILE), "utf8")).not.toContain("refresh");
   });
 
   test("picks a linked account; one without Calendar access is asked for it only on a yes; hide takes one out", async () => {
@@ -301,10 +334,11 @@ describe("Calendar's Connect: picking linked accounts (D0081)", () => {
     // No.
     const no = loginContext(s.accounts, g, { id: "calendar", dataDir: s.dir, scopes: [SCOPE], answers: ["", "no"] });
     expect(await calendarLogin(no.ctx, g.fetcher)).toBe(`Nothing changed: ${ME} has no Calendar access yet.`);
-    expect(no.asked.map((a) => a.q)).toEqual(["Which Google account's calendar should Calendar show?", `${ME} hasn't given Cleat access to its calendar. Ask Google for it now?`]);
+    expect(no.asked.map((a) => a.q)).toEqual(["Which account's calendar should Calendar show?", `${ME} hasn't given Cleat access to its calendar. Ask Google for it now?`]);
     expect(no.asked[0]!.choices).toEqual([`show:${ME}`, "link"]);
     expect(no.opened).toEqual([]);
-    expect(readSelection(s.dir)).toEqual([]);
+    expect(readHidden(s.dir)).toEqual([]);
+    expect(calendar.signedIn!({ id: "calendar", options: {}, dataDir: s.dir, googleAccounts: await s.accounts.list() })).toBe(false);
     // Yes: the same account and client, Calendar's scope added to what it gave.
     const yes = loginContext(s.accounts, g, { id: "calendar", dataDir: s.dir, scopes: [SCOPE], answers: ["", "yes"] });
     expect(await calendarLogin(yes.ctx, g.fetcher)).toContain(`Calendar shows ${ME}`);
@@ -312,11 +346,42 @@ describe("Calendar's Connect: picking linked accounts (D0081)", () => {
     expect([consent.get("client_id"), consent.get("login_hint"), consent.get("include_granted_scopes")]).toEqual(["own-1", ME, "true"]);
     expect(g.tokenPosts()[0]!.get("client_secret")).toBe("own-secret");
     expect(readAccounts(s.data)[0]!.grants.map((x) => x.scopes)).toEqual([[GMAIL_SCOPE, SCOPE].sort()]);
-    expect(readSelection(s.dir)).toEqual([ME]);
-    // Hide.
+    expect(readHidden(s.dir)).toEqual([]);
+    expect(calendar.signedIn!({ id: "calendar", options: {}, dataDir: s.dir, googleAccounts: await s.accounts.list() })).toBe(true);
+    // Hide: asked from what it shows; the account stays linked.
     const hide = loginContext(s.accounts, g, { id: "calendar", dataDir: s.dir, scopes: [SCOPE], answers: [`hide:${ME}`] });
-    expect(await calendarLogin(hide.ctx, g.fetcher)).toContain(`Calendar no longer shows ${ME}`);
-    expect(readSelection(s.dir)).toEqual([]);
+    expect(await calendarLogin(hide.ctx, g.fetcher)).toBe("Calendar shows no account now.");
+    expect(hide.asked[0]).toMatchObject({ q: `Calendar shows ${ME}.`, choices: [`hide:${ME}`, "link"] });
+    expect(readHidden(s.dir)).toEqual([ME]);
+    expect((await s.accounts.list()).map((a) => a.email)).toEqual([ME]);
+    expect(calendar.signedIn!({ id: "calendar", options: {}, dataDir: s.dir, googleAccounts: await s.accounts.list() })).toBe(false);
+  });
+
+  test("a linked account with Calendar access needs no Connect; hiding takes it out, showing brings it back", async () => {
+    const g = fakeGoogle({ email: ME, calendars: { primary: { items: [] } } });
+    const s = store(g);
+    writeAccounts(s.data, withGrant([], ME, { clientId: "own-1", clientSecret: "own-secret", refreshToken: "r-1", scopes: [SCOPE] }));
+    const signed = async () => calendar.signedIn!({ id: "calendar", options: {}, dataDir: s.dir, googleAccounts: await s.accounts.list() });
+    const view = (google: PluginGoogle) => calendarView({ options: {}, dataDir: s.dir, signal: new AbortController().signal, google }, g.fetcher);
+    // Linked, no accounts.json: signed in, and the view reads it.
+    expect(await signed()).toBe(true);
+    const before = staticGoogle(await s.accounts.list());
+    expect((await view(before)).note).toBeUndefined();
+    expect(before.asked).toEqual([[ME, SCOPE]]);
+    // Hidden: not signed in, and left out.
+    const hide = loginContext(s.accounts, g, { id: "calendar", dataDir: s.dir, scopes: [SCOPE], answers: [`hide:${ME}`] });
+    expect(await calendarLogin(hide.ctx, g.fetcher)).toBe("Calendar shows no account now.");
+    expect(await signed()).toBe(false);
+    const hidden = staticGoogle(await s.accounts.list());
+    expect(await view(hidden)).toEqual({ sections: [], note: NOT_SIGNED_IN });
+    expect(hidden.asked).toEqual([]);
+    // Shown again: no consent asked (it has Calendar access), and back in.
+    const show = loginContext(s.accounts, g, { id: "calendar", dataDir: s.dir, scopes: [SCOPE], answers: [`show:${ME}`] });
+    expect(await calendarLogin(show.ctx, g.fetcher)).toBe(`Calendar shows ${ME}: 0 events today.`);
+    expect(show.asked).toEqual([{ q: "Which account's calendar should Calendar show?", initial: `show:${ME}`, choices: [`show:${ME}`, "link"] }]);
+    expect(show.opened).toEqual([]);
+    expect(readHidden(s.dir)).toEqual([]);
+    expect(await signed()).toBe(true);
   });
 
   test("a plugin's login can't link scopes it didn't declare, nor get their tokens", async () => {

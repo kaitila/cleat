@@ -1,15 +1,16 @@
 // The welcome page (/welcome, D0079): the first-run window the shell opens after the install line, when
-// the config is new or the agent isn't logged in. What `cleat setup` asks on a terminal, in four steps:
-// log in to the agent (the sign-in dialog, D0077), pick workspaces (suggested folders, the OS's folder
-// picker through the window's preload, or a typed path), keep or change the hotkeys, and turn plugins on
-// and connect them, with the Google accounts Calendar and Codes use linked here as in Settings (D0081).
+// the config is new or the agent isn't signed in. What `cleat setup` asks on a terminal, in four steps
+// (D0082): sign in to the agent (the sign-in dialog, D0077), pick workspaces (suggested folders, the OS's
+// folder picker through the window's preload, or a typed path), link accounts as Settings → Accounts
+// does (the Google accounts Calendar and Codes read, D0081, and the plugins' own sign-ins), and turn
+// dock tabs on. The hotkeys are only told here (the lede); they are changed in Settings.
 // Each change is saved at once, as in Settings (PUT /api/settings, the whole Settings;
 // PUT /api/plugins/:id). Done (POST /api/welcome/done) takes the first run's mark away and closes it.
 import { loginDialog } from "./login-dialog.js";
 import { MAC } from "./keys.js";
 import { GLOBAL, hotkeysOf } from "./shortcuts.js";
-import { keycaps, putBody, recordKey } from "./settings-model.js";
-import { googleAccounts } from "./settings-accounts.js";
+import { keycaps, putBody } from "./settings-model.js";
+import { googleAccounts, pluginAccounts } from "./settings-accounts.js";
 import { pluginSettings } from "./settings-plugins.js";
 import { folderRows, loginStep, typedPath, withFolder, withoutFolder } from "./welcome-model.js";
 
@@ -27,8 +28,6 @@ let welcome = null;
 let agents = null;
 /** Every folder the list has shown, in the order it first showed it: rows never move. */
 let known = [];
-/** The shortcut being recorded, or null. */
-let recording = null;
 /** A PUT under way: a settings message meanwhile is its echo. */
 let saving = false;
 
@@ -107,10 +106,13 @@ function renderLogin() {
   const step = loginStep(agents, welcome?.agent ?? state?.agent ?? "claude");
   const row = $("login-step");
   row.dataset.tone = step.done ? "ok" : agents ? "bad" : "unknown";
-  $("agent-name").textContent = step.done ? `${step.name}: logged in` : `Log in to ${step.name}`;
+  $("agent-name").textContent = step.name;
   $("agent-detail").textContent = step.detail;
   const button = $("agent-login");
   button.hidden = !step.action;
+  // One primary button at a time (docs/design.md): Sign in until the agent is signed in, then Done.
+  button.classList.toggle("primary", Boolean(step.action));
+  $("done").classList.toggle("primary", !step.action);
 }
 
 function renderFolders() {
@@ -130,20 +132,10 @@ function renderFolders() {
   $("folders-empty").hidden = rows.length > 0;
 }
 
+/** The lede's last words: the key that opens a new task, once the shell has said it. */
 function renderShell() {
-  const shell = state.shell;
-  for (const button of document.querySelectorAll("[data-shortcut]")) {
-    const key = button.dataset.shortcut;
-    button.disabled = !shell;
-    button.dataset.recording = String(recording === key);
-    const caps = button.querySelector(".keycaps");
-    if (recording === key) caps.replaceChildren(Object.assign(document.createElement("span"), { className: "muted", textContent: "Press the keys…" }));
-    else {
-      const keys = shell ? keycaps(shell[key], MAC) : [];
-      caps.replaceChildren(...(keys.length ? keys.map((k) => Object.assign(document.createElement("kbd"), { textContent: k })) : [Object.assign(document.createElement("span"), { className: "muted", textContent: "None" })]));
-    }
-  }
-  $("shell-missing").hidden = Boolean(shell);
+  const keys = state.shell ? keycaps(state.shell.hotkey, MAC) : [];
+  $("keys-line").textContent = keys.length ? `Then press ${keys.join(" ")} anywhere for a new task.` : "";
 }
 
 // ---------- 1. Log in ----------
@@ -212,56 +204,22 @@ $("pick-folder").addEventListener("click", async () => {
   await addFolder(picked.path);
 });
 
-// ---------- 3. Hotkeys ----------
+// ---------- 3. Accounts, 4. Dock tabs ----------
 
-function stopRecording() {
-  recording = null;
-  if (state) renderShell();
-}
-for (const button of document.querySelectorAll("[data-shortcut]")) {
-  const key = button.dataset.shortcut;
-  button.addEventListener("click", () => {
-    if (!state?.shell || recording === key) return;
-    recording = key;
-    renderShell();
-  });
-  button.addEventListener("blur", () => {
-    if (recording === key) stopRecording();
-  });
-  button.addEventListener("keydown", (e) => {
-    if (recording !== key) return;
-    // Every key goes to the recording; Esc alone keeps the old one.
-    e.preventDefault();
-    e.stopPropagation();
-    const got = recordKey(e, MAC);
-    if (got.cancel) return stopRecording();
-    if (got.pending) return;
-    if (got.invalid) return fieldError(`shell.${key}`, got.invalid);
-    const same = GLOBAL.find((g) => g.key !== key && state.shell[g.key]?.toLowerCase() === got.accelerator.toLowerCase());
-    if (same) {
-      fieldError(`shell.${key}`, `This is already the ${same.name} shortcut.`);
-      return stopRecording();
-    }
-    fieldError(`shell.${key}`, "");
-    state.shell[key] = got.accelerator;
-    stopRecording();
-    void save();
-  });
-}
-
-// ---------- 4. Plugins ----------
-
+// The plugins' own sign-ins (Gamma's, say), as Settings → Accounts has them (D0082).
+const renderPluginAccounts = pluginAccounts($("plugin-accounts"), $("account-row"), (id) => void signIn({ plugin: id }));
 const plugins = pluginSettings(document, $("plugins"), {
   mac: MAC,
   taken: () => GLOBAL.map((g) => state?.shell?.[g.key]),
   say: (text, tone) => showStatus(text, tone),
   onLogin: (id) => void signIn({ plugin: id }),
+  onPlugins: (list) => renderPluginAccounts(list),
 });
 
 // The Google accounts, as Settings → Accounts has them (D0081).
 const google = googleAccounts(document, $("google-accounts"), {
   link: $("link-google"),
-  note: $("google-asks"),
+  help: $("google-help"),
   say: (text, tone) => showStatus(text, tone),
   onLink: () => void signIn({ google: true }),
 });

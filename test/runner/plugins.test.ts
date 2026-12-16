@@ -971,7 +971,7 @@ describe("Calendar (built in)", () => {
     await h.plugins.load();
     const v = await settle(h, "calendar");
     expect(v?.error).toBeNull();
-    expect(v!.view!.note).toContain("Settings → Plugins");
+    expect(v!.view!.note).toContain("link one in Settings → Accounts");
     expect(h.tools).toHaveLength(0);
     expect(h.asks).toHaveLength(0);
   });

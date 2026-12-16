@@ -1,15 +1,18 @@
 // The inboxes the codes plugin reads (D0076): any number of Gmail accounts (each only its address: the
 // account and its sign-in are the runner's linked Google accounts, D0081) and IMAP inboxes (each its app
-// password), in one file in the plugin's data folder, readable by the person only.
+// password), in one file in the plugin's data folder, readable by the person only. Every linked account
+// with Gmail access is read without being added (D0082); a Gmail entry with `off` is one the person
+// took out.
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 export const INBOXES_FILE = "inboxes.json";
 
-/** A linked Google account's Gmail, by its address. */
+/** A linked Google account's Gmail, by its address; `off` when the person took it out. */
 export interface GmailInbox {
   kind: "gmail";
   email: string;
+  off?: true;
 }
 
 export interface ImapInbox {
@@ -31,7 +34,7 @@ function inboxOf(v: unknown): Inbox | null {
   const o = v as Record<string, unknown>;
   if (!str(o.email)) return null;
   // Only the address: an old entry's grant is the runner's to import (D0081), never the plugin's to read.
-  if (o.kind === "gmail") return { kind: "gmail", email: o.email.toLowerCase() };
+  if (o.kind === "gmail") return o.off === true ? { kind: "gmail", email: o.email.toLowerCase(), off: true } : { kind: "gmail", email: o.email.toLowerCase() };
   if (o.kind === "imap" && str(o.host) && typeof o.port === "number" && Number.isInteger(o.port) && o.port > 0 && o.port < 65536 && str(o.user) && str(o.password))
     return { kind: "imap", email: o.email, host: o.host, port: o.port, user: o.user, password: o.password };
   return null;
@@ -64,6 +67,16 @@ export function writeInboxes(dataDir: string, inboxes: Inbox[]): string {
     rmSync(fresh, { force: true });
   }
   return file;
+}
+
+/**
+ * The inboxes read (D0082): the IMAP ones saved, and the Gmail of every linked account that has given
+ * `scope` (Gmail's) and wasn't taken out. `linked` is the runner's linked Google accounts.
+ */
+export function inboxesRead(saved: Inbox[], linked: { email: string; scopes: string[] }[], scope: string): Inbox[] {
+  const off = new Set(saved.filter((i) => i.kind === "gmail" && i.off).map((i) => i.email));
+  const gmail: Inbox[] = linked.filter((a) => a.scopes.includes(scope) && !off.has(a.email)).map((a) => ({ kind: "gmail", email: a.email }));
+  return [...gmail, ...saved.filter((i) => i.kind === "imap")];
 }
 
 /** The inboxes with this one in, in the place of one of the same address and kind. */

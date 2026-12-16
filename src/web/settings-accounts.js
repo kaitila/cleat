@@ -33,7 +33,7 @@ export function linkNote(scopes) {
  * the line beside it (optional), `say(text, tone)` the page's status line, `onLink()` opens the sign-in
  * dialog. Gives back load(), set(accounts) and the removal for tests.
  */
-export function googleAccounts(doc, list, { link, note = null, say = () => {}, onLink = () => {} }) {
+export function googleAccounts(doc, list, { link, note = null, help = null, say = () => {}, onLink = () => {} }) {
   let accounts = [];
   const h = (tag, className, text) => {
     const el = doc.createElement(tag);
@@ -89,7 +89,11 @@ export function googleAccounts(doc, list, { link, note = null, say = () => {}, o
   }
 
   function render() {
-    list.replaceChildren(...(accounts.length ? accounts.map(row) : [h("li", "empty muted small", "No Google account linked yet.")]));
+    list.replaceChildren(...accounts.map(row));
+    // Google's own row says what linking is for, then turns into the list's head (D0082).
+    if (help) help.textContent = accounts.length ? "Calendar and Codes read these accounts." : "Not linked. Calendar and Codes read the accounts linked here.";
+    link.textContent = accounts.length ? "Link another" : "Link account";
+    link.classList.toggle("quiet", accounts.length > 0);
   }
 
   function set(next) {
@@ -112,4 +116,39 @@ export function googleAccounts(doc, list, { link, note = null, say = () => {}, o
   link.addEventListener("click", () => onLink());
   render();
   return { load, set };
+}
+
+/** The plugins that are on and sign in to something of their own (not the linked Google accounts, D0082). */
+export function ownLogins(plugins) {
+  return (Array.isArray(plugins) ? plugins : []).filter((p) => p.enabled && !p.error && p.login && !(p.google?.length));
+}
+
+/**
+ * Accounts → each plugin with a sign-in of its own (D0082): its title, Connected or not, and Connect or
+ * Reconnect, in `into` (a <ul>), from `template` (the account-row <template>). `onConnect(id)` opens the
+ * sign-in dialog.
+ */
+export function pluginAccounts(into, template, onConnect) {
+  into.addEventListener("click", (e) => {
+    const id = e.target.closest(".account-action")?.closest("[data-plugin]")?.dataset.plugin;
+    if (id) onConnect(id);
+  });
+  return function render(plugins) {
+    const own = ownLogins(plugins);
+    while (into.children.length > own.length) into.lastElementChild.remove();
+    while (into.children.length < own.length) into.append(template.content.firstElementChild.cloneNode(true));
+    own.forEach((p, i) => {
+      const li = into.children[i];
+      const on = p.signedIn === true;
+      li.dataset.plugin = p.id;
+      li.dataset.tone = on ? "ok" : "off";
+      li.querySelector(".account-name").textContent = p.title;
+      li.querySelector(".account-line").textContent = on ? "Connected" : "Not connected";
+      const button = li.querySelector(".account-action");
+      button.hidden = false;
+      button.textContent = on ? "Reconnect" : "Connect";
+      button.classList.toggle("quiet", on);
+      button.setAttribute("aria-label", `${button.textContent} ${p.title}`);
+    });
+  };
 }

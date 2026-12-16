@@ -88,12 +88,12 @@ try {
       }) as typeof window.open;
     });
     await page.goto(`${runner.url}/settings`);
-    await page.waitForSelector('#agents [data-agent="claude"] .setup-action', { state: "visible" });
-    check(`${scheme}: Claude Code's row offers Log in again (the fake agent is logged in)`, (await page.textContent('#agents [data-agent="claude"] .setup-action')) === "Log in again");
+    await page.waitForSelector('#agents [data-agent="claude"] .account-action', { state: "visible" });
+    check(`${scheme}: Claude Code's row offers Sign in again (the fake agent is logged in)`, (await page.textContent('#agents [data-agent="claude"] .account-action')) === "Sign in again");
 
-    await page.click('#agents [data-agent="claude"] .setup-action');
+    await page.click('#agents [data-agent="claude"] .account-action');
     await page.waitForSelector("#login .login-code", { state: "visible" });
-    check(`${scheme}: the dialog's heading`, (await page.textContent("#login .login-title")) === "Log in to Claude Code");
+    check(`${scheme}: the dialog's heading`, (await page.textContent("#login .login-title")) === "Sign in to Claude Code");
     const opened = await page.evaluate(() => (window as unknown as { opened: string[] }).opened);
     check(`${scheme}: the sign-in page was opened once`, opened.length === 1 && opened[0]!.startsWith("https://example.invalid/"), JSON.stringify(opened));
     await page.screenshot({ path: join(shots, `claude-code-${scheme}.png`) });
@@ -105,10 +105,10 @@ try {
     await page.click("#login .login-close");
     await page.waitForSelector("#login", { state: "hidden" });
 
-    await page.waitForSelector('[data-plugin="mail"] .plugin-connect', { state: "visible" });
-    const label = await page.textContent('[data-plugin="mail"] .plugin-connect');
-    check(`${scheme}: the plugin's row offers ${label}`, label === (scheme === "light" ? "Connect" : "Reconnect"));
-    await page.click('[data-plugin="mail"] .plugin-connect');
+    await page.waitForSelector('#plugin-accounts [data-plugin="mail"] .account-action', { state: "visible" });
+    const label = await page.textContent('#plugin-accounts [data-plugin="mail"] .account-action');
+    check(`${scheme}: the plugin's row under Accounts offers ${label}`, label === (scheme === "light" ? "Connect" : "Reconnect"));
+    await page.click('#plugin-accounts [data-plugin="mail"] .account-action');
     await page.waitForSelector("#login .login-choices", { state: "visible" });
     check(`${scheme}: the choice offered is checked`, await page.evaluate(() => (document.querySelector("#login .login-choices input:checked") as HTMLInputElement | null)?.value === "imap"));
     await page.screenshot({ path: join(shots, `plugin-choice-${scheme}.png`) });
@@ -122,11 +122,11 @@ try {
     check(`${scheme}: it ends with the plugin's line`, (await page.textContent("#login .login-status")) === "added me@example.invalid (imap, 8 characters)");
     await page.screenshot({ path: join(shots, `plugin-done-${scheme}.png`) });
     await page.click("#login .login-close");
-    await page.waitForFunction(() => document.querySelector('[data-plugin="mail"] .plugin-connect')?.textContent === "Reconnect");
+    await page.waitForFunction(() => document.querySelector('#plugin-accounts [data-plugin="mail"] .account-action')?.textContent === "Reconnect");
     check(`${scheme}: Reconnect once signed in`, true);
 
     // Cancel: Esc stops a sign-in that is running.
-    await page.click('#agents [data-agent="codex"] .setup-action');
+    await page.click('#agents [data-agent="codex"] .account-action');
     await page.waitForSelector("#login .login-code", { state: "visible" });
     await page.keyboard.press("Escape");
     await page.waitForSelector("#login", { state: "hidden" });

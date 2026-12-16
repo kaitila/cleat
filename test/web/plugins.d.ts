@@ -46,7 +46,8 @@ declare module "*/web/settings-plugins.js" {
   export function sideOptions(plugins: { id: string; title: string; enabled: boolean; error: string | null; view: boolean; search: boolean }[], chosen?: string): { value: string; label: string }[];
   export function toolWords(tool: string): string;
   export const FILTER_FROM: number;
-  export function pluginLine(p: { error: string | null; builtIn: boolean; tools: string[]; view?: boolean; search?: boolean }): string;
+  export function pluginLine(p: { error: string | null; builtIn: boolean; tools: string[]; view?: boolean; search?: boolean; enabled?: boolean; login?: boolean; signedIn?: boolean | null; google?: string[] }): string;
+  export function pluginNeeds(p: { error: string | null; enabled?: boolean; login?: boolean; signedIn?: boolean | null; google?: string[] }): boolean;
   export function pluginUses(p: { tools?: string[] }): string;
   export function matchesFilter(p: { id: string; title: string; tools?: string[] }, query: string): boolean;
   export function pluginCount(plugins: { enabled: boolean; error: string | null }[], shown: number): string;
@@ -64,6 +65,7 @@ declare module "*/web/login-dialog.js" {
     code: boolean;
     lines: string[];
     close: "Cancel" | "Close";
+    retry: boolean;
   };
 }
 
@@ -71,4 +73,5 @@ declare module "*/web/settings-accounts.js" {
   export function scopeWords(scopes: unknown): string;
   export function accountLine(account: { scopes: string[]; ownClient: boolean }): string;
   export function linkNote(scopes: unknown): string;
+  export function ownLogins<T extends { enabled: boolean; error: string | null; login?: boolean; google?: string[] }>(plugins: T[] | null | undefined): T[];
 }

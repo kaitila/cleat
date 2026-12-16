@@ -457,7 +457,7 @@ export class GoogleAccounts {
     if (!account) throw new Error(`${address} is not linked to Cleat any more: link it again in Settings → Accounts`);
     // The newest grant that gave the scope.
     const grant = [...account.grants].reverse().find((g) => g.scopes.includes(scope));
-    if (!grant) throw new Error(`${address} hasn't given Cleat ${scopeName(scope)} access: press Connect beside the plugin in Settings → Plugins to add it`);
+    if (!grant) throw new Error(`${address} hasn't given Cleat ${scopeName(scope)} access: link it again in Settings → Accounts, or press Choose… in the plugin's row, to add it`);
     try {
       return await this.refresh(grant, signal, now);
     } catch (e) {

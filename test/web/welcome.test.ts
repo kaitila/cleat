@@ -47,9 +47,10 @@ describe("folders", () => {
 describe("the login step", () => {
   const response = (over: Partial<AgentsResponse["agents"][number]>): AgentsResponse => ({ agents: [{ agent: "claude", installed: true, version: "2.1.0", loggedIn: false, detail: "2.1.0, not logged in", fix: "Press Log in.", ...over }], checkedAt: "" });
 
-  test("offers Log in while the agent is installed and not logged in; done once it is", () => {
-    expect(loginStep(response({}), "claude")).toEqual({ done: false, name: "Claude Code", detail: "Log in so sessions can run. 2.1.0", action: true });
-    expect(loginStep(response({ loggedIn: true, detail: "2.1.0, logged in" }), "claude")).toEqual({ done: true, name: "Claude Code", detail: "2.1.0, logged in", action: false });
+  test("offers Sign in while the agent is installed and not signed in; done once it is", () => {
+    expect(loginStep(response({}), "claude")).toEqual({ done: false, name: "Claude Code", detail: "Sessions run on it: sign in to start.", action: true });
+    expect(loginStep(response({ loggedIn: true, detail: "2.1.0, logged in" }), "claude")).toEqual({ done: true, name: "Claude Code", detail: "Signed in · 2.1.0", action: false });
+    expect(loginStep(response({ loggedIn: true, version: null }), "claude")).toMatchObject({ done: true, detail: "Signed in" });
   });
 
   test("no Log in for an agent that isn't installed, nor before the status is in", () => {
@@ -64,9 +65,20 @@ describe("the page", () => {
   const js = readFileSync(join(WEB, "welcome.js"), "utf8");
 
   test("four steps in order, one primary button (Done), and the sign-in dialog Settings has", () => {
-    expect([...html.matchAll(/<h2 id="h-[a-z]+" class="label">([^<]+)<\/h2>/g)].map((m) => m[1])).toEqual(["1 · Log in", "2 · Workspaces", "3 · Hotkeys", "4 · Plugins"]);
+    const steps = [...html.matchAll(/<h2 id="h-[a-z]+" class="section-title"><span class="step">(\d)<\/span>([^<]+?)\s*(?:<span class="muted optional">(optional)<\/span>)?<\/h2>/g)].map((m) => [m[1], m[2], m[3] ?? ""]);
+    expect(steps).toEqual([["1", "Sign in", ""], ["2", "Workspaces", ""], ["3", "Accounts", "optional"], ["4", "Dock tabs", "optional"]]);
+    // No hotkeys step: the lede says the new-task key.
+    expect(html).not.toContain('id="h-keys"');
+    expect(html.slice(html.indexOf('class="lede"'), html.indexOf("</p>", html.indexOf('class="lede"')))).toContain('id="keys-line"');
+    // The same dialog as Settings': the runner's lines under Details, and Try again.
+    for (const part of ['class="login-details', 'class="mono muted login-lines"', 'login-retry']) expect(html).toContain(part);
+    expect(js).toContain("signIn({ google: true })");
     const main = html.slice(html.indexOf("<main"), html.indexOf("</main>"));
-    expect(main.match(/class="primary/g)).toHaveLength(1);
+    // Done, and Sign in, which shows only while the agent needs it.
+    expect(main.match(/<button[^>]*class="primary[^>]*>/g)).toEqual(['<button id="done" class="primary" type="button">']);
+    // While the agent isn't signed in, Sign in is the primary one instead (welcome.js).
+    expect(js).toContain('button.classList.toggle("primary", Boolean(step.action));');
+    expect(js).toContain('$("done").classList.toggle("primary", !step.action);');
     expect(main).toContain('<button id="done" class="primary" type="button">Done</button>');
     expect(html).toContain('<dialog id="login" class="login glass-float"');
   });

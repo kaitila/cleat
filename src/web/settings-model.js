@@ -226,13 +226,15 @@ export function agentLines(response, reachable, used = ["claude"]) {
   return ["claude", "codex"].map((agent) => {
     const { name, needs } = AGENT_NEEDS[agent];
     const status = reachable && Array.isArray(response?.agents) ? response.agents.find((a) => a?.agent === agent) : undefined;
-    if (!status) return { key: agent, name, tone: "unknown", value: "Unknown", detail: `${needs} ${reachable ? "Checking." : "Shown once the runner answers."}` };
+    if (!status) return { key: agent, name, tone: "unknown", value: "Unknown", detail: `${needs} ${reachable ? "Checking." : "Shown once the runner answers."}`, line: reachable ? "Checking…" : "Shown once the runner answers." };
     const ready = status.installed === true && status.loggedIn === true;
-    if (ready) return { key: agent, name, tone: "ok", value: "Ready", detail: `${needs} Found ${status.detail}.`, action: "login", actionLabel: "Log in again" };
+    if (ready) return { key: agent, name, tone: "ok", value: "Ready", detail: `${needs} Found ${status.detail}.`, line: `Signed in${status.version ? ` · ${status.version}` : ""}`, action: "login", actionLabel: "Sign in again" };
     const tone = used.includes(agent) ? "bad" : "off";
-    const value = status.installed ? "Not logged in" : "Not installed";
+    const value = status.installed ? "Not signed in" : "Not installed";
     const fix = typeof status.fix === "string" && status.fix ? ` ${status.fix}` : "";
-    return { key: agent, name, tone, value, detail: `${needs}${fix}`, ...(status.installed ? { action: "login", actionLabel: "Log in" } : {}) };
+    // The line is what to do: sign in (the button beside it), or install it first (its own fix).
+    const line = status.installed ? (tone === "bad" ? "Not signed in: sessions need it" : "Not signed in") : `Not installed.${fix}`;
+    return { key: agent, name, tone, value, detail: `${needs}${fix}`, line, ...(status.installed ? { action: "login", actionLabel: "Sign in" } : {}) };
   });
 }
 

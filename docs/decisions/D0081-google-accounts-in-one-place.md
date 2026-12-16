@@ -1,6 +1,6 @@
 # D0081: Google accounts in one place: linked once in Settings, used by every plugin
 
-Date: 2026-12-16. Status: active. Task T-0030. Supersedes the per-plugin grants of D0059 (Calendar's `google.json`), D0076 (a Gmail inbox's refresh token in `inboxes.json`) and D0078 (where a grant and its client are kept); D0078's shared client and its risks stand.
+Date: 2026-12-16. Status: active (Calendar and Codes use every linked account with their scope since D0082). Task T-0030. Supersedes the per-plugin grants of D0059 (Calendar's `google.json`), D0076 (a Gmail inbox's refresh token in `inboxes.json`) and D0078 (where a grant and its client are kept); D0078's shared client and its risks stand.
 
 ## Context
 Calendar (D0059) kept one Google grant in `<data>/plugins/calendar/google.json` (`calendar.readonly`), Codes (D0076) a grant per Gmail inbox in `codes/inboxes.json` (`gmail.readonly`), each with its own sign-in code. One Google account was linked twice, through two consent screens, and the grants lived in plugin folders, written by plugin code. The owner asked for one place to link Google accounts.
