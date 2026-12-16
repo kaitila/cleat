@@ -93,7 +93,7 @@ describe("loading", () => {
     const { plugins } = (await res.json()) as { plugins: PluginInfo[] };
     const calendar = plugins.find((p) => p.id === "calendar");
     expect(plugins.map((p) => p.id)).toEqual(["calendar", "codes"]);
-    expect(plugins.find((p) => p.id === "codes")).toMatchObject({ title: "Codes", icon: "mail", builtIn: true, enabled: false, hotkey: "CommandOrControl+Alt+O", view: true, tools: [], error: null });
+    expect(plugins.find((p) => p.id === "codes")).toMatchObject({ title: "Codes", icon: "mail", builtIn: true, enabled: false, hotkey: "CommandOrControl+Alt+O", view: true, tools: [], google: ["https://www.googleapis.com/auth/gmail.readonly"], error: null });
     expect(calendar).toEqual({
       id: "calendar",
       title: "Calendar",
@@ -108,6 +108,7 @@ describe("loading", () => {
       placeholder: null,
       live: false,
       tools: [],
+      google: ["https://www.googleapis.com/auth/calendar.readonly"],
       login: true,
       signedIn: false,
       error: null,
@@ -132,6 +133,7 @@ describe("loading", () => {
       placeholder: null,
       live: false,
       tools: [],
+      google: [],
       login: false,
       signedIn: null,
       error: null,

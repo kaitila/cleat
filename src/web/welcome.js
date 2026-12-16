@@ -2,12 +2,14 @@
 // the config is new or the agent isn't logged in. What `cleat setup` asks on a terminal, in four steps:
 // log in to the agent (the sign-in dialog, D0077), pick workspaces (suggested folders, the OS's folder
 // picker through the window's preload, or a typed path), keep or change the hotkeys, and turn plugins on
-// and connect them. Each change is saved at once, as in Settings (PUT /api/settings, the whole Settings;
+// and connect them, with the Google accounts Calendar and Codes use linked here as in Settings (D0081).
+// Each change is saved at once, as in Settings (PUT /api/settings, the whole Settings;
 // PUT /api/plugins/:id). Done (POST /api/welcome/done) takes the first run's mark away and closes it.
 import { loginDialog } from "./login-dialog.js";
 import { MAC } from "./keys.js";
 import { GLOBAL, hotkeysOf } from "./shortcuts.js";
 import { keycaps, putBody, recordKey } from "./settings-model.js";
+import { googleAccounts } from "./settings-accounts.js";
 import { pluginSettings } from "./settings-plugins.js";
 import { folderRows, loginStep, typedPath, withFolder, withoutFolder } from "./welcome-model.js";
 
@@ -256,6 +258,14 @@ const plugins = pluginSettings(document, $("plugins"), {
   onLogin: (id) => void signIn({ plugin: id }),
 });
 
+// The Google accounts, as Settings → Accounts has them (D0081).
+const google = googleAccounts(document, $("google-accounts"), {
+  link: $("link-google"),
+  note: $("google-asks"),
+  say: (text, tone) => showStatus(text, tone),
+  onLink: () => void signIn({ google: true }),
+});
+
 // ---------- Done ----------
 
 $("done").addEventListener("click", async () => {
@@ -296,6 +306,7 @@ function connect() {
       void load();
       void loadAgents();
       void plugins.load();
+      void google.load();
     }
     attempt = 0;
   });
@@ -306,7 +317,10 @@ function connect() {
     } catch {
       return;
     }
-    if (message?.type === "plugins") plugins.set(message.plugins);
+    if (message?.type === "plugins") {
+      plugins.set(message.plugins);
+      void google.load();
+    } else if (message?.type === "google_accounts") google.set(message.accounts);
     else if (message?.type === "login" && message.login) login.update(message.login);
     else if (message?.type === "settings" && message.settings && !saving) adopt(message.settings);
   });
@@ -319,6 +333,7 @@ function connect() {
 void load();
 void loadAgents();
 void plugins.load();
+void google.load();
 // Back from the browser's sign-in page: the agent's line is asked again.
 window.addEventListener("focus", () => void loadAgents());
 connect();

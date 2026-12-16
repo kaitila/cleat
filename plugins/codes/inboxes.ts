@@ -1,16 +1,15 @@
-// The inboxes the codes plugin reads (D0076): any number of Gmail accounts (each its refresh token) and
-// IMAP inboxes (each its app password), in one file in the plugin's data folder, readable by the person only.
+// The inboxes the codes plugin reads (D0076): any number of Gmail accounts (each only its address: the
+// account and its sign-in are the runner's linked Google accounts, D0081) and IMAP inboxes (each its app
+// password), in one file in the plugin's data folder, readable by the person only.
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 export const INBOXES_FILE = "inboxes.json";
 
+/** A linked Google account's Gmail, by its address. */
 export interface GmailInbox {
   kind: "gmail";
   email: string;
-  clientId: string;
-  clientSecret: string;
-  refreshToken: string;
 }
 
 export interface ImapInbox {
@@ -31,8 +30,8 @@ function inboxOf(v: unknown): Inbox | null {
   if (typeof v !== "object" || v === null) return null;
   const o = v as Record<string, unknown>;
   if (!str(o.email)) return null;
-  if (o.kind === "gmail" && str(o.clientId) && str(o.clientSecret) && str(o.refreshToken))
-    return { kind: "gmail", email: o.email, clientId: o.clientId, clientSecret: o.clientSecret, refreshToken: o.refreshToken };
+  // Only the address: an old entry's grant is the runner's to import (D0081), never the plugin's to read.
+  if (o.kind === "gmail") return { kind: "gmail", email: o.email.toLowerCase() };
   if (o.kind === "imap" && str(o.host) && typeof o.port === "number" && Number.isInteger(o.port) && o.port > 0 && o.port < 65536 && str(o.user) && str(o.password))
     return { kind: "imap", email: o.email, host: o.host, port: o.port, user: o.user, password: o.password };
   return null;

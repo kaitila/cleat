@@ -66,3 +66,9 @@ declare module "*/web/login-dialog.js" {
     close: "Cancel" | "Close";
   };
 }
+
+declare module "*/web/settings-accounts.js" {
+  export function scopeWords(scopes: unknown): string;
+  export function accountLine(account: { scopes: string[]; ownClient: boolean }): string;
+  export function linkNote(scopes: unknown): string;
+}

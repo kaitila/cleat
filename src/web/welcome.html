@@ -82,6 +82,20 @@
         <p class="muted small card-note">Tabs in the dock. Turn on the ones you want; Connect signs one in.</p>
         <div id="plugins" class="plugins" aria-labelledby="h-plugins"></div>
       </div>
+      <!-- Settings → Accounts → Google, here too (settings-accounts.js, D0081): Calendar and Codes use these. -->
+      <div class="card glass">
+        <div class="setting">
+          <span class="setting-text">
+            <span class="strong" id="google-name">Google accounts</span>
+            <span class="muted small">For Calendar and Codes: link once, both use it.</span>
+          </span>
+        </div>
+        <ul id="google-accounts" class="accounts" aria-labelledby="google-name"></ul>
+        <div class="card-foot">
+          <button id="link-google" class="quiet small" type="button">Link a Google account</button>
+          <span id="google-asks" class="muted small"></span>
+        </div>
+      </div>
     </section>
 
     <footer class="welcome-foot">

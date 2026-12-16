@@ -4,6 +4,7 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { accountLine, linkNote, scopeWords } from "../../src/web/settings-accounts.js";
 import { agentLines, fieldKeys, isDraft, keycaps, keyOf, move, putBody, recordKey, setupLines, usedAgents } from "../../src/web/settings-model.js";
 import type { AgentsResponse, AgentStatus, PlatformResponse, ShellReport } from "../../src/shared/protocol";
 import { testRunner } from "../runner/helpers";
@@ -200,7 +201,7 @@ describe("the Status section", () => {
 describe("the page", () => {
   test("has every section the task names, in order", () => {
     const sections = [...html.matchAll(/<h2 id="h-[a-z]+" class="label">([^<]+)<\/h2>/g)].map((m) => m[1]);
-    expect(sections).toEqual(["General", "Agents", "Workspaces", "Shortcuts", "Plugins", "Notch", "Status"]);
+    expect(sections).toEqual(["General", "Agents", "Workspaces", "Shortcuts", "Accounts", "Plugins", "Notch", "Status"]);
   });
 
   test("has a control for every setting of the contract, each named for the 400's field", () => {
@@ -212,8 +213,25 @@ describe("the page", () => {
   });
 
   test("never turns the runner's text into markup", () => {
+    for (const file of ["settings.js", "settings-accounts.js"]) {
+      const js = readFileSync(join(WEB, file), "utf8");
+      expect({ file, markup: /innerHTML|outerHTML|insertAdjacentHTML|document\.write/.test(js) }).toEqual({ file, markup: false });
+    }
+  });
+
+  test("Accounts → Google (D0081): each account's scopes in words, an own client said; Link a Google account starts a google sign-in", () => {
+    const g = "https://www.googleapis.com/auth/";
+    expect(scopeWords([`${g}calendar.readonly`, `${g}gmail.readonly`, `${g}drive.readonly`])).toBe("Calendar, Gmail, drive.readonly");
+    expect(scopeWords([])).toBe("Nothing yet");
+    expect(accountLine({ scopes: [`${g}gmail.readonly`], ownClient: true })).toBe("Gmail · own OAuth client");
+    expect(linkNote([`${g}calendar.readonly`, `${g}gmail.readonly`])).toBe("Asks for Calendar, Gmail in one go.");
+    expect(linkNote([])).toBe("");
+    expect(html).toContain('id="google-accounts"');
+    expect(html).toContain('id="link-google"');
     const js = readFileSync(join(WEB, "settings.js"), "utf8");
-    expect(js).not.toMatch(/innerHTML|outerHTML|insertAdjacentHTML|document\.write/);
+    expect(js).toContain("signIn({ google: true })");
+    const welcome = readFileSync(join(WEB, "welcome.js"), "utf8");
+    expect(welcome).toContain("signIn({ google: true })");
   });
 
   const runner = testRunner();

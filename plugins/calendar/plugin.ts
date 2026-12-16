@@ -1,13 +1,37 @@
 // Calendar: today as a timeline (D0060), read from the Google Calendar API directly (D0059): no
-// Claude in between. Settings → Plugins → Connect (or `cleat plugin login calendar`) signs in once (D0077),
-// with Cleat's own OAuth client or, chosen as the advanced way, the person's (D0078).
+// Claude in between. The Google accounts are the runner's (D0081), linked once in Settings → Accounts;
+// Calendar keeps only which of them to show (accounts.json in its folder), picked with Settings →
+// Plugins → Connect (or `cleat plugin login calendar`), which can link a new account inline (D0077).
 // A built-in plugin (docs/plugins.md): off until turned on in Settings or the config file.
-import { definePlugin, type PluginEvent, type PluginLoginContext, type PluginPerson, type PluginView } from "../../src/plugin";
-import { accessToken, authUrl, CLEAT_CLIENT, CLIENT_CHOICES, exchangeCode, type Fetch, isOwnClient, listEvents, loopback, ownClient, ownInOptions, pkce, readGrant, writeGrant } from "./google";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { definePlugin, type GoogleAccount, type PluginEvent, type PluginGoogle, type PluginLoginContext, type PluginPerson, type PluginView } from "../../src/plugin";
+import { type Fetch, listEvents, SCOPE } from "./google";
 
-/** How long the sign-in waits for the person in the browser. */
-export const LOGIN_WAIT_MS = 5 * 60_000;
-export const NOT_SIGNED_IN = "Not signed in to Google Calendar: press Connect beside Calendar in Settings → Plugins.";
+export const NOT_SIGNED_IN = "No Google account picked for Calendar: press Connect beside Calendar in Settings → Plugins.";
+/** The file in the plugin's data folder: the addresses of the linked accounts whose calendars it shows. */
+export const SELECTION_FILE = "accounts.json";
+
+/** The accounts Calendar shows, by address; none when there is no file (or it is not one). */
+export function readSelection(dataDir: string): string[] {
+  const file = join(dataDir, SELECTION_FILE);
+  if (!existsSync(file)) return [];
+  try {
+    const v = JSON.parse(readFileSync(file, "utf8")) as { accounts?: unknown };
+    return Array.isArray(v.accounts) ? [...new Set(v.accounts.filter((x): x is string => typeof x === "string" && x.includes("@")).map((x) => x.toLowerCase()))] : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Saves which accounts Calendar shows: addresses only, never a token. */
+export function writeSelection(dataDir: string, emails: string[]): void {
+  mkdirSync(dataDir, { recursive: true });
+  writeFileSync(join(dataDir, SELECTION_FILE), JSON.stringify({ accounts: [...new Set(emails)] }, null, 2) + "\n");
+}
+
+/** The picked accounts that are linked still and have given Calendar access. */
+export const shown = (picked: string[], linked: GoogleAccount[]) => picked.filter((e) => linked.some((a) => a.email === e && a.scopes.includes(SCOPE)));
 
 interface When {
   dateTime?: string;
@@ -210,29 +234,39 @@ export function calendarsOf(options: Record<string, unknown>): string[] {
 
 const byStart = (e: CalendarEvent) => new Date(e.start?.dateTime ?? `${e.start?.date ?? "9999-12-31"}T00:00:00`).getTime();
 
-/** Today's timeline from the API, through `fetcher` (tests pass their own). */
+/** Today's timeline from the API, for each account picked, through `fetcher` (tests pass their own). */
 export async function calendarView(
-  ctx: { options: Record<string, unknown>; dataDir: string; signal: AbortSignal },
+  ctx: { options: Record<string, unknown>; dataDir: string; signal: AbortSignal; google: PluginGoogle },
   fetcher: Fetch = fetch,
   now = new Date(),
 ): Promise<PluginView> {
-  const grant = readGrant(ctx.dataDir);
-  if (!grant) return { sections: [], note: NOT_SIGNED_IN };
-  const token = await accessToken(fetcher, grant, ctx.signal);
+  // An account removed in Settings is left out, though still picked: it is gone, and so are its tokens.
+  const linked = await ctx.google.accounts();
+  const picked = readSelection(ctx.dataDir).filter((e) => linked.some((a) => a.email === e));
+  if (!picked.length) return { sections: [], note: NOT_SIGNED_IN };
   // From yesterday to two days on in the runner's time, so the calendar's today is inside it even
   // when its zone is a day apart from the runner's (WSL's TZ).
   const from = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
   const to = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 3);
   const calendars = calendarsOf(ctx.options);
-  const answers = await Promise.all(calendars.map((calendar) => listEvents<CalendarEvent>(fetcher, token, { calendar, timeMin: from, timeMax: to, signal: ctx.signal })));
-  const zone = knownZone(answers[0]?.timeZone);
+  const reads = picked.flatMap((email) => calendars.map((calendar) => ({ email, calendar })));
+  const answers = await Promise.allSettled(
+    reads.map(async ({ email, calendar }) => listEvents<CalendarEvent>(fetcher, await ctx.google.token(email, SCOPE), { calendar, timeMin: from, timeMax: to, signal: ctx.signal })),
+  );
+  const failed = answers.flatMap((a, i) => (a.status === "rejected" ? [{ ...reads[i]!, why: a.reason instanceof Error ? a.reason.message : String(a.reason) }] : []));
+  // Nothing read at all: the tab says why.
+  if (failed.length === reads.length) throw new Error(failed[0]!.why);
+  const read = answers.flatMap((a, i) => (a.status === "fulfilled" ? [{ ...reads[i]!, answer: a.value }] : []));
+  const zone = knownZone(read[0]?.answer.timeZone);
   const today = dateIn(now, zone);
-  const events = answers
+  const several = picked.length > 1;
+  const events = read
     // An event's id is its calendar's own: the same meeting can be in two of them.
-    .flatMap((a, c) => a.items.map((e, i) => ({ e, id: `${calendars[c]}/${e.id ?? i}` })))
+    .flatMap((r) => r.answer.items.map((e, i) => ({ e, id: `${several ? `${r.email}/` : ""}${r.calendar}/${e.id ?? i}` })))
     .filter(({ e }) => e.status !== "cancelled" && e.eventType !== "workingLocation" && e.eventType !== "WORKING_LOCATION" && overlaps(e, today, zone))
     .sort((a, b) => byStart(a.e) - byStart(b.e));
   const start = midnightIn(today, zone);
+  const note = failed.map((f) => `Couldn't read ${f.calendar === "primary" ? f.email : `${f.calendar} (${f.email})`}: ${f.why}`).join(" · ");
   return {
     timeline: {
       title: start.toLocaleDateString("en-GB", { timeZone: zone, weekday: "long", day: "numeric", month: "long" }),
@@ -243,46 +277,75 @@ export async function calendarView(
       empty: "Nothing today.",
     },
     sections: [],
+    ...(note ? { note } : {}),
   };
 }
 
+const YES_NO = [
+  { value: "yes", label: "Yes, open Google's consent page" },
+  { value: "no", label: "Not now" },
+];
+
 /**
- * The sign-in: Cleat's OAuth client, or the person's own (from options, or chosen as the advanced way),
- * Google's consent page, the refresh token kept in dataDir.
+ * Connect (D0081): picks which linked Google accounts Calendar shows, one change a run: show an account,
+ * stop showing one, or link another (the runner's sign-in, in this same dialog). An account that hasn't
+ * given Calendar access is asked for it only on the person's yes (incremental consent).
  */
 export async function calendarLogin(ctx: PluginLoginContext, fetcher: Fetch = fetch): Promise<string> {
-  const saved = readGrant(ctx.dataDir);
-  const before = isOwnClient(saved) ? saved : null;
-  // An empty answer takes the one offered: the own client signed in with before, else Cleat's.
-  const offered = before ? "own" : "cleat";
-  const own =
-    ownInOptions(ctx.options) ||
-    ((await ctx.input("How should Cleat sign in to Google?", { initial: offered, choices: CLIENT_CHOICES })).trim().toLowerCase() || offered) === "own";
-  const { clientId, clientSecret } = own ? await ownClient(ctx, before, "a Desktop app client") : CLEAT_CLIENT;
-  const { verifier, challenge } = await pkce();
-  const state = crypto.randomUUID();
-  const back = loopback(state, AbortSignal.any([ctx.signal, AbortSignal.timeout(LOGIN_WAIT_MS)]));
-  try {
-    await ctx.openUrl(authUrl(clientId, back.redirectUri, challenge, state));
-    ctx.log("Waiting for you to sign in in the browser…");
-    const code = await back.code;
-    const refreshToken = await exchangeCode(fetcher, { clientId, clientSecret, code, verifier, redirectUri: back.redirectUri });
-    const file = writeGrant(ctx.dataDir, { clientId, clientSecret, refreshToken });
-    const view = await calendarView({ options: ctx.options, dataDir: ctx.dataDir, signal: ctx.signal }, fetcher);
-    const today = view.timeline?.events.length ?? 0;
-    return `signed in to Google Calendar (kept in ${file}): ${today} event${today === 1 ? "" : "s"} today`;
-  } finally {
-    back.stop();
+  const linked = await ctx.google.accounts();
+  const picked = readSelection(ctx.dataDir).filter((e) => linked.some((a) => a.email === e));
+  ctx.log(`Calendar shows: ${picked.length ? picked.join(", ") : "no account yet"}`);
+  let what = "link";
+  if (linked.length) {
+    const choices = [
+      ...linked.map((a) =>
+        picked.includes(a.email)
+          ? { value: `hide:${a.email}`, label: `Stop showing ${a.email}` }
+          : { value: `show:${a.email}`, label: `Show ${a.email}${a.scopes.includes(SCOPE) ? "" : " (Google asks for Calendar access)"}` },
+      ),
+      { value: "link", label: "Link another Google account" },
+    ];
+    const initial = choices.find((c) => c.value.startsWith("show:"))?.value ?? "link";
+    what = (await ctx.input("Which Google account's calendar should Calendar show?", { initial, choices })).trim() || initial;
   }
+  let email: string;
+  if (what.startsWith("hide:")) {
+    const gone = what.slice("hide:".length);
+    const left = picked.filter((e) => e !== gone);
+    writeSelection(ctx.dataDir, left);
+    return `Calendar no longer shows ${gone}. It shows: ${left.length ? left.join(", ") : "no account"}`;
+  } else if (what.startsWith("show:")) {
+    email = what.slice("show:".length);
+    const account = linked.find((a) => a.email === email);
+    if (!account) throw new Error(`${email} is not a linked Google account`);
+    if (!account.scopes.includes(SCOPE)) {
+      const ok = (await ctx.input(`${email} hasn't given Cleat access to its calendar. Ask Google for it now?`, { initial: "yes", choices: YES_NO })).trim() || "yes";
+      if (ok !== "yes") return `Nothing changed: ${email} has no Calendar access yet.`;
+      const added = await ctx.google.link({ email, scopes: [SCOPE] });
+      if (!added.scopes.includes(SCOPE)) throw new Error(`Google didn't give Calendar access for ${added.email}`);
+      email = added.email;
+    }
+  } else if (what === "link") {
+    const added = await ctx.google.link({ scopes: [SCOPE] });
+    if (!added.scopes.includes(SCOPE)) throw new Error(`Google didn't give Calendar access for ${added.email}`);
+    email = added.email;
+  } else throw new Error(`"${what}" is not one of the choices`);
+  const next = [...new Set([...picked, email])];
+  writeSelection(ctx.dataDir, next);
+  const view = await calendarView({ options: ctx.options, dataDir: ctx.dataDir, signal: ctx.signal, google: ctx.google }, fetcher);
+  const today = view.timeline?.events.length ?? 0;
+  return `Calendar shows ${next.join(", ")}: ${today} event${today === 1 ? "" : "s"} today`;
 }
 
 export default definePlugin({
   title: "Calendar",
   icon: "calendar",
   hotkey: "CommandOrControl+Alt+C",
+  // Through the runner's linked Google accounts (D0081): no MCP tools at all.
+  google: [SCOPE],
   // A plain API call is cheap: worked out again every two minutes while the tab is looked at.
   refreshMs: 2 * 60_000,
   view: (ctx) => calendarView(ctx),
   login: (ctx) => calendarLogin(ctx),
-  signedIn: (ctx) => readGrant(ctx.dataDir) !== null,
+  signedIn: (ctx) => shown(readSelection(ctx.dataDir), ctx.googleAccounts).length > 0,
 });

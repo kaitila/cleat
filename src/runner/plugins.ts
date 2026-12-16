@@ -6,9 +6,10 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { z } from "zod";
-import type { PluginContext, PluginDefinition } from "../plugin";
+import type { PluginContext, PluginDefinition, PluginLoginGoogle } from "../plugin";
 import { PLUGIN_ICONS, type PluginDetails, type PluginInfo, type PluginView, type PluginViewResponse, type ServerMessage } from "../shared/protocol";
 import { PLUGIN_ID, type PluginSettings } from "./config";
+import { GoogleAccounts, type LinkIo, SCOPE } from "./google-accounts";
 import { MCP_TOOL, type PluginAgent } from "./plugin-agent";
 
 /** The built-in plugins: the repo's plugins/ folder. */
@@ -54,6 +55,7 @@ const Definition = z.object({
   icon: z.enum(PLUGIN_ICONS).optional(),
   hotkey: z.string().min(1).max(80).optional(),
   tools: z.array(z.string().regex(MCP_TOOL, "a tool is an MCP tool's full name, mcp__<server>__<tool>")).max(50).optional(),
+  google: z.array(z.string().regex(SCOPE, "a Google scope is its full URL, https://www.googleapis.com/auth/<scope>")).max(20).optional(),
   enabled: z.boolean().optional(),
   refreshMs: z.number().int().min(1000).optional(),
   keep: z.boolean().optional(),
@@ -253,6 +255,8 @@ export interface PluginsOptions {
   agent: PluginAgent;
   send: (message: ServerMessage) => void;
   log?: (...parts: unknown[]) => void;
+  /** The runner's Google accounts (D0081). Default: a store in `dataDir`. */
+  google?: GoogleAccounts;
 }
 
 /** The plugin folders in `dir`: each folder with a plugin.ts and an id-shaped name. */
@@ -317,7 +321,29 @@ export class Plugins {
   private stopping = new AbortController();
   private loads = 0;
 
-  constructor(private readonly options: PluginsOptions) {}
+  /** The linked Google accounts the plugins use (D0081). */
+  readonly google: GoogleAccounts;
+
+  constructor(private readonly options: PluginsOptions) {
+    this.google = options.google ?? new GoogleAccounts({ dataDir: options.dataDir, wanted: () => this.googleScopes() });
+  }
+
+  /**
+   * The Google scopes linking an account asks for: the ones the plugins that are on declare, or, when
+   * none of those does, every built-in plugin's (so linking before turning one on still covers them).
+   */
+  googleScopes(): string[] {
+    const on = new Set(this.list().filter((p) => p.enabled).map((p) => p.id));
+    const declared = (pick: (p: Loaded) => boolean) => [...this.loaded.values()].filter(pick).flatMap((p) => p.definition?.google ?? []);
+    const scopes = declared((p) => on.has(p.id));
+    return [...new Set(scopes.length ? scopes : declared((p) => p.builtIn))].sort();
+  }
+
+  /** The plugins that use Google: their views are worked out again after an account changed. */
+  refreshGoogle(): void {
+    this.changed();
+    for (const p of this.loaded.values()) if (p.definition?.google?.length && p.definition.view && this.cache.has(p.id)) this.view(p.id, true);
+  }
 
   /** Finds and imports every plugin, again on each call (a changed file is imported afresh), and sends the new list. */
   async load(): Promise<void> {
@@ -378,6 +404,7 @@ export class Plugins {
           placeholder: d?.search ? (d.search.placeholder ?? `Search ${d.title}`) : null,
           live: d?.search?.live === true,
           tools: d?.tools ?? [],
+          google: d?.google ?? [],
           login: Boolean(d?.login),
           signedIn: d?.login ? this.signedIn(p.id, d) : null,
           error: p.error,
@@ -393,7 +420,7 @@ export class Plugins {
   private signedIn(id: string, d: PluginDefinition): boolean | null {
     if (!d.signedIn) return null;
     try {
-      const answer: unknown = d.signedIn({ id, options: this.options.settings()[id]?.options ?? {}, dataDir: join(this.options.dataDir, "plugins", id) });
+      const answer: unknown = d.signedIn({ id, options: this.options.settings()[id]?.options ?? {}, dataDir: join(this.options.dataDir, "plugins", id), googleAccounts: this.google.list() });
       return typeof answer === "boolean" ? answer : null;
     } catch {
       return null;
@@ -402,13 +429,21 @@ export class Plugins {
 
   /**
    * What the runner's sign-in needs to run plugin `id`'s login() (logins.ts, D0077): its title, its
-   * login, its options and its data folder. Null when it isn't loaded, can't load, or has no login.
-   * A plugin that is off can still be signed in, so it works once it is turned on.
+   * login, its options, its data folder and its ctx.google for the login's dialog (D0081). Null when it
+   * isn't loaded, can't load, or has no login. A plugin that is off can still be signed in, so it works
+   * once it is turned on.
    */
-  loginOf(id: string): { title: string; login: NonNullable<PluginDefinition["login"]>; options: Record<string, unknown>; dataDir: string } | null {
+  loginOf(id: string): {
+    title: string;
+    login: NonNullable<PluginDefinition["login"]>;
+    options: Record<string, unknown>;
+    dataDir: string;
+    google: (io: LinkIo) => PluginLoginGoogle;
+  } | null {
     const d = this.loaded.get(id)?.definition;
     if (!d?.login) return null;
-    return { title: d.title, login: d.login, options: this.options.settings()[id]?.options ?? {}, dataDir: this.folder(id) };
+    const options = this.options.settings()[id]?.options ?? {};
+    return { title: d.title, login: d.login, options, dataDir: this.folder(id), google: (io) => this.google.forLogin(d.google ?? [], { ...io, options }) };
   }
 
   /** The plugin, when it is loaded, has no error and is on. */
@@ -450,6 +485,7 @@ export class Plugins {
         return (await this.options.agent.ask({ prompt, schema, tools, cwd: dataDir, signal, ...(opts.model ? { model: opts.model } : {}) })) as T;
       },
       log: (...parts: unknown[]) => log(`plugin ${id}:`, ...parts),
+      google: this.google.forPlugin(definition.google ?? [], signal),
     };
   }
 
