@@ -282,6 +282,8 @@ export class GoogleAccounts {
   private readonly tokens = new Map<string, { token: string; until: number }>();
   private importing: Promise<void> | null = null;
   private importTried = 0;
+  /** No old grant is left in a plugin's folder: nothing more to import. */
+  private imported = false;
 
   constructor(private readonly options: GoogleAccountsOptions) {
     this.fetcher = options.fetcher ?? fetch;
@@ -334,7 +336,11 @@ export class GoogleAccounts {
    */
   ready(now = Date.now()): Promise<void> {
     if (this.importing) return this.importing;
-    if (now - this.importTried < IMPORT_RETRY_MS || !this.hasLegacy()) return Promise.resolve();
+    if (this.imported || now - this.importTried < IMPORT_RETRY_MS) return Promise.resolve();
+    if (!this.hasLegacy()) {
+      this.imported = true;
+      return Promise.resolve();
+    }
     this.importTried = now;
     this.importing = this.importLegacy()
       .catch((e) => this.log(`importing the plugins' Google sign-ins failed (tried again later): ${e instanceof Error ? e.message : String(e)}`))

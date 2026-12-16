@@ -623,7 +623,8 @@ export function startServer(
     // Signed in: the agents' lines are asked again, and the plugin's switch line and tab are brought up to date.
     done: (target) => {
       if ("agent" in target) void agentStatus(true);
-      else if ("google" in target) pluginSet.refreshGoogle();
+      // A Google link: the store's own change has told the pages and the plugins already.
+      else if ("google" in target) return;
       else {
         pluginSet.changed();
         pluginSet.view(target.plugin, true);

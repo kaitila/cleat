@@ -2,8 +2,8 @@
 // bundled Claude Code's `auth login`, Codex's `login`) as a child process, a plugin's login() with a
 // PluginLoginContext of the runner's, or linking a Google account to the runner's store (D0081). Each
 // is a session the pages follow (POST /api/logins, then { type: "login" } on /ws): the page to sign in
-// on, a question to answer, a code to paste, lines, its end. Nothing is answered without the person: a question waits for the page, and a sign-in nobody
-// finishes is cancelled after a while.
+// on, a question to answer, a code to paste, lines, its end. Nothing is answered without the person: a
+// question waits for the page, and a sign-in nobody finishes is cancelled after a while.
 import type { PluginInputOptions, PluginLoginContext, PluginLoginGoogle } from "../plugin";
 import { join } from "node:path";
 import type { AgentKind, Layout, LoginChoice, LoginQuestion, LoginState, LoginTarget, ServerMessage } from "../shared/protocol";
