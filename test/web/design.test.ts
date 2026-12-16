@@ -157,8 +157,8 @@ describe("the tokens", () => {
     expect(noComments(base)).toMatch(/@media \(min-resolution: 2dppx\) \{\s*:root \{ --hairline: 0\.5px; \}\s*\}/);
   });
 
-  test("the type scale is four sizes, and the radii run from a key hint to the pill", () => {
-    expect([...light.keys()].filter((k) => k.startsWith("--text-")).map((k) => light.get(k))).toEqual(["11px", "12px", "13px", "16px"]);
+  test("the type scale is five sizes (the fifth a page's title, D0082), and the radii run from a key hint to the pill", () => {
+    expect([...light.keys()].filter((k) => k.startsWith("--text-")).map((k) => light.get(k))).toEqual(["11px", "12px", "13px", "16px", "24px"]);
     expect([...light.keys()].filter((k) => k.startsWith("--radius")).map((k) => `${k} ${light.get(k)}`)).toEqual(["--radius-xs 6px", "--radius-s 10px", "--radius-m 14px", "--radius 18px", "--radius-l 22px", "--radius-pill 999px"]);
   });
 

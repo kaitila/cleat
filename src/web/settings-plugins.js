@@ -2,9 +2,10 @@
 // (its name, a short line, its hotkey if it has one, and its switch) that opens to its own settings:
 // what it may call and its hotkey. From a handful of plugins on, a filter shows over the list, so many
 // plugins stay a short list of names. Saved with PUT /api/plugins/:id; Reload reads the plugin files
-// again (POST /api/plugins/reload). A plugin with a login has Connect (Reconnect once signed in) beside
-// its switch, which opens the sign-in dialog (D0077). A plugin's title, tools and error are text from
-// its file: set as text, never as markup.
+// again (POST /api/plugins/reload). Sign-ins are under Accounts (D0082): a plugin's row only says
+// whether it has what it needs, and one that reads the linked Google accounts has Choose accounts in
+// its opened row (its login, in the sign-in dialog, D0077). A plugin's title, tools and error are text
+// from its file: set as text, never as markup.
 import { keycaps, recordKey } from "./settings-model.js";
 
 const TOOL_WORDS = /^mcp__claude_ai_(.+?)__(.+)$/;
@@ -17,11 +18,20 @@ export function toolWords(tool) {
   return m ? `${m[1].replace(/_/g, " ")} ${m[2].replace(/[_-]/g, " ")}` : tool;
 }
 
-/** The line under a plugin's name in its row: why it can't load, or "Built in"; "" for the person's own (D0065). */
+/**
+ * The line under a plugin's name in its row: why it can't load; for one that is on, what it still needs
+ * (a Google account, its own sign-in) or that it reads the linked Google accounts; else "Built in", and
+ * "" for the person's own (D0065).
+ */
 export function pluginLine(p) {
   if (p.error) return `Can't be loaded: ${p.error}`;
+  if (p.enabled && p.google?.length) return p.signedIn === false ? "Needs a Google account: link one under Accounts" : "Reads your linked Google accounts";
+  if (p.enabled && p.login && p.signedIn === false) return "Not connected: connect it under Accounts";
   return p.builtIn ? "Built in" : "";
 }
+
+/** Whether a plugin's line asks for something (drawn quietly in the warning's colour). */
+export const pluginNeeds = (p) => !p.error && p.enabled && p.signedIn === false && Boolean(p.login || p.google?.length);
 
 /** The word on a plugin's sign-in button, or null when it has no login (or can't load). */
 export function connectLabel(p) {
@@ -172,22 +182,13 @@ export function pluginSettings(doc, list, { filter = null, mac, taken, say, onPl
     const text = h("span", "setting-text");
     text.append(h("span", "strong plugin-name", p.title));
     const line = pluginLine(p);
-    if (line) text.append(h("span", p.error ? "plugin-error small" : "muted small", line));
+    if (line) text.append(h("span", p.error ? "plugin-error small" : pluginNeeds(p) ? "plugin-needs small" : "muted small", line));
     const end = h("span", "plugin-end");
     if (p.hotkey && !p.error) {
       const shortcut = h("span", "keycaps plugin-hotkey");
       shortcut.setAttribute("aria-hidden", "true");
       caps(shortcut, p.hotkey);
       end.append(shortcut);
-    }
-    const connect = connectLabel(p);
-    if (connect) {
-      const button = h("button", "small plugin-connect", connect);
-      button.type = "button";
-      button.dataset.focus = "connect";
-      button.setAttribute("aria-label", `${connect} ${p.title}`);
-      button.addEventListener("click", () => onLogin(p.id));
-      end.append(button);
     }
     const sw = h("input", "switch");
     sw.type = "checkbox";
@@ -224,6 +225,19 @@ export function pluginSettings(doc, list, { filter = null, mac, taken, say, onPl
       shut();
     });
     body.append(h("p", "muted small plugin-uses", pluginUses(p)), ...hotkeyRow(p));
+    // A plugin that reads the linked Google accounts: which of them, and anything else it reads (Codes' IMAP).
+    if (p.login && p.google?.length) {
+      const manage = h("div", "setting");
+      const what = h("span", "setting-text");
+      what.append(h("span", "", "Accounts"));
+      const button = h("button", "small quiet plugin-manage", "Choose…");
+      button.type = "button";
+      button.dataset.focus = "manage";
+      button.setAttribute("aria-label", `Choose ${p.title}'s accounts`);
+      button.addEventListener("click", () => onLogin(p.id));
+      manage.append(what, button);
+      body.append(manage);
+    }
     shut();
     head.append(toggle, end);
     item.append(head, body);

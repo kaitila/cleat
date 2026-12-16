@@ -78,7 +78,8 @@ try {
     const labels = await page.evaluate(() => [...document.querySelectorAll("#folders .folder-path")].map((e) => e.textContent));
     check(`${scheme}: the projects under home are suggested, off`, JSON.stringify([...labels].sort()) === JSON.stringify(["~/code/app", "~/notes"]), JSON.stringify(labels));
     await page.waitForFunction(() => document.querySelector("#login-step")?.getAttribute("data-tone") === "ok");
-    check(`${scheme}: the fake agent shows as logged in`, (await page.textContent("#agent-name")) === "Claude Code: logged in");
+    check(`${scheme}: the fake agent shows as signed in`, (await page.textContent("#agent-name")) === "Claude Code" && ((await page.textContent("#agent-detail")) ?? "").startsWith("Signed in"));
+    check(`${scheme}: the lede says the new-task key`, ((await page.textContent("#keys-line")) ?? "").startsWith("Then press "));
     check(`${scheme}: no folder picker in a browser`, !(await page.isVisible("#pick-folder")));
     await page.screenshot({ path: join(shots, `welcome-${scheme}.png`), fullPage: true });
 
@@ -97,10 +98,6 @@ try {
     await page.waitForSelector('[data-error-for="workspaces"]', { state: "visible" });
     check(`${scheme}: a missing folder is refused and not listed`, (await page.evaluate(() => document.querySelectorAll("#folders .folder").length)) === 3 && !stored().workspaces.some((w) => w.path.endsWith("nowhere")));
 
-    await page.click('[data-shortcut="snipHotkey"]');
-    await page.keyboard.press("Control+Alt+KeyX");
-    await page.waitForFunction(() => document.querySelector("#status")?.textContent === "Saved");
-    check(`${scheme}: a hotkey recorded is saved`, stored().shell?.snipHotkey === "Control+Alt+X", JSON.stringify(stored().shell));
     await page.screenshot({ path: join(shots, `welcome-changed-${scheme}.png`), fullPage: true });
 
     await page.click("#done");

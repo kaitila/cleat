@@ -1,9 +1,10 @@
-// The sign-in dialog of the settings page (D0077): Log in beside an agent, Connect beside a plugin.
-// It starts the runner's sign-in (POST /api/logins) and follows it ({ type: "login" } on /ws, handed
-// in with update()): its steps as lines, the sign-in page (opened in the browser once, and a link for
-// again), the question it asks (a line, a hidden one, or a pick of choices), the box for the code
-// Claude Code's page shows, and how it ended. Cancel stops it. Everything shown is the runner's text:
-// set as text, never as markup.
+// The sign-in dialog of the settings page and the welcome window (D0077, D0082): every sign-in under
+// Accounts. It starts the runner's sign-in (POST /api/logins) and follows it ({ type: "login" } on
+// /ws, handed in with update()): one plain sentence of what is happening, the sign-in page (opened in
+// the browser once, and a link for again), the question it asks (a line, a hidden one, or a pick of
+// choices), the box for the code Claude Code's page shows, and how it ended, with Try again when it
+// failed. The runner's raw lines are under Details only. Cancel stops it. Everything shown is the
+// runner's text: set as text, never as markup.
 
 /** Whether a link may be opened from the page: http or https only. */
 export function openable(url) {
@@ -21,29 +22,32 @@ export function openable(url) {
  */
 export function loginView(login) {
   const running = login.status === "running";
-  const heading = "agent" in (login.target ?? {}) ? `Log in to ${login.title}` : `Connect ${login.title}`;
+  const target = login.target ?? {};
+  const heading = "agent" in target ? `Sign in to ${login.title}` : "google" in target ? "Link a Google account" : `Connect ${login.title}`;
   let status;
   let tone = "muted";
   if (login.status === "done") {
     status = login.result || "Done.";
     tone = "ok";
   } else if (login.status === "failed") {
-    status = login.result || "It didn't work.";
+    status = login.result ? `It didn't work: ${login.result}` : "It didn't work.";
     tone = "error";
-  } else if (login.status === "cancelled") status = login.result || "Cancelled.";
-  else if (login.question) status = "It needs an answer.";
-  else if (login.code) status = "Sign in on the page, then paste the code it shows.";
-  else if (login.url) status = login.open ? "Sign in on the page that opened in your browser." : "Sign in on the page in your browser.";
+  } else if (login.status === "cancelled") status = "Cancelled.";
+  // A question speaks for itself.
+  else if (login.question) status = "";
+  else if (login.code) status = "Sign in on the page that opened, then paste the code it shows.";
+  else if (login.url) status = login.open ? "Finish in your browser: the sign-in page opened there." : "Finish in your browser, on the sign-in page.";
   else status = "Starting…";
   return {
     heading,
     status,
     tone,
-    link: login.url && openable(login.url) ? login.url : null,
+    link: running && login.url && openable(login.url) ? login.url : null,
     question: running ? (login.question ?? null) : null,
     code: running && login.code === true,
     lines: Array.isArray(login.lines) ? login.lines : [],
     close: running ? "Cancel" : "Close",
+    retry: login.status === "failed",
   };
 }
 
@@ -56,6 +60,8 @@ export function loginDialog(doc, dialog, { onEnd = () => {}, open = (url) => win
   const title = $(".login-title");
   const statusLine = $(".login-status");
   const lines = $(".login-lines");
+  const details = $(".login-details");
+  const retry = $(".login-retry");
   const linkRow = $(".login-link");
   const link = $(".login-link a");
   const questionForm = $(".login-question");
@@ -101,9 +107,12 @@ export function loginDialog(doc, dialog, { onEnd = () => {}, open = (url) => win
     title.textContent = view.heading;
     statusLine.textContent = view.status;
     statusLine.dataset.tone = view.tone;
+    statusLine.hidden = !view.status;
     lines.replaceChildren(...view.lines.map((l) => h("li", "", l)));
-    lines.hidden = view.lines.length === 0;
+    if (details) details.hidden = view.lines.length === 0;
+    else lines.hidden = view.lines.length === 0;
     lines.scrollTop = lines.scrollHeight;
+    if (retry) retry.hidden = !view.retry;
 
     linkRow.hidden = !view.link;
     if (view.link) {
@@ -191,6 +200,10 @@ export function loginDialog(doc, dialog, { onEnd = () => {}, open = (url) => win
     dialog.close();
   }
   close.addEventListener("click", () => void finish());
+  // A failed sign-in starts again for the same account or plugin, in the same dialog.
+  retry?.addEventListener("click", () => {
+    if (current?.target) void start(current.target);
+  });
   // Esc cancels too: the dialog closes only through finish().
   dialog.addEventListener("cancel", (e) => {
     e.preventDefault();
@@ -224,6 +237,7 @@ export function loginDialog(doc, dialog, { onEnd = () => {}, open = (url) => win
     current = seen && seen.version > sent.login.version ? seen : sent.login;
     askedId = null;
     codeForm.hidden = true;
+    if (details) details.open = false;
     render();
     if (!dialog.open) dialog.showModal();
     return { login: current };

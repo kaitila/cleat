@@ -1,37 +1,40 @@
 // Calendar: today as a timeline (D0060), read from the Google Calendar API directly (D0059): no
-// Claude in between. The Google accounts are the runner's (D0081), linked once in Settings → Accounts;
-// Calendar keeps only which of them to show (accounts.json in its folder), picked with Settings →
-// Plugins → Connect (or `cleat plugin login calendar`), which can link a new account inline (D0077).
+// Claude in between. The Google accounts are the runner's (D0081), linked once in Settings → Accounts.
+// Calendar shows every linked account that has given it access (D0082), save the ones the person hid
+// (accounts.json in its folder keeps those), so linking an account is all it takes. Connect beside
+// Calendar (or `cleat plugin login calendar`) hides or shows one, or links another (D0077).
 // A built-in plugin (docs/plugins.md): off until turned on in Settings or the config file.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { definePlugin, type GoogleAccount, type PluginEvent, type PluginGoogle, type PluginLoginContext, type PluginPerson, type PluginView } from "../../src/plugin";
 import { type Fetch, listEvents, SCOPE } from "./google";
 
-export const NOT_SIGNED_IN = "No Google account picked for Calendar: press Connect beside Calendar in Settings → Plugins.";
-/** The file in the plugin's data folder: the addresses of the linked accounts whose calendars it shows. */
+export const NOT_SIGNED_IN = "No Google account with Calendar access yet: link one in Settings → Accounts.";
+/** The file in the plugin's data folder: the addresses of the linked accounts the person hid. */
 export const SELECTION_FILE = "accounts.json";
 
-/** The accounts Calendar shows, by address; none when there is no file (or it is not one). */
-export function readSelection(dataDir: string): string[] {
+const addresses = (v: unknown): string[] =>
+  Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === "string" && x.includes("@")).map((x) => x.toLowerCase()))] : [];
+
+/** The accounts the person hid from Calendar, by address; none when there is no file (or it is not one). */
+export function readHidden(dataDir: string): string[] {
   const file = join(dataDir, SELECTION_FILE);
   if (!existsSync(file)) return [];
   try {
-    const v = JSON.parse(readFileSync(file, "utf8")) as { accounts?: unknown };
-    return Array.isArray(v.accounts) ? [...new Set(v.accounts.filter((x): x is string => typeof x === "string" && x.includes("@")).map((x) => x.toLowerCase()))] : [];
+    return addresses((JSON.parse(readFileSync(file, "utf8")) as { hidden?: unknown }).hidden);
   } catch {
     return [];
   }
 }
 
-/** Saves which accounts Calendar shows: addresses only, never a token. */
-export function writeSelection(dataDir: string, emails: string[]): void {
+/** Saves which accounts Calendar leaves out: addresses only, never a token. */
+export function writeHidden(dataDir: string, emails: string[]): void {
   mkdirSync(dataDir, { recursive: true });
-  writeFileSync(join(dataDir, SELECTION_FILE), JSON.stringify({ accounts: [...new Set(emails)] }, null, 2) + "\n");
+  writeFileSync(join(dataDir, SELECTION_FILE), JSON.stringify({ hidden: [...new Set(emails)] }, null, 2) + "\n");
 }
 
-/** The picked accounts that are linked still and have given Calendar access. */
-export const shown = (picked: string[], linked: GoogleAccount[]) => picked.filter((e) => linked.some((a) => a.email === e && a.scopes.includes(SCOPE)));
+/** The linked accounts Calendar shows: each that has given it access and isn't hidden. */
+export const shown = (hidden: string[], linked: GoogleAccount[]) => linked.filter((a) => a.scopes.includes(SCOPE) && !hidden.includes(a.email)).map((a) => a.email);
 
 interface When {
   dateTime?: string;
@@ -241,8 +244,7 @@ export async function calendarView(
   now = new Date(),
 ): Promise<PluginView> {
   // An account removed in Settings is left out, though still picked: it is gone, and so are its tokens.
-  const linked = await ctx.google.accounts();
-  const picked = readSelection(ctx.dataDir).filter((e) => linked.some((a) => a.email === e));
+  const picked = shown(readHidden(ctx.dataDir), await ctx.google.accounts());
   if (!picked.length) return { sections: [], note: NOT_SIGNED_IN };
   // From yesterday to two days on in the runner's time, so the calendar's today is inside it even
   // when its zone is a day apart from the runner's (WSL's TZ).
@@ -287,33 +289,33 @@ const YES_NO = [
 ];
 
 /**
- * Connect (D0081): picks which linked Google accounts Calendar shows, one change a run: show an account,
- * stop showing one, or link another (the runner's sign-in, in this same dialog). An account that hasn't
- * given Calendar access is asked for it only on the person's yes (incremental consent).
+ * Connect beside Calendar (D0082): Calendar shows every linked account with Calendar access already, so
+ * this only hides one, shows a hidden one again, gives an account Calendar access (incremental consent,
+ * only on the person's yes) or links another (the runner's sign-in, in this same dialog).
  */
 export async function calendarLogin(ctx: PluginLoginContext, fetcher: Fetch = fetch): Promise<string> {
   const linked = await ctx.google.accounts();
-  const picked = readSelection(ctx.dataDir).filter((e) => linked.some((a) => a.email === e));
-  ctx.log(`Calendar shows: ${picked.length ? picked.join(", ") : "no account yet"}`);
+  const hidden = readHidden(ctx.dataDir);
+  const now = shown(hidden, linked);
   let what = "link";
   if (linked.length) {
     const choices = [
       ...linked.map((a) =>
-        picked.includes(a.email)
-          ? { value: `hide:${a.email}`, label: `Stop showing ${a.email}` }
+        now.includes(a.email)
+          ? { value: `hide:${a.email}`, label: `Hide ${a.email}` }
           : { value: `show:${a.email}`, label: `Show ${a.email}${a.scopes.includes(SCOPE) ? "" : " (Google asks for Calendar access)"}` },
       ),
       { value: "link", label: "Link another Google account" },
     ];
-    const initial = choices.find((c) => c.value.startsWith("show:"))?.value ?? "link";
-    what = (await ctx.input("Which Google account's calendar should Calendar show?", { initial, choices })).trim() || initial;
+    const initial = choices.find((c) => c.value.startsWith("show:"))?.value ?? choices[0]!.value;
+    what = (await ctx.input(now.length ? `Calendar shows ${now.join(", ")}.` : "Which account's calendar should Calendar show?", { initial, choices })).trim() || initial;
   }
   let email: string;
   if (what.startsWith("hide:")) {
     const gone = what.slice("hide:".length);
-    const left = picked.filter((e) => e !== gone);
-    writeSelection(ctx.dataDir, left);
-    return `Calendar no longer shows ${gone}. It shows: ${left.length ? left.join(", ") : "no account"}`;
+    writeHidden(ctx.dataDir, [...hidden, gone]);
+    const left = shown([...hidden, gone], linked);
+    return left.length ? `Calendar shows ${left.join(", ")}.` : `Calendar shows no account now.`;
   } else if (what.startsWith("show:")) {
     email = what.slice("show:".length);
     const account = linked.find((a) => a.email === email);
@@ -330,11 +332,11 @@ export async function calendarLogin(ctx: PluginLoginContext, fetcher: Fetch = fe
     if (!added.scopes.includes(SCOPE)) throw new Error(`Google didn't give Calendar access for ${added.email}`);
     email = added.email;
   } else throw new Error(`"${what}" is not one of the choices`);
-  const next = [...new Set([...picked, email])];
-  writeSelection(ctx.dataDir, next);
+  const nextHidden = hidden.filter((e) => e !== email);
+  writeHidden(ctx.dataDir, nextHidden);
   const view = await calendarView({ options: ctx.options, dataDir: ctx.dataDir, signal: ctx.signal, google: ctx.google }, fetcher);
   const today = view.timeline?.events.length ?? 0;
-  return `Calendar shows ${next.join(", ")}: ${today} event${today === 1 ? "" : "s"} today`;
+  return `Calendar shows ${shown(nextHidden, await ctx.google.accounts()).join(", ")}: ${today} event${today === 1 ? "" : "s"} today.`;
 }
 
 export default definePlugin({
@@ -347,5 +349,5 @@ export default definePlugin({
   refreshMs: 2 * 60_000,
   view: (ctx) => calendarView(ctx),
   login: (ctx) => calendarLogin(ctx),
-  signedIn: (ctx) => shown(readSelection(ctx.dataDir), ctx.googleAccounts).length > 0,
+  signedIn: (ctx) => shown(readHidden(ctx.dataDir), ctx.googleAccounts).length > 0,
 });

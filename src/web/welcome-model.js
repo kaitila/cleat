@@ -71,6 +71,6 @@ export function loginStep(agents, agent) {
   const name = agentName(agent);
   if (!status) return { done: false, name, detail: "Checking…", action: false };
   if (!status.installed) return { done: false, name, detail: `Not installed. ${status.fix}`.trim(), action: false };
-  if (status.loggedIn) return { done: true, name, detail: status.detail, action: false };
-  return { done: false, name, detail: `Log in so sessions can run. ${status.version ?? ""}`.trim(), action: true };
+  if (status.loggedIn) return { done: true, name, detail: `Signed in${status.version ? ` · ${status.version}` : ""}`, action: false };
+  return { done: false, name, detail: "Sessions run on it: sign in to start.", action: true };
 }

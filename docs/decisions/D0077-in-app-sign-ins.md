@@ -1,6 +1,6 @@
 # D0077: Sign-ins run in the runner, started and followed from Settings
 
-Date: 2026-12-15. Status: active. Extends D0045 (`cleat login`), D0059 (a plugin's `login()`), D0025 (Settings' Setup actions) and D0076 (Codes' inboxes).
+Date: 2026-12-15. Status: active (Connect beside a plugin moved to Settings → Accounts in D0082). Extends D0045 (`cleat login`), D0059 (a plugin's `login()`), D0025 (Settings' Setup actions) and D0076 (Codes' inboxes).
 
 ## Context
 Every sign-in needed a terminal. The agent's login was `cleat login` (Claude Code's `auth login`, Codex's `login`, with the terminal inherited), and a plugin's was `cleat plugin login <id>`, which ran its `login()` in the CLI process with clack's prompts. The app is a tray app: a person who never opens a terminal (and on Windows, one who would have to open WSL's) had no way to log in, and the dock's notes ("run cleat plugin login calendar in a terminal") sent them there. Probing the bundled binaries without a terminal showed that both work over plain pipes: Claude Code prints its link ("If the browser didn't open, visit: …"), then "Paste code here if prompted > " and reads the code from stdin; it honours `BROWSER`. Codex prints a localhost callback server and its link on stderr, finishes through its callback by itself, and opens a browser whatever `BROWSER` says.

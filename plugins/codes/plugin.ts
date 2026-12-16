@@ -2,18 +2,18 @@
 // newest first; a click copies a code or opens a link. Gmail through the Gmail API, from the Google
 // accounts linked in Settings → Accounts (the runner's, D0081), IMAP inboxes with an app password. Plain
 // rules find the codes: no model reads your mail. Codes are kept in memory only, never on disk
-// (`keep: false`). A built-in plugin (docs/plugins.md): off until turned on. Settings → Plugins → Connect
-// (or `cleat plugin login codes`) adds an inbox (D0077): a linked Google account, a new one linked
-// inline, or an IMAP inbox.
+// (`keep: false`). A built-in plugin (docs/plugins.md): off until turned on. Every linked account with
+// Gmail access is read with nothing to add (D0082); Choose… in its Settings row (or `cleat plugin login
+// codes`, D0077) adds an IMAP inbox, a linked account not read yet or a new one, or stops reading one.
 import { definePlugin, type GoogleAccount, type PluginGoogle, type PluginLoginContext, type PluginRow, type PluginView } from "../../src/plugin";
 import type { Fetch } from "../calendar/google";
 import { extract, type Found } from "./extract";
 import { GMAIL_SCOPE, gmailAddress, gmailRecent, type RawMessage } from "./gmail";
 import { imapRecent, type ImapServer } from "./imap";
-import { guessServer, type Inbox, parseServer, readInboxes, withInbox, writeInboxes } from "./inboxes";
+import { guessServer, type Inbox, inboxesRead, parseServer, readInboxes, withInbox, writeInboxes } from "./inboxes";
 import { parseMail } from "./mime";
 
-export const NOT_SET_UP = "No inbox connected yet: press Connect beside Codes in Settings → Plugins to add one.";
+export const NOT_SET_UP = "No inbox yet: link a Google account in Settings → Accounts, or add an IMAP inbox with Connect beside Codes.";
 /** How far back it looks, by default and at most, in minutes. */
 export const DEFAULT_MINUTES = 15;
 export const MAX_MINUTES = 24 * 60;
@@ -125,11 +125,11 @@ export async function codesView(
   reach: Reach = REAL,
   now = Date.now(),
 ): Promise<PluginView> {
-  const inboxes = readInboxes(ctx.dataDir);
+  const accounts = await ctx.google.accounts();
+  const inboxes = inboxesRead(readInboxes(ctx.dataDir), accounts, GMAIL_SCOPE);
   if (!inboxes.length) return { sections: [], note: NOT_SET_UP };
   const minutes = minutesOf(ctx.options);
   const since = new Date(now - minutes * 60_000);
-  const accounts = inboxes.some((i) => i.kind === "gmail") ? await ctx.google.accounts() : [];
   const results = await Promise.allSettled(
     inboxes.map((inbox) => {
       if (inbox.kind === "imap") return checkInbox(inbox, since, ctx.signal, reach, now, ctx.google);
@@ -177,6 +177,8 @@ export async function codesView(
 
 const kindName = (i: Inbox) => (i.kind === "gmail" ? "Gmail" : "IMAP");
 const listed = (inboxes: Inbox[]) => (inboxes.length ? inboxes.map((i) => `${i.email} (${kindName(i)})`).join(", ") : "none");
+/** What Codes reads now, from the saved inboxes and the linked accounts. */
+const reading = async (ctx: PluginLoginContext) => inboxesRead(readInboxes(ctx.dataDir), await ctx.google.accounts(), GMAIL_SCOPE);
 
 const YES_NO = [
   { value: "yes", label: "Yes, open Google's consent page" },
@@ -184,13 +186,13 @@ const YES_NO = [
 ];
 
 /**
- * Adds a Gmail account (D0081): one of the linked Google accounts, or a new one linked here (the runner's
- * sign-in, in this same dialog). An account that hasn't given Gmail access is asked for it only on the
- * person's yes (incremental consent). Only the address is kept.
+ * Adds a Gmail account (D0081, D0082): a linked Google account Codes doesn't read yet (taken out, or
+ * without Gmail access), or a new one linked here (the runner's sign-in, in this same dialog). An
+ * account that hasn't given Gmail access is asked for it only on the person's yes (incremental consent).
  */
 async function addGmail(ctx: PluginLoginContext): Promise<string> {
-  const inboxes = readInboxes(ctx.dataDir);
-  const linked = (await ctx.google.accounts()).filter((a) => !inboxes.some((i) => i.kind === "gmail" && i.email === a.email));
+  const read = await reading(ctx);
+  const linked = (await ctx.google.accounts()).filter((a) => !read.some((i) => i.kind === "gmail" && i.email === a.email));
   let what = "link";
   if (linked.length) {
     const choices = [
@@ -216,9 +218,9 @@ async function addGmail(ctx: PluginLoginContext): Promise<string> {
       email = added.email;
     }
   }
-  const next = withInbox(readInboxes(ctx.dataDir), { kind: "gmail", email });
-  writeInboxes(ctx.dataDir, next);
-  return `added ${email} (Gmail). Inboxes: ${listed(next)}`;
+  // Back in: its "off" entry goes; a linked account with Gmail access is read without one.
+  writeInboxes(ctx.dataDir, readInboxes(ctx.dataDir).filter((i) => !(i.kind === "gmail" && i.email === email)));
+  return `Codes reads ${listed(await reading(ctx))}.`;
 }
 
 /** Adds an IMAP inbox: its server, user name and app password, tried before they are saved. */
@@ -236,30 +238,31 @@ async function addImap(ctx: PluginLoginContext, imap: Reach["imap"]): Promise<st
   await imap({ ...server, tls: true }, { user, password }, { since: new Date(Date.now() - 60_000), signal: AbortSignal.any([ctx.signal, AbortSignal.timeout(INBOX_TIMEOUT_MS)]) });
   const next = withInbox(readInboxes(ctx.dataDir), { kind: "imap", email, host: server.host, port: server.port, user, password });
   writeInboxes(ctx.dataDir, next);
-  return `added ${email} (IMAP, ${server.host}). Inboxes: ${listed(next)}`;
+  return `Codes reads ${listed(await reading(ctx))}.`;
 }
 
-/** Removes an inbox by its address. */
+/** Takes an inbox out: an IMAP one is forgotten, a linked account's Gmail is marked off (it stays linked). */
 async function removeInbox(ctx: PluginLoginContext): Promise<string> {
-  const inboxes = readInboxes(ctx.dataDir);
-  if (!inboxes.length) return "no inboxes to remove";
-  const email = (await ctx.input("Which inbox should go?", { choices: inboxes.map((i) => ({ value: i.email, label: `${i.email} (${kindName(i)})` })) })).trim().toLowerCase();
-  const next = inboxes.filter((i) => i.email !== email);
-  if (next.length === inboxes.length) throw new Error(`no inbox is ${email}`);
-  writeInboxes(ctx.dataDir, next);
-  return `removed ${email}. Inboxes: ${listed(next)}`;
+  const read = await reading(ctx);
+  if (!read.length) return "Codes reads no inbox.";
+  const email = (await ctx.input("Which inbox should Codes stop reading?", { choices: read.map((i) => ({ value: `${i.kind}:${i.email}`, label: `${i.email} (${kindName(i)})` })) })).trim().toLowerCase();
+  const gone = read.find((i) => `${i.kind}:${i.email}` === email || i.email === email);
+  if (!gone) throw new Error(`Codes doesn't read ${email}`);
+  const saved = readInboxes(ctx.dataDir).filter((i) => !(i.kind === gone.kind && i.email === gone.email));
+  writeInboxes(ctx.dataDir, gone.kind === "gmail" ? [...saved, { kind: "gmail", email: gone.email, off: true }] : saved);
+  const left = await reading(ctx);
+  return left.length ? `Codes reads ${listed(left)}.` : "Codes reads no inbox now.";
 }
 
 /** Connect in Settings (or `cleat plugin login codes`): adds an inbox, Gmail or IMAP, or removes one. Each run adds one more. */
 export async function codesLogin(ctx: PluginLoginContext, reach: Reach = REAL): Promise<string> {
-  const inboxes = readInboxes(ctx.dataDir);
-  ctx.log(`Inboxes now: ${listed(inboxes)}`);
+  const read = await reading(ctx);
   const choices = [
     { value: "gmail", label: "Add a Gmail account" },
-    { value: "imap", label: "Add another inbox over IMAP" },
-    ...(inboxes.length ? [{ value: "remove", label: "Remove an inbox" }] : []),
+    { value: "imap", label: "Add an inbox over IMAP (iCloud, Fastmail, Yahoo…)" },
+    ...(read.length ? [{ value: "remove", label: "Stop reading an inbox" }] : []),
   ];
-  const what = (await ctx.input("What would you like to do?", { initial: "gmail", choices })).trim().toLowerCase();
+  const what = (await ctx.input(read.length ? `Codes reads ${listed(read)}.` : "Codes reads no inbox yet.", { initial: "gmail", choices })).trim().toLowerCase();
   if (what === "gmail" || what === "g") return addGmail(ctx);
   if (what === "imap" || what === "i") return addImap(ctx, reach.imap);
   if (what === "remove" || what === "r") return removeInbox(ctx);
@@ -278,5 +281,5 @@ export default definePlugin({
   keep: false,
   view: (ctx) => codesView(ctx),
   login: (ctx) => codesLogin(ctx),
-  signedIn: (ctx) => readInboxes(ctx.dataDir).some((i) => i.kind === "imap" || ctx.googleAccounts.some((a) => a.email === i.email && a.scopes.includes(GMAIL_SCOPE))),
+  signedIn: (ctx) => inboxesRead(readInboxes(ctx.dataDir), ctx.googleAccounts, GMAIL_SCOPE).length > 0,
 });

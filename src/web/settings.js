@@ -4,15 +4,16 @@
 // { type: "settings" } on /ws. The theme is applied by theme.js, at once on a choice here.
 // The Status section is GET /api/platform, followed by { type: "platform" } on /ws ("Platform").
 // The Agents section's status lines are GET /api/agents (as `cleat doctor` checks them), asked
-// again when the page comes back into view, so a login made meanwhile shows. Log in beside an agent
-// and Connect beside a plugin open the sign-in dialog (login-dialog.js, D0077), followed on /ws.
+// again when the page comes back into view, so a login made meanwhile shows. Every sign-in is under
+// Accounts (D0082): an agent's Sign in, Google's Link account and a plugin's Connect open the sign-in
+// dialog (login-dialog.js, D0077), followed on /ws.
 import { agentSvg } from "./agent.js";
 import { loginDialog } from "./login-dialog.js";
 import { MAC } from "./keys.js";
 import { GLOBAL, guide, hotkeysOf } from "./shortcuts.js";
 import { renderGuide, tooltips } from "./shortcuts-sheet.js";
 import { agentLines, fieldKeys, isDraft, keycaps, move, putBody, recordKey, setupLines, usedAgents } from "./settings-model.js";
-import { googleAccounts } from "./settings-accounts.js";
+import { googleAccounts, pluginAccounts } from "./settings-accounts.js";
 import { pluginSettings, sideOptions } from "./settings-plugins.js";
 
 const $ = (id) => document.getElementById(id);
@@ -202,29 +203,41 @@ setupList.addEventListener("click", async (e) => {
 });
 
 const agentList = $("agents");
+const accountTemplate = $("account-row");
 
+/** The rows of `into`, one per item, made from the account-row template as many as needed. */
+function accountRows(into, items) {
+  while (into.children.length > items.length) into.lastElementChild.remove();
+  while (into.children.length < items.length) into.append(accountTemplate.content.firstElementChild.cloneNode(true));
+  return [...into.children];
+}
+
+/** Accounts → the agents (D0082): each its glyph and name, whether it is signed in, and Sign in. */
 function renderAgents() {
   const lines = agentLines(agents, reachable, usedAgents(state));
-  while (agentList.children.length > lines.length) agentList.lastElementChild.remove();
-  while (agentList.children.length < lines.length) agentList.append(setupTemplate.content.firstElementChild.cloneNode(true));
-  lines.forEach((line, i) => {
-    const li = agentList.children[i];
+  accountRows(agentList, lines).forEach((li, i) => {
+    const line = lines[i];
     li.dataset.agent = line.key;
     li.dataset.tone = line.tone;
-    const name = li.querySelector(".setup-name");
+    const name = li.querySelector(".account-name");
     if (name.dataset.agent !== line.key) {
       name.dataset.agent = line.key;
       name.replaceChildren(agentSvg(document, line.key), line.name);
     }
-    li.querySelector(".setup-detail").textContent = line.detail;
-    li.querySelector(".setup-value").textContent = line.value;
-    const button = li.querySelector(".setup-action");
+    li.querySelector(".account-line").textContent = line.line;
+    li.title = line.detail;
+    const button = li.querySelector(".account-action");
     button.hidden = !line.action;
     button.dataset.action = line.action ?? "";
     button.textContent = line.actionLabel ?? "";
+    button.classList.toggle("primary", line.tone === "bad");
+    button.classList.toggle("quiet", line.tone === "ok");
     button.setAttribute("aria-label", `${line.actionLabel ?? ""} ${line.name}`.trim());
   });
 }
+
+// Accounts → the plugins' own sign-ins (Gamma's, say): Connect opens the sign-in dialog.
+const renderPluginAccounts = pluginAccounts($("plugin-accounts"), accountTemplate, (id) => void signIn({ plugin: id }));
 
 // ---------- sign-ins (D0077) ----------
 
@@ -242,7 +255,7 @@ async function signIn(target) {
 }
 
 agentList.addEventListener("click", (e) => {
-  const button = e.target.closest(".setup-action");
+  const button = e.target.closest(".account-action");
   if (!button || button.dataset.action !== "login") return;
   const agent = button.closest("[data-agent]")?.dataset.agent;
   if (agent === "claude" || agent === "codex") void signIn({ agent });
@@ -497,6 +510,7 @@ const plugins = pluginSettings(document, $("plugins"), {
   onPlugins: (list) => {
     sidePlugins = list;
     renderSides();
+    renderPluginAccounts(list);
   },
 });
 for (const select of document.querySelectorAll("[data-side]")) {
@@ -523,7 +537,7 @@ $("reload-plugins").addEventListener("click", () => void plugins.reload());
 // The Google accounts (D0081): linked through the sign-in dialog, removed on their own route.
 const google = googleAccounts(document, $("google-accounts"), {
   link: $("link-google"),
-  note: $("google-asks"),
+  help: $("google-help"),
   say: (text, tone) => showStatus(text, tone),
   onLink: () => void signIn({ google: true }),
 });
