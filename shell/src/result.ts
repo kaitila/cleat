@@ -178,7 +178,7 @@ export interface SelfTestResult {
   screenAccess: string;
   /** os.release() on Windows ("10.0.22631"): what the pop-up's acrylic was decided on. Null elsewhere. */
   windowsRelease: string | null;
-  /** The OS material each window was made with (os.ts windowMaterial): the pop-up's is acrylic on Windows 11, vibrancy on macOS; the others always none. */
+  /** The OS material each window was made with (os.ts windowMaterial): the pop-up's is acrylic on Windows 11; the others always none. */
   popupMaterial: WindowMaterial;
   dockMaterial: WindowMaterial;
   snipMaterial: WindowMaterial;

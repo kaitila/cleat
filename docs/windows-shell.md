@@ -127,7 +127,7 @@ The design is glass: frosted, translucent surfaces. A page's CSS `backdrop-filte
 
 | Window | Windows 11 (22H2, build 22621, and later) | Older Windows | macOS | Linux |
 |---|---|---|---|---|
-| Pop-up | acrylic (`backgroundMaterial: "acrylic"`, a clear background) | none, transparent | vibrancy `popover`, `visualEffectState: "active"`, transparent | none, transparent |
+| Pop-up | acrylic (`backgroundMaterial: "acrylic"`, a clear background) | none, transparent | none, transparent (D0084: vibrancy drew a second frame) | none, transparent |
 | Dock | none, transparent | none, transparent | none, transparent | none, transparent (opaque without a compositor) |
 | Snip overlay | none: an opaque full-screen window, the box is drawn by the page | | | |
 | Settings, chat | a normal window | | | |

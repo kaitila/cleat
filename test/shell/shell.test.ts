@@ -1105,7 +1105,7 @@ describe("self-test runner", () => {
       ...good, os: "macos", primaryDisplay: macDisplay, primaryWorkArea: macWork, ...placeAt(macPlace), dockUrl: `http://127.0.0.1:5000/dock?${chatQuery(macArea)}`,
       imagePath: `${native}/clip-20261115-090507-042.png`, snipCropPath: `${native}/snip-20261115-090508-000.png`,
       snipDisplays: [{ bounds: macDisplay, scaleFactor: 1.5 }], snipOverlayBounds: [macDisplay],
-      windowsRelease: null, popupMaterial: "vibrancy",
+      windowsRelease: null, popupMaterial: "none",
     };
     const macPosts = [{ text: "cleat self-test 1" }, { imagePath: mac.imagePath! }];
     const at = (r: Partial<SelfTestResult>, where: Where) => problems(r, { posts: macPosts, puts: puts() }, "http://127.0.0.1:5000", png, where);
@@ -1133,8 +1133,7 @@ describe("self-test runner", () => {
     });
 
     test("the shell must have run on the layout's OS, with the layout's paths", () => {
-      // Its pop-up's vibrancy is not what Windows would get, so that is named too.
-      expect(at({ ...mac, os: "windows" }, { layout: "macos" })).toEqual(["the shell ran on windows, not macos", expect.stringContaining("the pop-up's material")]);
+      expect(at({ ...mac, os: "windows" }, { layout: "macos" })).toEqual(["the shell ran on windows, not macos"]);
       expect(at(good, { layout: "macos" }).length).toBeGreaterThan(0);
       expect(at(linux, { layout: "linux" })).toEqual([]);
     });
@@ -1169,11 +1168,12 @@ describe("self-test runner", () => {
     });
 
     test("each window's material is judged against this OS, and printed", () => {
-      expect(at({ ...mac, popupMaterial: "none" }, { layout: "macos" })).toEqual([expect.stringContaining("the pop-up's material is \"none\", not \"vibrancy\"")]);
+      // The pop-up has no material on a Mac (D0084): vibrancy drew a second, lighter frame behind it.
+      expect(at({ ...mac, popupMaterial: "vibrancy" }, { layout: "macos" })).toEqual([expect.stringContaining("the pop-up's material is \"vibrancy\", not \"none\"")]);
       expect(at({ ...linux, popupMaterial: "acrylic" }, { layout: "linux" })).toHaveLength(1);
       expect(at({ ...mac, dockMaterial: "vibrancy" }, { layout: "macos" })).toEqual([expect.stringContaining("the dock's material")]);
       expect(at({ ...mac, windowsRelease: "10.0.22631" }, { layout: "macos" }).length).toBeGreaterThan(0);
-      expect(materials(mac)).toBe("materials: pop-up vibrancy, dock none, snip none, settings none");
+      expect(materials(mac)).toBe("materials: pop-up none, dock none, snip none, settings none");
       expect(materials(good)).toBe("materials (Windows 10.0.22631): pop-up acrylic, dock none, snip none, settings none");
     });
 
