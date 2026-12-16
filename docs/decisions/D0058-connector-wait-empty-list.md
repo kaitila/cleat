@@ -1,6 +1,6 @@
 # D0058: An empty MCP server list is not settled until it stays empty 1.5 s
 
-Date: 2026-11-27. Status: active. Task T-0014 (found while building T-0013). Amends D0050.
+Date: 2026-11-27. Status: active, amended by D0075 (every list waits 1.5 s, `MCP_LIST_MS`). Task T-0014 (found while building T-0013). Amends D0050.
 
 ## Context
 D0050's `mcpSettled` stops once no server from `mcpServerStatus()` is `pending`. Before Claude Code has read its MCP config, though, that call answers with an empty list, and an empty list has no pending server, so the wait ended after one poll. The prompt went out before the claude.ai connectors connected: the race D0050 was meant to close was still open (a probe with Haiku answered "No calendar tool is available").

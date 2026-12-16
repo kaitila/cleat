@@ -1,5 +1,5 @@
 #!/bin/sh
-# Installs Cleat: bun if it is missing, then cleat itself, then its setup.
+# Installs Cleat: bun if it is missing, then cleat itself, then its setup with defaults; the app asks the rest.
 #   curl -fsSL https://cleat.kaitila.dev/install.sh | sh
 # The repo's one shell script (D0047): it only gets bun onto the machine; everything after that is
 # TypeScript (cleat setup). POSIX sh, so it runs under the sh of macOS, Linux and WSL alike.
@@ -22,7 +22,7 @@ BUN_INSTALL="${BUN_INSTALL:-$HOME/.bun}"
 PATH="$BUN_INSTALL/bin:$PATH"
 export BUN_INSTALL PATH
 
-# The terminal, for what asks the person something: this script's own input is the pipe from curl.
+# Whether there is a terminal, for what asks the person something: this script's own input is the pipe from curl.
 tty_ok() { (exec </dev/tty) 2>/dev/null; }
 
 if ! command -v bun >/dev/null 2>&1; then
@@ -42,12 +42,10 @@ fi
 say "Installing cleat"
 bun install -g github:kaitila/cleat
 
-# Setup asks its questions in the terminal; without one it takes every default.
-if tty_ok; then
-  cleat setup </dev/tty
-else
-  cleat setup --yes
-fi
+# Setup with every default: it installs and starts the app, and the app's own window asks the rest
+# (logging in, workspaces, hotkeys, plugins: D0079). `cleat setup` in a terminal asks them there instead.
+cleat setup --yes
 
 say ""
-say "Cleat is installed. If this terminal doesn't know the cleat command yet, open a new one."
+say "Cleat is installed. The rest (logging in, workspaces, hotkeys) is in its window: the lines above say where."
+say "If this terminal doesn't know the cleat command yet, open a new one."

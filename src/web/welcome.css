@@ -1,0 +1,35 @@
+/* The welcome page (welcome.js, D0079, D0082): the settings page's column (settings.css) as four
+   numbered steps, then Done, on the landing page's plain ground. Layout only: every colour, size,
+   radius and border is a token or a component of base.css (docs/design.md). */
+.lede { margin: calc(var(--space-4) * -1) 0 0; font-size: var(--text-l); line-height: var(--leading); letter-spacing: var(--track-l); }
+
+/* A step's number in a small ring before its title. */
+.step {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--control-s);
+  height: var(--control-s);
+  margin-right: var(--space-3);
+  border: var(--hairline) solid var(--line-strong);
+  border-radius: var(--radius-pill);
+  color: var(--muted);
+  font-size: var(--text-s);
+  font-weight: var(--medium);
+  vertical-align: middle;
+}
+.optional { margin-left: var(--space-1); font-size: var(--text-s); font-weight: var(--regular); }
+#login-step[data-tone="ok"] .step, .section:has(#login-step[data-tone="ok"]) .step { border-color: var(--running); color: var(--running); }
+
+/* The folders: one switch each, the list scrolling past a dozen rows. */
+.folders { margin: 0; padding: 0; list-style: none; max-height: calc(var(--control) * 12); overflow-y: auto; }
+.folder + .folder { border-top: var(--hairline) solid var(--line); }
+.folder .setting { cursor: pointer; }
+.folder-name, .folder-path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.add-folder { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-3) 0; }
+.add-folder .input { flex: 1; min-width: 0; height: var(--control); }
+.add-folder > button { flex: none; }
+
+.welcome-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.welcome-foot a { color: var(--accent); }
+.done-note { margin: 0; text-align: right; }

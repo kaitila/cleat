@@ -280,13 +280,13 @@ describe("the OS's frosted material", () => {
     expect(windowsBuild("Windows")).toBeNull();
   });
 
-  test("the pop-up: acrylic on Windows 11 22H2 and later, vibrancy on macOS, none on older Windows and Linux", () => {
+  test("the pop-up: acrylic on Windows 11 22H2 and later, none on macOS (D0084), older Windows and Linux", () => {
     expect(windowMaterial("popup", "windows", "10.0.22631", true)).toBe("acrylic");
     expect(windowMaterial("popup", "windows", `10.0.${ACRYLIC_BUILD}`, true)).toBe("acrylic");
     expect(windowMaterial("popup", "windows", "10.0.22000", true)).toBe("none");
     expect(windowMaterial("popup", "windows", "10.0.19045", true)).toBe("none");
     expect(windowMaterial("popup", "windows", "", true)).toBe("none");
-    expect(windowMaterial("popup", "macos", "24.1.0", true)).toBe("vibrancy");
+    expect(windowMaterial("popup", "macos", "24.1.0", true)).toBe("none");
     expect(windowMaterial("popup", "linux", "6.8.0", true)).toBe("none");
     // Where a transparent window would be black, there is no material either.
     expect(windowMaterial("popup", "macos", "24.1.0", false)).toBe("none");

@@ -478,6 +478,8 @@ button.plugin-row:is(:hover, :active) { background: var(--hover); transform: non
 .plugin-row[data-avatar] { gap: var(--space-3); padding-block: var(--space-1); }
 .plugin-row[data-avatar] .plugin-row-title { font-weight: var(--medium); }
 .plugin-item:has(> .plugin-row > .avatar[data-tone="muted"]) .plugin-row-title { color: var(--muted); }
+/* A row that copies (D0076), such as a sign-in code: its text is read character by character. */
+.plugin-row[data-copy] .plugin-row-title { font-variant-numeric: tabular-nums; }
 /* Opened, the row is the card's head: its picture grows, and its name is the card's title (D0069). */
 .plugin-more[data-open] > .plugin-row .plugin-row-title { font-size: var(--text-l); font-weight: var(--semibold); letter-spacing: var(--track-l); }
 .plugin-more[data-open] > .plugin-row:is(:hover, :active) { background: transparent; }

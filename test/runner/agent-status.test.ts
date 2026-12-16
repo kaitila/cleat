@@ -47,7 +47,7 @@ describe("an agent's status, as doctor checks it", () => {
     expect(await claudeStatus({ run: ok.run, platform: "linux" })).toEqual({ agent: "claude", installed: true, version: "2.1.0 (Claude Code)", loggedIn: true, login: "in", reason: null, detail: "2.1.0 (Claude Code), logged in", fix: "" });
     // Claude Code exits 1 when it isn't logged in: the JSON says so, and that is a definite "out".
     const out = table({ "claude --version": "2.1.0 (Claude Code)", "claude auth status": { code: 1, stdout: LOGGED_OUT } });
-    expect(await claudeStatus({ run: out.run, platform: "linux" })).toMatchObject({ installed: true, loggedIn: false, login: "out", reason: null, fix: "Log in: cleat login" });
+    expect(await claudeStatus({ run: out.run, platform: "linux" })).toMatchObject({ installed: true, loggedIn: false, login: "out", reason: null, fix: "Press Sign in (or, in a terminal: cleat login)." });
     const out0 = table({ "claude --version": "2.1.0 (Claude Code)", "claude auth status": '{"loggedIn": false}' });
     expect(await claudeStatus({ run: out0.run, platform: "linux" })).toMatchObject({ login: "out", detail: "2.1.0 (Claude Code), not logged in" });
     // The Agent SDK's own Claude Code, when it is there: the same checks, asked of it.
@@ -103,7 +103,7 @@ describe("an agent's status, as doctor checks it", () => {
     expect(await codexStatus({ run: ok.run, platform: "linux" }, "/x/codex")).toEqual({ agent: "codex", installed: true, version: "codex-cli 0.169.0", loggedIn: true, login: "in", reason: null, detail: "codex-cli 0.169.0, logged in using ChatGPT", fix: "" });
     // `codex login status` exits 1 and says so on stderr when it isn't logged in: a definite "out".
     const out = table({ "/x/codex --version": "codex-cli 0.169.0", "/x/codex login status": { code: 1, stderr: "Not logged in\n" } });
-    expect(await codexStatus({ run: out.run, platform: "linux" }, "/x/codex")).toMatchObject({ installed: true, loggedIn: false, login: "out", fix: "Log in: cleat login codex" });
+    expect(await codexStatus({ run: out.run, platform: "linux" }, "/x/codex")).toMatchObject({ installed: true, loggedIn: false, login: "out", fix: "Press Sign in (or, in a terminal: cleat login codex)." });
     const broken = table({ "/x/codex --version": "codex-cli 0.169.0", "/x/codex login status": { code: 1, stderr: "Error: failed to read auth: permission denied\n" } });
     expect(await codexStatus({ run: broken.run, platform: "linux" }, "/x/codex")).toMatchObject({ login: "unknown", reason: "codex login status exited with code 1: Error: failed to read auth: permission denied" });
     const none = table({});

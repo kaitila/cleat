@@ -59,6 +59,8 @@ export default {
     { title: "Cy Example", more: "fail" },
     { title: "Plain row", detail: "opens nothing", task: "Tell me more" },
     { title: "Link row", url: "https://crm.example/link" },
+    { title: "482913", detail: "Example sign-in code", meta: "12:00", copy: "482913" },
+    { title: "Sign-in link", url: "https://crm.example/magic?t=1", copy: "https://crm.example/magic?t=1" },
   ] }] : [], ...(q ? {} : { note: "Type a name." }) }) },
   async details(key) {
     appendFileSync(${JSON.stringify(asked)}, key + "\\n");
@@ -121,7 +123,28 @@ try {
     await page.locator(".find:visible").fill("ada");
     await page.keyboard.press("Enter");
     await row("Ada Example").waitFor();
-    check((await page.locator("button.plugin-row").count()) === 3 && (await page.locator("a.plugin-row").count()) === 1, "only rows with details are buttons; a link is still a link");
+    check((await page.locator("button.plugin-row:not([data-copy])").count()) === 3 && (await page.locator("a.plugin-row").count()) === 2, "only rows with details are buttons; a link is still a link");
+
+    // ---- rows that copy (D0076) ----
+    await row("482913").click();
+    await page.waitForFunction(() => document.querySelector("[data-copy] .plugin-meta")?.textContent === "Copied");
+    check((await page.evaluate(() => navigator.clipboard.readText())) === "482913", "a click on a code row copies the code and says so");
+    await page.waitForFunction(() => document.querySelector("[data-copy] .plugin-meta")?.textContent === "12:00");
+    check(true, "then its own meta comes back");
+    // Like Ask, the button shows (and takes the pointer) while its row is under the pointer.
+    const linkItem = page.locator(".plugin-item", { hasText: "Sign-in link" });
+    await linkItem.hover();
+    await linkItem.getByRole("button", { name: "Copy" }).click();
+    await page.waitForFunction(() => navigator.clipboard.readText().then((t) => t === "https://crm.example/magic?t=1"));
+    check(true, "a link row with copy has a Copy button beside it that copies the link");
+    await page.evaluate(() => navigator.clipboard.writeText(""));
+    await page.locator(".find:visible").focus();
+    for (let i = 0; i < 6; i++) await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Enter");
+    await page.waitForFunction(() => navigator.clipboard.readText().then((t) => t === "482913"));
+    check(true, "picked with the arrow keys, Enter copies the code");
+    await page.evaluate(() => navigator.clipboard.writeText(""));
+    await shot("copy");
     check(times("ada") === before && !(await inPage()), "showing the rows asks for no details");
     await shot("rows");
 

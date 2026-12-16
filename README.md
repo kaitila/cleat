@@ -22,7 +22,7 @@ In a terminal (on Windows, a WSL terminal):
 curl -fsSL https://cleat.kaitila.dev/install.sh | sh
 ```
 
-That is the whole of it. The [script](site/install.sh) installs [bun](https://bun.sh/) if it is missing (and on Debian or Ubuntu the `unzip` its installer needs), then cleat, then runs `cleat setup` in your terminal. With bun already there, the same is `bun install -g github:kaitila/cleat && cleat setup`. Cleat comes with everything it runs: Claude Code and Codex come with it, inside the agents' own SDKs, and the tray app's Electron is downloaded by setup. No git, Node or npm is needed. What is left is logging in to the agent you use: setup offers to run Claude Code's login (a page in your browser), or later `cleat login` (`cleat login codex` for [Codex](docs/agents.md)). Why it is done this way: [D0045](docs/decisions/D0045-install-with-bun-only.md).
+That is the whole of it. The [script](site/install.sh) installs [bun](https://bun.sh/) if it is missing (and on Debian or Ubuntu the `unzip` its installer needs), then cleat, then `cleat setup --yes`, which installs and starts the app with its defaults. The app then opens its welcome window: log in to the agent, pick the folders sessions may run in (from suggestions, a folder picker or a path), keep or change the hotkeys, connect plugins, Done ([D0079](docs/decisions/D0079-first-run-window.md)). It opens again at each start while the agent isn't logged in. With bun already there, the same is `bun install -g github:kaitila/cleat && cleat setup`, which asks the same questions in the terminal instead. Cleat comes with everything it runs: Claude Code and Codex come with it, inside the agents' own SDKs, and the tray app's Electron is downloaded by setup. No git, Node or npm is needed. Logging in to the agent is the welcome window's first step; `cleat setup` in a terminal offers to run Claude Code's login there instead. Later, press **Log in** beside it in Settings → Agents (or run `cleat login`, `cleat login codex` for [Codex](docs/agents.md)). Google accounts for Calendar and Codes are linked once in Settings → Accounts → Google (one consent covers both, [D0081](docs/decisions/D0081-google-accounts-in-one-place.md)); a plugin's **Connect** in Settings → Plugins then picks which linked account it uses, and can link one right there. Why it is done this way: [D0045](docs/decisions/D0045-install-with-bun-only.md).
 
 | Platform | Where things run | Before the line |
 |---|---|---|
@@ -92,7 +92,7 @@ Sessions sync with Claude Code both ways ([D0015](docs/decisions/D0015-transcrip
 ## Commands
 | Command | What it does |
 |---|---|
-| `cleat setup [--yes]` | Check requirements, ask for workspaces and hotkeys, install and start everything |
+| `cleat setup [--yes]` | Check requirements, ask for workspaces and hotkeys, install and start everything. With `--yes` it asks nothing; on a new config the app's welcome window asks the rest |
 | `cleat up`, or `cleat` alone | Start the runner and the tray app, installing or updating the tray app if needed |
 | `cleat login [claude\|codex]` | Log the agent in: Claude Code's own login, or Codex's |
 | `cleat update` | Get the newest version, then `up` |

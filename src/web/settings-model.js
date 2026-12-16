@@ -203,7 +203,7 @@ export function setupLines(platform, reachable, shell = null) {
     const action = connected && report?.os === "macos" ? "open_screen_recording" : undefined;
     if (!report || status === undefined) lines.push({ key: "screenRecording", name: "Screen Recording", tone: "unknown", value: "Unknown", detail: `The snip needs it. ${notYet}` });
     else if (status === "granted") lines.push({ key: "screenRecording", name: "Screen Recording", tone: "ok", value: "Allowed", detail: "The snip can see the screens." });
-    else lines.push({ key: "screenRecording", name: "Screen Recording", tone: "bad", value: "Not allowed", detail: "Until it is, a snip shows only the wallpaper. Open System Settings, allow Electron under Screen Recording, then quit the shell and start it again.", action });
+    else lines.push({ key: "screenRecording", name: "Screen Recording", tone: "bad", value: "Not allowed", detail: "Until it is, a snip shows only the wallpaper. Open System Settings, allow Electron under Screen Recording, then quit the shell and start it again.", action, actionLabel: "Open System Settings" });
   }
   return lines;
 }
@@ -220,23 +220,26 @@ const AGENT_NEEDS = {
  * runner without the route), as setupLines draws them: one per agent, Claude Code first. `detail`
  * says what the agent needs, then what doctor found, or what to do. An agent that isn't ready is
  * "bad" when sessions would run on it (`used`: the default agent or a workspace's), else "off".
+ * An installed agent's line has the action "login" (D0077): Log in, or Log in again once it is.
  */
 export function agentLines(response, reachable, used = ["claude"]) {
   return ["claude", "codex"].map((agent) => {
     const { name, needs } = AGENT_NEEDS[agent];
     const status = reachable && Array.isArray(response?.agents) ? response.agents.find((a) => a?.agent === agent) : undefined;
-    if (!status) return { key: agent, name, tone: "unknown", value: "Unknown", detail: `${needs} ${reachable ? "Checking." : "Shown once the runner answers."}` };
+    if (!status) return { key: agent, name, tone: "unknown", value: "Unknown", detail: `${needs} ${reachable ? "Checking." : "Shown once the runner answers."}`, line: reachable ? "Checking…" : "Shown once the runner answers." };
     const ready = status.installed === true && status.loggedIn === true;
-    if (ready) return { key: agent, name, tone: "ok", value: "Ready", detail: `${needs} Found ${status.detail}.` };
-    // The login couldn't be checked (D0073): not the same as logged out, so amber, with why.
+    if (ready) return { key: agent, name, tone: "ok", value: "Ready", detail: `${needs} Found ${status.detail}.`, line: `Signed in${status.version ? ` · ${status.version}` : ""}`, action: "login", actionLabel: "Sign in again" };
+    // The login couldn't be checked (D0073): not the same as logged out, so amber, with why; signing in again may fix it.
     if (status.installed === true && status.login === "unknown") {
       const reason = typeof status.reason === "string" && status.reason ? `: ${status.reason}` : "";
-      return { key: agent, name, tone: "off", value: "Couldn't check", detail: `${needs} Couldn't check the login${reason}. ${status.fix || "Try: cleat restart"}` };
+      return { key: agent, name, tone: "off", value: "Couldn't check", detail: `${needs} Couldn't check the login${reason}. ${status.fix || "Try: cleat restart"}`, line: `Couldn't check the sign-in${reason}`, action: "login", actionLabel: "Sign in" };
     }
     const tone = used.includes(agent) ? "bad" : "off";
-    const value = status.installed ? "Not logged in" : "Not installed";
+    const value = status.installed ? "Not signed in" : "Not installed";
     const fix = typeof status.fix === "string" && status.fix ? ` ${status.fix}` : "";
-    return { key: agent, name, tone, value, detail: `${needs}${fix}` };
+    // The line is what to do: sign in (the button beside it), or install it first (its own fix).
+    const line = status.installed ? (tone === "bad" ? "Not signed in: sessions need it" : "Not signed in") : `Not installed.${fix}`;
+    return { key: agent, name, tone, value, detail: `${needs}${fix}`, line, ...(status.installed ? { action: "login", actionLabel: "Sign in" } : {}) };
   });
 }
 

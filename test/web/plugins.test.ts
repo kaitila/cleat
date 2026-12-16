@@ -8,7 +8,10 @@ import { iconFor, LIVE_SEARCH_MS, safeUrl, SESSIONS, statusLine, tabLabel, tabsO
 import { opens, withRow } from "../../src/web/plugin-rows.js";
 import { fieldGroups } from "../../src/web/plugin-details.js";
 import { initialsOf, pictureUrl } from "../../src/web/avatar.js";
-import { FILTER_FROM, matchesFilter, pluginCount, pluginLine, pluginUses, toolWords } from "../../src/web/settings-plugins.js";
+import { connectLabel, FILTER_FROM, matchesFilter, pluginCount, pluginLine, pluginNeeds, pluginUses, toolWords } from "../../src/web/settings-plugins.js";
+import { ownLogins } from "../../src/web/settings-accounts.js";
+import { loginView, openable } from "../../src/web/login-dialog.js";
+import type { LoginState } from "../../src/shared/protocol";
 import { ICON_KEYS } from "../../src/web/tool-icons.js";
 import { PLUGIN_ICONS } from "../../src/shared/protocol";
 import { testRunner } from "../runner/helpers";
@@ -59,7 +62,7 @@ describe("the dock's tabs", () => {
   });
 
   test("a plugin's text is set as text, never as markup", () => {
-    for (const file of ["dock-plugins.js", "plugin-rows.js", "plugin-details.js", "avatar.js", "settings-plugins.js"]) {
+    for (const file of ["dock-plugins.js", "plugin-rows.js", "plugin-details.js", "avatar.js", "settings-plugins.js", "login-dialog.js"]) {
       const js = noComments(source(file));
       expect(js).not.toMatch(/innerHTML|outerHTML|insertAdjacentHTML|document\.write|\.html\s*=/);
     }
@@ -140,7 +143,40 @@ describe("the Settings section", () => {
   test("the line under a plugin: built in or yours, whether it is a tab, or why it can't load", () => {
     expect(pluginLine({ error: null, builtIn: true, tools: ["mcp__claude_ai_Example__find_notes"], view: true, search: false })).toBe("Built in");
     expect(pluginLine({ error: null, builtIn: false, tools: [] })).toBe("");
+    // Connect beside a plugin with a login (D0077), Reconnect once it says it is signed in.
+    expect(connectLabel({ login: true, signedIn: false, error: null })).toBe("Connect");
+    expect(connectLabel({ login: true, signedIn: null, error: null })).toBe("Connect");
+    expect(connectLabel({ login: true, signedIn: true, error: null })).toBe("Reconnect");
+    expect(connectLabel({ login: false, signedIn: null, error: null })).toBeNull();
+    expect(connectLabel({ login: true, signedIn: false, error: "broken" })).toBeNull();
     expect(pluginLine({ error: "no default export", builtIn: false, tools: [] })).toBe("Can't be loaded: no default export");
+  });
+
+  test("sign-ins live under Accounts (D0082): a plugin's line only says what it still needs", () => {
+    const g = ["https://www.googleapis.com/auth/calendar.readonly"];
+    const calendar = { error: null, builtIn: true, tools: [], enabled: true, login: true, google: g };
+    expect(pluginLine({ ...calendar, signedIn: true })).toBe("Reads your linked Google accounts");
+    expect(pluginLine({ ...calendar, signedIn: false })).toBe("Needs a Google account: link one under Accounts");
+    expect(pluginNeeds({ ...calendar, signedIn: false })).toBe(true);
+    expect(pluginNeeds({ ...calendar, signedIn: true })).toBe(false);
+    const own = { error: null, builtIn: false, tools: [], enabled: true, login: true };
+    expect(pluginLine({ ...own, signedIn: false })).toBe("Not connected: connect it under Accounts");
+    expect(pluginLine({ ...own, signedIn: true })).toBe("");
+    expect(pluginNeeds({ ...own, signedIn: false })).toBe(true);
+    // Off, or broken: nothing asked of the person.
+    expect(pluginLine({ ...calendar, enabled: false, signedIn: false })).toBe("Built in");
+    expect(pluginNeeds({ ...own, enabled: false, signedIn: false })).toBe(false);
+    expect(pluginNeeds({ ...own, error: "broken", signedIn: false })).toBe(false);
+    // Accounts lists only the plugins that are on and sign in to something of their own.
+    const plugins = [
+      { id: "own", enabled: true, error: null, login: true },
+      { id: "calendar", enabled: true, error: null, login: true, google: g },
+      { id: "off", enabled: false, error: null, login: true },
+      { id: "broken", enabled: true, error: "x", login: true },
+      { id: "plain", enabled: true, error: null, login: false },
+    ];
+    expect(ownLogins(plugins).map((p) => p.id)).toEqual(["own"]);
+    expect(ownLogins(null)).toEqual([]);
   });
 
   test("an opened plugin says what it may call", () => {
@@ -177,5 +213,45 @@ describe("served by the runner", () => {
     }
     const imports = (file: string) => [...source(file).matchAll(/from "\.\/([^"]+)"/g)].map((m) => m[1]!);
     for (const file of [...imports("dock-plugins.js"), ...imports("settings-plugins.js")]) expect((await runner.get(`/assets/${file}`)).status).toBe(200);
+  });
+});
+
+describe("the sign-in dialog's view (D0077)", () => {
+  const base: LoginState = { id: "l", target: { agent: "claude" }, title: "Claude Code", status: "running", url: null, open: true, question: null, code: false, lines: [], result: null, startedAt: "2026-12-15T00:00:00Z", version: 1 };
+
+  test("while it runs: starting, then the page, then the code box; Cancel", () => {
+    expect(loginView(base)).toMatchObject({ heading: "Sign in to Claude Code", status: "Starting…", link: null, code: false, close: "Cancel", retry: false });
+    const withUrl = { ...base, url: "https://claude.com/oauth?x=1", lines: ["visit: https://claude.com/oauth?x=1"] };
+    expect(loginView(withUrl)).toMatchObject({ status: "Finish in your browser: the sign-in page opened there.", link: "https://claude.com/oauth?x=1", lines: ["visit: https://claude.com/oauth?x=1"] });
+    expect(loginView({ ...withUrl, open: false }).status).toBe("Finish in your browser, on the sign-in page.");
+    expect(loginView({ ...withUrl, code: true })).toMatchObject({ code: true, status: "Sign in on the page that opened, then paste the code it shows." });
+  });
+
+  test("a plugin's question; how it ended, in its tone, with Close", () => {
+    const question = { id: "q", text: "Which?", kind: "choice" as const, choices: [{ value: "a", label: "A" }], initial: "" };
+    const plugin = { ...base, target: { plugin: "codes" }, title: "Codes", question };
+    // A question speaks for itself: no status line beside it.
+    expect(loginView(plugin)).toMatchObject({ heading: "Connect Codes", status: "", question });
+    expect(loginView({ ...plugin, status: "done", result: "added a@b.c", question: null })).toMatchObject({ status: "added a@b.c", tone: "ok", close: "Close", question: null, retry: false });
+    expect(loginView({ ...plugin, status: "failed", result: "Google said no" })).toMatchObject({ status: "It didn't work: Google said no", tone: "error", question: null });
+    expect(loginView({ ...plugin, status: "failed", result: null }).status).toBe("It didn't work.");
+    expect(loginView({ ...base, status: "cancelled", result: "Cancelled.", code: true })).toMatchObject({ status: "Cancelled.", tone: "muted", code: false, retry: false });
+  });
+
+  test("linking a Google account has its own heading", () => {
+    expect(loginView({ ...base, target: { google: true }, title: "Google" }).heading).toBe("Link a Google account");
+  });
+
+  test("a failed sign-in offers Try again and no link to the page", () => {
+    const failed = loginView({ ...base, status: "failed", url: "https://accounts.example/sign-in", result: "the code was wrong" });
+    expect(failed).toMatchObject({ retry: true, link: null, code: false, close: "Close" });
+    expect(loginView({ ...base, status: "done", url: "https://accounts.example/sign-in" }).link).toBeNull();
+  });
+
+  test("only an http or https page is a link", () => {
+    expect(openable("https://x.example/")).toBe(true);
+    expect(openable("javascript:alert(1)")).toBe(false);
+    expect(openable("not a url")).toBe(false);
+    expect(loginView({ ...base, url: "file:///etc/passwd" }).link).toBeNull();
   });
 });

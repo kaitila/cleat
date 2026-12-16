@@ -6,9 +6,10 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { z } from "zod";
-import type { PluginContext, PluginDefinition } from "../plugin";
+import type { PluginContext, PluginDefinition, PluginLoginGoogle } from "../plugin";
 import { PLUGIN_ICONS, type PluginDetails, type PluginInfo, type PluginView, type PluginViewResponse, type ServerMessage } from "../shared/protocol";
 import { PLUGIN_ID, type PluginSettings } from "./config";
+import { GoogleAccounts, type LinkIo, SCOPE } from "./google-accounts";
 import { MCP_TOOL, type PluginAgent } from "./plugin-agent";
 
 /** The built-in plugins: the repo's plugins/ folder. */
@@ -23,6 +24,8 @@ export const MAX_SECTIONS = 20;
 export const MAX_ROWS = 200;
 export const MAX_TEXT = 500;
 export const MAX_TASK = 8000;
+/** The longest text a row copies (D0076): longer is dropped, never cut. */
+export const MAX_COPY = 2000;
 /** What a timeline (D0060) may hold, and an event's details: more is cut off; one longer than this is refused. */
 export const MAX_EVENTS = 200;
 export const MAX_FIELDS = 40;
@@ -52,8 +55,10 @@ const Definition = z.object({
   icon: z.enum(PLUGIN_ICONS).optional(),
   hotkey: z.string().min(1).max(80).optional(),
   tools: z.array(z.string().regex(MCP_TOOL, "a tool is an MCP tool's full name, mcp__<server>__<tool>")).max(50).optional(),
+  google: z.array(z.string().regex(SCOPE, "a Google scope is its full URL, https://www.googleapis.com/auth/<scope>")).max(20).optional(),
   enabled: z.boolean().optional(),
   refreshMs: z.number().int().min(1000).optional(),
+  keep: z.boolean().optional(),
   view: z.custom<NonNullable<PluginDefinition["view"]>>((v) => typeof v === "function", "view must be a function").optional(),
   search: z
     .object({
@@ -65,6 +70,7 @@ const Definition = z.object({
   details: z.custom<NonNullable<PluginDefinition["details"]>>((v) => typeof v === "function", "details must be a function").optional(),
   picture: z.custom<NonNullable<PluginDefinition["picture"]>>((v) => typeof v === "function", "picture must be a function").optional(),
   login: z.custom<NonNullable<PluginDefinition["login"]>>((v) => typeof v === "function", "login must be a function").optional(),
+  signedIn: z.custom<NonNullable<PluginDefinition["signedIn"]>>((v) => typeof v === "function", "signedIn must be a function").optional(),
 });
 
 const text = (max = MAX_TEXT) => z.string().transform((s) => (s.length > max ? s.slice(0, max - 1) + "…" : s));
@@ -102,6 +108,11 @@ const Row = z.object({
   badges: Badges.optional(),
   url: link.optional(),
   task: text(MAX_TASK).optional(),
+  // Not cut: part of a code is a wrong code.
+  copy: z
+    .string()
+    .transform((s) => (s.length > 0 && s.length <= MAX_COPY ? s : undefined))
+    .optional(),
   // Not cut as text is: part of a key would be another row's, or none's.
   more: z.string().min(1).max(MAX_KEY).optional(),
 });
@@ -244,6 +255,8 @@ export interface PluginsOptions {
   agent: PluginAgent;
   send: (message: ServerMessage) => void;
   log?: (...parts: unknown[]) => void;
+  /** The runner's Google accounts (D0081). Default: a store in `dataDir`. */
+  google?: GoogleAccounts;
 }
 
 /** The plugin folders in `dir`: each folder with a plugin.ts and an id-shaped name. */
@@ -308,7 +321,29 @@ export class Plugins {
   private stopping = new AbortController();
   private loads = 0;
 
-  constructor(private readonly options: PluginsOptions) {}
+  /** The linked Google accounts the plugins use (D0081). */
+  readonly google: GoogleAccounts;
+
+  constructor(private readonly options: PluginsOptions) {
+    this.google = options.google ?? new GoogleAccounts({ dataDir: options.dataDir, wanted: () => this.googleScopes() });
+  }
+
+  /**
+   * The Google scopes linking an account asks for: the ones the plugins that are on declare, or, when
+   * none of those does, every built-in plugin's (so linking before turning one on still covers them).
+   */
+  googleScopes(): string[] {
+    const on = new Set(this.list().filter((p) => p.enabled).map((p) => p.id));
+    const declared = (pick: (p: Loaded) => boolean) => [...this.loaded.values()].filter(pick).flatMap((p) => p.definition?.google ?? []);
+    const scopes = declared((p) => on.has(p.id));
+    return [...new Set(scopes.length ? scopes : declared((p) => p.builtIn))].sort();
+  }
+
+  /** The plugins that use Google: their views are worked out again after an account changed. */
+  refreshGoogle(): void {
+    this.changed();
+    for (const p of this.loaded.values()) if (p.definition?.google?.length && p.definition.view && this.cache.has(p.id)) this.view(p.id, true);
+  }
 
   /** Finds and imports every plugin, again on each call (a changed file is imported afresh), and sends the new list. */
   async load(): Promise<void> {
@@ -369,6 +404,9 @@ export class Plugins {
           placeholder: d?.search ? (d.search.placeholder ?? `Search ${d.title}`) : null,
           live: d?.search?.live === true,
           tools: d?.tools ?? [],
+          google: d?.google ?? [],
+          login: Boolean(d?.login),
+          signedIn: d?.login ? this.signedIn(p.id, d) : null,
           error: p.error,
         } satisfies PluginInfo;
       });
@@ -376,6 +414,36 @@ export class Plugins {
 
   has(id: string): boolean {
     return this.loaded.has(id);
+  }
+
+  /** What the plugin's signedIn() says; null without one, or when it throws or answers something else. */
+  private signedIn(id: string, d: PluginDefinition): boolean | null {
+    if (!d.signedIn) return null;
+    try {
+      const answer: unknown = d.signedIn({ id, options: this.options.settings()[id]?.options ?? {}, dataDir: join(this.options.dataDir, "plugins", id), googleAccounts: this.google.list() });
+      return typeof answer === "boolean" ? answer : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * What the runner's sign-in needs to run plugin `id`'s login() (logins.ts, D0077): its title, its
+   * login, its options, its data folder and its ctx.google for the login's dialog (D0081). Null when it
+   * isn't loaded, can't load, or has no login. A plugin that is off can still be signed in, so it works
+   * once it is turned on.
+   */
+  loginOf(id: string): {
+    title: string;
+    login: NonNullable<PluginDefinition["login"]>;
+    options: Record<string, unknown>;
+    dataDir: string;
+    google: (io: LinkIo) => PluginLoginGoogle;
+  } | null {
+    const d = this.loaded.get(id)?.definition;
+    if (!d?.login) return null;
+    const options = this.options.settings()[id]?.options ?? {};
+    return { title: d.title, login: d.login, options, dataDir: this.folder(id), google: (io) => this.google.forLogin(d.google ?? [], { ...io, options }) };
   }
 
   /** The plugin, when it is loaded, has no error and is on. */
@@ -417,23 +485,31 @@ export class Plugins {
         return (await this.options.agent.ask({ prompt, schema, tools, cwd: dataDir, signal, ...(opts.model ? { model: opts.model } : {}) })) as T;
       },
       log: (...parts: unknown[]) => log(`plugin ${id}:`, ...parts),
+      google: this.google.forPlugin(definition.google ?? [], signal),
     };
+  }
+
+  /** Whether the plugin's views may be written to disk (D0076). */
+  private keeps(id: string): boolean {
+    return this.loaded.get(id)?.definition?.keep !== false;
   }
 
   private cached(id: string): Cached {
     let c = this.cache.get(id);
     if (!c) {
       c = { view: null, at: null, error: null, failedAt: 0, running: null };
-      // The last view from before a restart, so the tab shows something at once.
-      try {
-        const saved = JSON.parse(readFileSync(join(this.options.dataDir, "plugins", id, "view.json"), "utf8")) as { view?: unknown; at?: unknown };
-        const view = cleanView(saved.view);
-        if (!("error" in view) && typeof saved.at === "string") {
-          c.view = view;
-          c.at = saved.at;
+      // The last view from before a restart, so the tab shows something at once; none for one kept in memory only.
+      if (this.keeps(id)) {
+        try {
+          const saved = JSON.parse(readFileSync(join(this.options.dataDir, "plugins", id, "view.json"), "utf8")) as { view?: unknown; at?: unknown };
+          const view = cleanView(saved.view);
+          if (!("error" in view) && typeof saved.at === "string") {
+            c.view = view;
+            c.at = saved.at;
+          }
+        } catch {
+          // None kept.
         }
-      } catch {
-        // None kept.
       }
       this.cache.set(id, c);
     }
@@ -476,7 +552,10 @@ export class Plugins {
       c.error = null;
       c.failedAt = 0;
       try {
-        writeFileSync(join(this.folder(id), "view.json"), JSON.stringify({ view, at: c.at }));
+        const file = join(this.folder(id), "view.json");
+        // In memory only (D0076): one from before the plugin said so goes too.
+        if (this.keeps(id)) writeFileSync(file, JSON.stringify({ view, at: c.at }));
+        else rmSync(file, { force: true });
       } catch {
         // Kept in memory all the same.
       }

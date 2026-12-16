@@ -9,7 +9,7 @@ import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, release } from "node:os";
 import { dirname, join } from "node:path";
-import { app, BrowserWindow, clipboard, ClipboardItem, desktopCapturer, globalShortcut, ipcMain, Menu, nativeImage, type NativeImage, nativeTheme, net, Notification, screen, session, shell, systemPreferences, Tray } from "electron";
+import { app, BrowserWindow, clipboard, ClipboardItem, desktopCapturer, dialog, globalShortcut, ipcMain, Menu, nativeImage, type NativeImage, nativeTheme, net, Notification, screen, session, shell, systemPreferences, Tray } from "electron";
 import { dropOldLoginItem } from "./legacy";
 import { parseArgs } from "./args";
 import { type Capture, captureBody, isPng, saveClip } from "./clip";
@@ -26,6 +26,7 @@ import { dockArea, dockNotchOf, dockTransparent, materialOptions, NOTCH_PROBE, p
 import { RUNNER_START_MS } from "./wsl";
 import { type PluginKey, pluginKeys, pluginsMessage, PLUGINS_PATH } from "./plugin-keys";
 import { acceptedFit, fittedHeight, POPUP_FIT, POPUP_MAX_HEIGHT, POPUP_MIN_HEIGHT, POPUP_PRELOAD, POPUP_WIDTH } from "./popup";
+import { acceptedPick, runnerPath, WELCOME_API, WELCOME_PICK, WELCOME_PRELOAD, WELCOME_WINDOW, welcomeUrl, welcomeWanted } from "./welcome";
 
 /** The pop-up as it opens (D0056): small, growing with its task up to POPUP_MAX_HEIGHT (popup.ts). */
 const POPUP = { width: POPUP_WIDTH, height: POPUP_MIN_HEIGHT };
@@ -48,7 +49,7 @@ const DOCK_MATERIAL = windowMaterial("dock", OS, release(), DOCK_TRANSPARENT);
 /** Unlikely to be anyone's shortcut, so the self-test never clashes with a running shell. */
 const SELF_TEST_HOTKEY = SELF_TEST_PREFS.hotkey;
 const SELF_TEST_SNIP_HOTKEY = SELF_TEST_PREFS.snipHotkey;
-/** Pages get no Node and their own sandboxed process. Only the dock and the snip overlays add a preload, each for its own small bridge. */
+/** Pages get no Node and their own sandboxed process. Only the dock, the snip overlays, the pop-up and the welcome window add a preload, each for its own small bridge. */
 const WEB_PREFERENCES = { sandbox: true, contextIsolation: true, nodeIntegration: false, webSecurity: true } as const;
 
 const args = parseArgs(process.argv);
@@ -63,6 +64,9 @@ let popup: BrowserWindow | null = null;
 let popupOpening = false;
 let chat: BrowserWindow | null = null;
 let settingsWindow: BrowserWindow | null = null;
+let welcomeWindow: BrowserWindow | null = null;
+/** Whether the runner was asked about the welcome window: once per start of the shell (D0079). */
+let welcomeAsked = false;
 let dock: BrowserWindow | null = null;
 
 type Clip = { kind: "image"; png: Buffer } | { kind: "text"; text: string } | { kind: "empty" };
@@ -557,6 +561,67 @@ async function openSettings(inactive = false): Promise<BrowserWindow | null> {
   }
 }
 
+// --- The first-run window (D0079) ---
+
+/**
+ * Asks the runner, once per start of the shell, whether the welcome window should open (the config is
+ * new, or the agent isn't logged in), and opens it when so. Never in the self-test or a login command.
+ */
+async function welcomeIfWanted(): Promise<void> {
+  if (welcomeAsked || args.selfTest) return;
+  welcomeAsked = true;
+  try {
+    const res = await fetch(new URL(WELCOME_API, settings.runnerUrl), { signal: AbortSignal.timeout(15_000) });
+    // A runner from before the welcome page answers 404: nothing opens.
+    if (res.ok && welcomeWanted(await res.json())) await openWelcome();
+  } catch (e) {
+    console.error("asking about the welcome window failed", e);
+  }
+}
+
+/** Opens the welcome window on the runner's /welcome, or brings it forward when it is open. */
+async function openWelcome(): Promise<BrowserWindow | null> {
+  if (welcomeWindow && !welcomeWindow.isDestroyed()) {
+    if (welcomeWindow.isMinimized()) welcomeWindow.restore();
+    welcomeWindow.show();
+    welcomeWindow.focus();
+    return welcomeWindow;
+  }
+  try {
+    // Its preload's one function: pickFolder(), the OS's folder dialog.
+    const win = new BrowserWindow({ ...WELCOME_WINDOW, show: false, title: "Welcome to Cleat", icon: icon(), autoHideMenuBar: true, webPreferences: { ...WEB_PREFERENCES, preload: join(app.getAppPath(), WELCOME_PRELOAD) } });
+    win.on("closed", () => {
+      if (welcomeWindow === win) welcomeWindow = null;
+    });
+    welcomeWindow = win;
+    await win.loadURL(welcomeUrl(settings.runnerUrl));
+    if (win.isDestroyed()) return null;
+    win.show();
+    win.focus();
+    return win;
+  } catch (e) {
+    console.error("opening the welcome window failed", e);
+    welcomeWindow?.destroy();
+    return null;
+  }
+}
+
+/**
+ * The page's pickFolder(): the OS's folder dialog over the welcome window, its answer as the runner's
+ * path (runnerPath: on Windows, /mnt/c/… or the WSL distribution's own path). Only the welcome window's
+ * own main frame on the runner's origin is answered.
+ */
+async function onWelcomePick(event: Electron.IpcMainInvokeEvent): Promise<{ path: string } | { error: string } | null> {
+  const win = welcomeWindow;
+  const frame = event.senderFrame;
+  const fromWelcome = win !== null && !win.isDestroyed() && event.sender === win.webContents;
+  if (!acceptedPick({ fromWelcome, mainFrame: frame !== null && frame.parent === null, url: frame?.url ?? null }, settings.runnerUrl)) return null;
+  const picked = await dialog.showOpenDialog(win!, { title: "Choose a workspace folder", properties: ["openDirectory", "createDirectory"] });
+  const first = picked.filePaths[0];
+  if (picked.canceled || !first) return null;
+  return runnerPath(OS, first, settings.wsl?.distro ?? null);
+}
+
 /** The tray's menu. */
 function trayMenu(): Menu {
   let onLogin = false;
@@ -871,6 +936,8 @@ function snipEvents(): void {
   ipcMain.handle(SNIP_CAPTURE, onSnipCapture);
   ipcMain.handle(SNIP_CROP, onSnipCrop);
   ipcMain.on(SNIP_CLOSE, onSnipClose);
+  // The welcome window's folder picker (D0079).
+  ipcMain.handle(WELCOME_PICK, onWelcomePick);
   screen.on("display-metrics-changed", rewarmSnip);
   screen.on("display-added", rewarmSnip);
   screen.on("display-removed", rewarmSnip);
@@ -1620,6 +1687,7 @@ function syncSettings(): void {
         if (s) applySettings(s);
         reportShell(true);
         void fetchPlugins();
+        void welcomeIfWanted();
       });
     });
     ws.addEventListener("message", (event) => {

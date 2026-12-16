@@ -3,12 +3,15 @@
 // Then the work, a spinner per step and a checklist, and an outro with what to do next.
 // Every answer is asked before anything is written; the config is written once, atomically, at the start of the work.
 // What it does to the machine (Actions) and how it asks (Ask) are passed in, so tests run the whole flow.
-import { existsSync, mkdirSync, readdirSync, statSync } from "node:fs";
+// The install line runs it with --yes: a new config is then marked as a first run, and the shell opens the
+// welcome window for the rest (D0079). Answered here, on a terminal or with flags, the mark is taken away.
+import { existsSync, mkdirSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { defaultHotkeys, type ShellOs } from "../../shell/src/os";
-import { configPath, DEFAULT_CONFIG, expandHome, loadConfig, SettingsSchema, type StoredSettings } from "../runner/config";
+import { configPath, dataDirOf, DEFAULT_CONFIG, expandHome, loadConfig, SettingsSchema, type StoredSettings } from "../runner/config";
 import { writeSettings } from "../runner/settings";
+import { clearFirstRun, markFirstRun, MAX_SUGGESTIONS, suggestWorkspaces } from "../runner/welcome";
 import type { PermissionMode } from "../shared/protocol";
 import type { Platform } from "../shell/platform";
 import { claudeCommand, codexChecks, commandsFor, firstLine, layoutLine, prerequisites, stateOf, type Check, type Probes } from "./doctor";
@@ -61,9 +64,8 @@ export async function clackAsk(output: NodeJS.WritableStream): Promise<Ask> {
 
 // --- Workspaces ---
 
-/** Folders in home never looked into for workspaces: caches, OS folders and dependency trees. */
-const SKIP = new Set(["node_modules", "Library", "AppData", "Applications", "snap", "go", "venv", "Downloads", "Music", "Pictures", "Movies", "Videos", "Public"]);
-export const MAX_SUGGESTIONS = 12;
+// The folders suggested are the welcome page's too (D0079): welcome.ts has them.
+export { MAX_SUGGESTIONS, suggestWorkspaces };
 
 function isDir(path: string): boolean {
   try {
@@ -71,49 +73,6 @@ function isDir(path: string): boolean {
   } catch {
     return false;
   }
-}
-
-function mtime(path: string): number {
-  try {
-    return statSync(path).mtimeMs;
-  } catch {
-    return 0;
-  }
-}
-
-/** When a project folder last changed: the newest of the folder, its .git and its CLAUDE.md. Zero when it is not one. */
-function projectTime(dir: string): number {
-  const marks = [join(dir, ".git"), join(dir, "CLAUDE.md")].filter((p) => existsSync(p));
-  return marks.length === 0 ? 0 : Math.max(mtime(dir), ...marks.map(mtime));
-}
-
-/**
- * Folders under home, one or two levels down, that hold a git repository or a CLAUDE.md, newest first. A
- * folder that is one is not looked into; hidden folders and the ones in SKIP are skipped. At most `max`.
- */
-export function suggestWorkspaces(home: string = homedir(), max = MAX_SUGGESTIONS): string[] {
-  const found: { path: string; time: number }[] = [];
-  const walk = (dir: string, depth: number) => {
-    let names: string[];
-    try {
-      names = readdirSync(dir);
-    } catch {
-      return;
-    }
-    for (const name of names) {
-      if (name.startsWith(".") || SKIP.has(name)) continue;
-      const path = join(dir, name);
-      if (!isDir(path)) continue;
-      const time = projectTime(path);
-      if (time > 0) found.push({ path, time });
-      else if (depth < 2) walk(path, depth + 1);
-    }
-  };
-  walk(home, 1);
-  return found
-    .sort((a, b) => b.time - a.time || a.path.localeCompare(b.path))
-    .slice(0, max)
-    .map((f) => f.path);
 }
 
 /** A folder to add, and the name it was given (else it is named after the folder). */
@@ -337,7 +296,8 @@ export async function setup(options: SetupOptions, platform: Platform, actions: 
     const now = !options.yes && interactive && actions.agentLogin ? await ask.confirm({ message: "Log in to Claude Code now? (it opens a page in your browser)", initial: true }) : false;
     if (now === CANCEL) return cancelled();
     const loggedIn = now && (await actions.agentLogin!("claude")) === 0 && (await requirements(ui, platform, probes)).some((ch) => ch.name === "Claude Code login" && ch.ok);
-    if (!loggedIn) ui.line(`${ui.mark("warn")} sessions fail until you log in: run ${c.cyan("cleat login")} (or ${c.cyan("cleat login codex")} for Codex)`);
+    // With --yes the app's welcome window has Log in as its first step (D0079).
+    if (!loggedIn) ui.line(`${ui.mark("warn")} sessions fail until you log in: ${options.yes ? "press Log in in the app's welcome window, or " : ""}run ${c.cyan("cleat login")} (or ${c.cyan("cleat login codex")} for Codex)`);
   }
 
   // A missing config is not written here (loadConfig would write the default one): nothing is, until every answer is in.
@@ -447,11 +407,16 @@ export async function setup(options: SetupOptions, platform: Platform, actions: 
   const record = (title: string, state: State, retry?: string) => results.push({ title, state, retry });
 
   const settings: StoredSettings = { ...current, permissionMode, workspaces, shell: { hotkey, snipHotkey, chatHotkey, dock: current.shell?.dock ?? true, startOnLogin } };
+  // A new config taken with --yes (the install line) is finished in the welcome window; answers given here are the person's already (D0079).
+  const fresh = !existsSync(path);
+  const welcome = options.yes && fresh;
   const written = await ui.task(
     "Writing the config",
     async () => {
       mkdirSync(dirname(path), { recursive: true });
       writeSettings(path, settings);
+      if (welcome) markFirstRun(dataDirOf(env));
+      else if (!options.yes) clearFirstRun(dataDirOf(env));
       return true;
     },
     () => ({ state: "ok", text: `config written  ${c.dim(tilde(path, home))}` }),
@@ -532,6 +497,7 @@ export async function setup(options: SetupOptions, platform: Platform, actions: 
     "",
     ...padded([hotkey, snipHotkey, chatHotkey].map((k) => keycaps(k, c, ui.term.color))).map((k, i) => `${k}  ${["a new task, from anywhere", "snip a part of the screen", "the chat in the notch, and back"][i]}`),
     "",
+    ...(welcome ? [shellReady ? "The Cleat window that opened walks you through the rest: logging in, workspaces, hotkeys and plugins." : `Finish in the app: ${url ? `${url}/welcome` : "cleat start, then open /welcome on the URL it prints"}`, ""] : []),
     unavailable ? `chat: ${url ?? "cleat start, then open the URL it prints"}` : `chat: the tray icon${url ? `, or ${url}` : ""}`,
     `settings: the tray menu${url ? `, or ${url}/settings` : ""}`,
     `${c.cyan("cleat doctor")} checks everything`,

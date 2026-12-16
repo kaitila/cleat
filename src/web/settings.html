@@ -11,19 +11,38 @@
   <link rel="stylesheet" href="/assets/settings.css">
   <script type="module" src="/assets/settings.js"></script>
 </head>
-<body class="backdrop">
+<body>
   <main class="settings" aria-busy="true">
     <header class="head">
-      <h1 class="title">Settings</h1>
+      <h1 class="page-title"><svg class="mark" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="16.5" cy="10" r="4.5"/><rect x="2" y="16.5" width="20" height="4" rx="2"/></svg>Settings</h1>
       <span id="status" class="status small" role="status" aria-live="polite"></span>
     </header>
     <p id="load-error" class="load-error small" role="alert" hidden></p>
 
     <p id="shell-missing" class="note muted small" hidden></p>
 
+    <!-- Every sign-in in one place (D0082): the agents', the Google accounts the plugins read (D0081),
+         and each plugin that signs in to something of its own. -->
+    <section class="section" aria-labelledby="h-accounts">
+      <h2 id="h-accounts" class="section-title">Accounts</h2>
+      <div class="group">
+        <ul id="agents" class="rows" aria-label="Agents"></ul>
+        <div class="setting google">
+          <span class="setting-text">
+            <span class="strong" id="google-name">Google</span>
+            <span class="muted small" id="google-help">Calendar and Codes read the accounts linked here.</span>
+          </span>
+          <button id="link-google" class="small" type="button">Link account</button>
+        </div>
+        <ul id="google-accounts" class="rows accounts" aria-labelledby="google-name"></ul>
+        <ul id="plugin-accounts" class="rows" aria-label="Plugins' sign-ins"></ul>
+      </div>
+      <p class="section-note muted small">Sign-ins stay on this machine.</p>
+    </section>
+
     <section class="section" aria-labelledby="h-general">
-      <h2 id="h-general" class="label">General</h2>
-      <div class="card glass">
+      <h2 id="h-general" class="section-title">General</h2>
+      <div class="group">
         <div class="setting">
           <span class="strong" id="theme-name">Theme</span>
           <div class="segmented" role="radiogroup" aria-labelledby="theme-name" data-field="theme">
@@ -48,8 +67,8 @@
     </section>
 
     <section class="section" aria-labelledby="h-agents">
-      <h2 id="h-agents" class="label">Agents</h2>
-      <div class="card glass">
+      <h2 id="h-agents" class="section-title">Agents</h2>
+      <div class="group">
         <div class="setting">
           <span class="strong" id="agent-name">Default agent</span>
           <div class="segmented" role="radiogroup" aria-labelledby="agent-name" data-field="agent">
@@ -69,16 +88,15 @@
           </div>
         </div>
         <p class="field-error small" data-error-for="permissionMode" hidden></p>
-        <ul id="agents" class="setup agents" aria-label="Agents' status"></ul>
       </div>
     </section>
 
     <section class="section" aria-labelledby="h-workspaces">
-      <h2 id="h-workspaces" class="label">Workspaces</h2>
-      <div class="card glass" data-field="workspaces">
+      <h2 id="h-workspaces" class="section-title">Workspaces</h2>
+      <div class="group" data-field="workspaces">
         <ol id="workspaces" class="workspaces" aria-label="Workspaces"></ol>
         <p id="workspaces-empty" class="empty muted small" hidden>No workspaces yet.</p>
-        <div class="card-foot">
+        <div class="group-foot">
           <button id="add-workspace" class="quiet small" type="button">Add workspace</button>
           <span class="muted small">The first is the pop-up's default.</span>
         </div>
@@ -88,8 +106,8 @@
 
     <!-- The global ones are the shell's: off until it has sent its values once. -->
     <section class="section" aria-labelledby="h-shortcuts">
-      <h2 id="h-shortcuts" class="label">Shortcuts</h2>
-      <div class="card glass">
+      <h2 id="h-shortcuts" class="section-title">Shortcuts</h2>
+      <div class="group">
         <div class="setting">
           <span class="strong" id="hotkey-name">New task</span>
           <button class="shortcut quiet" type="button" title="Click, then press the new keys" data-shortcut="hotkey" data-field="shell.hotkey" aria-labelledby="hotkey-name hotkey-keys"><span class="keycaps" id="hotkey-keys"></span></button>
@@ -115,10 +133,10 @@
 
     <section class="section" aria-labelledby="h-plugins">
       <div class="section-head">
-        <h2 id="h-plugins" class="label">Plugins</h2>
+        <h2 id="h-plugins" class="section-title">Plugins</h2>
         <button id="reload-plugins" class="quiet small icon" type="button" title="Reload plugins"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.46-3.54"/><path d="M12.5 1.8v2.9H9.6"/></svg></button>
       </div>
-      <div class="card glass">
+      <div class="group">
         <!-- Shown from a handful of plugins on (settings-plugins.js, D0063). -->
         <div id="plugin-filter" class="plugin-filter" hidden>
           <input class="input" type="search" placeholder="Filter" aria-label="Filter plugins" aria-controls="plugins" spellcheck="false" autocomplete="off">
@@ -131,8 +149,8 @@
     <!-- What each side of the notch opens (D0060): the notch with a select on each side it can be
          entered from (D0063, D0065). The options are settings.js's, from the plugins that are on. -->
     <section class="section" aria-labelledby="h-sides">
-      <h2 id="h-sides" class="label">Notch</h2>
-      <div class="card glass notch-card" role="group" aria-labelledby="h-sides" aria-describedby="sides-help" data-field="notchSides">
+      <h2 id="h-sides" class="section-title">Notch</h2>
+      <div class="group notch-card" role="group" aria-labelledby="h-sides" aria-describedby="sides-help" data-field="notchSides">
         <p id="sides-help" class="muted small notch-help">The tab that opens when the pointer comes in from each side.</p>
         <div class="notch-map">
           <span class="notch-shape" aria-hidden="true"></span>
@@ -162,8 +180,8 @@
     </section>
 
     <section class="section" aria-labelledby="h-status">
-      <h2 id="h-status" class="label">Status</h2>
-      <div class="card glass">
+      <h2 id="h-status" class="section-title">About</h2>
+      <div class="group">
         <ul id="setup" class="setup" aria-label="Status"></ul>
         <dl class="about">
           <div class="setting"><dt>Version</dt><dd id="version" class="num muted">…</dd></div>
@@ -173,6 +191,46 @@
       <p id="setup-error" class="field-error small" role="alert" hidden></p>
     </section>
   </main>
+
+  <!-- The sign-in dialog (login-dialog.js, D0077, D0082): every sign-in under Accounts, and a plugin's Choose…. -->
+  <dialog id="login" class="login glass-float" aria-labelledby="login-title" aria-describedby="login-status">
+    <div class="login-body">
+      <h2 id="login-title" class="strong login-title"></h2>
+      <p id="login-status" class="small login-status" role="status" aria-live="polite"></p>
+      <p class="small muted login-link" hidden>Nothing opened? Go to <a target="_blank" rel="noopener noreferrer"></a></p>
+      <form id="login-question" class="login-question" hidden>
+        <label class="small login-question-text" for="login-answer"></label>
+        <input id="login-answer" class="input login-answer" type="text" spellcheck="false" autocomplete="off">
+        <div class="login-choices" role="radiogroup" aria-labelledby="login-answer" hidden></div>
+      </form>
+      <form id="login-code-form" class="login-code" hidden>
+        <label class="small" for="login-code">Paste the code the page shows</label>
+        <input id="login-code" class="input mono" type="text" spellcheck="false" autocomplete="off">
+      </form>
+      <p class="field-error small login-error" role="alert" hidden></p>
+      <details class="login-details small" hidden>
+        <summary class="muted">Details</summary>
+        <ol class="mono muted login-lines" aria-label="Steps"></ol>
+      </details>
+      <div class="login-actions">
+        <button class="small login-close" type="button">Cancel</button>
+        <button class="primary small login-retry" type="button" hidden>Try again</button>
+        <button class="primary small login-continue" type="submit" form="login-question" hidden>Continue</button>
+        <button class="primary small login-send" type="submit" form="login-code-form" hidden>Send code</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- One sign-in under Accounts (D0082): who or what, its state in a line, one button. -->
+  <template id="account-row">
+    <li class="setting account-row">
+      <span class="setting-text">
+        <span class="strong account-name"></span>
+        <span class="muted small account-line"></span>
+      </span>
+      <button class="small account-action" type="button"></button>
+    </li>
+  </template>
 
   <template id="setup-row">
     <li class="setting setup-line">

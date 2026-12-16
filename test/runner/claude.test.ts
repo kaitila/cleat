@@ -147,7 +147,7 @@ describe("mcpSettled", () => {
   test("waits while a server is still connecting, and ends once none is", async () => {
     const answers = [[server("a", "pending"), server("b", "connected")], [server("a", "pending")], [server("a", "connected"), server("b", "needs-auth")]];
     let calls = 0;
-    await mcpSettled(async () => answers[Math.min(calls++, answers.length - 1)]!, { pollMs: 1 });
+    await mcpSettled(async () => answers[Math.min(calls++, answers.length - 1)]!, { pollMs: 1, listMs: 0 });
     expect(calls).toBe(3);
   });
 
@@ -155,14 +155,39 @@ describe("mcpSettled", () => {
     // Measured: the first answers are [] for ~0.3–0.5 s, then the claude.ai connectors appear pending.
     const answers = [[], [], [server("gamma", "pending")], [server("gamma", "connected")]];
     let calls = 0;
-    await mcpSettled(async () => answers[Math.min(calls++, answers.length - 1)]!, { pollMs: 1, emptyMs: 1000 });
-    expect(calls).toBe(4);
+    await mcpSettled(async () => answers[Math.min(calls++, answers.length - 1)]!, { pollMs: 1, listMs: 30 });
+    expect(calls).toBeGreaterThanOrEqual(4);
   });
 
-  test("a list that stays empty is no servers: settled after emptyMs, not the cap", async () => {
+  test("a list of only the workspace's own servers, all connected, is not settled before listMs (D0075)", async () => {
+    // Measured: a fast local server (the repo's .mcp.json) is listed connected ~0.2 s before the
+    // claude.ai connectors are listed at all; taking that as settled sent the prompt without them.
+    const local = server("foreman", "connected");
     const start = Date.now();
     let calls = 0;
-    await mcpSettled(async () => (calls++, []), { capMs: 5000, pollMs: 5, emptyMs: 60 });
+    const answers = [[local], [local], [local, server("gamma", "pending")], [local, server("gamma", "connected")]];
+    const status = async () => {
+      const at = Date.now() - start;
+      calls++;
+      return answers[at < 40 ? 0 : at < 80 ? 2 : 3]!;
+    };
+    await mcpSettled(status, { pollMs: 5, listMs: 60 });
+    expect(Date.now() - start).toBeGreaterThanOrEqual(75);
+    expect(calls).toBeGreaterThan(2);
+  });
+
+  test("a list that settles before listMs is still settled once listMs has passed", async () => {
+    const start = Date.now();
+    await mcpSettled(async () => [server("a", "connected")], { capMs: 5000, pollMs: 5, listMs: 60 });
+    const took = Date.now() - start;
+    expect(took).toBeGreaterThanOrEqual(55);
+    expect(took).toBeLessThan(1000);
+  });
+
+  test("a list that stays empty is no servers: settled after listMs, not the cap", async () => {
+    const start = Date.now();
+    let calls = 0;
+    await mcpSettled(async () => (calls++, []), { capMs: 5000, pollMs: 5, listMs: 60 });
     const took = Date.now() - start;
     expect(took).toBeGreaterThanOrEqual(55);
     expect(took).toBeLessThan(1000);
@@ -171,7 +196,7 @@ describe("mcpSettled", () => {
 
   test("a failed, signed-out or disabled server doesn't hold the turn up", async () => {
     let calls = 0;
-    await mcpSettled(async () => (calls++, [server("a", "failed"), server("b", "needs-auth"), server("c", "disabled")]));
+    await mcpSettled(async () => (calls++, [server("a", "failed"), server("b", "needs-auth"), server("c", "disabled")]), { listMs: 0 });
     expect(calls).toBe(1);
   });
 

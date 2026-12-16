@@ -148,9 +148,9 @@ export function keychainVerdict(answer: LoginAnswer, probe: CommandRun): LoginAn
   return { login: "unknown", detail: "couldn't check the login", reason: `the macOS keychain can't be reached from here (${failure(probe)}), as in a process left from an earlier login session` };
 }
 
-const FIX = { claude: "Log in: cleat login", codex: "Log in: cleat login codex" };
+const FIX = { claude: "Press Sign in (or, in a terminal: cleat login).", codex: "Press Sign in (or, in a terminal: cleat login codex)." };
 const RETRY = "Try: cleat restart";
-const NOT_INSTALLED = { claude: "cleat update installs it again with the app, then log in: cleat login", codex: "cleat update installs it again with the app, then log in: cleat login codex" };
+const NOT_INSTALLED = { claude: "cleat update installs it again with the app, then press Sign in.", codex: "cleat update installs it again with the app, then press Sign in." };
 
 /** The status for an installed agent from its version and login answer. */
 function statusOf(agent: AgentKind, version: string, answer: LoginAnswer): AgentStatus {
@@ -210,8 +210,8 @@ export async function codexStatus(o: CheckOptions, binary: string | null): Promi
   return statusOf("codex", version, answer);
 }
 
-/** What the route answers with: a function the server calls for each GET. */
-export type AgentStatusSource = () => Promise<AgentsResponse>;
+/** What the route answers with: a function the server calls for each GET. `fresh`: ask again now (after a sign-in, D0077). */
+export type AgentStatusSource = (fresh?: boolean) => Promise<AgentsResponse>;
 
 export interface MachineStatusOptions {
   run?: Run;
@@ -230,9 +230,9 @@ export interface MachineStatusOptions {
 export function machineStatus(options: MachineStatusOptions = {}): AgentStatusSource {
   const { run = machineRun, codex = codexBinary, claude = claudeBinary, now = Date.now, platform = process.platform, log = (line) => console.error(line) } = options;
   let kept: { at: number; answer: Promise<AgentsResponse> } | null = null;
-  return () => {
+  return (fresh = false) => {
     const t = now();
-    if (kept === null || t - kept.at >= STATUS_TTL_MS) {
+    if (kept === null || fresh || t - kept.at >= STATUS_TTL_MS) {
       const failed: CommandRun[] = [];
       const o = { run, platform, failed };
       const answer = Promise.all([claudeStatus(o, claude()), codexStatus(o, codex())]).then((agents) => {

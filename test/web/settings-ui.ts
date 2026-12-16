@@ -324,10 +324,10 @@ try {
   await until("Sessions: Auto is saved", () => stored.permissionMode === "auto");
 
   // ---------- agents ----------
-  const agentRows = () => page.evaluate(() => [...document.querySelectorAll("#agents > li")].map((li) => ({ agent: (li as HTMLElement).dataset.agent, tone: (li as HTMLElement).dataset.tone, value: li.querySelector(".setup-value")!.textContent, detail: li.querySelector(".setup-detail")!.textContent, glyph: li.querySelector(".setup-name svg") !== null })));
+  const agentRows = () => page.evaluate(() => [...document.querySelectorAll("#agents > li")].map((li) => ({ agent: (li as HTMLElement).dataset.agent, tone: (li as HTMLElement).dataset.tone, line: li.querySelector(".account-line")!.textContent, detail: (li as HTMLElement).title, glyph: li.querySelector(".account-name svg") !== null })));
   await until("Agents: one line per agent, from GET /api/agents", async () => (await agentRows()).map((r) => `${r.agent}:${r.tone}`).join() === "claude:ok,codex:off", () => agentRows());
   const [claudeRow, codexRow] = await agentRows();
-  check("Agents: each line says what the agent needs and what doctor found, after its glyph", claudeRow!.detail === "Needs Claude Code installed and logged in. Found 2.1.325 (Claude Code), logged in." && codexRow!.detail === "Needs Codex installed and logged in. Log in: codex login" && claudeRow!.glyph && codexRow!.glyph, JSON.stringify([claudeRow, codexRow]));
+  check("Accounts → agents: each row says whether it is signed in, after its glyph; what doctor found on hover", claudeRow!.line?.startsWith("Signed in") === true && codexRow!.line === "Not signed in" && claudeRow!.detail === "Needs Claude Code installed and logged in. Found 2.1.325 (Claude Code), logged in." && codexRow!.detail === "Needs Codex installed and logged in. Log in: codex login" && claudeRow!.glyph && codexRow!.glyph, JSON.stringify([claudeRow, codexRow]));
   check("Agents: the default agent shows the stored one", (await page.evaluate(() => document.querySelector<HTMLInputElement>('input[name="agent"]:checked')?.value)) === "claude");
   await page.click('.segmented label:has(input[value="codex"])');
   await until("Agents: Codex as the default is saved", () => stored.agent === "codex");

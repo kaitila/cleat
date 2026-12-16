@@ -1,13 +1,13 @@
-/* The settings page: one calm column of sections, each a caption over a card of rows, a name and a
-   line on the left, its control on the right. Layout only: every colour, size, radius and border
-   is a token or a component of base.css (docs/design.md). Glass (D0028): the cards are frosted
-   panels (.card.glass) over the window's own backdrop (<body class="backdrop">). */
+/* The settings page: one calm column of sections, as the landing page is (D0082): a plain ground, no
+   glass and no cards. Each section is its title over rows a hairline apart, a name and a line on the
+   left, its control on the right. Layout only: every colour, size, radius and border is a token or a
+   component of base.css (docs/design.md). */
 .settings {
-  max-width: var(--measure);
+  max-width: calc(var(--measure) * 0.8);
   margin: 0 auto;
-  padding: var(--space-5) var(--space-5) var(--space-6);
+  padding: var(--space-6) var(--space-5) calc(var(--space-6) * 2);
   display: grid;
-  gap: var(--space-5);
+  gap: var(--space-6);
   animation: fade-in calc(var(--dur-fade) * 2) var(--ease) backwards;
 }
 .settings[aria-busy="true"] .section { opacity: 0.5; pointer-events: none; }
@@ -18,17 +18,28 @@
 .settings > .section:nth-of-type(4) { animation-delay: calc(var(--stagger) * 3); }
 .settings > .section:nth-of-type(5) { animation-delay: calc(var(--stagger) * 4); }
 .settings > .section:nth-of-type(n + 6) { animation-delay: calc(var(--stagger) * 5); }
-.head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); }
+.head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
+/* The page's name with the Ledge beside it, in the text's colour (the landing page's .name, D0044). */
+.page-title { display: flex; align-items: center; gap: var(--space-3); margin: 0; font-size: var(--text-xl); font-weight: var(--medium); line-height: var(--leading-tight); letter-spacing: var(--track-l); }
+.page-title .mark { flex: none; width: var(--text-xl); height: var(--text-xl); }
 
 /* "Saved" is quiet and goes; an error stays, in red. */
 .status { color: var(--muted); transition: opacity var(--motion) var(--ease); }
 .status[data-tone="error"] { color: var(--danger); }
 .status.gone { opacity: 0; }
 .load-error, .field-error, .plugin-error { color: var(--danger); }
+.plugin-needs { color: var(--warn); }
 
-.section { display: grid; gap: var(--space-2); transition: opacity var(--motion) var(--ease); }
-.section > .label { padding-inline: var(--space-1); }
-.note { padding-inline: var(--space-1); }
+.section { display: grid; gap: var(--space-3); transition: opacity var(--motion) var(--ease); }
+.section-title { margin: 0; font-size: var(--text-l); font-weight: var(--medium); line-height: var(--leading-tight); letter-spacing: var(--track-l); }
+.section-note { margin: 0; }
+.note { margin: 0; }
+
+/* A group: rows between a hairline over the first and one under the last, nothing behind them. */
+.group { min-width: 0; border-block: var(--hairline) solid var(--line); }
+.rows { margin: 0; padding: 0; list-style: none; }
+.rows:empty { display: none; }
+.group > * + *:not(.field-error, [hidden]), .rows > li + li { border-top: var(--hairline) solid var(--line); }
 
 /* A setting: its name and one line on the left, the control on the right. Rows are hairlines apart. */
 .setting {
@@ -37,22 +48,23 @@
   justify-content: space-between;
   gap: var(--space-4);
   min-height: calc(var(--control) + var(--space-3) * 2);
-  padding: var(--space-3) var(--space-4);
+  padding: var(--space-3) 0;
 }
-.card > * + .setting, .card > .field-error + .setting { border-top: var(--hairline) solid var(--line); }
-.setting-text { display: grid; gap: var(--space-1); min-width: 0; }
-.card > .field-error { margin: calc(var(--space-2) * -1) var(--space-4) 0; padding-bottom: var(--space-3); }
+.group > .setting + .setting { border-top: var(--hairline) solid var(--line); }
+.setting-text { display: grid; gap: calc(var(--space-1) / 2); min-width: 0; }
+.group > .field-error { margin: calc(var(--space-2) * -1) 0 0; padding-bottom: var(--space-3); }
 /* Plugins (D0057, D0063, settings-plugins.js): one compact row each, a hairline apart: a head that opens
    it (chevron, name) beside its hotkey and its switch; opened, what it uses and its hotkey's row,
    indented under the name. From a handful on, a filter and a count sit over the list. */
-.section-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding-inline: var(--space-1); }
+.section-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
 .section-head .icon { width: var(--control-s); padding: 0; justify-content: center; margin-block: calc(var(--space-1) * -1); }
 .section-head .icon svg { width: var(--text-m); height: var(--text-m); }
-.plugin-filter { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2) var(--space-4); border-bottom: var(--hairline) solid var(--line); }
+.plugin-filter { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2) 0; }
 .plugin-filter[hidden] { display: none; }
 .plugin-filter .input { flex: 1; min-width: 0; height: var(--control); }
 .plugin-filter [data-count] { flex: none; }
 .plugins > .plugin + .plugin { border-top: var(--hairline) solid var(--line); }
+.plugin-manage { flex: none; }
 .plugins > .plugin[hidden] + .plugin { border-top: 0; }
 .plugin-head { padding-block: var(--space-2); min-height: calc(var(--control) + var(--space-3) * 2); }
 .plugin-lead { display: flex; align-items: center; gap: var(--space-3); min-width: 0; }
@@ -90,17 +102,31 @@
 /* Opened: its body under the name, past the chevron, dropping in from under the head. */
 .plugin-body { padding: 0 0 var(--space-2) calc(var(--space-1) + var(--space-3)); animation: plugin-open var(--dur-gentle) var(--ease-gentle), fade-in var(--dur-fade) var(--ease); }
 .plugin-body[hidden] { display: none; }
-.plugin-uses { margin: 0; padding: 0 var(--space-4) var(--space-2); }
+.plugin-uses { margin: 0; padding: 0 0 var(--space-2); }
 .plugin-body > .setting { min-height: var(--control); padding-block: var(--space-2); border-top: var(--hairline) solid var(--line); }
-.plugin-body > .field-error { margin: 0; padding: 0 var(--space-4) var(--space-2); }
+.plugin-body > .field-error { margin: 0; padding: 0 0 var(--space-2); }
 .plugin-keys { flex: none; display: inline-flex; align-items: center; gap: var(--space-2); }
-.plugins > .empty { margin: 0; padding: var(--space-3) var(--space-4); }
+.plugins > .empty { margin: 0; padding: var(--space-3) 0; }
+
+/* Accounts (D0082): each sign-in a row, its name with the agent's glyph, its state in a line, one
+   button. Google's linked accounts sit under Google's row, indented. */
+.account-name { display: inline-flex; align-items: center; gap: var(--space-2); }
+.account-name .agent-glyph { flex: none; color: var(--muted); }
+.account-row[data-tone="bad"] .account-line { color: var(--danger); }
+.account-row[data-tone="off"] .account-line { color: var(--muted); }
+.account-action, .account-remove, #link-google { flex: none; }
+.accounts > li { padding-left: var(--space-5); }
+.accounts > .empty { padding-block: 0 var(--space-3); }
+.group > .accounts { border-top: 0; }
+.account-email { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.account-remove { flex: none; }
+.account-remove[data-confirm="true"] { color: var(--danger); }
 @keyframes plugin-open { from { transform: translateY(calc(var(--rise) * -1)); } }
 
 /* ---------- the notch's sides (D0060, D0063, D0065): the notch, a select on each side ---------- */
 /* The top edge of a screen as one hairline, the notch hanging from it, and each side's select where
    the pointer comes from. Pointing at or focusing a side lights the notch's edge on that side. */
-.notch-help { margin: 0; padding: var(--space-3) var(--space-4) 0; }
+.notch-help { margin: 0; padding: var(--space-3) 0 0; }
 .notch-map {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
@@ -110,7 +136,7 @@
   align-items: center;
   gap: var(--space-3) var(--space-4);
   margin-top: var(--space-3);
-  padding: 0 var(--space-4) var(--space-4);
+  padding: 0 0 var(--space-4);
   border-top: var(--hairline) solid var(--line-strong);
 }
 .notch-shape {
@@ -137,16 +163,10 @@
 .notch-map:has([data-tile="left"]:hover, [data-tile="left"]:focus-within) .notch-shape { border-left-color: var(--accent); }
 .notch-map:has([data-tile="right"]:hover, [data-tile="right"]:focus-within) .notch-shape { border-right-color: var(--accent); }
 .notch-map:has([data-tile="below"]:hover, [data-tile="below"]:focus-within) .notch-shape { border-bottom-color: var(--accent); }
-.notch-card > .field-error { margin: 0 var(--space-4) var(--space-3); }
-.card-foot {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  padding: var(--space-2) var(--space-4);
-  border-top: var(--hairline) solid var(--line);
-}
-.card-foot > button { margin-left: calc(var(--space-2) * -1); }
-.empty { margin: 0; padding: var(--space-3) var(--space-4); }
+.notch-card > .field-error { margin: 0 0 var(--space-3); }
+.group-foot { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2) 0; }
+.group-foot > button { margin-left: calc(var(--space-2) * -1); }
+.empty { margin: 0; padding: var(--space-3) 0; }
 
 /* ---------- workspaces: one row each, its fields and its actions ---------- */
 .workspaces { margin: 0; padding: 0; list-style: none; }
@@ -155,7 +175,7 @@
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--space-2) var(--space-3);
-  padding: var(--space-3) var(--space-4);
+  padding: var(--space-3) 0;
 }
 .workspace + .workspace { border-top: var(--hairline) solid var(--line); }
 /* As wide as the longest choice ("Default agent"), so the two line up and a change doesn't move the path. */
@@ -207,7 +227,7 @@
 .page-keys > summary { cursor: pointer; list-style: none; }
 .page-keys > summary::-webkit-details-marker { display: none; }
 .page-keys > summary:hover .disclose { border-color: var(--text); }
-.page-keys-body { padding: 0 var(--space-4) var(--space-4); }
+.page-keys-body { padding: 0 0 var(--space-4); }
 .page-keys .guide { display: block; column-width: calc(var(--sidebar) + var(--space-5)); column-gap: var(--space-5); }
 .page-keys .guide-section { break-inside: avoid; margin-bottom: var(--space-4); }
 .page-keys .guide-section:last-child { margin-bottom: 0; }
@@ -256,13 +276,10 @@ label.setting { cursor: pointer; }
 .setup-line[data-tone="bad"] .dot { background: var(--danger); }
 .setup-line[data-tone="bad"] .setup-value { color: var(--danger); }
 .setup-line[data-tone="off"] .dot { background: var(--warn); }
-/* The agents' lines sit under the default agent's choice, a hairline apart, each name after its glyph. */
-.agents { border-top: var(--hairline) solid var(--line); }
-.agents .setup-name { display: inline-flex; align-items: center; gap: var(--space-2); }
-.agents .agent-glyph { flex: none; color: var(--muted); }
+
 
 /* ---------- about ---------- */
-.about { margin: 0; border-top: var(--hairline) solid var(--line); }
+.about { margin: 0; }
 .about dt { font-weight: var(--medium); }
 .about dd { margin: 0; }
 .about .setting + .setting { border-top: var(--hairline) solid var(--line); }
@@ -271,7 +288,7 @@ label.setting { cursor: pointer; }
 @keyframes fade-in { from { opacity: 0; filter: var(--blur-in); } }
 
 @media (max-width: 560px) {
-  .settings { padding: var(--space-4) var(--space-3) var(--space-5); }
+  .settings { padding: var(--space-5) var(--space-4) var(--space-6); gap: var(--space-5); }
   .workspace { grid-template-columns: minmax(0, 1fr); }
   .workspace-fields { grid-template-columns: minmax(0, 1fr); }
   .workspace-actions { justify-content: flex-end; }
@@ -286,9 +303,46 @@ label.setting { cursor: pointer; }
   .plugin-filter [data-count] { position: absolute; width: var(--hairline); height: var(--hairline); overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .setting.plugin-head, .plugin-body > .setting { flex-direction: row; align-items: center; }
   .setting { align-items: flex-start; flex-direction: column; gap: var(--space-2); }
-  label.setting, .about .setting, .setup-line, .page-keys > summary, .setting:not(:has(.setting-text)) { flex-direction: row; align-items: center; }
+  label.setting, .about .setting, .setup-line, .account-row, .google, .page-keys > summary, .setting:not(:has(.setting-text)) { flex-direction: row; align-items: center; }
 }
 @media (prefers-reduced-motion: reduce) {
   .settings { animation: fade-in var(--dur-fade) var(--ease) backwards !important; }
   .settings > .section { animation: none !important; }
 }
+
+/* The sign-in dialog (D0077): a card in the middle of a dimmed page, as the chat's confirmation. Its
+   steps are a short scrolling list in the mono face; the question or the code box sits under them. */
+.login {
+  width: min(calc(var(--measure) * 0.6), calc(100vw - var(--space-5) * 2));
+  padding: var(--space-5);
+  border: 0;
+  border-radius: var(--radius-l);
+  color: var(--text);
+}
+.login::backdrop { background: var(--bg); opacity: 0.6; }
+.login-body, .login-question, .login-code { display: grid; gap: var(--space-3); }
+.login-status { color: var(--muted); }
+.login-status[data-tone="ok"] { color: var(--running); }
+.login-status[data-tone="error"] { color: var(--danger); }
+.login-status[hidden] { display: none; }
+.login-details > summary { cursor: pointer; width: max-content; }
+.login-details[open] > summary { margin-bottom: var(--space-2); }
+.login-lines {
+  display: grid;
+  gap: var(--space-1);
+  max-height: calc(var(--control) * 5);
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  overflow: auto;
+  list-style: none;
+  border-radius: var(--radius-s);
+  background: var(--sunken);
+  overflow-wrap: anywhere;
+}
+.login-link a { color: var(--accent); overflow-wrap: anywhere; }
+/* The choices are rows a hairline apart, as everything else on the page. */
+.login-choices { display: grid; border-block: var(--hairline) solid var(--line); }
+.login-choice { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2) 0; cursor: pointer; }
+.login-choice + .login-choice { border-top: var(--hairline) solid var(--line); }
+.login-question-text { font-weight: var(--medium); }
+.login-actions { display: flex; justify-content: flex-end; gap: var(--space-2); }

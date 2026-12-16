@@ -1,6 +1,6 @@
 # D0028: The Glass design direction
 
-Date: 2026-11-15. Status: active. Task: T-0049. Supersedes the look of [D0007](D0007-design-system.md) (Inter, JetBrains Mono, opaque surfaces) and the springs' timing of [D0017](D0017-lively-dock-and-chat-motion.md). Their structure stays: tokens only in `base.css`, hairlines, the island's clip.
+Date: 2026-11-15. Status: active (Settings and the welcome window left glass in D0082). Task: T-0049. Supersedes the look of [D0007](D0007-design-system.md) (Inter, JetBrains Mono, opaque surfaces) and the springs' timing of [D0017](D0017-lively-dock-and-chat-motion.md). Their structure stays: tokens only in `base.css`, hairlines, the island's clip.
 
 ## Context
 On 2026-11-15 the owner looked at three style directions on a Design canvas (https://claude.ai/artifact/A4USeBEumQ4aNP6LoND9HB): A · Graphite, B · Glass and C · Ink. The reference for B is that artifact's `project/Glass.dc.html`. The owner chose **B · Glass**, with a little more grain than first shown, for the whole UI: dock, pop-up, snip, chat view and settings. Behaviour and checks stay as they are. Only the look and the motion change.

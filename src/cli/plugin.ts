@@ -2,11 +2,13 @@
 // config file (D0057, docs/plugins.md). It searches Hacker News as the person types (a plain fetch,
 // no connector), and shows in comments how a view calls a connector's tool.
 // `cleat plugin login <id>`: runs a plugin's login() in the terminal (D0059), such as Calendar's
-// Google sign-in.
+// account picking. Settings' Connect runs the same login() in the runner (D0077, src/runner/logins.ts).
+// A Google account it links goes to the runner's store, as Settings → Accounts links one (D0081).
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { PluginLoginContext } from "../plugin";
 import { configPath, loadConfig, PLUGIN_ID } from "../runner/config";
+import { GoogleAccounts, type Fetch } from "../runner/google-accounts";
 import { BUILT_IN_DIR, definitionOf, PLUGIN_FILE } from "../runner/plugins";
 import { detectLayout, type Layout } from "../shell/platform";
 
@@ -36,6 +38,7 @@ export async function loginPlugin(
   io: Pick<PluginLoginContext, "openUrl" | "input" | "log">,
   env: Record<string, string | undefined> = process.env,
   builtInDir = BUILT_IN_DIR,
+  fetcher?: Fetch,
 ): Promise<{ done: string } | { error: string }> {
   if (!PLUGIN_ID.test(id)) return { error: `no plugin is called "${id}"` };
   const config = loadConfig(env);
@@ -50,7 +53,12 @@ export async function loginPlugin(
   const interrupt = () => stop.abort();
   process.once("SIGINT", interrupt);
   try {
-    const done = await definition.login({ id, options: config.plugins[id]?.options ?? {}, dataDir, signal: stop.signal, ...io });
+    const options = config.plugins[id]?.options ?? {};
+    const scopes = definition.google ?? [];
+    // The runner's store, read and written as the runner does: a link here shows in Settings.
+    const google = new GoogleAccounts({ dataDir: config.dataDir, ...(fetcher ? { fetcher } : {}), wanted: () => scopes, log: () => {} });
+    await google.ready();
+    const done = await definition.login({ id, options, dataDir, signal: stop.signal, ...io, google: google.forLogin(scopes, { signal: stop.signal, ...io, options }) });
     return { done };
   } catch (e) {
     return { error: e instanceof Error ? e.message : String(e) };

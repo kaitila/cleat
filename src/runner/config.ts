@@ -5,6 +5,7 @@ import { dirname, join, resolve } from "node:path";
 import { z } from "zod";
 import { AGENTS, DEFAULT_PORT, type AgentKind, type NotchSides, type PermissionMode, type Settings, type Workspace } from "../shared/protocol";
 import { runnerFolders } from "./legacy";
+import { markFirstRun } from "./welcome";
 
 /** Only these two: every other SDK mode (the ones that allow calls without the classifier or the person) is refused when the config is read. */
 const Mode = z.enum(["auto", "default"]);
@@ -163,12 +164,21 @@ export function applySettings(
   );
 }
 
-/** Reads the config file, writing the default one first if there is none. */
+/** The runner's data folder: CLEAT_DATA_DIR, else ~/.local/share/cleat (moved there once from its old name, legacy.ts). */
+export function dataDirOf(env: Record<string, string | undefined> = process.env): string {
+  return resolve(expandHome(env.CLEAT_DATA_DIR ?? runnerFolders(env).data));
+}
+
+/**
+ * Reads the config file, writing the default one first if there is none. A config written here is new:
+ * the first run's mark goes beside the data, so the shell opens the welcome window (welcome.ts, D0079).
+ */
 export function loadConfig(env: Record<string, string | undefined> = process.env): Config {
   const path = configPath(env);
   if (!existsSync(path)) {
     mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, JSON.stringify(DEFAULT_CONFIG, null, 2) + "\n");
+    markFirstRun(dataDirOf(env));
   }
   let raw: unknown;
   try {
@@ -180,8 +190,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
   if (!parsed.success) throw new Error(`${path}: ${z.prettifyError(parsed.error)}`);
   const twice = duplicateWorkspace(parsed.data.workspaces);
   if (twice !== null) throw new Error(`${path}: workspace "${parsed.data.workspaces[twice]!.name}" is listed twice`);
-  // The default folder is ~/.local/share/cleat, moved there once from its old name (legacy.ts).
-  const dataDir = resolve(expandHome(env.CLEAT_DATA_DIR ?? runnerFolders(env).data));
+  const dataDir = dataDirOf(env);
   mkdirSync(dataDir, { recursive: true });
   const plugins = { data: pluginSettingsOf((raw as { plugins?: unknown }).plugins, (why) => console.error(`${path}: plugins: ${why}`)) };
   const { port, ...settings } = parsed.data;

@@ -1,11 +1,14 @@
 // The landing page (site/, built by scripts/build-site.ts): it loads nothing from another host, its
 // links work from any folder, every colour, length, font and spring is a token of the app's base.css,
-// and it is one screen around a live notch, with no images and no glass (D0041).
+// and it is one screen around a live notch, with no images and no glass (D0041). Beside it, the privacy
+// policy and the terms: pages of text that scroll (D0080).
 import { afterAll, describe, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, normalize } from "node:path";
 import { buildSite, SITE, WEB } from "../scripts/build-site";
+import { SCOPE as CALENDAR_SCOPE } from "../plugins/calendar/google";
+import { GMAIL_SCOPE } from "../plugins/codes/gmail";
 
 const out = mkdtempSync(join(tmpdir(), "cleat-site-test-"));
 const files = buildSite(out);
@@ -24,6 +27,11 @@ const REPO = "https://github.com/kaitila/cleat";
 const INSTALL_SCRIPT = "https://cleat.kaitila.dev/install.sh";
 /** The SVG namespace in base.css's grain: a name inside a data: URL, not a request. */
 const SVG_NS = "http://www.w3.org/2000/svg";
+/** The pages of text beside the landing page: the privacy policy and the terms. */
+const LEGAL = ["privacy.html", "terms.html"];
+/** Pages the privacy policy links to (links, not loads): Google's policy it adheres to, and where a grant is revoked. */
+const GOOGLE_LINKS = ["https://developers.google.com/terms/api-services-user-data-policy", "https://myaccount.google.com/connections"];
+const pages = ["index.html", ...LEGAL];
 
 describe("the build", () => {
   test("writes the page, its stylesheet and script, the app's base.css, fonts and mark, and no raster images", () => {
@@ -65,24 +73,27 @@ describe("it loads nothing from outside its own folder", () => {
     for (const [file, text] of texts) {
       const urls = [...text.matchAll(/(?:https?:)?\/\/[a-z0-9.-]+\.[a-z]{2,}[^\s"'()<>]*/gi)].map((m) => m[0]);
       // bun's installer is text in the install line, to copy, not something the page loads.
-      const foreign = urls.filter((u) => !u.startsWith(REPO) && u !== SVG_NS && !u.startsWith(`${SVG_NS}`) && u !== INSTALL_SCRIPT);
+      const foreign = urls.filter((u) => !u.startsWith(REPO) && u !== SVG_NS && !u.startsWith(`${SVG_NS}`) && u !== INSTALL_SCRIPT && !(file === "privacy.html" && GOOGLE_LINKS.includes(u)));
       expect({ file, foreign }).toEqual({ file, foreign: [] });
     }
   });
 
-  test("the only absolute URLs are <a href> links to the repository, never a src, srcset or stylesheet", () => {
-    const refs = [...html.matchAll(/\s(href|src|srcset)="([^"]*)"/g)].map((m) => ({ attr: m[1]!, url: m[2]! }));
-    expect(refs.length).toBeGreaterThanOrEqual(5);
-    for (const { attr, url } of refs) {
-      if (/^[a-z]+:|^\/\//i.test(url)) {
-        expect({ attr, url, ok: attr === "href" && url.startsWith(REPO) }).toEqual({ attr, url, ok: true });
+  test("the only absolute URLs are <a href> links (to the repository, and Google's two from the privacy policy), never a src, srcset or stylesheet", () => {
+    for (const page of pages) {
+      const refs = [...read(page).matchAll(/<([a-z]+)[^>]*\s(href|src|srcset)="([^"]*)"/g)].map((m) => ({ page, tag: m[1]!, attr: m[2]!, url: m[3]! }));
+      expect(refs.length).toBeGreaterThanOrEqual(5);
+      for (const { tag, attr, url } of refs) {
+        if (/^[a-z]+:|^\/\//i.test(url)) {
+          const allowed = url.startsWith(REPO) || (page === "privacy.html" && GOOGLE_LINKS.includes(url));
+          expect({ page, attr, url, ok: tag === "a" && attr === "href" && allowed }).toEqual({ page, attr, url, ok: true });
+        }
       }
     }
   });
 
   test("every local reference is relative and is a file in the build, so the page works under /cleat/", () => {
     const local = [
-      ...[...noComments(html).matchAll(/\s(?:href|src|srcset)="([^"]*)"/g)].map((m) => ["index.html", m[1]!] as const),
+      ...pages.flatMap((page) => [...noComments(read(page)).matchAll(/\s(?:href|src|srcset)="([^"]*)"/g)].map((m) => [page, m[1]!] as const)),
       ...files.filter((f) => f.endsWith(".css")).flatMap((f) => [...noComments(read(f)).matchAll(/url\("?([^")]+)"?\)/g)].map((m) => [f, m[1]!] as const)),
     ].filter(([, url]) => !/^[a-z]+:/i.test(url) && !url.startsWith("#"));
     expect(local.length).toBeGreaterThanOrEqual(4);
@@ -140,8 +151,15 @@ describe("every colour, font and spring is a base.css token", () => {
     expect(rawValues(".a { font-size: calc(var(--text-l) * 3); transition: --island-h var(--dur-bouncy) var(--ease-bouncy) calc(var(--lag) * 0.75); }")).toEqual([]);
   });
 
-  test("site.css has no raw colour, length, font, weight, border, radius, shadow, filter, duration or curve", () => {
+  test("site.css and legal.css have no raw colour, length, font, weight, border, radius, shadow, filter, duration or curve", () => {
     expect(rawValues(css)).toEqual([]);
+    expect(rawValues(read("legal.css"))).toEqual([]);
+  });
+
+  test("legal.css uses only tokens that base.css defines", () => {
+    const used = [...noComments(read("legal.css")).matchAll(/var\((--[a-z0-9-]+)/g)].map((m) => m[1]!);
+    expect(used.length).toBeGreaterThan(10);
+    expect(used.filter((token) => !defined.has(token))).toEqual([]);
   });
 
   test("site.css uses only tokens that base.css defines (and the two the dock's clip registers)", () => {
@@ -199,12 +217,12 @@ describe("the install script (D0047)", () => {
     expect({ code: parsed.exitCode, err: parsed.stderr.toString() }).toEqual({ code: 0, err: "" });
   });
 
-  test("gets bun only when it is missing, installs cleat from GitHub, and runs setup on the terminal", () => {
+  test("gets bun only when it is missing, installs cleat from GitHub, and runs setup with defaults: the app asks the rest (D0079)", () => {
     expect(script).toContain("if ! command -v bun >/dev/null 2>&1; then");
     expect(script).toContain("curl -fsSL https://bun.sh/install | bash");
     expect(script).toContain("bun install -g github:kaitila/cleat");
-    expect(script).toContain("cleat setup </dev/tty");
-    expect(script).toContain("cleat setup --yes");
+    // Setup asks nothing on the terminal: the welcome window does.
+    expect([...script.matchAll(/^\s*cleat setup.*$/gm)].map((m) => m[0].trim())).toEqual(["cleat setup --yes"]);
     // Nothing else is fetched or run: the one other URL in it is the line's own, in a comment.
     const urls = [...script.matchAll(/https?:\/\/[^\s"')]+/g)].map((m) => m[0]);
     expect([...new Set(urls)].sort()).toEqual(["https://bun.sh/install", INSTALL_SCRIPT]);
@@ -225,5 +243,37 @@ describe("what it says", () => {
     expect(line).not.toContain("git clone");
     expect(html).toContain(`<code id="install-line" class="install-line">${line!.replace(/&/g, "&amp;")}</code>`);
     expect(js).toContain("navigator.clipboard.writeText(text)");
+  });
+});
+
+describe("the privacy policy and the terms", () => {
+  test("are built, and the landing page's links lead to them", () => {
+    for (const page of [...LEGAL, "legal.css"]) expect(files).toContain(page);
+    expect(html).toMatch(/<footer class="foot small muted">[\s\S]*<a href="privacy.html">Privacy<\/a>[\s\S]*<a href="terms.html">Terms<\/a>[\s\S]*<\/footer>/);
+  });
+
+  test("are plain pages that scroll, in the landing page's light scheme, with no script and no style of their own", () => {
+    expect(read("legal.css")).not.toMatch(/overflow:\s*hidden/);
+    for (const page of LEGAL) {
+      const text = read(page);
+      expect(text).toMatch(/<html lang="en" data-theme="light">/);
+      expect(text).toContain('<link rel="stylesheet" href="base.css">');
+      expect(text).toContain('<link rel="stylesheet" href="legal.css">');
+      expect(text).not.toContain("site.css");
+      expect(/<script|<style|\sstyle\s*=/i.test(text)).toBe(false);
+      expect(text).toContain('<a class="home" href="./">');
+      expect(text).toMatch(/Last updated \d{1,2} [A-Z][a-z]+ \d{4}/);
+    }
+    expect(read("privacy.html")).toContain('<a href="terms.html">Terms</a>');
+    expect(read("terms.html")).toContain('<a href="privacy.html">Privacy</a>');
+  });
+
+  test("the privacy policy says what Google's verification asks: the scopes, and Limited Use in Google's words", () => {
+    const privacy = read("privacy.html");
+    // The scopes the plugins ask for, by their short names: a new scope needs the policy to say so.
+    for (const scope of [CALENDAR_SCOPE, GMAIL_SCOPE]) expect(privacy).toContain(`<code>${scope.split("/").pop()}</code>`);
+    expect(privacy.replace(/<[^>]+>/g, "").replace(/\s+/g, " ")).toContain(
+      "use and transfer to any other app of information received from Google APIs will adhere to the Google API Services User Data Policy, including the Limited Use requirements.",
+    );
   });
 });

@@ -2,9 +2,9 @@
 // notch's open dock, with an optional hotkey: a view worked out when the tab opens (a calendar's day),
 // a search (a CRM's people), or both. It gives back plain data, sections of rows, and the dock draws
 // them: no HTML or CSS per plugin. How to write one: docs/plugins.md. Why it is built so: D0057.
-import type { PluginAvatar, PluginDetails, PluginEvent, PluginField, PluginIcon, PluginPerson, PluginRow, PluginSection, PluginTimeline, PluginView } from "./shared/protocol";
+import type { GoogleAccount, PluginAvatar, PluginDetails, PluginEvent, PluginField, PluginIcon, PluginPerson, PluginRow, PluginSection, PluginTimeline, PluginView } from "./shared/protocol";
 
-export type { PluginAvatar, PluginDetails, PluginEvent, PluginField, PluginIcon, PluginPerson, PluginRow, PluginSection, PluginTimeline, PluginView };
+export type { GoogleAccount, PluginAvatar, PluginDetails, PluginEvent, PluginField, PluginIcon, PluginPerson, PluginRow, PluginSection, PluginTimeline, PluginView };
 
 /** What the runner hands a plugin's view(), search() and details(). */
 export interface PluginContext {
@@ -31,24 +31,74 @@ export interface PluginContext {
   ask<T = unknown>(prompt: string, schema: Record<string, unknown>, options?: { tools?: string[]; model?: string }): Promise<T>;
   /** Writes a line to the runner's log, with the plugin's id. */
   log(...parts: unknown[]): void;
+  /** The Google accounts linked in Settings → Accounts (D0081), for a plugin that declares `google` scopes. */
+  google: PluginGoogle;
 }
 
 /**
- * What `cleat plugin login <id>` hands a plugin's login(): it runs in the terminal, not the runner, so
- * it can open the browser and ask the person (D0059). It keeps what it gets (a refresh token) in
- * `dataDir`, where view() and search() find it.
+ * The Google accounts the runner keeps (D0081): one sign-in per account, linked once in Settings →
+ * Accounts and shared by every plugin. A plugin never sees a refresh token or a client secret: it asks
+ * for a short-lived access token for an account the person picked, for one of the scopes it declared.
+ */
+export interface PluginGoogle {
+  /** The linked accounts, each with the scopes it has given Cleat. */
+  accounts(): Promise<GoogleAccount[]>;
+  /**
+   * An access token (good for some minutes) for `email` and `scope`, one of the plugin's `google` scopes.
+   * Throws, saying what to do, when the account isn't linked, hasn't given that scope, or its sign-in
+   * was revoked.
+   */
+  token(email: string, scope: string): Promise<string>;
+}
+
+/** What login() gets besides: linking an account, or adding a scope to one (incremental consent). */
+export interface PluginLoginGoogle extends PluginGoogle {
+  /**
+   * Links a Google account in this sign-in (its page, its questions): Google's consent page asks for
+   * `scopes` (each one of the plugin's `google` scopes) together with what the plugins that are on use,
+   * and keeps what was given before. `email` names the account to add the scopes to (Google preselects
+   * it). Gives back the account as it is now. Only on the person's say: ask before calling it.
+   */
+  link(options?: { scopes?: string[]; email?: string }): Promise<GoogleAccount>;
+}
+
+/**
+ * What a plugin's login() is handed: by the runner when the person presses Connect in Settings, whose
+ * dialog shows its steps (D0077), or by `cleat plugin login <id>` in a terminal (D0059). It keeps what
+ * it gets in `dataDir`, where view() and search() find it. A Google sign-in is the runner's, not the
+ * plugin's (D0081): the plugin keeps which linked accounts the person picked, never their tokens.
  */
 export interface PluginLoginContext {
   id: string;
   options: Record<string, unknown>;
   dataDir: string;
+  /** Ends when the person cancels the sign-in, or it has waited too long. */
   signal: AbortSignal;
-  /** Opens a link in the person's browser (and prints it, for when that can't happen). */
+  /** Opens a link in the person's browser (and shows it, for when that can't happen). http and https only. */
   openUrl(url: string): Promise<void>;
-  /** Asks the person in the terminal; `secret` hides what they type. Empty when they give nothing. */
-  input(question: string, options?: { secret?: boolean; initial?: string }): Promise<string>;
-  /** A line in the terminal. */
+  /**
+   * Asks the person: in Settings' dialog, or in the terminal. `secret` hides what they type; `choices`
+   * makes it a pick of one, answered with its `value` (`initial` then names the one offered). Empty when
+   * they give nothing.
+   */
+  input(question: string, options?: PluginInputOptions): Promise<string>;
+  /** A line the person sees: in the dialog, or in the terminal. */
   log(...parts: unknown[]): void;
+  /** The linked Google accounts, and linking one (D0081). */
+  google: PluginLoginGoogle;
+}
+
+/** How login()'s input() asks. */
+export interface PluginInputOptions {
+  secret?: boolean;
+  initial?: string;
+  choices?: PluginChoice[];
+}
+
+/** One answer of a choice question. */
+export interface PluginChoice {
+  value: string;
+  label?: string;
 }
 
 export interface PluginSearch {
@@ -81,10 +131,22 @@ export interface PluginDefinition {
   hotkey?: string;
   /** The MCP tools ctx.tool() and ctx.ask() may call, by full name. Nothing else runs for the plugin. */
   tools?: string[];
+  /**
+   * The Google scopes the plugin uses through ctx.google (D0081), as full URLs
+   * ("https://www.googleapis.com/auth/calendar.readonly"). ctx.google.token() gives tokens for these
+   * only, and linking an account asks for them while the plugin is on.
+   */
+  google?: string[];
   /** Whether the plugin is on before the config says either way. Default: true for the person's own, false for the built-in ones. */
   enabled?: boolean;
   /** How long a view is shown before opening the tab works it out again. Default: five minutes. */
   refreshMs?: number;
+  /**
+   * Whether the runner may keep the last view on disk (view.json), so the tab shows it at once after a
+   * restart. Default true. False (D0076): the view is kept in memory only, for one that holds what must
+   * not be stored, such as sign-in codes.
+   */
+  keep?: boolean;
   /** The tab's content when it opens (and while the find field is empty). */
   view?(ctx: PluginContext): Promise<PluginView>;
   search?: PluginSearch;
@@ -101,9 +163,23 @@ export interface PluginDefinition {
   picture?(key: string, ctx: PluginContext): Promise<Uint8Array | ArrayBuffer | null>;
   /**
    * A sign-in the plugin needs before it can work, such as an OAuth grant for an API it calls
-   * directly: `cleat plugin login <id>` runs it. Gives back one line saying what it did.
+   * directly: Settings' Connect runs it in the runner (D0077), and `cleat plugin login <id>` in a
+   * terminal. Gives back one line saying what it did.
    */
   login?(ctx: PluginLoginContext): Promise<string>;
+  /**
+   * Whether login() has been done: Settings says Connect before, Reconnect after. Quick and without the
+   * network (a file in `dataDir`, say). Left out: Settings can't tell, and says Connect.
+   */
+  signedIn?(ctx: PluginSignedInContext): boolean;
+}
+
+/** What signedIn() is handed: no network, so the linked Google accounts come as a list (D0081). */
+export interface PluginSignedInContext {
+  id: string;
+  options: Record<string, unknown>;
+  dataDir: string;
+  googleAccounts: GoogleAccount[];
 }
 
 /** Marks a plugin's definition, for the types: `export default definePlugin({ ... })`. */
