@@ -1,6 +1,6 @@
 # D0059: Calendar reads the Google Calendar API directly, signed in by `cleat plugin login`
 
-Date: 2026-11-27. Status: active; its "no shared OAuth client" superseded by D0078. Task T-0016. Amends D0057 for the Calendar plugin.
+Date: 2026-11-27. Status: active; its "no shared OAuth client" superseded by D0078, its grant in Calendar's folder by D0081 (the runner's Google accounts). Task T-0016. Amends D0057 for the Calendar plugin.
 
 ## Context
 The owner, on 2026-11-27: "does the plugins fetch through claude connectors? I dont want that, i want straight accurate shit so faster", then "go with the google calendar api".

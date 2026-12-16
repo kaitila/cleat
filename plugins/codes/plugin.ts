@@ -1,12 +1,12 @@
 // Codes: the sign-in codes and links of the last few minutes from every inbox you connect (D0076),
-// newest first; a click copies a code or opens a link. Gmail accounts through the Gmail API with Cleat's
-// OAuth client or your own (as Calendar, D0059, D0078), IMAP inboxes with an app password. Plain rules
-// find the codes: no model reads your mail. Codes are kept in memory only, never on disk (`keep: false`).
-// A built-in plugin (docs/plugins.md): off until turned on. Settings → Plugins → Connect (or
-// `cleat plugin login codes`) adds an inbox (D0077).
-import { definePlugin, type PluginLoginContext, type PluginRow, type PluginView } from "../../src/plugin";
-import { join } from "node:path";
-import { accessToken, authUrl, CLEAT_CLIENT, exchangeCode, type Fetch, isOwnClient, loopback, ownClient, ownInOptions, pkce, readGrant } from "../calendar/google";
+// newest first; a click copies a code or opens a link. Gmail through the Gmail API, from the Google
+// accounts linked in Settings → Accounts (the runner's, D0081), IMAP inboxes with an app password. Plain
+// rules find the codes: no model reads your mail. Codes are kept in memory only, never on disk
+// (`keep: false`). A built-in plugin (docs/plugins.md): off until turned on. Settings → Plugins → Connect
+// (or `cleat plugin login codes`) adds an inbox (D0077): a linked Google account, a new one linked
+// inline, or an IMAP inbox.
+import { definePlugin, type GoogleAccount, type PluginGoogle, type PluginLoginContext, type PluginRow, type PluginView } from "../../src/plugin";
+import type { Fetch } from "../calendar/google";
 import { extract, type Found } from "./extract";
 import { GMAIL_SCOPE, gmailAddress, gmailRecent, type RawMessage } from "./gmail";
 import { imapRecent, type ImapServer } from "./imap";
@@ -20,8 +20,7 @@ export const MAX_MINUTES = 24 * 60;
 /** A code this new is in the accent; one this old is muted (most are good for ten minutes). */
 export const NEW_MS = 2 * 60_000;
 export const OLD_MS = 10 * 60_000;
-/** How long the sign-in waits for the person in the browser, and how long one inbox may take. */
-export const LOGIN_WAIT_MS = 5 * 60_000;
+/** How long one inbox may take. */
 export const INBOX_TIMEOUT_MS = 20_000;
 
 /** What a message gave, by inbox and message id: in memory only, so a message is read once. */
@@ -61,7 +60,8 @@ export interface Reach {
   fetcher: Fetch;
   imap: (server: ImapServer, login: { user: string; password: string }, o: Parameters<typeof imapRecent>[2]) => Promise<RawMessage[]>;
 }
-const REAL: Reach = { fetcher: fetch, imap: imapRecent };
+// fetch looked up on each call, not kept from the module's load.
+const REAL: Reach = { fetcher: (input, init) => fetch(input, init), imap: imapRecent };
 
 /** How many minutes back: `options.minutes`, within 1 and MAX_MINUTES. */
 export function minutesOf(options: Record<string, unknown>): number {
@@ -70,13 +70,13 @@ export function minutesOf(options: Record<string, unknown>): number {
 }
 
 /** One inbox's messages since `since`, each read once and what it gave kept in memory. */
-async function inboxMail(inbox: Inbox, since: Date, signal: AbortSignal, reach: Reach): Promise<(Seen & { key: string })[]> {
+async function inboxMail(inbox: Inbox, since: Date, signal: AbortSignal, reach: Reach, google: PluginGoogle): Promise<(Seen & { key: string })[]> {
   const keyOf = (id: string) => `${inbox.kind}:${inbox.email}\n${id}`;
   const known = (id: string) => seen.get(keyOf(id))?.at;
   const o = { since, known, signal: AbortSignal.any([signal, AbortSignal.timeout(INBOX_TIMEOUT_MS)]) };
   const messages =
     inbox.kind === "gmail"
-      ? await gmailRecent(reach.fetcher, await accessToken(reach.fetcher, inbox, o.signal, Date.now(), "codes"), o)
+      ? await gmailRecent(reach.fetcher, await google.token(inbox.email, GMAIL_SCOPE), o)
       : await reach.imap({ host: inbox.host, port: inbox.port, tls: true }, { user: inbox.user, password: inbox.password }, o);
   return messages.flatMap((m) => {
     const key = keyOf(m.id);
@@ -89,9 +89,13 @@ async function inboxMail(inbox: Inbox, since: Date, signal: AbortSignal, reach: 
   });
 }
 
-/** One inbox checked, unless it was checked too lately (IMAP) or failed lately: then what it gave or said last. */
-async function checkInbox(inbox: Inbox, since: Date, signal: AbortSignal, reach: Reach, now: number): Promise<(Seen & { key: string })[]> {
-  const secret = inbox.kind === "gmail" ? inbox.refreshToken : inbox.password;
+/**
+ * One inbox checked, unless it was checked too lately (IMAP) or failed lately: then what it gave or said
+ * last. `linked`: a Gmail inbox's account, whose linking time stands in for a password (linked again, it
+ * starts afresh).
+ */
+async function checkInbox(inbox: Inbox, since: Date, signal: AbortSignal, reach: Reach, now: number, google: PluginGoogle, linked?: GoogleAccount): Promise<(Seen & { key: string })[]> {
+  const secret = inbox.kind === "gmail" ? (linked?.linkedAt ?? "") : inbox.password;
   const id = `${inbox.kind}:${inbox.email}:${Bun.hash(secret).toString(36)}`;
   const last = checked.get(id);
   if (last && last.error !== null) {
@@ -104,7 +108,7 @@ async function checkInbox(inbox: Inbox, since: Date, signal: AbortSignal, reach:
     });
   }
   try {
-    const mail = await inboxMail(inbox, since, signal, reach);
+    const mail = await inboxMail(inbox, since, signal, reach, google);
     checked.set(id, { at: now, keys: mail.map((m) => m.key), error: null });
     return mail;
   } catch (e) {
@@ -116,12 +120,25 @@ async function checkInbox(inbox: Inbox, since: Date, signal: AbortSignal, reach:
 const clock = (d: Date) => d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
 
 /** The view: every inbox's codes and links, newest first, and a line for each inbox that failed. */
-export async function codesView(ctx: { options: Record<string, unknown>; dataDir: string; signal: AbortSignal }, reach: Reach = REAL, now = Date.now()): Promise<PluginView> {
+export async function codesView(
+  ctx: { options: Record<string, unknown>; dataDir: string; signal: AbortSignal; google: PluginGoogle },
+  reach: Reach = REAL,
+  now = Date.now(),
+): Promise<PluginView> {
   const inboxes = readInboxes(ctx.dataDir);
   if (!inboxes.length) return { sections: [], note: NOT_SET_UP };
   const minutes = minutesOf(ctx.options);
   const since = new Date(now - minutes * 60_000);
-  const results = await Promise.allSettled(inboxes.map((inbox) => checkInbox(inbox, since, ctx.signal, reach, now)));
+  const accounts = inboxes.some((i) => i.kind === "gmail") ? await ctx.google.accounts() : [];
+  const results = await Promise.allSettled(
+    inboxes.map((inbox) => {
+      if (inbox.kind === "imap") return checkInbox(inbox, since, ctx.signal, reach, now, ctx.google);
+      // An account removed in Settings → Accounts is not read: its tokens are gone.
+      const linked = accounts.find((a) => a.email === inbox.email);
+      if (!linked) return Promise.reject(new Error(`not linked any more: link it again in Settings → Accounts, or remove the inbox`));
+      return checkInbox(inbox, since, ctx.signal, reach, now, ctx.google, linked);
+    }),
+  );
   // Old ones go: nothing is kept longer than it is shown.
   for (const [key, s] of seen) if (s.at.getTime() < since.getTime()) seen.delete(key);
   const several = inboxes.length > 1;
@@ -161,31 +178,47 @@ export async function codesView(ctx: { options: Record<string, unknown>; dataDir
 const kindName = (i: Inbox) => (i.kind === "gmail" ? "Gmail" : "IMAP");
 const listed = (inboxes: Inbox[]) => (inboxes.length ? inboxes.map((i) => `${i.email} (${kindName(i)})`).join(", ") : "none");
 
+const YES_NO = [
+  { value: "yes", label: "Yes, open Google's consent page" },
+  { value: "no", label: "Not now" },
+];
+
 /**
- * Adds a Gmail account: Cleat's OAuth client, or the person's own (from options, or `own`: chosen as the
- * advanced way), Google's consent page, its refresh token saved.
+ * Adds a Gmail account (D0081): one of the linked Google accounts, or a new one linked here (the runner's
+ * sign-in, in this same dialog). An account that hasn't given Gmail access is asked for it only on the
+ * person's yes (incremental consent). Only the address is kept.
  */
-async function addGmail(ctx: PluginLoginContext, fetcher: Fetch, own: boolean): Promise<string> {
-  // An own client offered again: a Gmail inbox's added before, else Calendar's (one client can do both).
-  const before = [...readInboxes(ctx.dataDir).filter((i) => i.kind === "gmail"), readGrant(join(ctx.dataDir, "..", "calendar"))].find(isOwnClient) ?? null;
-  const { clientId, clientSecret } = own || ownInOptions(ctx.options) ? await ownClient(ctx, before, "a Desktop app client with the Gmail API on") : CLEAT_CLIENT;
-  const { verifier, challenge } = await pkce();
-  const state = crypto.randomUUID();
-  const back = loopback(state, AbortSignal.any([ctx.signal, AbortSignal.timeout(LOGIN_WAIT_MS)]), "codes", "Signed in: Cleat's Codes can read this inbox's recent mail now.");
-  try {
-    // The account picker each time, so a second account can be added.
-    await ctx.openUrl(authUrl(clientId, back.redirectUri, challenge, state, GMAIL_SCOPE, "select_account consent"));
-    ctx.log("Waiting for you to sign in in the browser…");
-    const code = await back.code;
-    const refreshToken = await exchangeCode(fetcher, { clientId, clientSecret, code, verifier, redirectUri: back.redirectUri });
-    const grant = { clientId, clientSecret, refreshToken };
-    const email = await gmailAddress(fetcher, await accessToken(fetcher, grant, ctx.signal, Date.now(), "codes"), ctx.signal);
-    const next = withInbox(readInboxes(ctx.dataDir), { kind: "gmail", email, ...grant });
-    writeInboxes(ctx.dataDir, next);
-    return `added ${email} (Gmail). Inboxes: ${listed(next)}`;
-  } finally {
-    back.stop();
+async function addGmail(ctx: PluginLoginContext): Promise<string> {
+  const inboxes = readInboxes(ctx.dataDir);
+  const linked = (await ctx.google.accounts()).filter((a) => !inboxes.some((i) => i.kind === "gmail" && i.email === a.email));
+  let what = "link";
+  if (linked.length) {
+    const choices = [
+      ...linked.map((a) => ({ value: a.email, label: `${a.email}${a.scopes.includes(GMAIL_SCOPE) ? "" : " (Google asks for Gmail access)"}` })),
+      { value: "link", label: "Link another Google account" },
+    ];
+    what = (await ctx.input("Which Google account's Gmail?", { initial: linked[0]!.email, choices })).trim().toLowerCase() || linked[0]!.email;
   }
+  let email: string;
+  if (what === "link") {
+    const added = await ctx.google.link({ scopes: [GMAIL_SCOPE] });
+    if (!added.scopes.includes(GMAIL_SCOPE)) throw new Error(`Google didn't give Gmail access for ${added.email}`);
+    email = added.email;
+  } else {
+    const account = linked.find((a) => a.email === what);
+    if (!account) throw new Error(`${what} is not a linked Google account`);
+    email = account.email;
+    if (!account.scopes.includes(GMAIL_SCOPE)) {
+      const ok = (await ctx.input(`${email} hasn't given Cleat access to its Gmail. Ask Google for it now?`, { initial: "yes", choices: YES_NO })).trim() || "yes";
+      if (ok !== "yes") return `Nothing changed: ${email} has no Gmail access yet.`;
+      const added = await ctx.google.link({ email, scopes: [GMAIL_SCOPE] });
+      if (!added.scopes.includes(GMAIL_SCOPE)) throw new Error(`Google didn't give Gmail access for ${added.email}`);
+      email = added.email;
+    }
+  }
+  const next = withInbox(readInboxes(ctx.dataDir), { kind: "gmail", email });
+  writeInboxes(ctx.dataDir, next);
+  return `added ${email} (Gmail). Inboxes: ${listed(next)}`;
 }
 
 /** Adds an IMAP inbox: its server, user name and app password, tried before they are saved. */
@@ -223,27 +256,27 @@ export async function codesLogin(ctx: PluginLoginContext, reach: Reach = REAL): 
   ctx.log(`Inboxes now: ${listed(inboxes)}`);
   const choices = [
     { value: "gmail", label: "Add a Gmail account" },
-    { value: "gmail-own", label: "Add a Gmail account with your own Google OAuth client (advanced)" },
     { value: "imap", label: "Add another inbox over IMAP" },
     ...(inboxes.length ? [{ value: "remove", label: "Remove an inbox" }] : []),
   ];
   const what = (await ctx.input("What would you like to do?", { initial: "gmail", choices })).trim().toLowerCase();
-  if (what === "gmail" || what === "g") return addGmail(ctx, reach.fetcher, false);
-  if (what === "gmail-own") return addGmail(ctx, reach.fetcher, true);
+  if (what === "gmail" || what === "g") return addGmail(ctx);
   if (what === "imap" || what === "i") return addImap(ctx, reach.imap);
   if (what === "remove" || what === "r") return removeInbox(ctx);
-  throw new Error(`"${what}" is not gmail, gmail-own, imap or remove`);
+  throw new Error(`"${what}" is not gmail, imap or remove`);
 }
 
 export default definePlugin({
   title: "Codes",
   icon: "mail",
   hotkey: "CommandOrControl+Alt+O",
+  // Gmail through the runner's linked Google accounts (D0081).
+  google: [GMAIL_SCOPE],
   // Cheap API calls, and codes are good for minutes: worked out again every 15 s while the tab is looked at.
   refreshMs: 15_000,
   // Codes and sign-in links are never written to disk.
   keep: false,
   view: (ctx) => codesView(ctx),
   login: (ctx) => codesLogin(ctx),
-  signedIn: (ctx) => readInboxes(ctx.dataDir).length > 0,
+  signedIn: (ctx) => readInboxes(ctx.dataDir).some((i) => i.kind === "imap" || ctx.googleAccounts.some((a) => a.email === i.email && a.scopes.includes(GMAIL_SCOPE))),
 });

@@ -95,6 +95,14 @@
 .plugin-body > .field-error { margin: 0; padding: 0 var(--space-4) var(--space-2); }
 .plugin-keys { flex: none; display: inline-flex; align-items: center; gap: var(--space-2); }
 .plugins > .empty { margin: 0; padding: var(--space-3) var(--space-4); }
+
+/* Accounts → Google (D0081): one row per linked account, its address and what it gives, and Remove. */
+.accounts { margin: 0; padding: 0; list-style: none; border-top: var(--hairline) solid var(--line); }
+.account + .account { border-top: var(--hairline) solid var(--line); }
+.account .setting-text { gap: 0; }
+.account-email { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.account-remove { flex: none; }
+.account-remove[data-confirm="true"] { color: var(--danger); }
 @keyframes plugin-open { from { transform: translateY(calc(var(--rise) * -1)); } }
 
 /* ---------- the notch's sides (D0060, D0063, D0065): the notch, a select on each side ---------- */

@@ -1,14 +1,15 @@
 // Sign-ins the runner runs for the person (D0077), so none needs a terminal: an agent's own login (the
-// bundled Claude Code's `auth login`, Codex's `login`) as a child process, or a plugin's login() with a
-// PluginLoginContext of the runner's. Each is a session the pages follow (POST /api/logins, then
-// { type: "login" } on /ws): the page to sign in on, a question to answer, a code to paste, lines, its
-// end. Nothing is answered without the person: a question waits for the page, and a sign-in nobody
-// finishes is cancelled after a while.
-import type { PluginInputOptions, PluginLoginContext } from "../plugin";
+// bundled Claude Code's `auth login`, Codex's `login`) as a child process, a plugin's login() with a
+// PluginLoginContext of the runner's, or linking a Google account to the runner's store (D0081). Each
+// is a session the pages follow (POST /api/logins, then { type: "login" } on /ws): the page to sign in
+// on, a question to answer, a code to paste, lines, its end. Nothing is answered without the person: a
+// question waits for the page, and a sign-in nobody finishes is cancelled after a while.
+import type { PluginInputOptions, PluginLoginContext, PluginLoginGoogle } from "../plugin";
 import { join } from "node:path";
 import type { AgentKind, Layout, LoginChoice, LoginQuestion, LoginState, LoginTarget, ServerMessage } from "../shared/protocol";
 import { claudeBinary } from "./agent-claude";
 import { codexBinary } from "./agent-codex";
+import type { LinkIo } from "./google-accounts";
 
 /** A sign-in that hasn't ended after this long is cancelled. */
 export const LOGIN_TIMEOUT_MS = 15 * 60_000;
@@ -50,7 +51,22 @@ export interface PluginLogin {
   login: (ctx: PluginLoginContext) => Promise<string>;
   options: Record<string, unknown>;
   dataDir: string;
+  /** The login's ctx.google, linking through this sign-in's dialog (D0081). Left out: it says Google isn't there. */
+  google?: (io: LinkIo) => PluginLoginGoogle;
 }
+
+/** The title of linking a Google account, as the dialog's heading shows it ("Connect Google account"). */
+export const GOOGLE_TITLE = "Google account";
+
+/** A Google account linked through this sign-in's io; gives back its line. */
+export type GoogleLink = (io: LinkIo) => Promise<string>;
+
+const noGoogle = (): PluginLoginGoogle => {
+  const missing = async (): Promise<never> => {
+    throw new Error("Google accounts are not available here");
+  };
+  return { accounts: missing, token: missing, link: missing };
+};
 
 export interface LoginsOptions {
   send(message: ServerMessage): void;
@@ -58,6 +74,8 @@ export interface LoginsOptions {
   agent(agent: AgentKind): AgentLogin | null;
   /** The plugin's sign-in, or null when it has none (or isn't loaded). */
   plugin(id: string): PluginLogin | null;
+  /** Links a Google account (D0081); left out, or null: there is no store to link to. */
+  google?(): GoogleLink | null;
   /** Told when a sign-in ended well: the agents' status is asked again, the plugin's view worked out again. */
   done(target: LoginTarget): void;
   timeoutMs?: number;
@@ -154,6 +172,13 @@ export class Logins {
       if (!how) return { error: `${AGENT_TITLES[target.agent]} is not installed here: cleat update installs it again with the app` };
       const r = this.make(target, AGENT_TITLES[target.agent], !how.opensBrowser);
       this.runAgent(r, how);
+      return { login: r.state, started: true };
+    }
+    if ("google" in target) {
+      const link = this.options.google?.() ?? null;
+      if (!link) return { error: "Google accounts can't be linked here" };
+      const r = this.make(target, GOOGLE_TITLE, true);
+      this.runAsked(r, async (io) => link(io), `Linked a ${GOOGLE_TITLE}.`);
       return { login: r.state, started: true };
     }
     const plugin = this.options.plugin(target.plugin);
@@ -320,6 +345,15 @@ export class Logins {
 
   /** A plugin's login() with the runner's context: openUrl, input and log reach the page. */
   private runPlugin(r: Running, id: string, plugin: PluginLogin): void {
+    this.runAsked(
+      r,
+      (io) => plugin.login({ id, options: plugin.options, dataDir: plugin.dataDir, ...io, google: (plugin.google ?? noGoogle)(io) }),
+      `Connected ${plugin.title}.`,
+    );
+  }
+
+  /** Runs `work` with an io whose openUrl, input and log reach the page; its line ends the sign-in. */
+  private runAsked(r: Running, work: (io: LinkIo) => Promise<string>, fallback: string): void {
     const ask = (question: string, options?: PluginInputOptions): Promise<string> => {
       const asked = r.queue.then(
         () =>
@@ -336,10 +370,7 @@ export class Logins {
       r.queue = asked.catch(() => {});
       return asked;
     };
-    const ctx: PluginLoginContext = {
-      id,
-      options: plugin.options,
-      dataDir: plugin.dataDir,
+    const io: LinkIo = {
       signal: r.stop.signal,
       openUrl: async (url) => {
         if (r.state.status !== "running") return;
@@ -360,8 +391,8 @@ export class Logins {
     };
     void (async () => {
       try {
-        const done = await plugin.login(ctx);
-        this.end(r, "done", typeof done === "string" && done.trim() ? done : `Connected ${plugin.title}.`);
+        const done = await work(io);
+        this.end(r, "done", typeof done === "string" && done.trim() ? done : fallback);
       } catch (e) {
         this.end(r, "failed", e instanceof Error ? e.message : String(e));
       }
@@ -369,4 +400,4 @@ export class Logins {
   }
 }
 
-const targetKey = (t: LoginTarget) => ("agent" in t ? `agent:${t.agent}` : `plugin:${t.plugin}`);
+const targetKey = (t: LoginTarget) => ("agent" in t ? `agent:${t.agent}` : "google" in t ? "google" : `plugin:${t.plugin}`);

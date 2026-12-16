@@ -1,6 +1,6 @@
-// The Gmail API, called directly (D0076) with Cleat's OAuth client or the person's own, as Calendar
-// calls its API (D0059, D0078): the inbox's last few minutes, each message whole (format=raw) for
-// mime.ts to read.
+// The Gmail API, called directly (D0076) with an access token from the runner's linked Google accounts
+// (ctx.google, D0081), as Calendar calls its API (D0059): the inbox's last few minutes, each message
+// whole (format=raw) for mime.ts to read.
 import type { Fetch } from "../calendar/google";
 
 export const GMAIL_SCOPE = "https://www.googleapis.com/auth/gmail.readonly";

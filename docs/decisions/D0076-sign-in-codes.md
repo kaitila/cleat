@@ -1,6 +1,6 @@
 # D0076: Codes: sign-in codes and links from several inboxes
 
-Date: 2026-12-10. Status: active; Gmail signs in with Cleat's own OAuth client by D0078. Extends D0057 (plugins), D0059 (Calendar calls Google directly), D0061 (built-in plugins are for anyone) and D0062 (what isn't kept).
+Date: 2026-12-10. Status: active; Gmail signs in with Cleat's own OAuth client by D0078, and through the runner's Google accounts by D0081 (an inbox keeps only its address). Extends D0057 (plugins), D0059 (Calendar calls Google directly), D0061 (built-in plugins are for anyone) and D0062 (what isn't kept).
 
 ## Context
 The owner signs in to services all day with a code or a magic link sent by mail, from more than one inbox. Finding the mail, opening it and copying six digits is the slow part. They asked for those codes and links in Cleat, easier to use, from several inboxes at once.

@@ -15,6 +15,8 @@ import {
   type DeletedResponse,
   type ErrorResponse,
   type EventsResponse,
+  type GoogleAccountsResponse,
+  type GoogleRemoveResponse,
   type HealthResponse,
   type LoginResponse,
   type LoginTarget,
@@ -41,6 +43,7 @@ import { Clipboard, defaultImageRule, type ImageRule, NOT_AN_IMAGE, imagePathOf 
 import { BAD_IMAGES, IMAGE_NAME, imagesFolder, imagesOf, keep, savePasted } from "./images";
 import { DELETING, Manage, fakeOps, sdkOps, type Refused, type TranscriptOps } from "./manage";
 import { agentFor, applySettings, permissionModeFor, type Config } from "./config";
+import { GoogleAccounts, scopeName, type Fetch } from "./google-accounts";
 import { agentLogin, fakeAgentLogin, Logins, type AgentLogin } from "./logins";
 import { Notifications } from "./notifications";
 import { claudePluginAgent, fakePluginAgent, type PluginAgent } from "./plugin-agent";
@@ -109,6 +112,8 @@ interface App {
   shell: ShellState;
   /** The plugins: the tabs in the notch (plugins.ts, D0057). */
   plugins: Plugins;
+  /** The linked Google accounts the plugins use (google-accounts.ts, D0081). */
+  google: GoogleAccounts;
   /** GET /api/agents: each agent's doctor status (agent-status.ts). */
   agentStatus: AgentStatusSource;
   /** The sign-ins the runner runs (logins.ts, D0077). */
@@ -398,13 +403,18 @@ async function startLogin(req: Request, app: App): Promise<Response> {
   const b = await body(req);
   if (!b) return fail(400, "the body must be a JSON object");
   let target: LoginTarget;
-  if (b.agent !== undefined && b.plugin === undefined) {
+  const given = [b.agent, b.plugin, b.google].filter((v) => v !== undefined).length;
+  if (given !== 1) return fail(400, "give agent, plugin or google");
+  if (b.agent !== undefined) {
     if (!AGENTS.includes(b.agent as AgentKind)) return fail(400, `agent must be one of ${AGENTS.join(", ")}`);
     target = { agent: b.agent as AgentKind };
-  } else if (b.plugin !== undefined && b.agent === undefined) {
+  } else if (b.plugin !== undefined) {
     if (typeof b.plugin !== "string" || !app.plugins.has(b.plugin)) return fail(404, "no such plugin");
     target = { plugin: b.plugin };
-  } else return fail(400, "give agent or plugin");
+  } else {
+    if (b.google !== true) return fail(400, "google must be true");
+    target = { google: true };
+  }
   const started = app.logins.start(target);
   if ("error" in started) return fail(409, started.error);
   return json({ login: started.login } satisfies LoginResponse, started.started ? 201 : 200);
@@ -423,6 +433,22 @@ async function loginAction(req: Request, app: App, id: string, action: string): 
     result = app.logins.code(id, b.code);
   } else result = app.logins.cancel(id);
   return "error" in result ? fail(result.status, result.error) : json({ login: result } satisfies LoginResponse);
+}
+
+/** GET /api/accounts/google: the linked accounts (never a token or a secret) and what a link asks for (D0081). */
+async function googleAccounts(app: App): Promise<GoogleAccountsResponse> {
+  await app.google.ready();
+  return { accounts: app.google.list(), scopes: app.google.wanted() };
+}
+
+/** POST /api/accounts/google/remove: revokes the account at Google when it can, and forgets it (D0081). */
+async function removeGoogle(req: Request, app: App): Promise<Response> {
+  const b = await body(req);
+  if (!b) return fail(400, "the body must be a JSON object");
+  if (typeof b.email !== "string" || !b.email.trim() || b.email.length > 320) return fail(400, "email must be an address");
+  const { removed, revoked } = await app.google.remove(b.email);
+  if (!removed) return fail(404, "no such Google account");
+  return json({ accounts: app.google.list(), revoked } satisfies GoogleRemoveResponse);
 }
 
 /** GET /api/welcome, and what POST /api/welcome/done answers after taking the first run's mark away (D0079). */
@@ -444,6 +470,7 @@ async function handle(req: Request, app: App): Promise<Response> {
     if (path === "/api/clipboard") return postClipboard(req, app);
     if (path === "/api/images") return postImage(req, app);
     if (path === "/api/logins") return startLogin(req, app);
+    if (path === "/api/accounts/google/remove") return removeGoogle(req, app);
     if (path === "/api/welcome/done") {
       if (!(await body(req))) return fail(400, "the body must be a JSON object");
       clearFirstRun(app.config.dataDir);
@@ -480,6 +507,7 @@ async function handle(req: Request, app: App): Promise<Response> {
     if (path === "/api/welcome") return json((await welcome(app)) satisfies WelcomeResponse);
     if (path === "/api/sessions") return listSessions(app, url);
     if (path === "/api/plugins") return json({ plugins: app.plugins.list() } satisfies PluginsResponse);
+    if (path === "/api/accounts/google") return json((await googleAccounts(app)) satisfies GoogleAccountsResponse);
     const loginGet = /^\/api\/logins\/([0-9a-f-]{36})$/.exec(path);
     if (loginGet) {
       const login = app.logins.get(loginGet[1]!);
@@ -539,6 +567,7 @@ const SHELL_TOPIC = "shell";
  * `ops` replaces what renames, forks and deletes transcripts (manage.ts): with the fake agent, nothing does.
  * `logins.agent` replaces the agents' login commands (with the fake agent: login-fake.ts, which signs nothing in).
  * `welcomeHome` is where the welcome page's suggested folders are looked for (D0079).
+ * `google.fetcher` is how the Google accounts reach Google (D0081): tests pass a fake token endpoint.
  */
 export function startServer(
   config: Config,
@@ -550,6 +579,7 @@ export function startServer(
   plugins: { agent?: PluginAgent; builtInDir?: string } = {},
   logins: { agent?: (agent: AgentKind) => AgentLogin | null; timeoutMs?: number } = {},
   welcomeHome: string = homedir(),
+  google: { fetcher?: Fetch } = {},
 ): Runner {
   const store = new Store(config.dataDir);
   const send = (message: ServerMessage) => void server.publish(TOPIC, JSON.stringify(message));
@@ -563,21 +593,38 @@ export function startServer(
   });
   sessions.watcher = transcriptSync;
   const manage = new Manage(store, sessions, transcriptSync, ops, send);
-  const pluginSet = new Plugins({
+  // An account linked, removed or imported: the pages hear it, and the plugins that use Google look again.
+  const googleSet: GoogleAccounts = new GoogleAccounts({
+    dataDir: config.dataDir,
+    ...(google.fetcher ? { fetcher: google.fetcher } : {}),
+    wanted: () => pluginSet.googleScopes(),
+    changed: (accounts) => {
+      send({ type: "google_accounts", accounts });
+      pluginSet.refreshGoogle();
+    },
+  });
+  const pluginSet: Plugins = new Plugins({
     builtInDir: plugins.builtInDir ?? BUILT_IN_DIR,
     userDir: config.pluginsDir,
     settings: () => config.plugins,
     dataDir: config.dataDir,
     agent: plugins.agent ?? (config.fakeAgent ? fakePluginAgent() : claudePluginAgent()),
     send,
+    google: googleSet,
   });
   const loginSet = new Logins({
     send,
     agent: logins.agent ?? (config.fakeAgent ? () => fakeAgentLogin() : (agent) => agentLogin(agent, layoutOrNull())),
     plugin: (id) => pluginSet.loginOf(id),
+    google: () => async (io) => {
+      const account = await googleSet.link(io);
+      return `Linked ${account.email}: ${account.scopes.length ? account.scopes.map(scopeName).join(", ") : "no Google access yet"}.`;
+    },
     // Signed in: the agents' lines are asked again, and the plugin's switch line and tab are brought up to date.
     done: (target) => {
       if ("agent" in target) void agentStatus(true);
+      // A Google link: the store's own change has told the pages and the plugins already.
+      else if ("google" in target) return;
       else {
         pluginSet.changed();
         pluginSet.view(target.plugin, true);
@@ -585,7 +632,7 @@ export function startServer(
     },
     ...(logins.timeoutMs !== undefined ? { timeoutMs: logins.timeoutMs } : {}),
   });
-  const app: App = { config, store, sessions, sync: transcriptSync, manage, clipboard: new Clipboard(mounts), notifications, build: buildId(config.buildId), mounts, shell, plugins: pluginSet, agentStatus, logins: loginSet, welcomeHome, port: () => server.port ?? config.port, send, sendShell };
+  const app: App = { config, store, sessions, sync: transcriptSync, manage, clipboard: new Clipboard(mounts), notifications, build: buildId(config.buildId), mounts, shell, plugins: pluginSet, google: googleSet, agentStatus, logins: loginSet, welcomeHome, port: () => server.port ?? config.port, send, sendShell };
   const server = Bun.serve<SocketData>({
     hostname: HOST,
     port: config.port,
@@ -624,7 +671,11 @@ export function startServer(
   });
   const port = server.port ?? config.port;
   transcriptSync.start();
-  const pluginsLoaded = pluginSet.load().catch((e) => console.error("loading the plugins failed", e));
+  // The plugins' old Google grants are imported once they are loaded (D0081).
+  const pluginsLoaded = pluginSet
+    .load()
+    .catch((e) => console.error("loading the plugins failed", e))
+    .then(() => googleSet.ready());
   return {
     port,
     url: `http://${HOST}:${port}`,

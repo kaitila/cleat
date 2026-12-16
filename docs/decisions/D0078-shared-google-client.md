@@ -1,6 +1,6 @@
 # D0078: Calendar and Codes sign in to Google with Cleat's own OAuth client
 
-Date: 2026-12-15. Status: active. Task T-0028. Supersedes D0059's "no shared OAuth client" (its "Why not"), and D0076's own client for Gmail; builds on D0077's Connect dialog.
+Date: 2026-12-15. Status: active; where a grant and its client are kept superseded by D0081 (the runner's Google accounts; `CLEAT_CLIENT` is in `src/runner/google-accounts.ts`). Task T-0028. Supersedes D0059's "no shared OAuth client" (its "Why not"), and D0076's own client for Gmail; builds on D0077's Connect dialog.
 
 ## Context
 Calendar (D0059) and Codes' Gmail inboxes (D0076) signed in with an OAuth client the person made themselves: a Google Cloud project, two APIs to enable, a consent screen, a Desktop client, its ID and secret pasted into Connect. That is ten minutes in a console most people have never opened, and D0077 had just made every other sign-in a click. The owner made a client for Cleat on 2026-12-15 in the Google Cloud project "Cleat": a Desktop app client, user type External, published (not testing, so its refresh tokens don't expire after 7 days), with the Calendar and Gmail APIs on and the scopes `calendar.readonly` and `gmail.readonly`.

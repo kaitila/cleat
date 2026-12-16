@@ -12,6 +12,7 @@ import { MAC } from "./keys.js";
 import { GLOBAL, guide, hotkeysOf } from "./shortcuts.js";
 import { renderGuide, tooltips } from "./shortcuts-sheet.js";
 import { agentLines, fieldKeys, isDraft, keycaps, move, putBody, recordKey, setupLines, usedAgents } from "./settings-model.js";
+import { googleAccounts } from "./settings-accounts.js";
 import { pluginSettings, sideOptions } from "./settings-plugins.js";
 
 const $ = (id) => document.getElementById(id);
@@ -519,6 +520,14 @@ for (const select of document.querySelectorAll("[data-side]")) {
 }
 $("reload-plugins").addEventListener("click", () => void plugins.reload());
 
+// The Google accounts (D0081): linked through the sign-in dialog, removed on their own route.
+const google = googleAccounts(document, $("google-accounts"), {
+  link: $("link-google"),
+  note: $("google-asks"),
+  say: (text, tone) => showStatus(text, tone),
+  onLink: () => void signIn({ google: true }),
+});
+
 // The pages' keys, read-only under the recordable ones: the guide's list less its global part.
 $("page-keys").replaceChildren(renderGuide(document, guide({ mac: MAC, global: false })));
 tooltips(document, document.body);
@@ -553,6 +562,7 @@ function connect() {
       void loadPlatform();
       void loadAgents();
       void plugins.load();
+      void google.load();
     }
     attempt = 0;
   });
@@ -565,6 +575,12 @@ function connect() {
     }
     if (message?.type === "plugins") {
       plugins.set(message.plugins);
+      // What a link asks for follows the plugins that are on.
+      void google.load();
+      return;
+    }
+    if (message?.type === "google_accounts") {
+      google.set(message.accounts);
       return;
     }
     if (message?.type === "login" && message.login) {
@@ -594,6 +610,7 @@ function connect() {
 
 void load();
 void plugins.load();
+void google.load();
 void loadVersion();
 void loadPlatform();
 void loadAgents();

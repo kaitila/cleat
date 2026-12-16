@@ -64,6 +64,7 @@ A plugin of yours, outside the repo, takes the types alone, as `cleat plugin new
 | `icon` | The tab's glyph: `calendar`, `search`, `people`, `mail`, `note`, `star`, `bolt`, `globe`, `chart`, `message`, `phone`, `link` or `list` (the default). |
 | `hotkey` | An Electron accelerator (`"CommandOrControl+Alt+C"`) that opens the dock on the tab. The config's `hotkey` replaces it. |
 | `tools` | The MCP tools `ctx.tool()` and `ctx.ask()` may call, by full name (`mcp__<server>__<tool>`), at most 50. Nothing else runs for the plugin. |
+| `google` | The Google scopes the plugin uses through `ctx.google`, as full URLs (`"https://www.googleapis.com/auth/calendar.readonly"`), at most 20. `ctx.google.token()` gives tokens for these only, and while the plugin is on, linking a Google account asks for them too. See "Google accounts". |
 | `enabled` | Whether it is on before Settings or the config says either way. Default: on for yours, off for the built-in ones. |
 | `refreshMs` | How long a view is shown before opening the tab works it out again. Default 5 minutes, at least 1000. |
 | `keep` | Whether the last view may be written to disk (`view.json`), so the tab shows it at once after a restart. Default `true`. `false` keeps it in memory only, for a view that holds what must not be stored, such as sign-in codes (D0076). |
@@ -71,8 +72,8 @@ A plugin of yours, outside the repo, takes the types alone, as `cleat plugin new
 | `search` | `{ placeholder?, live?, run(query, ctx, how) }`: a find field at the tab's top. `run` gives a view for the query; `how.submitted` says whether the person pressed Enter (D0069). A plugin with a search and no view is asked `run("")` when its tab opens, so a hint (a `note`) shows there; answer it without calling a tool. |
 | `details(key, ctx)` | What a row with `more` opens to, asked for each time one opens. See "Rows that open". |
 | `picture(key, ctx)` | An avatar's picture: the image's bytes for a row's or a person's `avatar.picture`, or `null` for none. See "Avatars". |
-| `login(ctx)` | A sign-in the plugin needs first, such as an OAuth grant for an API it calls directly. **Connect** beside the plugin in Settings runs it in the runner and shows its steps in a dialog ([D0077](decisions/D0077-in-app-sign-ins.md)); `cleat plugin login <id>` runs the same function in a terminal. It gives back one line saying what it did. Its `ctx` has `id`, `options`, `dataDir` and `signal` as a view's does (`signal` ends when the person cancels), plus `openUrl(url)` (the person's browser; http or https), `input(question, { secret?, initial?, choices? })` and `log`. `input` asks the person in the dialog (or the terminal): a line, a hidden line with `secret`, or one of `choices` (`{ value, label? }[]`, answered with its `value`; `initial` names the one offered). Keep what it gets (a refresh token) in `ctx.dataDir`, where `view()` and `search()` find it. |
-| `signedIn(ctx)` | Whether `login()` has been done, so Settings says **Reconnect** rather than **Connect**. Quick and without the network: look for the file `login()` keeps in `ctx.dataDir`. `ctx` has `id`, `options` and `dataDir`. Left out, Settings always says Connect. |
+| `login(ctx)` | A sign-in the plugin needs first, such as an OAuth grant for an API it calls directly. **Connect** beside the plugin in Settings runs it in the runner and shows its steps in a dialog ([D0077](decisions/D0077-in-app-sign-ins.md)); `cleat plugin login <id>` runs the same function in a terminal. It gives back one line saying what it did. Its `ctx` has `id`, `options`, `dataDir` and `signal` as a view's does (`signal` ends when the person cancels), plus `openUrl(url)` (the person's browser; http or https), `input(question, { secret?, initial?, choices? })` and `log`. `input` asks the person in the dialog (or the terminal): a line, a hidden line with `secret`, or one of `choices` (`{ value, label? }[]`, answered with its `value`; `initial` names the one offered). Keep what it gets in `ctx.dataDir`, where `view()` and `search()` find it. A plugin that uses Google keeps no grant of its own: its `ctx.google` also has `link({ scopes?, email? })`, which links an account (or adds scopes to one) in this same dialog, and it keeps which accounts the person picked (see "Google accounts"). |
+| `signedIn(ctx)` | Whether `login()` has been done, so Settings says **Reconnect** rather than **Connect**. Quick and without the network: look for the file `login()` keeps in `ctx.dataDir`. `ctx` has `id`, `options`, `dataDir` and `googleAccounts` (the linked Google accounts, `{ email, scopes, ownClient, linkedAt }[]`). Left out, Settings always says Connect. |
 
 A plugin needs a `view()`, a `search`, or both. One that doesn't load (a syntax error, no default export, a field of the wrong kind) is listed in Settings with the reason and never runs.
 
@@ -212,6 +213,7 @@ At most 200 events are kept, each with 40 fields, 100 people, 10 links and 4000 
 | `ctx.tool(name, args)` | Calls one MCP tool. See below. |
 | `ctx.ask(prompt, schema, options?)` | Asks Claude for an answer of a JSON schema's shape. See below. |
 | `ctx.log(...parts)` | A line in the runner's log, with the plugin's id. |
+| `ctx.google` | The Google accounts linked in Settings → Accounts: `accounts()` and `token(email, scope)`. See "Google accounts". |
 
 There is no `ctx.fetch`: plain `fetch` works, with `{ signal: ctx.signal }`.
 
@@ -234,6 +236,24 @@ const answer = await ctx.ask<{ unread: { from: string; subject: string }[] }>(
 );
 ```
 
+## Google accounts
+A Google account is linked once, in Settings → Accounts → Google, and every plugin that declares `google` scopes uses it ([D0081](decisions/D0081-google-accounts-in-one-place.md)). The runner keeps the sign-in (the OAuth client it was made with and its refresh token, in `<data folder>/google-accounts.json`, readable by you only) and refreshes the access tokens; a plugin never sees a refresh token or a client secret.
+
+- `await ctx.google.accounts()`: the linked accounts, each `{ email, scopes, ownClient, linkedAt }`.
+- `await ctx.google.token(email, scope)`: an access token, good for some minutes, for one of the plugin's `google` scopes. It throws, saying what to do, when the account isn't linked (removed in Settings), hasn't given that scope, or its sign-in was revoked.
+- In `login(ctx)`, `await ctx.google.link({ scopes, email })` links an account through the same dialog (Google's consent page asks for `scopes` and what the plugins that are on use, keeping what was given before), or with `email` adds the scopes to that account (incremental consent). Only on the person's say: ask first.
+
+```ts
+async view(ctx) {
+  const picked = JSON.parse(await Bun.file(`${ctx.dataDir}/accounts.json`).text()).accounts as string[];
+  const token = await ctx.google.token(picked[0]!, "https://www.googleapis.com/auth/calendar.readonly");
+  const res = await fetch("https://www.googleapis.com/calendar/v3/calendars/primary/events", { headers: { authorization: `Bearer ${token}` }, signal: ctx.signal });
+  // ...
+}
+```
+
+Keep which accounts the person picked in `ctx.dataDir`, by address, and leave out the ones `accounts()` no longer lists: removing an account in Settings revokes it at Google and forgets it, and the plugin then stops using it.
+
 ## A search
 ```ts
 // ~/.config/cleat/plugins/wikipedia/plugin.ts: a live search of a public API, no agent at all.
@@ -254,7 +274,7 @@ export default {
 };
 ```
 
-`live: true` searches as you type, 200 ms after the last key: only for a cheap search like this one. Without it a search runs when you press Enter, which is right for one that calls `ctx.tool`. A live search runs again on Enter with `how.submitted` true: a plugin that is cheap by name but slow by description (an agent) can keep the slow way for then and answer a live search with a `note` saying so (D0069). A newer search aborts the one before (its `ctx.signal`); the last answer stays on screen until the next one comes. Esc empties the find field, and the dock forgets every search once it has been away 10 seconds, so a hotkey opens a fresh field. The built-in Calendar plugin (`plugins/calendar/plugin.ts`) is a view that calls an API directly, after a `login` (D0059).
+`live: true` searches as you type, 200 ms after the last key: only for a cheap search like this one. Without it a search runs when you press Enter, which is right for one that calls `ctx.tool`. A live search runs again on Enter with `how.submitted` true: a plugin that is cheap by name but slow by description (an agent) can keep the slow way for then and answer a live search with a `note` saying so (D0069). A newer search aborts the one before (its `ctx.signal`); the last answer stays on screen until the next one comes. Esc empties the find field, and the dock forgets every search once it has been away 10 seconds, so a hotkey opens a fresh field. The built-in Calendar plugin (`plugins/calendar/plugin.ts`) is a view that calls an API directly, with a token from a linked Google account (D0059, D0081).
 
 ## Turning plugins on, hotkeys, options
 In Settings → Plugins each plugin is one row: its name, a line that says whether it is built in or yours and whether it is a tab, its hotkey if it has one, and its switch. Click the name to open the row: it lists the tools the plugin uses and has its hotkey (record it, or Clear for none). From six plugins on, a filter over the list finds one by its name, its id or a tool it uses (D0063). Settings refuses a plugin's hotkey that is one of Cleat's own three or another plugin's; set by hand in the file, Cleat's own win, then the first plugin (built-in ones first, then by id) that asks for the key. Both are saved into the config file, beside the plugin's `options`, which only the file sets:
@@ -285,30 +305,37 @@ There are two, and they are off until turned on. A plugin only you can use is ne
 
 | Plugin | What it shows | Hotkey |
 |---|---|---|
-| `calendar` | Today as a timeline (D0060), read from the Google Calendar API directly (no Claude, a fraction of a second; D0059). An event expands to its participants and their answers, its place, room and organizer, its description, Join call and Open in Calendar; Ask prepares you for the meeting. The one on now is in the accent, past ones are muted, and declined ones are only an outline. An event over midnight is cut to today, with its real times in words. Refreshed every 2 minutes. Needs **Connect** once (below). | CommandOrControl+Alt+C |
+| `calendar` | Today as a timeline (D0060), read from the Google Calendar API directly (no Claude, a fraction of a second; D0059). An event expands to its participants and their answers, its place, room and organizer, its description, Join call and Open in Calendar; Ask prepares you for the meeting. The one on now is in the accent, past ones are muted, and declined ones are only an outline. An event over midnight is cut to today, with its real times in words. Refreshed every 2 minutes. Needs a linked Google account and **Connect** once to pick it (below). | CommandOrControl+Alt+C |
 | `codes` | The sign-in codes and links of the last 15 minutes from every inbox you connect, newest first ([D0076](decisions/D0076-sign-in-codes.md)): Gmail accounts through the Gmail API, other inboxes over IMAP. A click (or Enter, picked with the arrow keys) copies a code; a link opens in your browser, and its Copy button copies it. A code under 2 minutes old is in the accent, one over 10 is muted. Plain rules find the codes: no model reads your mail. Kept in memory only, never on disk. Refreshed every 15 s while you look at it. Needs **Connect** once per inbox (below). | CommandOrControl+Alt+O |
 
-### Calendar: signing in to Google
-In Settings → Plugins, press **Connect** beside Calendar (or run `cleat plugin login calendar` in a terminal) and pick **Sign in with Google**. It opens Google's consent page in your browser, where you pick your account; Google's answer comes back on `127.0.0.1`. The refresh token is kept in `<data folder>/plugins/calendar/google.json`, readable by you only, and the tab shows your events at once.
+### Google accounts: linking once
+Calendar and Codes' Gmail read Google's APIs with the Google accounts linked in **Settings → Accounts → Google** ([D0081](decisions/D0081-google-accounts-in-one-place.md)); the welcome window's plugin step has the same list. **Link a Google account** opens the sign-in dialog and asks how to sign in: **Sign in with Google** (Cleat's own OAuth client, [D0078](decisions/D0078-shared-google-client.md)) or **Use my own Google OAuth client (advanced)**. Google's consent page opens in your browser, where you pick your account; its answer comes back on `127.0.0.1`. One consent covers both plugins: it asks for what the plugins that are on use (`calendar.readonly`, `gmail.readonly`; both when none is on yet) and your address (`openid email`), keeping what the account gave before. The sign-in is kept in `<data folder>/google-accounts.json`, readable by you only.
 
-Cleat signs in with its own Google OAuth client ([D0078](decisions/D0078-shared-google-client.md)). Until Google has verified it, the consent page says **Google hasn't verified this app**: press **Advanced**, then **Go to Cleat**. It only asks to read your calendar (`calendar.readonly`).
+Each account shows what it gives (Calendar, Gmail) and **Remove**, which asks once more on the button, then revokes Cleat's access at Google (when Google can be reached) and forgets the account and its tokens. Calendar and Codes stop using it at once.
+
+Until Google has verified Cleat's client, the consent page says **Google hasn't verified this app**: press **Advanced**, then **Go to Cleat**.
 
 #### Using your own OAuth client
 The advanced way, for a Workspace that blocks unverified apps, or once Cleat's client has reached Google's limit of 100 people. Make a client once, in a couple of minutes:
 
-1. In [Google Cloud Console](https://console.cloud.google.com/), pick or create a project, and under **APIs & Services → Library** enable the **Google Calendar API** (and the **Gmail API** for Codes: one client can do both).
-2. Under **APIs & Services → OAuth consent screen**, set it up: **Internal** if your Google account is a Workspace one (only your organization can use it, no review), otherwise **External** with yourself added as a test user. The scopes it asks are `calendar.readonly` (and `gmail.readonly`).
+1. In [Google Cloud Console](https://console.cloud.google.com/), pick or create a project, and under **APIs & Services → Library** enable the **Google Calendar API** and the **Gmail API** (one client does both).
+2. Under **APIs & Services → OAuth consent screen**, set it up: **Internal** if your Google account is a Workspace one (only your organization can use it, no review), otherwise **External** with yourself added as a test user. The scopes it asks are `calendar.readonly`, `gmail.readonly`, `openid` and `email`.
 3. Under **APIs & Services → Credentials**, **Create credentials → OAuth client ID**, application type **Desktop app**. Keep its client ID and client secret.
-4. Press **Connect** beside Calendar and pick **Use my own Google OAuth client (advanced)**. It asks for the client ID and secret. Or put `clientId` and `clientSecret` in the config's `plugins.calendar.options`: then they are used without asking.
+4. Press **Link a Google account** and pick **Use my own Google OAuth client (advanced)**. It asks for the client ID and secret, and offers an own client linked with before. Or put `clientId` and `clientSecret` in the config's `plugins.calendar.options` (or `plugins.codes.options`): then a link from that plugin's Connect uses them without asking.
 
-A sign-in keeps the client it was made with, so one made with your own client goes on working, and Reconnect offers that client again.
+An account keeps the client it was linked with, so adding a scope to it later uses that client again.
 
-Signed out (no `google.json`, or the sign-in revoked or expired) the tab says to connect it again: **Reconnect** in Settings. By default it shows your primary calendar; `"options": { "calendars": ["primary", "team@group.calendar.google.com"] }` shows several (the ids are in Google Calendar's settings for each calendar).
+**From before:** a sign-in Calendar kept (`plugins/calendar/google.json`) and the Gmail inboxes Codes kept (in `plugins/codes/inboxes.json`) are moved into the linked accounts when the runner starts, each with the client it was made with, merged by address: Calendar then shows that account and Codes keeps its inboxes, without connecting again. Calendar's old file has no address, so the runner asks Google for its primary calendar's id once; offline, it tries again a minute later, and the old file stays until then.
+
+### Calendar: picking accounts
+Press **Connect** beside Calendar in Settings → Plugins (or run `cleat plugin login calendar`): it lists the linked accounts, and you pick one to show (or **Stop showing** one, or **Link another Google account**, which links it right there). An account that hasn't given Calendar access is asked for it only when you say yes, with Google's consent page again for that account. Calendar keeps only the addresses, in `<data folder>/plugins/calendar/accounts.json`, and shows every picked account's events together.
+
+With none picked, or its account removed, the tab says to press Connect. A sign-in that was revoked or expired says to link it again in Settings → Accounts. By default it shows each account's primary calendar; `"options": { "calendars": ["primary", "team@group.calendar.google.com"] }` shows several (the ids are in Google Calendar's settings for each calendar), from each account that can read them; one that can't is a line under the timeline.
 
 ### Codes: connecting inboxes
 Press **Connect** beside Codes in Settings → Plugins (or run `cleat plugin login codes`) once for each inbox. It asks whether to add a Gmail account, another inbox over IMAP, or remove one (a choice), and which inbox to remove. The inboxes are kept in `<data folder>/plugins/codes/inboxes.json`, readable by you only, and the tab shows them all together.
 
-- **Gmail** works like Calendar's sign-in above: **Add a Gmail account** opens Google's account picker (each time, so pick the account to add) with Cleat's OAuth client, and the scope `gmail.readonly`. **Add a Gmail account with your own Google OAuth client (advanced)** uses yours, made as under "Using your own OAuth client" with the **Gmail API** enabled; it offers the own client Calendar or a Gmail account signed in with before, and `clientId` and `clientSecret` in `plugins.codes.options` are used without asking. Google lists `gmail.readonly` as a restricted scope: until Cleat's client has passed Google's review, its consent page shows the unverified-app screen, and with your own client a personal Gmail with an **External** app in testing mode has to sign in again every 7 days (kept **Internal** in a Workspace it needs no review).
+- **Gmail**: **Add a Gmail account** picks one of the linked Google accounts (or links another right there), and asks Google for Gmail access first, on your yes, when the account hasn't given it. Only the address is kept here; the sign-in is the runner's. Google lists `gmail.readonly` as a restricted scope: until Cleat's client has passed Google's review, its consent page shows the unverified-app screen, and with your own client a personal Gmail with an **External** app in testing mode has to sign in again every 7 days (kept **Internal** in a Workspace it needs no review). An inbox whose account was removed in Settings → Accounts is not read: it shows under "Couldn't read" until you link it again or remove the inbox.
 - **IMAP** is for any other inbox that takes an app password: iCloud, Fastmail, Yahoo, your own server. Make an app password in the account's security settings. The command guesses the server from the address (`imap.mail.me.com` for iCloud; TLS on port 993, or `host:port`), tries to sign in, and saves the inbox only if that worked. Outlook.com and Microsoft 365 no longer take app passwords over IMAP, so they can't be added this way yet.
 
 It only reads: IMAP looks at INBOX without marking anything read, and Gmail reads the inbox, never spam or trash. An inbox it can't read gets a line under "Couldn't read" with the reason. `"options": { "minutes": 30 }` looks further back (1 to 1440 minutes).
