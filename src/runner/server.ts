@@ -12,6 +12,7 @@ import {
   type AgentKind,
   type AgentsResponse,
   type ClipboardCapture,
+  type CommandsResponse,
   type DeletedResponse,
   type ErrorResponse,
   type EventsResponse,
@@ -41,9 +42,10 @@ import { fakeStatus, machineStatus, type AgentStatusSource } from "./agent-statu
 import { buildId } from "./build";
 import { loginSession } from "./login-session";
 import { Clipboard, defaultImageRule, type ImageRule, NOT_AN_IMAGE, imagePathOf } from "./clipboard";
+import { Commands } from "./commands";
 import { BAD_IMAGES, IMAGE_NAME, imagesFolder, imagesOf, keep, savePasted } from "./images";
 import { DELETING, Manage, fakeOps, sdkOps, type Refused, type TranscriptOps } from "./manage";
-import { agentFor, applySettings, permissionModeFor, type Config } from "./config";
+import { agentFor, applySettings, DEFAULT_AGENT, permissionModeFor, type Config } from "./config";
 import { GoogleAccounts, scopeName, type Fetch } from "./google-accounts";
 import { agentLogin, fakeAgentLogin, Logins, type AgentLogin } from "./logins";
 import { Notifications } from "./notifications";
@@ -101,6 +103,8 @@ interface App {
   config: Config;
   store: Store;
   sessions: Sessions;
+  /** Each folder's slash commands (commands.ts, D0087). */
+  commands: Commands;
   clipboard: Clipboard;
   notifications: Notifications;
   sync: Sync;
@@ -356,14 +360,54 @@ async function openDetails(req: Request, app: App, id: string): Promise<Response
 }
 
 /**
+ * Whether the browser says the request came from another site's page. A GET without an Origin (an
+ * <img>) passes refusal(); its Sec-Fetch-Site says where it came from.
+ */
+function crossSite(req: Request): boolean {
+  const site = req.headers.get("sec-fetch-site");
+  return site !== null && site !== "same-origin" && site !== "none";
+}
+
+/**
+ * GET /api/commands?workspace=<name>&agent=<agent>, or ?session=<id>: the slash commands of a new
+ * session there, or of that session (commands.ts, D0087).
+ */
+async function listCommands(req: Request, app: App, url: URL): Promise<Response> {
+  // The first ask for a folder starts the agent there: not for another site's <img> to do.
+  if (crossSite(req)) return fail(403, "commands are for the runner's own pages");
+  const id = url.searchParams.get("session");
+  const name = url.searchParams.get("workspace");
+  const asked = url.searchParams.get("agent");
+  if ((id === null) === (name === null)) return fail(400, "give workspace or session");
+  let agent: AgentKind;
+  let cwd: string;
+  if (id !== null) {
+    const session = app.store.get(id);
+    if (!session) return fail(404, "no such session");
+    agent = session.agent ?? DEFAULT_AGENT;
+    cwd = session.cwd;
+  } else {
+    const workspace = app.config.workspaces.find((w) => w.name === name);
+    if (!workspace) return fail(400, `unknown workspace "${name}"`);
+    if (asked !== null && !AGENTS.includes(asked as AgentKind)) return fail(400, `agent must be one of ${AGENTS.join(", ")}`);
+    agent = (asked as AgentKind | null) ?? agentFor(app.config, workspace.name);
+    cwd = workspace.path;
+  }
+  if (!existsSync(cwd)) return fail(400, `the folder is missing: ${cwd}`);
+  try {
+    return json({ commands: await app.commands.get(agent, cwd) } satisfies CommandsResponse);
+  } catch (e) {
+    return fail(502, e instanceof Error ? e.message : String(e));
+  }
+}
+
+/**
  * GET /api/plugins/:id/picture?key=: an avatar's picture (D0068), from the runner's memory or the plugin's
  * picture(). Never stored by the browser, and never run as anything but an image.
  */
 async function getPicture(req: Request, app: App, id: string, key: string | null): Promise<Response> {
-  // An <img> on another site sends no Origin, so refusal() lets it by: the browser's Sec-Fetch-Site says
-  // where it came from. An image is the one answer another site can load and measure.
-  const site = req.headers.get("sec-fetch-site");
-  if (site !== null && site !== "same-origin" && site !== "none") return fail(403, "pictures are for the runner's own pages");
+  // An image is the one answer another site can load and measure.
+  if (crossSite(req)) return fail(403, "pictures are for the runner's own pages");
   if (!app.plugins.has(id)) return fail(404, "no such plugin");
   if (!key || key.length > MAX_KEY) return fail(400, `key must be a string of 1 to ${MAX_KEY} characters`);
   try {
@@ -509,6 +553,7 @@ async function handle(req: Request, app: App): Promise<Response> {
     if (path === "/api/agents") return json((await app.agentStatus()) satisfies AgentsResponse);
     if (path === "/api/welcome") return json((await welcome(app)) satisfies WelcomeResponse);
     if (path === "/api/sessions") return listSessions(app, url);
+    if (path === "/api/commands") return listCommands(req, app, url);
     if (path === "/api/plugins") return json({ plugins: app.plugins.list() } satisfies PluginsResponse);
     if (path === "/api/accounts/google") return json((await googleAccounts(app)) satisfies GoogleAccountsResponse);
     const loginGet = /^\/api\/logins\/([0-9a-f-]{36})$/.exec(path);
@@ -591,7 +636,8 @@ export function startServer(
   const sendShell = (message: ServerMessage) => void server.publish(SHELL_TOPIC, JSON.stringify(message));
   const shell = new ShellState(layoutOrNull(), VERSION);
   const notifications = new Notifications((notification) => send({ type: "notification", notification }));
-  const sessions = new Sessions(store, driver, send, notifications, (workspace) => permissionModeFor(config, workspace));
+  const commands = new Commands(driver);
+  const sessions = new Sessions(store, commands.watched(), send, notifications, (workspace) => permissionModeFor(config, workspace));
   const transcriptSync = new Sync(store, sessions, send, config.workspaces, config.dataDir, {
     ...(config.fakeAgent ? { transcripts: noTranscripts(), codex: noThreads() } : {}),
     ...sync,
@@ -637,7 +683,7 @@ export function startServer(
     },
     ...(logins.timeoutMs !== undefined ? { timeoutMs: logins.timeoutMs } : {}),
   });
-  const app: App = { config, store, sessions, sync: transcriptSync, manage, clipboard: new Clipboard(mounts), notifications, build: buildId(config.buildId), loginSession: config.loginSession ?? loginSession(), mounts, shell, plugins: pluginSet, google: googleSet, agentStatus, logins: loginSet, welcomeHome, port: () => server.port ?? config.port, send, sendShell };
+  const app: App = { config, store, sessions, commands, sync:transcriptSync, manage, clipboard: new Clipboard(mounts), notifications, build: buildId(config.buildId), loginSession: config.loginSession ?? loginSession(), mounts, shell, plugins: pluginSet, google: googleSet, agentStatus, logins: loginSet, welcomeHome, port: () => server.port ?? config.port, send, sendShell };
   const server = Bun.serve<SocketData>({
     hostname: HOST,
     port: config.port,
@@ -688,6 +734,7 @@ export function startServer(
     pluginsLoaded,
     async stop() {
       loginSet.stop();
+      commands.stop();
       pluginSet.stop();
       await transcriptSync.stop();
       await sessions.stop();

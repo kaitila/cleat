@@ -1,7 +1,7 @@
 // The agent driver: what runs one turn of a session. Three implementations: Claude Code through the
 // Agent SDK (agent-claude.ts), OpenAI Codex through the Codex SDK (agent-codex.ts), and a scripted
 // fake for tests and CI (agent-fake.ts). docs/agents.md says what each supports.
-import type { AgentKind, ApprovalDecision, PermissionMode, QuestionAnswers, SessionEvent } from "../shared/protocol";
+import type { AgentKind, ApprovalDecision, PermissionMode, QuestionAnswers, SessionEvent, SlashCommand } from "../shared/protocol";
 import type { Config } from "./config";
 import { claudeDriver } from "./agent-claude";
 import { codexDriver } from "./agent-codex";
@@ -47,6 +47,20 @@ export interface TurnInput {
    * and when the runner stops.
    */
   approve(ask: ApprovalAsk, signal?: AbortSignal): Promise<ApprovalDecision>;
+  /**
+   * Given the folder's slash commands whenever the turn's agent reports them: at its start, and when
+   * they change while it runs. The whole list each time. Set by commands.ts, which keeps them.
+   */
+  commands?(list: SlashCommand[]): void;
+}
+
+/** Whose slash commands are asked for (AgentDriver.commands). */
+export interface CommandsInput {
+  agent: AgentKind;
+  /** The workspace folder. */
+  cwd: string;
+  /** Aborted when the answer is no longer waited for. */
+  signal: AbortSignal;
 }
 
 export type AgentOutput =
@@ -64,11 +78,16 @@ export interface AgentDriver {
    * returns. A driver that throws, or returns without either, is recorded as an error.
    */
   run(input: TurnInput): AsyncIterable<AgentOutput>;
+  /** The slash commands a session in the folder would have, asked without starting a turn. Without it the agent has none. */
+  commands?(input: CommandsInput): Promise<SlashCommand[]>;
 }
 
 /** One driver per agent, as one: each turn goes to the driver of its session's agent. */
 export function byAgent(drivers: Record<AgentKind, AgentDriver>): AgentDriver {
-  return { run: (input) => drivers[input.agent].run(input) };
+  return {
+    run: (input) => drivers[input.agent].run(input),
+    commands: async (input) => (await drivers[input.agent].commands?.(input)) ?? [],
+  };
 }
 
 /** The fake agent stands in for both agents (CLEAT_FAKE_AGENT=1). */

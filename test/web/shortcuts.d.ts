@@ -7,7 +7,7 @@ declare module "*/web/shortcuts.js" {
   export function defaultHotkeys(mac?: boolean): Hotkeys;
   export const GLOBAL: { key: keyof Hotkeys; name: string; what: string; short: string }[];
   export const PAGE_KEYS: { id: string; title: string; rows: Row[] }[];
-  export const HINTS: Record<string, [string, string][]>;
+  export const HINTS: Record<string, [string, string, "all"?][]>;
   export function comboCaps(combo: string[], mac?: boolean): string[];
   export function capsText(caps: string[], mac?: boolean): string;
   export function pageRow(id: string): Row | undefined;

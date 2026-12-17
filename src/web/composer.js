@@ -324,6 +324,16 @@ export function composer(box, { changed = () => {}, upload }) {
     isEmpty() {
       return !box.querySelector(".chip") && box.textContent.trim() === "";
     },
+    /** What is typed, or null while the box holds a chip too. */
+    text() {
+      return box.querySelector(".chip") ? null : serializeParts(parts()).prompt;
+    },
+    /** Puts `text` in place of all it holds, as typing would (undo takes it back), the caret after it. */
+    fill(text) {
+      box.focus();
+      doc.getSelection().selectAllChildren(box);
+      doc.execCommand("insertText", false, text);
+    },
     focus() {
       box.focus();
       const range = caretRange();
