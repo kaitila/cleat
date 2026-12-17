@@ -55,6 +55,10 @@ body { display: flex; justify-content: center; align-items: flex-start; }
 .island:is([data-state="peek"], [data-state="open"]) > .surface {
   transition: --island-h var(--dur-bouncy) var(--ease-bouncy), --island-w var(--dur-bouncy) var(--ease-bouncy) var(--lag), opacity var(--motion) var(--ease);
 }
+/* The first run (D0085): each step's shape on the same spring, larger or smaller, and no fade. */
+.island[data-state="first"], .island[data-state="first"] > .surface {
+  transition: --island-h var(--dur-bouncy) var(--ease-bouncy), --island-w var(--dur-bouncy) var(--ease-bouncy) var(--lag), opacity var(--motion) var(--ease);
+}
 /* Growing into the chat (D0042): the same drop, larger, on the soft spring, which hardly overshoots:
    a panel that size wobbling reads as a toy. Down first, then out a moment later. */
 .island[data-state="chat"], .island[data-state="chat"] > .surface {
@@ -134,6 +138,7 @@ body { display: flex; justify-content: center; align-items: flex-start; }
 @media (prefers-reduced-motion: reduce) {
   .layer { animation: layer-fade var(--dur-fade) var(--ease-gentle) !important; }
   .layer.leaving { animation: none !important; }
+  .first.layer { animation: none !important; }
 }
 /* The dock's own chrome is not text to select: a drag that starts on it selects nothing. The stream is. */
 .pill, .peek, .panel-head, .sessions-list { user-select: none; }
@@ -501,3 +506,80 @@ button.plugin-row:is(:hover, :active) { background: var(--hover); transform: non
 .event-person[data-avatar] { gap: var(--space-2); }
 .event-person-text { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: var(--leading-tight); }
 .event-person-text > .event-answer { overflow-wrap: anywhere; }
+
+/* ---------- the first run (D0085, dock-first.js) ----------
+   One step in the island at a time, each laid out at its own width (--first-w) and hung from the top
+   centre; the island springs to its measured height. The step comes into focus once the shape is most
+   of the way there; the one before it leaves at once. */
+.first { user-select: none; }
+.first-step {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  translate: -50% 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  width: var(--first-w);
+  max-height: var(--first-h);
+  padding: calc(var(--first-band) + var(--space-2)) var(--space-5) var(--space-5);
+  outline: none;
+  transform-origin: 50% 0;
+  animation: layer-pop var(--dur-gentle) var(--ease-gentle) calc(var(--lag) * 4) backwards, layer-fade var(--dur-gentle) var(--ease-gentle) calc(var(--lag) * 4) backwards;
+}
+.first-step.leaving { animation: layer-out var(--dur-out) var(--ease) forwards; pointer-events: none; }
+.first-name { display: flex; align-items: center; gap: var(--space-2); font-size: var(--text-l); }
+.first-name .mark { width: var(--text-xl); height: var(--text-xl); }
+.first-line { font-size: var(--text-xl); font-weight: var(--regular); line-height: var(--leading-tight); letter-spacing: var(--track-l); text-wrap: balance; }
+/* Where the person is: four tiny dots beside the camera (in the middle without a notch), the current one a short pill. */
+.first-dots {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  left: 50%;
+  translate: -50% 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  height: var(--first-band);
+}
+.island[data-notch] .first-dots { left: calc(50% + var(--notch-w) / 2 + var(--space-4)); translate: none; }
+.first-dot { width: var(--space-1); height: var(--space-1); border-radius: var(--radius-pill); background: var(--line-strong); transition: width var(--dur-bouncy) var(--ease-bouncy), background-color var(--dur-gentle) var(--ease); }
+.first-dot[data-past] { background: var(--text); }
+.first-dot[data-current] { width: var(--space-4); background: var(--text); }
+.first-rows { min-height: 0; margin: 0; padding: 0; list-style: none; border-block: var(--hairline) solid var(--line); }
+.first-rows > li + li { border-top: var(--hairline) solid var(--line); }
+.first-rows:empty { display: none; }
+/* A row: a name and its one line, and at its end a button, a breathing dot while it waits, or a check.
+   What a sign-in asks opens under it, in the row. */
+.first-row { padding: var(--space-3) 0; }
+.first-head { display: flex; align-items: center; gap: var(--space-3); min-height: var(--control); }
+.first-text { flex: 1; min-width: 0; }
+.first-text > * { display: block; overflow-wrap: anywhere; }
+.first-row-line { color: var(--muted); }
+.first-row-line:empty { display: none; }
+.first-row[data-tone="bad"] .first-row-line, .first-error { color: var(--danger); }
+.first-check { flex: none; width: var(--control-s); height: var(--control-s); fill: none; stroke: var(--running); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; animation: layer-fade var(--dur-gentle) var(--ease-gentle) backwards; }
+.first-slot:not(:empty) { display: grid; gap: var(--space-2); }
+.first-slot:has(> :not([hidden])) { padding-top: var(--space-2); }
+.inline-question { display: grid; gap: var(--space-2); }
+.inline-line { display: flex; align-items: center; gap: var(--space-2); }
+.inline-line > .input { flex: 1; min-width: 0; }
+.inline-line > button { flex: none; height: var(--control); padding: 0 var(--space-3); }
+.inline-choices { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.inline-choices > button { height: var(--control); padding: 0 var(--space-3); }
+.inline-link { justify-self: start; }
+.inline-error { color: var(--danger); }
+/* The lists scroll when a step would be taller than the island may be. */
+.first-folders, .first-accounts { overflow-x: hidden; overflow-y: auto; }
+.first-folder { display: flex; align-items: center; gap: var(--space-3); min-height: calc(var(--control) + var(--space-2)); cursor: pointer; }
+.first-folder-path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.first-foot { flex: none; display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.first-foot:not(:has(> :not([hidden]))) { display: none; }
+/* Skip and Later: their words start where the step's do. */
+.first-foot > .quiet { margin-left: calc(var(--space-3) * -1); }
+.first-foot > :last-child { flex: none; margin-left: auto; }
+.first-add { flex: 1; min-width: 0; }
+.first-keys { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.first-caps { display: inline-flex; align-items: center; gap: var(--space-1); }
+.first-caps kbd { min-width: var(--control); height: var(--control); padding: 0 var(--space-2); border-radius: var(--radius-s); color: var(--text); font-size: var(--text-m); }

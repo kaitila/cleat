@@ -236,7 +236,7 @@ function renderAgents() {
   });
 }
 
-// Accounts → the plugins' own sign-ins (Gamma's, say): Connect opens the sign-in dialog.
+// Accounts → the plugins' own sign-ins: Connect opens the sign-in dialog.
 const renderPluginAccounts = pluginAccounts($("plugin-accounts"), accountTemplate, (id) => void signIn({ plugin: id }));
 
 // ---------- sign-ins (D0077) ----------

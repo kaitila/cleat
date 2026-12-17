@@ -253,7 +253,7 @@ describe("setup", () => {
     const first = await run({ yes: true }, DEFAULTS, { f, interactive: false });
     expect(first.code).toBe(0);
     expect(existsSync(mark)).toBe(true);
-    expect(first.text).toContain("The Cleat window that opened walks you through the rest");
+    expect(first.text).toContain("Cleat opened at the top of your screen and walks you through the rest");
     // --yes again over that config (the install line run again): the mark is left as it is.
     rmSync(mark);
     const again = await run({ yes: true }, DEFAULTS, { f, interactive: false });
@@ -418,7 +418,7 @@ describe("setup", () => {
     const r = await run({ yes: true }, DEFAULTS, { probes: probes({ "claude auth status": '{ "loggedIn": false }' }), interactive: false });
     expect(r.code).toBe(0);
     expect(r.text).toContain("✗ Claude Code login  not logged in");
-    expect(r.text).toContain("sessions fail until you log in: press Log in in the app's welcome window, or run cleat login");
+    expect(r.text).toContain("sessions fail until you log in: press Sign in in the notch at the top of your screen, or run cleat login");
   });
 
   test("not logged in, on a terminal: it asks, and a yes runs the agent's login, then checks again", async () => {

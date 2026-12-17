@@ -593,7 +593,8 @@ async function handle(req: Request, app: App): Promise<Response> {
     if (path === "/prompt") return page("prompt.html");
     if (path === "/dock") return page("dock.html");
     if (path === "/settings") return page("settings.html");
-    if (path === "/welcome") return page("welcome.html");
+    // The first run in a browser: the dock's page, which opens into it there (D0085).
+    if (path === "/welcome") return page("dock.html");
     if (path.startsWith("/assets/")) {
       const rel = normalize(path.slice("/assets/".length));
       if (rel.startsWith("..") || rel.startsWith("/")) return fail(404, "not found");
@@ -614,7 +615,7 @@ const SHELL_TOPIC = "shell";
  * CI has no /mnt/c and no transcripts). With the fake agent there are no transcripts to read, Claude Code's or Codex's.
  * `ops` replaces what renames, forks and deletes transcripts (manage.ts): with the fake agent, nothing does.
  * `logins.agent` replaces the agents' login commands (with the fake agent: login-fake.ts, which signs nothing in).
- * `welcomeHome` is where the welcome page's suggested folders are looked for (D0079).
+ * `welcomeHome` is where the first run's suggested folders are looked for (D0079).
  * `google.fetcher` is how the Google accounts reach Google (D0081): tests pass a fake token endpoint.
  */
 export function startServer(

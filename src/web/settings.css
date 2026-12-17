@@ -232,35 +232,6 @@
 .page-keys .guide-section { break-inside: avoid; margin-bottom: var(--space-4); }
 .page-keys .guide-section:last-child { margin-bottom: 0; }
 
-/* ---------- a switch: a checkbox drawn as a track and a knob ---------- */
-.switch {
-  appearance: none;
-  flex: none;
-  position: relative;
-  width: calc(var(--control-s) * 1.8);
-  height: var(--control-s);
-  margin: 0;
-  border: var(--hairline) solid var(--line-strong);
-  border-radius: var(--radius-pill);
-  background: var(--selected);
-  cursor: pointer;
-  transition: background-color var(--motion) var(--ease), border-color var(--motion) var(--ease);
-}
-.switch::after {
-  content: "";
-  position: absolute;
-  top: calc(var(--space-1) / 2);
-  left: calc(var(--space-1) / 2);
-  width: calc(var(--control-s) - var(--space-1) - var(--hairline) * 2);
-  height: calc(var(--control-s) - var(--space-1) - var(--hairline) * 2);
-  border-radius: 50%;
-  background: var(--muted);
-  border: var(--hairline) solid var(--line-strong);
-  transition: transform var(--dur-press) var(--ease-bouncy);
-}
-.switch:checked { background: var(--accent); border-color: var(--accent); }
-.switch:checked::after { transform: translateX(calc(var(--control-s) * 0.8)); border-color: var(--accent); background: var(--accent-text); }
-.switch:disabled { opacity: 0.5; cursor: default; }
 label.setting { cursor: pointer; }
 
 /* ---------- setup: one line per part, its state on the right with a dot, and what to do under its name ---------- */

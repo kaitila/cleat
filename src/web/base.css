@@ -104,7 +104,7 @@
   --text-s: 12px;
   --text-m: 13px;
   --text-l: 16px;
-  /* A page's own title (Settings, the welcome window, D0082): the landing page's line size. */
+  /* A page's own title (Settings, D0082) and the one line of a first-run step (D0085): the landing page's line size. */
   --text-xl: 24px;
   --leading: 1.5;
   --leading-tight: 1.3;
@@ -201,6 +201,10 @@
   --notch-w: 0px;
   --notch-h: 0px;
   --wing: 0px;
+  /* The first run (D0085): the step's width, as dock-first.js sets it, and the band at the island's top its dots sit in. */
+  --first-w: 100%;
+  --first-h: 100%; /* the most a step takes (dock-first.js): then its list scrolls */
+  --first-band: 32px;
   /* A timeline (D0060): how tall an hour is and how wide the hours' labels are. The rest timeline.js
      sets: how many hours are drawn, and an event's top and length in hours, its column and how many. */
   --hour: 48px;
@@ -738,6 +742,36 @@ button:disabled, .button[aria-disabled="true"] { opacity: 0.5; cursor: default; 
 .dot[data-status="error"] { background: var(--danger); box-shadow: 0 0 var(--space-2) var(--edge) var(--glow-danger); }
 /* A breath: the dot draws in and dims, then back. */
 @keyframes breathe { to { transform: scale(0.65); opacity: var(--island-quiet); } }
+
+/* ---------- a switch: a checkbox drawn as a track and a knob ---------- */
+.switch {
+  appearance: none;
+  flex: none;
+  position: relative;
+  width: calc(var(--control-s) * 1.8);
+  height: var(--control-s);
+  margin: 0;
+  border: var(--hairline) solid var(--line-strong);
+  border-radius: var(--radius-pill);
+  background: var(--selected);
+  cursor: pointer;
+  transition: background-color var(--motion) var(--ease), border-color var(--motion) var(--ease);
+}
+.switch::after {
+  content: "";
+  position: absolute;
+  top: calc(var(--space-1) / 2);
+  left: calc(var(--space-1) / 2);
+  width: calc(var(--control-s) - var(--space-1) - var(--hairline) * 2);
+  height: calc(var(--control-s) - var(--space-1) - var(--hairline) * 2);
+  border-radius: 50%;
+  background: var(--muted);
+  border: var(--hairline) solid var(--line-strong);
+  transition: transform var(--dur-press) var(--ease-bouncy);
+}
+.switch:checked { background: var(--accent); border-color: var(--accent); }
+.switch:checked::after { transform: translateX(calc(var(--control-s) * 0.8)); border-color: var(--accent); background: var(--accent-text); }
+.switch:disabled { opacity: 0.5; cursor: default; }
 
 /* ---------- keyboard hint ---------- */
 kbd {

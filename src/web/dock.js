@@ -1,6 +1,6 @@
 // The dock: a pill that says what the sessions are doing, a peek when one finishes or needs the
 // person, and, on hover, an open view where a session is read, approved and continued.
-// The contract with the shell is docs/protocol.md, "Dock": the page picks one of four states (the fourth, chat, is the chat view grown out of the notch: D0042) and
+// The contract with the shell is docs/protocol.md, "Dock": the page picks one of five states (chat is the chat view grown out of the notch: D0042; first is the first run: D0085, dock-first.js) and
 // tells the shell through window.cleatDock.setState, which is absent in a normal browser.
 // The shell's window never changes size: the page draws the island inside it and animates it alone.
 // Text from the model, from tools and from the person is untrusted: it reaches the page only as
@@ -75,6 +75,7 @@ import {
   sideTab,
   stepSession,
 } from "./dock-state.js";
+import { firstRun } from "./dock-first.js";
 import { pluginDeck, POLL_MS, SESSIONS } from "./dock-plugins.js";
 import { toolIcon } from "./tool-icons.js";
 import { workingIndicator } from "./working.js";
@@ -122,6 +123,7 @@ const els = {
   expand: $("expand"),
   chat: $("chat"),
   chatFrame: $("chat-frame"),
+  first: $("first"),
 };
 
 /** The box's pictures and its queue (reply-box.js, D0066). */
@@ -352,7 +354,7 @@ function storage() {
 
 // ---------- the states ----------
 
-/** What the island shows: "idle", "peek" or "open". */
+/** What the island shows: "idle", "peek", "open", "chat" or "first". */
 let state = "idle";
 /** What the shell was last told. Null before the first call. */
 let told = null;
@@ -364,21 +366,24 @@ const wings = (s = state) => showsWings(s, NOTCH, els.pill.dataset.tone === "non
 
 /**
  * Tells the shell the state, at once, growing or shrinking: its window never changes, it only needs
- * to know where the island is for the mouse, the wings beside the notch included (D0064).
+ * to know where the island is for the mouse, the wings beside the notch included (D0064). In the
+ * first run (D0085) the step's size goes with it: it may stay a while, and covers no more than it draws.
  */
 function tellShell(next) {
   const wide = wings(next);
-  const key = `${next}:${wide}`;
+  const size = next === "first" ? { ...drawn } : undefined;
+  const key = `${next}:${wide}:${size ? `${size.width}x${size.height}` : ""}`;
   if (told === key) return;
   told = key;
   try {
-    window.cleatDock?.setState(next, wide);
+    if (size) window.cleatDock?.setState(next, wide, size);
+    else window.cleatDock?.setState(next, wide);
   } catch {
     // No bridge worth the name: the page works the same without it.
   }
 }
 
-const LAYERS = { idle: els.pill, peek: els.peek, open: els.panel, chat: els.chat };
+const LAYERS = { idle: els.pill, peek: els.peek, open: els.panel, chat: els.chat, first: els.first };
 
 /**
  * Whether a layer is off. The chat is never taken out of the layout, only out of sight and reach
@@ -416,7 +421,7 @@ function show(el, on) {
  * no box changes size, here or in the shell.
  */
 function resize() {
-  const size = islandSize(state, { pill: els.pill.offsetWidth, panel: els.panel.offsetHeight, quiet: els.pill.dataset.tone === "none" }, NOTCH, CHAT);
+  const size = islandSize(state, { pill: els.pill.offsetWidth, panel: els.panel.offsetHeight, quiet: els.pill.dataset.tone === "none", ...(state === "first" ? { first: first.size() } : {}) }, NOTCH, CHAT);
   if (size.width === drawn.width && size.height === drawn.height) return;
   drawn = size;
   // Both the island and its surface: the size is not inherited, so each springs to it (dock.css).
@@ -424,6 +429,7 @@ function resize() {
     el.style.setProperty("--island-w", `${size.width}px`);
     el.style.setProperty("--island-h", `${size.height}px`);
   }
+  if (state === "first") tellShell(state);
 }
 
 /** Plays an element's animations again from their start: a peek that follows another pops in anew. */
@@ -474,7 +480,8 @@ function go(next) {
   if (next !== "open") deck.closed();
   // Back on the open dock (from the chat, say): the tab shown is looked at again, and kept fresh.
   else if (before !== "open") deck.opened();
-  tellShell(next);
+  // The first run says its size too: once it is measured (resize).
+  if (next !== "first") tellShell(next);
   els.island.dataset.state = next;
   clearTimeout(fromTimer);
   delete els.island.dataset.from;
@@ -496,9 +503,11 @@ function go(next) {
     };
     els.island.addEventListener("transitionend", onEnd);
     fromTimer = setTimeout(arrived, 3 * (ms("--dur-soft") + 2 * ms("--lag")) + 200);
-  } else cap(next === "open" || next === "chat" ? SIZES[next] : null);
+  } else cap(next === "open" || next === "chat" || next === "first" ? SIZES[next] : null);
   for (const [name, el] of Object.entries(LAYERS)) show(el, name === next);
   resize();
+  // Back on a step of the size the island already has: nothing to spring, but the shell is told all the same.
+  if (next === "first") tellShell(next);
 }
 
 // The pill is as wide as its text and the panel as tall as its content: when either changes
@@ -576,8 +585,8 @@ function checkPeek() {
 
 function onNotification(notification) {
   const peek = asPeek(notification);
-  // Open, the list shows it; grown into the chat, its sidebar.
-  if (!peek || state === "open" || state === "chat") return;
+  // Open, the list shows it; grown into the chat, its sidebar. The first run is not talked over.
+  if (!peek || state === "open" || state === "chat" || state === "first") return;
   queue = enqueue(queue, peek);
   if (!peeking) showPeek();
 }
@@ -1474,6 +1483,8 @@ function track(e) {
  * The tab is shown after the opening, which starts on Sessions, as a plugin's hotkey does.
  */
 function openFromSide() {
+  // The first run was tucked away unfinished: the notch opens on it again.
+  if (first.due) return showFirst();
   const tab = sideTab(sides, side, { peeking: state === "peek", has: deck.has });
   open();
   if (tab) deck.show(tab, true);
@@ -1613,6 +1624,12 @@ window.addEventListener("blur", () => {
   focusGoneSoon();
 });
 document.addEventListener("keydown", (e) => {
+  // The first run goes back into the notch and waits there.
+  if (e.key === "Escape" && !e.isComposing && state === "first") {
+    e.preventDefault();
+    hideFirst();
+    return;
+  }
   if (e.key === "Escape" && !e.isComposing && state === "chat") {
     e.preventDefault();
     stepDown();
@@ -1679,6 +1696,41 @@ function showStarted(session) {
   } else if (state === "chat") {
     embed()?.show(session.id);
   }
+}
+
+// ---------- the first run (D0085) ----------
+
+/**
+ * The first run in the island (dock-first.js). The shell says when the page may ask for it (onFirstRun);
+ * in a browser it is the page at /welcome.
+ */
+const first = firstRun(document, els.first, {
+  mac: MAC,
+  show: () => showFirst(),
+  hide: () => hideFirst(),
+  resized: () => state === "first" && resize(),
+  shown: () => state === "first",
+  pick: typeof window.cleatDock?.pickFolder === "function" ? () => window.cleatDock.pickFolder() : null,
+});
+
+/** Grows the island into the first run, on the step it was left on. It stays until it is done, or put away (Esc, the pop-up). */
+function showFirst() {
+  clearTimeout(openTimer);
+  clearTimeout(closeTimer);
+  clearTimeout(peekTimer);
+  peeking = null;
+  queue = [];
+  if (state !== "first") go("first");
+  first.resume();
+}
+
+/** Gathers it back into the notch. Under the pointer, the notch stays closed until the pointer has left. */
+function hideFirst() {
+  if (state !== "first") return;
+  dismissed = inside;
+  inside = false;
+  if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+  go("idle");
 }
 
 // ---------- the chat: the island grown large (D0042) ----------
@@ -1760,7 +1812,8 @@ window.addEventListener("click", (e) => {
   const control = target?.closest("button, a, input, select, textarea, label, summary, .menu, [contenteditable]") != null;
   const head = target?.closest(".panel-head") != null;
   const action = clickAction(state, { y: e.clientY - els.island.getBoundingClientRect().top, head, control }, NOTCH);
-  if (action === "chat") goChat(state === "peek" ? peeking?.sessionId ?? null : null);
+  if (action === "chat" && first.due) showFirst();
+  else if (action === "chat") goChat(state === "peek" ? peeking?.sessionId ?? null : null);
   else if (action === "down") stepDown();
 });
 els.expand.addEventListener("click", () => goChat(selected));
@@ -1790,10 +1843,18 @@ try {
 try {
   window.cleatDock?.onAway?.(() => {
     clearTimeout(openTimer);
-    close();
+    if (state === "first") first.away();
+    else close();
   });
 } catch {
   // An older bridge: the dock closes as it did, when the pointer leaves it.
+}
+
+// The page is loaded and the shell lets it open into the first run, when that is due (D0085).
+try {
+  window.cleatDock?.onFirstRun?.(() => void first.start());
+} catch {
+  // An older bridge: its shell still has the welcome window.
 }
 
 // A plugin's hotkey (D0057): the shell hands the dock the plugin's id.
@@ -1811,6 +1872,7 @@ let attempt = 0;
 let build = null;
 
 function onMessage(message) {
+  if (message) first.onMessage(message);
   switch (message?.type) {
     case "hello": {
       // The chat in the island is its own page: it sees the same hello and reloads itself.
@@ -1976,6 +2038,8 @@ renderTips();
 go("idle");
 connect();
 void loadKeys();
+// In a browser: the address cleat setup gives where there is no shell (D0085).
+if (location.pathname === "/welcome") void first.start(true);
 // The chat's page, loaded once and kept (D0042): soon after the dock's own, so it does not hold up the pill.
 setTimeout(() => {
   els.chatFrame.src = "/?embed=dock";

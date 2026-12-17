@@ -221,7 +221,7 @@ describe("the install script (D0047)", () => {
     expect(script).toContain("if ! command -v bun >/dev/null 2>&1; then");
     expect(script).toContain("curl -fsSL https://bun.sh/install | bash");
     expect(script).toContain("bun install -g github:kaitila/cleat");
-    // Setup asks nothing on the terminal: the welcome window does.
+    // Setup asks nothing on the terminal: the first run in the app does.
     expect([...script.matchAll(/^\s*cleat setup.*$/gm)].map((m) => m[0].trim())).toEqual(["cleat setup --yes"]);
     // Nothing else is fetched or run: the one other URL in it is the line's own, in a comment.
     const urls = [...script.matchAll(/https?:\/\/[^\s"')]+/g)].map((m) => m[0]);

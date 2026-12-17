@@ -13,7 +13,7 @@ import { app, BrowserWindow, clipboard, ClipboardItem, desktopCapturer, dialog, 
 import { dropOldLoginItem } from "./legacy";
 import { parseArgs } from "./args";
 import { type Capture, captureBody, isPng, saveClip } from "./clip";
-import { acceptedState, chatSize, DOCK_AWAY_CHANNEL, DOCK_CHANNEL, DOCK_SIZES, DOCK_CHAT_CHANNEL, DOCK_CHAT_KEY_CHANNEL, DOCK_PLUGIN_CHANNEL, movesDock, DOCK_CHECK_MS, DOCK_STALE_RUNNER, DOCK_MISSES, DOCK_PRELOAD, DOCK_WATCH_FAR_MS, type DockState, dockBounds, dockFocusable, islandRect, type Notch, type Size, takesMouse, watchMs } from "./dock";
+import { acceptedState, chatSize, DOCK_AWAY_CHANNEL, DOCK_CHANNEL, DOCK_SIZES, DOCK_CHAT_CHANNEL, DOCK_CHAT_KEY_CHANNEL, DOCK_FIRST_CHANNEL, DOCK_PLUGIN_CHANNEL, firstSize, movesDock, DOCK_CHECK_MS, DOCK_STALE_RUNNER, DOCK_MISSES, DOCK_PRELOAD, DOCK_WATCH_FAR_MS, type DockState, dockBounds, dockFocusable, islandRect, type Notch, type Size, takesMouse, watchMs } from "./dock";
 import { centred, markBitmap, tileBitmap } from "./geometry";
 import { APP_ID, autostartEntry, autostartFile, launchAgentFile, launchAgentPlist, loginItem, type LoginResult } from "./login";
 import { chatUrl, dockUrl, externalLink, isSettingsLink, promptUrl, sameOrigin, settingsUrl, windowTarget } from "./origin";
@@ -26,7 +26,7 @@ import { dockArea, dockNotchOf, dockTransparent, materialOptions, NOTCH_PROBE, p
 import { RUNNER_START_MS } from "./wsl";
 import { type PluginKey, pluginKeys, pluginsMessage, PLUGINS_PATH } from "./plugin-keys";
 import { acceptedFit, fittedHeight, POPUP_FIT, POPUP_MAX_HEIGHT, POPUP_MIN_HEIGHT, POPUP_PRELOAD, POPUP_WIDTH } from "./popup";
-import { acceptedPick, runnerPath, WELCOME_API, WELCOME_PICK, WELCOME_PRELOAD, WELCOME_WINDOW, welcomeUrl, welcomeWanted } from "./welcome";
+import { acceptedPick, PICK_FOLDER, runnerPath } from "./folder";
 
 /** The pop-up as it opens (D0056): small, growing with its task up to POPUP_MAX_HEIGHT (popup.ts). */
 const POPUP = { width: POPUP_WIDTH, height: POPUP_MIN_HEIGHT };
@@ -49,7 +49,7 @@ const DOCK_MATERIAL = windowMaterial("dock", OS, release(), DOCK_TRANSPARENT);
 /** Unlikely to be anyone's shortcut, so the self-test never clashes with a running shell. */
 const SELF_TEST_HOTKEY = SELF_TEST_PREFS.hotkey;
 const SELF_TEST_SNIP_HOTKEY = SELF_TEST_PREFS.snipHotkey;
-/** Pages get no Node and their own sandboxed process. Only the dock, the snip overlays, the pop-up and the welcome window add a preload, each for its own small bridge. */
+/** Pages get no Node and their own sandboxed process. Only the dock, the snip overlays and the pop-up add a preload, each for its own small bridge. */
 const WEB_PREFERENCES = { sandbox: true, contextIsolation: true, nodeIntegration: false, webSecurity: true } as const;
 
 const args = parseArgs(process.argv);
@@ -64,9 +64,6 @@ let popup: BrowserWindow | null = null;
 let popupOpening = false;
 let chat: BrowserWindow | null = null;
 let settingsWindow: BrowserWindow | null = null;
-let welcomeWindow: BrowserWindow | null = null;
-/** Whether the runner was asked about the welcome window: once per start of the shell (D0079). */
-let welcomeAsked = false;
 let dock: BrowserWindow | null = null;
 
 type Clip = { kind: "image"; png: Buffer } | { kind: "text"; text: string } | { kind: "empty" };
@@ -561,65 +558,31 @@ async function openSettings(inactive = false): Promise<BrowserWindow | null> {
   }
 }
 
-// --- The first-run window (D0079) ---
+// --- The first run's folder picker (D0079, D0085) ---
 
 /**
- * Asks the runner, once per start of the shell, whether the welcome window should open (the config is
- * new, or the agent isn't logged in), and opens it when so. Never in the self-test or a login command.
+ * The dock page's pickFolder(): the OS's folder dialog, its answer as the runner's path (runnerPath: on
+ * Windows, /mnt/c/… or the WSL distribution's own path). Only the dock's own main frame on the runner's
+ * origin is answered. A window of its own, not a sheet on the island; the island steps down to the
+ * level of other windows meanwhile, so it never covers it.
  */
-async function welcomeIfWanted(): Promise<void> {
-  if (welcomeAsked || args.selfTest) return;
-  welcomeAsked = true;
-  try {
-    const res = await fetch(new URL(WELCOME_API, settings.runnerUrl), { signal: AbortSignal.timeout(15_000) });
-    // A runner from before the welcome page answers 404: nothing opens.
-    if (res.ok && welcomeWanted(await res.json())) await openWelcome();
-  } catch (e) {
-    console.error("asking about the welcome window failed", e);
-  }
-}
-
-/** Opens the welcome window on the runner's /welcome, or brings it forward when it is open. */
-async function openWelcome(): Promise<BrowserWindow | null> {
-  if (welcomeWindow && !welcomeWindow.isDestroyed()) {
-    if (welcomeWindow.isMinimized()) welcomeWindow.restore();
-    welcomeWindow.show();
-    welcomeWindow.focus();
-    return welcomeWindow;
-  }
-  try {
-    // Its preload's one function: pickFolder(), the OS's folder dialog.
-    const win = new BrowserWindow({ ...WELCOME_WINDOW, show: false, title: "Welcome to Cleat", icon: icon(), autoHideMenuBar: true, webPreferences: { ...WEB_PREFERENCES, preload: join(app.getAppPath(), WELCOME_PRELOAD) } });
-    win.on("closed", () => {
-      if (welcomeWindow === win) welcomeWindow = null;
-    });
-    welcomeWindow = win;
-    await win.loadURL(welcomeUrl(settings.runnerUrl));
-    if (win.isDestroyed()) return null;
-    win.show();
-    win.focus();
-    return win;
-  } catch (e) {
-    console.error("opening the welcome window failed", e);
-    welcomeWindow?.destroy();
-    return null;
-  }
-}
-
-/**
- * The page's pickFolder(): the OS's folder dialog over the welcome window, its answer as the runner's
- * path (runnerPath: on Windows, /mnt/c/… or the WSL distribution's own path). Only the welcome window's
- * own main frame on the runner's origin is answered.
- */
-async function onWelcomePick(event: Electron.IpcMainInvokeEvent): Promise<{ path: string } | { error: string } | null> {
-  const win = welcomeWindow;
+async function onPickFolder(event: Electron.IpcMainInvokeEvent): Promise<{ path: string } | { error: string } | null> {
+  const win = dock;
   const frame = event.senderFrame;
-  const fromWelcome = win !== null && !win.isDestroyed() && event.sender === win.webContents;
-  if (!acceptedPick({ fromWelcome, mainFrame: frame !== null && frame.parent === null, url: frame?.url ?? null }, settings.runnerUrl)) return null;
-  const picked = await dialog.showOpenDialog(win!, { title: "Choose a workspace folder", properties: ["openDirectory", "createDirectory"] });
-  const first = picked.filePaths[0];
-  if (picked.canceled || !first) return null;
-  return runnerPath(OS, first, settings.wsl?.distro ?? null);
+  const fromDock = win !== null && !win.isDestroyed() && event.sender === win.webContents;
+  if (!win || !acceptedPick({ fromDock, mainFrame: frame !== null && frame.parent === null, url: frame?.url ?? null }, settings.runnerUrl)) return null;
+  win.setAlwaysOnTop(false);
+  try {
+    const picked = await dialog.showOpenDialog({ title: "Choose a workspace folder", properties: ["openDirectory", "createDirectory"] });
+    const first = picked.filePaths[0];
+    if (picked.canceled || !first) return null;
+    return runnerPath(OS, first, settings.wsl?.distro ?? null);
+  } finally {
+    if (!win.isDestroyed()) {
+      win.setAlwaysOnTop(true);
+      setDockLevel(win);
+    }
+  }
 }
 
 /** The tray's menu. */
@@ -936,8 +899,8 @@ function snipEvents(): void {
   ipcMain.handle(SNIP_CAPTURE, onSnipCapture);
   ipcMain.handle(SNIP_CROP, onSnipCrop);
   ipcMain.on(SNIP_CLOSE, onSnipClose);
-  // The welcome window's folder picker (D0079).
-  ipcMain.handle(WELCOME_PICK, onWelcomePick);
+  // The folder picker of the first run in the island (D0079, D0085).
+  ipcMain.handle(PICK_FOLDER, onPickFolder);
   screen.on("display-metrics-changed", rewarmSnip);
   screen.on("display-added", rewarmSnip);
   screen.on("display-removed", rewarmSnip);
@@ -949,6 +912,11 @@ function snipEvents(): void {
 let dockState: DockState | null = null;
 /** Whether the page last said its idle pill shows its wings beside the notch (D0064): then they take the mouse too. */
 let dockWings = false;
+/** The size of the first run's step the page shows (D0085), null outside it. */
+let dockFirst: Size | null = null;
+/** The page was told it may open into the first run: once per start of the shell, and again when a page that was showing it loads anew. */
+let firstRunOffered = false;
+let firstRunShowing = false;
 /** True while the dock's page is loaded and its window shown. */
 let dockLoaded = false;
 let dockLoading: Promise<void> | null = null;
@@ -1037,7 +1005,7 @@ function setDockLevel(win: BrowserWindow): void {
 
 /** The window's bounds: its one place, or for an opaque dock the island of the state the page last reported, at the top centre of that place. */
 function dockWindowBounds(): Electron.Rectangle {
-  return DOCK_TRANSPARENT ? dockPlace() : opaqueDockBounds(dockPlace(), islandRect(dockState ?? "idle", null, dockChat));
+  return DOCK_TRANSPARENT ? dockPlace() : opaqueDockBounds(dockPlace(), islandRect(dockState ?? "idle", null, dockChat, false, dockFirst));
 }
 
 /** Puts the dock's window in its place. Called for a change of display, and for an opaque dock's change of state only (fitOpaqueDock). */
@@ -1074,8 +1042,8 @@ function watchDockMouse(): number {
   const cursor = dockCursor();
   // A page that has reported nothing, or a window that is not shown, takes nothing.
   const state = dockLoaded ? dockState : null;
-  setDockMouse(win, takesMouse(bounds, state, cursor, dockNotch, dockChat, dockWings));
-  return watchMs(bounds, state, cursor, dockNotch, dockChat, dockWings);
+  setDockMouse(win, takesMouse(bounds, state, cursor, dockNotch, dockChat, dockWings, dockFirst));
+  return watchMs(bounds, state, cursor, dockNotch, dockChat, dockWings, dockFirst);
 }
 
 /** Looks at the cursor now and again after a while, for as long as the shell runs. */
@@ -1094,6 +1062,7 @@ function watchDockMouseLoop(): void {
 function forgetDockState(): void {
   dockState = null;
   dockWings = false;
+  dockFirst = null;
   const win = dock;
   if (!win || win.isDestroyed()) return;
   fitOpaqueDock();
@@ -1146,11 +1115,14 @@ function giveKeyboardBack(win: BrowserWindow): void {
 }
 
 /** Takes the page's state: where the island is for the mouse, and the keyboard only in "open". The window stays as it is. */
-function setDockState(state: DockState, wings = false): void {
+function setDockState(state: DockState, wings = false, first: Size | null = null): void {
   const win = dock;
   if (!win || win.isDestroyed()) return;
+  // The first run's next size, not a new state: the person may be in the browser, signing in, and keeps the keyboard there.
+  const resized = state === "first" && dockState === "first";
   dockState = state;
   dockWings = wings;
+  dockFirst = state === "first" ? first : null;
   const focusable = dockFocusable(state);
   // Closing with the keyboard in it: the keyboard goes back to the window below. On a Mac once the
   // dock can't take it any more, through the sink (giveKeyboardBack), so the island stays on the screen.
@@ -1165,7 +1137,7 @@ function setDockState(state: DockState, wings = false): void {
   // Open, the keyboard is the dock's, so the person types straight into its reply box (the page puts
   // it there). On a Mac the window is a non-activating panel: the app the person was in stays the
   // active one and has the keyboard back when the dock closes.
-  if (focusable && !win.isFocused()) win.focus();
+  if (focusable && !resized && !win.isFocused()) win.focus();
   fitOpaqueDock();
   // At once, not at the next look: the island just changed under the cursor.
   watchDockMouseLoop();
@@ -1229,7 +1201,13 @@ function createDock(): BrowserWindow {
   });
   // A page that starts over (a reload, a new load) has reported nothing yet.
   win.webContents.on("did-start-navigation", (details) => {
-    if (dock === win && details.isMainFrame && !details.isSameDocument) forgetDockState();
+    if (dock !== win || !details.isMainFrame || details.isSameDocument) return;
+    // The page reloads itself (a newer build) while it shows the first run: it is told again once it is back.
+    if (dockLoaded && firstRunShowing) firstRunOffered = false;
+    forgetDockState();
+  });
+  win.webContents.on("did-finish-load", () => {
+    if (dock === win) offerFirstRun();
   });
   win.webContents.on("did-navigate", (_event, _url, code) => {
     dockStatus = code;
@@ -1278,6 +1256,7 @@ async function loadDock(): Promise<void> {
     // Never activated: showing the dock takes nothing from what the person is doing.
     win.showInactive();
     watchDockMouseLoop();
+    offerFirstRun();
   } catch (e) {
     console.error("loading the dock failed", e);
     hideDock();
@@ -1290,6 +1269,17 @@ async function loadDock(): Promise<void> {
   }
 }
 
+/**
+ * Tells the dock's page it may open into the first run (D0085); the page asks the runner whether that is
+ * due (GET /api/welcome). Once per start of the shell, and again when the page it was showing on loaded
+ * anew (another display, a newer build). Never in the self-test.
+ */
+function offerFirstRun(): void {
+  if (args.selfTest || (firstRunOffered && !firstRunShowing) || !dockLoaded || !dock || dock.isDestroyed()) return;
+  firstRunOffered = true;
+  dock.webContents.send(DOCK_FIRST_CHANNEL);
+}
+
 /** Loads the dock's page and shows it, unless the setting is off or it is already up. Calls at the same moment share one load. */
 function showDock(): Promise<void> {
   if (!prefs.dock || dockLoaded) return Promise.resolve();
@@ -1300,11 +1290,14 @@ function showDock(): Promise<void> {
 }
 
 /** The page's setState, through the preload's bridge. Taken only from the dock's own main frame on the runner's origin. */
-function onDockState(event: Electron.IpcMainEvent, value: unknown, wings?: unknown): void {
+function onDockState(event: Electron.IpcMainEvent, value: unknown, wings?: unknown, size?: unknown): void {
   const frame = event.senderFrame;
   const fromDock = dock !== null && !dock.isDestroyed() && event.sender === dock.webContents;
   const state = acceptedState({ fromDock, mainFrame: frame !== null && frame.parent === null, url: frame?.url ?? null }, settings.runnerUrl, value);
-  if (state) setDockState(state, wings === true);
+  if (!state) return;
+  // A page that loads says idle first, whatever it showed before: only a page already up puts the first run away.
+  if (dockLoaded) firstRunShowing = state === "first";
+  setDockState(state, wings === true, firstSize(size));
 }
 
 /** Listens for the page's setState and for the displays changing, and starts watching the cursor. */
@@ -1687,7 +1680,6 @@ function syncSettings(): void {
         if (s) applySettings(s);
         reportShell(true);
         void fetchPlugins();
-        void welcomeIfWanted();
       });
     });
     ws.addEventListener("message", (event) => {

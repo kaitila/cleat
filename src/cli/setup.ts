@@ -4,7 +4,7 @@
 // Every answer is asked before anything is written; the config is written once, atomically, at the start of the work.
 // What it does to the machine (Actions) and how it asks (Ask) are passed in, so tests run the whole flow.
 // The install line runs it with --yes: a new config is then marked as a first run, and the shell opens the
-// welcome window for the rest (D0079). Answered here, on a terminal or with flags, the mark is taken away.
+// first run, in the notch, for the rest (D0079, D0085). Answered here, on a terminal or with flags, the mark is taken away.
 import { existsSync, mkdirSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
@@ -64,7 +64,7 @@ export async function clackAsk(output: NodeJS.WritableStream): Promise<Ask> {
 
 // --- Workspaces ---
 
-// The folders suggested are the welcome page's too (D0079): welcome.ts has them.
+// The folders suggested are the first run's too (D0079): welcome.ts has them.
 export { MAX_SUGGESTIONS, suggestWorkspaces };
 
 function isDir(path: string): boolean {
@@ -296,8 +296,8 @@ export async function setup(options: SetupOptions, platform: Platform, actions: 
     const now = !options.yes && interactive && actions.agentLogin ? await ask.confirm({ message: "Log in to Claude Code now? (it opens a page in your browser)", initial: true }) : false;
     if (now === CANCEL) return cancelled();
     const loggedIn = now && (await actions.agentLogin!("claude")) === 0 && (await requirements(ui, platform, probes)).some((ch) => ch.name === "Claude Code login" && ch.ok);
-    // With --yes the app's welcome window has Log in as its first step (D0079).
-    if (!loggedIn) ui.line(`${ui.mark("warn")} sessions fail until you log in: ${options.yes ? "press Log in in the app's welcome window, or " : ""}run ${c.cyan("cleat login")} (or ${c.cyan("cleat login codex")} for Codex)`);
+    // With --yes the app's first run has Sign in as its first step (D0085).
+    if (!loggedIn) ui.line(`${ui.mark("warn")} sessions fail until you log in: ${options.yes ? "press Sign in in the notch at the top of your screen, or " : ""}run ${c.cyan("cleat login")} (or ${c.cyan("cleat login codex")} for Codex)`);
   }
 
   // A missing config is not written here (loadConfig would write the default one): nothing is, until every answer is in.
@@ -407,7 +407,7 @@ export async function setup(options: SetupOptions, platform: Platform, actions: 
   const record = (title: string, state: State, retry?: string) => results.push({ title, state, retry });
 
   const settings: StoredSettings = { ...current, permissionMode, workspaces, shell: { hotkey, snipHotkey, chatHotkey, dock: current.shell?.dock ?? true, startOnLogin } };
-  // A new config taken with --yes (the install line) is finished in the welcome window; answers given here are the person's already (D0079).
+  // A new config taken with --yes (the install line) is finished in the island (D0085); answers given here are the person's already (D0079).
   const fresh = !existsSync(path);
   const welcome = options.yes && fresh;
   const written = await ui.task(
@@ -497,7 +497,7 @@ export async function setup(options: SetupOptions, platform: Platform, actions: 
     "",
     ...padded([hotkey, snipHotkey, chatHotkey].map((k) => keycaps(k, c, ui.term.color))).map((k, i) => `${k}  ${["a new task, from anywhere", "snip a part of the screen", "the chat in the notch, and back"][i]}`),
     "",
-    ...(welcome ? [shellReady ? "The Cleat window that opened walks you through the rest: logging in, workspaces, hotkeys and plugins." : `Finish in the app: ${url ? `${url}/welcome` : "cleat start, then open /welcome on the URL it prints"}`, ""] : []),
+    ...(welcome ? [shellReady ? "Cleat opened at the top of your screen and walks you through the rest: signing in, workspaces, accounts and the new-task key." : `Finish in the app: ${url ? `${url}/welcome` : "cleat start, then open /welcome on the URL it prints"}`, ""] : []),
     unavailable ? `chat: ${url ?? "cleat start, then open the URL it prints"}` : `chat: the tray icon${url ? `, or ${url}` : ""}`,
     `settings: the tray menu${url ? `, or ${url}/settings` : ""}`,
     `${c.cyan("cleat doctor")} checks everything`,

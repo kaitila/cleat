@@ -304,17 +304,18 @@ export type AgentLogin = "in" | "out" | "unknown";
  * One agent as `cleat doctor` checks it: installed (its version) and logged in. `loggedIn` is
  * `login === "in"`. `reason` says why the login could not be checked (null unless `login` is
  * "unknown"). `detail` is the line to show, `fix` what to do when it can't run (empty when it can).
+ * `plan`: what the login is on ("Claude Max", "ChatGPT"), when the agent says it.
  */
-export interface AgentStatus { agent: AgentKind; installed: boolean; version: string | null; loggedIn: boolean; login: AgentLogin; reason: string | null; detail: string; fix: string }
+export interface AgentStatus { agent: AgentKind; installed: boolean; version: string | null; loggedIn: boolean; login: AgentLogin; reason: string | null; detail: string; fix: string; plan?: string }
 /** GET /api/agents: both agents, Claude Code first, and when they were checked (answers are kept 30 seconds). */
 export interface AgentsResponse { agents: AgentStatus[]; checkedAt: string }
 
-// ---------- The first-run window (D0079) ----------
+// ---------- The first run (D0079), in the dock's island (D0085) ----------
 
 /**
  * GET /api/welcome: whether the config is new (`firstRun`: written by the runner or `cleat setup --yes`
- * and not yet finished in the welcome window), whether the default `agent` is installed and logged in,
- * and so whether the shell opens the window (`open`: either of the two). `suggestions`: folders under
+ * and not yet finished in the island), whether the default `agent` is installed and logged in,
+ * and so whether the dock opens its island into the first run (`open`: either of the two). `suggestions`: folders under
  * `home` that look like projects and are not workspaces yet, newest first. POST /api/welcome/done
  * (body `{}`) takes the first run's mark away and answers the same, with `firstRun` false.
  */
