@@ -30,7 +30,6 @@ import { acceptedPick, PICK_FOLDER, runnerPath } from "./folder";
 
 /** The pop-up as it opens (D0056): small, growing with its task up to POPUP_MAX_HEIGHT (popup.ts). */
 const POPUP = { width: POPUP_WIDTH, height: POPUP_MIN_HEIGHT };
-const CHAT = { width: 1100, height: 720 };
 const ICON_SIZE = 32;
 /** The tray icon's size in points: the Ledge alone in a Mac's menu bar, its tile in a taskbar or panel. */
 const TRAY_POINTS = { mac: 18, other: 16 } as const;
@@ -64,7 +63,6 @@ let remote: RunnerSettings | null = null;
 let tray: Tray | null = null;
 let popup: BrowserWindow | null = null;
 let popupOpening = false;
-let chat: BrowserWindow | null = null;
 let dock: BrowserWindow | null = null;
 
 type Clip = { kind: "image"; png: Buffer } | { kind: "text"; text: string } | { kind: "empty" };
@@ -312,7 +310,7 @@ function guard(): void {
       // A link to the runner's own chat view opens in the chat window, and the dock's link to /prompt opens
       // the pop-up, as the hotkey does. Nothing else opens. The self-test opens them without taking the focus.
       const target = windowTarget(url, settings.runnerUrl, dock !== null && !dock.isDestroyed() && contents === dock.webContents);
-      if (target?.kind === "chat") void openChat(target.session, Boolean(args.selfTest));
+      if (target?.kind === "chat") void openChat(target.session);
       else if (target?.kind === "settings") void openSettings();
       else if (target?.kind === "prompt") args.selfTest ? void openPopup(true) : newTask();
       else openExternal(url);
@@ -366,6 +364,9 @@ async function openPopup(inactive = false): Promise<BrowserWindow | null> {
         ...materialOptions(POPUP_MATERIAL, DOCK_TRANSPARENT, OPAQUE_BACKGROUND),
         show: false,
         frame: false,
+        // No window shadow, as the dock and the snip: on a see-through window the OS draws it around the
+        // shape the page had when it was last traced, so as the card grows a dark rim stands off its edge.
+        hasShadow: false,
         maximizable: false,
         minimizable: false,
         fullscreenable: false,
@@ -456,10 +457,19 @@ const chatsInDock: string[] = [];
  * is off, or its page is not loaded.
  */
 function chatInDock(sessionId?: string): boolean {
-  if (!prefs.dock || !dockLoaded || !dock || dock.isDestroyed()) return false;
+  if (!dockLoaded || !dock || dock.isDestroyed()) return false;
   if (args.selfTest) chatsInDock.push(sessionId ?? "");
   dock.webContents.send(DOCK_CHAT_CHANNEL, sessionId ?? null);
   return true;
+}
+
+/** A window's page, as its path ("" when it has none). */
+function pathOf(url: string): string {
+  try {
+    return new URL(url).pathname;
+  } catch {
+    return "";
+  }
 }
 
 /** The sessions-less presses of the chat's hotkey the self-test saw go to the dock. */
@@ -467,56 +477,29 @@ let chatKeysToDock = 0;
 
 /**
  * The chat's hotkey (D0046): the dock grows into the chat, or, showing it already, puts it away (the
- * page decides, it knows its state). With no dock on the screen, the chat window opens as the tray's
- * "Open chat" does, and closes when it is pressed while that window has the keyboard.
+ * page decides, it knows its state). With no dock loaded, it opens the chat as the tray's "Open chat"
+ * does: in the island, the dock's window loaded for it.
  */
 function chatKey(): void {
-  if (prefs.dock && dockLoaded && dock && !dock.isDestroyed()) {
+  if (dockLoaded && dock && !dock.isDestroyed()) {
     if (args.selfTest) chatKeysToDock++;
     dock.webContents.send(DOCK_CHAT_KEY_CHANNEL);
-    return;
-  }
-  if (chat && !chat.isDestroyed() && chat.isVisible() && chat.isFocused()) {
-    chat.close();
     return;
   }
   void openChat();
 }
 
 /**
- * Opens the chat view, on one session when given its id: in the dock, which grows into it, while
- * the dock is on the screen; else in a window of its own. `inactive`: without taking the focus (the
- * self-test).
+ * Opens the chat view, on one session when given its id, in the dock's island, which grows into it
+ * (D0084: there is no chat window). With the dock turned off, its window is loaded for the chat alone
+ * and closed again once the chat is put away (onDockState). While the first run shows, it stays: the
+ * chat opens once setup is done.
  */
-async function openChat(sessionId?: string, inactive = false): Promise<void> {
-  if (chatInDock(sessionId)) return;
+async function openChat(sessionId?: string): Promise<void> {
   if (!(await ensureRunner())) return runnerDown();
-  const url = chatUrl(settings.runnerUrl, sessionId);
-  try {
-    if (chat) {
-      if (sessionId) await chat.loadURL(url);
-      if (chat.isMinimized()) chat.restore();
-      chat.show();
-      chat.focus();
-      return;
-    }
-    const win = new BrowserWindow({ ...CHAT, show: false, title: "Cleat", icon: icon(), autoHideMenuBar: true, webPreferences: WEB_PREFERENCES });
-    win.on("closed", () => {
-      if (chat === win) chat = null;
-    });
-    chat = win;
-    await win.loadURL(url);
-    if (win.isDestroyed()) return;
-    if (inactive) win.showInactive();
-    else {
-      win.show();
-      win.focus();
-    }
-  } catch (e) {
-    console.error("opening the chat failed", e);
-    chat?.destroy();
-    runnerDown();
-  }
+  if (!dockLoaded) await showDock(true);
+  if (firstRunShowing) return;
+  if (!chatInDock(sessionId)) runnerDown();
 }
 
 /** Every section the shell asked the dock to open Settings on ("" for the page's own pick): the self-test reads it. */
@@ -902,7 +885,7 @@ let dockWings = false;
 /** The size the page told with its state: the first run's step (D0085) or the Settings section (D0088); null in the other states. */
 let dockTold: Size | null = null;
 /** True from the page showing Settings until it puts it away: with the dock off, the window goes then (D0088). */
-let settingsShowing = false;
+let panelShowing = false;
 /** The page was told it may open into the first run: once per start of the shell, and again when a page that was showing it loads anew. */
 let firstRunOffered = false;
 let firstRunShowing = false;
@@ -1050,7 +1033,7 @@ function watchDockMouseLoop(): void {
 /** The page is gone or starting over: no state, so the window lets the mouse through until the page reports one. */
 function forgetDockState(): void {
   dockState = null;
-  settingsShowing = false;
+  panelShowing = false;
   dockWings = false;
   dockTold = null;
   const win = dock;
@@ -1144,7 +1127,7 @@ function hideDock(): void {
 function closeDock(): void {
   dockLoaded = false;
   dockState = null;
-  settingsShowing = false;
+  panelShowing = false;
   if (dock && !dock.isDestroyed()) dock.destroy();
   dock = null;
 }
@@ -1274,8 +1257,8 @@ function offerFirstRun(): void {
 }
 
 /** Loads the dock's page and shows it, unless the setting is off or it is already up. Calls at the same moment share one load. */
-function showDock(forSettings = false): Promise<void> {
-  if ((!prefs.dock && !forSettings) || dockLoaded) return Promise.resolve();
+function showDock(borrowed = false): Promise<void> {
+  if ((!prefs.dock && !borrowed) || dockLoaded) return Promise.resolve();
   dockLoading ??= loadDock().finally(() => {
     dockLoading = null;
   });
@@ -1292,12 +1275,12 @@ function onDockState(event: Electron.IpcMainEvent, value: unknown, wings?: unkno
   if (dockLoaded) firstRunShowing = state === "first";
   setDockState(state, wings === true, toldSize(state, size, dockChat));
   if (!dockLoaded) return;
-  if (state === "settings") settingsShowing = true;
-  else if (settingsShowing) {
-    settingsShowing = false;
-    // Loaded for Settings alone, the dock being off: it goes once the island has gathered back.
+  if (state === "settings" || state === "chat") panelShowing = true;
+  else if (panelShowing) {
+    panelShowing = false;
+    // Loaded for Settings or the chat alone, the dock being off: it goes once the island has gathered back.
     if (!prefs.dock) setTimeout(() => {
-      if (!prefs.dock && !settingsShowing) closeDock();
+      if (!prefs.dock && !panelShowing) closeDock();
     }, DOCK_GATHER_MS);
   }
 }
@@ -1509,7 +1492,7 @@ function applyPrefs(next: ShellPrefs): void {
   // At once: on loads the page and shows it (when the runner answers), off closes the window.
   if (next.dock) void showDock();
   // Turned off from Settings in the island: the window stays until Settings is put away (onDockState).
-  else if (!settingsShowing) closeDock();
+  else if (!panelShowing) closeDock();
   // The self-test only reads start on login: it never changes it on this machine.
   if (!args.selfTest) {
     try {
@@ -1917,10 +1900,10 @@ async function selfTest(): Promise<SelfTestResult> {
     await run(`window.open(${JSON.stringify(chatUrl(real, "self-test-session"))}); 0`);
     for (let i = 0; i < 40 && chatsInDock.length === 0; i++) await sleep(100);
     r.dockChatSession = chatsInDock[0] ?? null;
-    r.dockChatNoWindow = chat === null;
+    r.dockChatNoWindow = BrowserWindow.getAllWindows().every((w) => w.isDestroyed() || pathOf(w.webContents.getURL()) !== "/");
     // The chat's hotkey (D0046), pressed: it goes to the dock's page, and no window opens.
     chatKey();
-    r.dockChatKeyToDock = chatKeysToDock === 1 && chat === null;
+    r.dockChatKeyToDock = chatKeysToDock === 1;
     await run(`window.open(${JSON.stringify(promptUrl(real))}); 0`);
     for (let i = 0; i < 40 && !popup?.isVisible(); i++) await sleep(100);
     r.dockOpenedPromptUrl = popup?.webContents.getURL() ?? null;
@@ -2108,14 +2091,13 @@ async function selfTest(): Promise<SelfTestResult> {
     await shown.webContents.executeJavaScript('window.cleatDock.setState("idle", false); 0', true);
     r.settingsDockClosedAfter = await until(() => dock === null && shown.isDestroyed());
     // A page's link to /settings opens it in the island too.
-    await openChat(undefined, true);
-    if (!chat) throw new Error("the chat window did not open");
-    await chat.webContents.executeJavaScript(`window.open(${JSON.stringify(new URL("/settings", settings.runnerUrl).href)}); 0`, true);
+    await showDock(true);
+    if (!dock || dock.isDestroyed()) throw new Error("the dock did not load for the link");
+    await dock.webContents.executeJavaScript(`window.open(${JSON.stringify(new URL("/settings", settings.runnerUrl).href)}); 0`, true);
     await until(() => settingsInDock.length >= 2);
     r.settingsInDock = [...settingsInDock];
     r.settingsNoWindow = noSettingsWindow();
     closeDock();
-    chat?.destroy();
     syncSocket?.close();
     globalShortcut.unregisterAll();
   });
