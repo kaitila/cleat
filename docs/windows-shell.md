@@ -155,7 +155,7 @@ What it covers, on the real Windows desktop:
   - a dock window with no page in it yet ignores the mouse, with the cursor right where the island will be. (The self-test cannot move the real cursor: it gives the shell's own cursor watching a made-up position and reads what the shell last told the window.);
   - otherwise it is created, loads `/dock`, is shown, and is neither focusable nor focused; its bounds are its one place at the top centre of the primary display (checked in WSL with `dockBounds` on the display the shell reported);
   - idle: the cursor on the pill's rectangle is taken; far away, and just below the pill inside the window, it is ignored;
-  - the page sees `window.cleatDock` with `setState` alone, and no `require` or `process`;
+  - the page sees `window.cleatDock` with exactly the functions of `dock-preload.ts` (`setState`, `onChat`, `onChatKey`, `onPlugin`, `onAway`, `onFirstRun`, `pickFolder`), and no `require` or `process`;
   - after `setState("peek")` the bounds are the same, the window is not focusable, and the cursor is taken on the peek's rectangle and ignored below it; after `setState("open")` the bounds are the same again, the window is focusable, and the point below the pill is taken now; a call with a value that is not a state changes nothing; after `setState("idle")` the bounds are still the same and it is not focusable;
   - a page that loads and never calls `setState` leaves the window ignoring the mouse; and when the page's process is crashed the window hides and ignores the mouse;
   - a call from a page on an origin that is not the runner's changes nothing. (The shell is told for that moment that its runner is at `localhost`, so the same page at `127.0.0.1` is the foreign one. No second server is involved.);
