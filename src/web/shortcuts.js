@@ -74,10 +74,24 @@ export const PAGE_KEYS = [
       { id: "task.close", keys: [["Esc"]], what: "Close without starting" },
     ],
   },
+  {
+    id: "slash",
+    title: "Slash commands",
+    rows: [
+      { id: "slash.open", keys: [["/"]], what: "First in a new task or a reply: list the commands" },
+      { id: "slash.move", keys: [["↑"], ["↓"]], what: "Choose a command" },
+      { id: "slash.fill", keys: [["Tab"], ["Enter"]], what: "Fill in its name; Enter again sends it" },
+      { id: "slash.close", keys: [["Esc"]], what: "Close the list" },
+    ],
+  },
 ];
 
-/** The compact hint lines under the pop-up's and the snip's task box: a row's first combo and a word. */
+/**
+ * The compact hint lines under the pop-up's and the snip's task box, and under an open list of slash
+ * commands (slash.js): a row's first combo and a word; every combo with "all".
+ */
 export const HINTS = {
+  slash: [["slash.move", "choose", "all"], ["slash.fill", "fill in", "all"], ["slash.close", "close"]],
   prompt: [["task.send", "start"], ["task.newline", "new line"], ["task.agent", "agent"], ["task.close", "close"]],
   // The snip's box is narrow: its agent switch says ⌥A in its own tooltip, so the line has room for ⌘K (D0072).
   snip: [["task.reply", "reply"], ["task.send", "start"], ["task.close", "close"]],
@@ -157,7 +171,7 @@ export function guide({ mac = MAC, shell = null, global = true } = {}) {
 
 /** A hint line's parts: [{ caps, word }], from HINTS. */
 export function hintLine(page, mac = MAC) {
-  return (HINTS[page] ?? []).map(([id, word]) => ({ caps: comboCaps(pageRow(id).keys[0], mac), word }));
+  return (HINTS[page] ?? []).map(([id, word, all]) => ({ caps: (all ? pageRow(id).keys : pageRow(id).keys.slice(0, 1)).flatMap((combo) => comboCaps(combo, mac)), word }));
 }
 
 /** True for the key that opens the guide: "?" (Shift+/ on most layouts), with no ⌘, Ctrl or Alt. */

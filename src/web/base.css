@@ -708,6 +708,22 @@ button:disabled, .button[aria-disabled="true"] { opacity: 0.5; cursor: default; 
 .row[aria-current="true"], .row[aria-selected="true"] { background: var(--selected); }
 .row:focus-visible { outline-offset: calc(0px - var(--ring)); }
 
+/* ---------- slash commands (slash.js, D0087): the list under a field while a "/name" is typed ----------
+   In the field's own surface, which grows for it. A row is the name, what it does on one line, and
+   where it comes from; the chosen one is lit as any selected row. Under them the keys that work it. */
+.slash { flex: none; min-width: 0; padding-top: var(--space-1); transform-origin: 50% 0; animation: slash-in var(--dur-bouncy) var(--ease-bouncy) backwards, slash-fade var(--dur-fade) var(--ease) backwards; }
+.slash-row { min-width: 0; line-height: var(--leading-tight); cursor: pointer; }
+.slash-name { flex: none; max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--medium); }
+.slash-what { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.slash-source { flex: none; font-size: var(--text-xs); }
+.slash-note { min-height: var(--control); padding: var(--space-1) var(--space-2); }
+.slash-keys { display: flex; align-items: center; gap: var(--space-1); padding: var(--space-1) var(--space-2) 0; white-space: nowrap; font-size: var(--text-xs); }
+.slash-keys span { margin-right: var(--space-2); }
+/* Its keys take the place of the reply's own line. */
+.slash:not([hidden]) + .reply-hint { display: none; }
+@keyframes slash-in { from { transform: translateY(calc(var(--rise) * -1)) scale(var(--pop)); } }
+@keyframes slash-fade { from { opacity: 0; filter: var(--blur-in); } }
+
 /* ---------- status dot: data-status is a session's status; a lit one glows, running breathes ---------- */
 /* A plugin's marks (D0070, plugin-marks.js): a glyph with a short count, and four rising bars, lit in the accent. */
 .marks { display: inline-flex; flex: none; align-items: center; gap: var(--space-3); color: var(--muted); font-size: var(--text-s); line-height: 1; }

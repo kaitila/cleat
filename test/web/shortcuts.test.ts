@@ -15,6 +15,9 @@ const source = (file: string) => readFileSync(join(WEB, file), "utf8");
 const { workspaceDigit } = (await import(join(WEB, "prompt.js"))) as {
   workspaceDigit(event: unknown, mac?: boolean): number | null;
 };
+const { slashKey } = (await import(join(WEB, "slash.js"))) as {
+  slashKey(event: unknown, state: { count: number; whole: boolean }): string | null;
+};
 
 type Ev = { key: string; code: string; metaKey: boolean; ctrlKey: boolean; altKey: boolean; shiftKey: boolean };
 const KEYS: Record<string, { key: string; code: string }[]> = {
@@ -114,6 +117,8 @@ describe("the guide's list", () => {
     expect(hintLine("snip", true).map((p) => p.word)).toEqual(["reply", "start", "close"]);
     // While it replies to a session (D0072), the same key goes back to a new task.
     expect(hintLine("snip-reply", true)).toEqual([{ caps: ["⌘", "K"], word: "new task" }, { caps: ["Enter"], word: "send" }]);
+    // Under an open list of slash commands (D0087): both arrows, and both keys that fill in.
+    expect(hintLine("slash", true)).toEqual([{ caps: ["↑", "↓"], word: "choose" }, { caps: ["Tab", "Enter"], word: "fill in" }, { caps: ["Esc"], word: "close" }]);
   });
 });
 
@@ -152,6 +157,19 @@ describe("the guide and the handlers agree", () => {
     expect(source("prompt.js")).not.toMatch(/Backspace/);
     expect(source("composer.js")).toContain('box.addEventListener("paste"');
     expect(GLOBAL.find((g) => g.key === "hotkey")!.what).not.toMatch(/clipboard attached/);
+  });
+
+  test("the slash commands' list takes the keys the guide names, and no other", () => {
+    const checks: [string, (e: Ev) => boolean][] = [
+      ["slash.move", (e) => ["next", "previous"].includes(slashKey(e, { count: 3, whole: false })!)],
+      ["slash.fill", (e) => slashKey(e, { count: 3, whole: false }) === "fill"],
+      ["slash.close", (e) => slashKey(e, { count: 3, whole: false }) === "close"],
+    ];
+    for (const [id, takes] of checks) {
+      const listed = named([id], true);
+      for (const e of listed) expect({ id, e, taken: takes(e) }).toEqual({ id, e, taken: true });
+      for (const e of allPresses().filter(takes)) expect({ id, e, listed: listed.some((l) => same(l, e)) }).toEqual({ id, e, listed: true });
+    }
   });
 
   test("the keys handled in the pages' sources are in the guide", () => {

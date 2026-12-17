@@ -106,7 +106,9 @@ button.agent-switch.small { height: var(--control); padding: 0 var(--space-3) 0 
 /* Its placeholder, while it holds nothing (prompt.js keeps an emptied box truly empty). */
 .task.empty::before { content: attr(data-placeholder); float: left; height: 0; color: var(--muted); pointer-events: none; }
 
-/* The chips themselves (a picture, a long paste) are base.css's: the reply box has them too. */
+/* The chips themselves (a picture, a long paste) and the slash commands' list are base.css's: the
+   reply box has them too. The names start on the task's own left edge. */
+.prompt .slash { padding: 0 var(--space-2) var(--space-2); }
 
 /* A picture dragged over the card: its edge lights up, and it goes where it is let go. */
 .prompt[data-drop] { outline: var(--ring) dashed var(--accent); outline-offset: calc(var(--ring) * -2); }

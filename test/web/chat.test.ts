@@ -71,8 +71,8 @@ describe("served by the runner", () => {
     expect([...source("tool-icons.js").matchAll(/from "\.\/([^"]+)"/g)]).toEqual([]);
     expect([...source("chat-manage.js").matchAll(/from "\.\/([^"]+)"/g)].map((m) => m[1]!)).toEqual(["chat-format.js"]);
     expect([...source("chat-resume.js").matchAll(/from "\.\/([^"]+)"/g)].map((m) => m[1]!)).toEqual(["chat-format.js"]);
-    expect([...source("reply-box.js").matchAll(/from "\.\/([^"]+)"/g)].map((m) => m[1]!)).toEqual(["composer.js"]);
-    for (const file of [...imports, "composer.js"]) expect((await runner.get(`/assets/${file}`)).status).toBe(200);
+    expect([...source("reply-box.js").matchAll(/from "\.\/([^"]+)"/g)].map((m) => m[1]!)).toEqual(["composer.js", "slash.js"]);
+    for (const file of [...imports, "composer.js", "slash.js"]) expect((await runner.get(`/assets/${file}`)).status).toBe(200);
   });
 });
 

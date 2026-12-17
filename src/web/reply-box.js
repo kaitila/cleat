@@ -11,8 +11,11 @@
 // free again, in order. A row's × drops it; a click on it takes it back into an empty box to change.
 // Stop, or a turn that failed, pauses a session's queue: nothing more goes in by itself, and its first
 // row offers "Send now". The queue lives in the page (a closed window forgets it), not in the runner.
+//
+// "/" first in the reply lists the session's slash commands under the box (slash.js, D0087).
 // The pure part is exported for the tests; replyBox() is the pages'.
 import { pngBase64 } from "./composer.js";
+import { slashList } from "./slash.js";
 
 const TOKEN = /\[Image #(\d+)\]/g;
 /** The runner's 409s that only say "not yet" (sessions.ts BUSY, APPROVAL_OPEN): the reply waits on. */
@@ -98,6 +101,21 @@ export function replyBox({ form, text, session, changed = () => {}, sent = () =>
   const tray = h("div", "reply-pictures");
   tray.hidden = true;
   text.before(queueEl, tray);
+
+  /** The slash commands of the session shown. Here, before the page's own keydown on the box: it takes its keys first. */
+  const slash = slashList({
+    field: text,
+    read: () => text.value,
+    fill: (words) => {
+      text.focus();
+      text.select();
+      if (doc.execCommand?.("insertText", false, words)) return;
+      text.value = words;
+      text.dispatchEvent(new Event("input", { bubbles: true }));
+    },
+    url: () => (shown === null ? null : `/api/commands?session=${encodeURIComponent(shown)}`),
+    changed: () => changed(),
+  });
 
   // ---------- pictures ----------
 
@@ -398,6 +416,7 @@ export function replyBox({ form, text, session, changed = () => {}, sent = () =>
     /** The box emptied after a send: its pictures go too. */
     clear() {
       clearPictures();
+      slash.reset();
     },
     hasPictures: () => chips.length > 0,
     /** Shows another session's box: this one's pictures are kept for when it comes back. */
@@ -410,6 +429,7 @@ export function replyBox({ form, text, session, changed = () => {}, sent = () =>
       if (id !== null) stashed.delete(id);
       for (const chip of chips) tray.append(chip.el);
       shown = id;
+      slash.reset();
       renumber();
       renderQueue();
     },

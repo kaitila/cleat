@@ -245,6 +245,21 @@ export interface ClipboardCapture {
  */
 export interface HealthResponse { ok: true; version: string; build: string; loginSession?: string | null }
 export interface WorkspacesResponse { workspaces: Workspace[]; lastUsed: string | null }
+/** Where a slash command comes from: Claude Code itself, the workspace's .claude, the person's own ~/.claude, a plugin, or any other skill. */
+export type CommandSource = "builtin" | "project" | "user" | "plugin" | "skill";
+/** One slash command: typed as `/name`, with `argumentHint` for what may follow it. */
+export interface SlashCommand {
+  /** Without its slash. */
+  name: string;
+  /** One line. */
+  description: string;
+  source: CommandSource;
+  argumentHint?: string;
+  /** Other names that run it. */
+  aliases?: string[];
+}
+/** GET /api/commands?workspace=<name>&agent=<agent>, or ?session=<id> (D0087). Empty for an agent without any (Codex). */
+export interface CommandsResponse { commands: SlashCommand[] }
 export interface SessionsResponse { sessions: SessionMeta[] }
 /**
  * agent: run this session on that agent, instead of the workspace's (config `agent`). images: the
