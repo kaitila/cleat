@@ -3,8 +3,8 @@
 // they define and what they give back, keeps each one's last view (on disk too, so a tab shows at once
 // after a restart), and runs their searches. A plugin is code the person chose to run: it runs in the
 // runner's process, but whatever it throws or returns stays its own problem, never the runner's.
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, extname, isAbsolute, join, sep } from "node:path";
 import { z } from "zod";
 import type { PluginContext, PluginDefinition, PluginLoginGoogle } from "../plugin";
 import { PLUGIN_ICONS, type PluginDetails, type PluginInfo, type PluginView, type PluginViewResponse, type ServerMessage } from "../shared/protocol";
@@ -272,26 +272,94 @@ function folders(dir: string): string[] {
   }
 }
 
-/** Each plugin file's content (a hash) when this process first imported it. Bun's module cache is the process's. */
-const firstImport = new Map<string, string>();
+/** Cleat's own code. A plugin shares the runner's copy of it, so a reload never imports it again. */
+const OWN_CODE = realpathSync(join(import.meta.dir, "..")) + sep;
+const LOADERS: Record<string, "ts" | "tsx" | "jsx"> = { ".ts": "ts", ".mts": "ts", ".cts": "ts", ".tsx": "tsx", ".js": "jsx", ".mjs": "jsx", ".cjs": "jsx", ".jsx": "jsx" };
+
+/** A file of a plugin: a hash of its content and of where its imports lead, and the files it imports itself. */
+interface PluginFile {
+  hash: string;
+  /** `lazy`: by `import()` or `require()`, so it loads only when that line runs. */
+  imports: { file: string; lazy: boolean }[];
+  /** It doesn't compile, or imports something that isn't there. */
+  broken: boolean;
+}
+
+/** The plugin file `entry` and every file it imports, directly or not: not packages, nor Cleat's own code. */
+function pluginFiles(entry: string): Map<string, PluginFile> {
+  const files = new Map<string, PluginFile>();
+  const visit = (file: string) => {
+    if (files.has(file)) return;
+    const found: PluginFile = { hash: "", imports: [], broken: false };
+    files.set(file, found);
+    const parts: string[] = [];
+    try {
+      const content = readFileSync(file);
+      parts.push(Bun.hash(content).toString(36));
+      if (extname(file) === ".json") JSON.parse(content.toString());
+      const loader = LOADERS[extname(file)];
+      for (const { path, kind } of loader ? new Bun.Transpiler({ loader }).scanImports(content) : []) {
+        let to: string | null = null;
+        try {
+          to = Bun.resolveSync(path, dirname(file));
+        } catch {
+          // Not there (yet): the hash changes once it is.
+          if (kind === "import-statement") found.broken = true;
+        }
+        parts.push(`${path} ${to}`);
+        const isPackage = !/^(\.|\/|file:)/.test(path) && to?.includes(`${sep}node_modules${sep}`);
+        if (to && isAbsolute(to) && !isPackage && !to.startsWith(OWN_CODE)) found.imports.push({ file: to, lazy: kind !== "import-statement" });
+      }
+    } catch {
+      // Unreadable, or a syntax error: importing it says so.
+      found.broken = true;
+    }
+    found.hash = parts.join("\n");
+    for (const i of found.imports) visit(i.file);
+  };
+  visit(entry);
+  return files;
+}
+
+/** `from` and what it imports, directly or not; without `lazy`, only what loads along with it. */
+function reach(files: Map<string, PluginFile>, from: string, lazy: boolean): string[] {
+  const seen = new Set([from]);
+  for (const file of seen) for (const i of files.get(file)!.imports) if (lazy || !i.lazy) seen.add(i.file);
+  return [...seen];
+}
+
+/** What each plugin file and all it imports held when it was last imported; "" for one that has to be imported again. */
+const imported = new Map<string, string>();
 
 /**
- * Imports a plugin file as it is now. Bun keeps a module once imported, by its path, and ignores a
- * query added to it: a file whose content changed since its first import is imported through a copy
- * beside it under a name of its own (so its relative imports still resolve), removed once loaded.
+ * Imports a plugin file as it is now, with the files it imports. Bun keeps a module once imported, by
+ * its path: one that changed, or that imports one that did, is dropped from `require.cache` (ES modules
+ * are in it too) first. An unchanged one stays, with its state, and so does one two plugins share.
  */
-async function importFresh(file: string): Promise<unknown> {
-  const text = readFileSync(file, "utf8");
-  const hash = Bun.hash(text).toString(36);
-  const first = firstImport.get(file);
-  if (first === undefined) firstImport.set(file, hash);
-  if (first === undefined || first === hash) return import(file);
-  const copy = join(dirname(file), `.${PLUGIN_FILE.replace(/\.ts$/, "")}-${hash}.ts`);
-  writeFileSync(copy, text);
+async function importFresh(path: string): Promise<unknown> {
+  const entry = realpathSync(path);
+  const files = pluginFiles(entry);
+  for (const file of files.keys()) {
+    const now = reach(files, file, true)
+      .sort()
+      .map((f) => `${f}\n${files.get(f)!.hash}`)
+      .join("\n");
+    const before = imported.get(file);
+    if (before !== undefined && before !== now) delete require.cache[file];
+    imported.set(file, now);
+  }
   try {
-    return await import(copy);
-  } finally {
-    rmSync(copy, { force: true });
+    return await import(entry);
+  } catch (e) {
+    // The next reload tries again. Bun can't drop a file that was loaded but never ran (one that lacks an
+    // export another file wants, or comes after one that failed), so each such file is run by itself here.
+    // Not one that is broken or leads to one: importing that again may never settle (bun 1.3).
+    const unfinished = reach(files, entry, false).filter((f) => !(f in require.cache));
+    for (const file of unfinished) {
+      imported.set(file, "");
+      if (file !== entry && !reach(files, file, false).some((f) => files.get(f)!.broken)) await import(file).catch(() => {});
+    }
+    throw e;
   }
 }
 
@@ -345,7 +413,7 @@ export class Plugins {
     for (const p of this.loaded.values()) if (p.definition?.google?.length && p.definition.view && this.cache.has(p.id)) this.view(p.id, true);
   }
 
-  /** Finds and imports every plugin, again on each call (a changed file is imported afresh), and sends the new list. */
+  /** Finds and imports every plugin, again on each call (changed files are imported afresh), and sends the new list. */
   async load(): Promise<void> {
     const load = ++this.loads;
     const found = new Map<string, Loaded>();
