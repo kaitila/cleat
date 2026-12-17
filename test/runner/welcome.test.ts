@@ -23,7 +23,7 @@ function temp(): string {
   return dir;
 }
 
-const status = (agent: "claude" | "codex", over: Partial<AgentStatus> = {}): AgentStatus => ({ agent, installed: true, version: "1.0", loggedIn: true, detail: "", fix: "", ...over });
+const status = (agent: "claude" | "codex", over: Partial<AgentStatus> = {}): AgentStatus => ({ agent, installed: true, version: "1.0", loggedIn: true, login: "in", reason: null, detail: "", fix: "", ...over });
 const agents = (...list: AgentStatus[]): AgentsResponse => ({ agents: list, checkedAt: "2026-12-15T00:00:00.000Z" });
 
 describe("welcomeOf", () => {
@@ -35,6 +35,8 @@ describe("welcomeOf", () => {
     expect(welcomeOf(false, "codex", both, [], [], "/h")).toMatchObject({ loggedIn: false, open: true });
     expect(welcomeOf(false, "claude", agents(status("claude", { installed: false, loggedIn: false })), [], [], "/h")).toMatchObject({ loggedIn: false, open: true });
     // No status to go by: nothing is opened for it.
+    // A login that couldn't be checked isn't signed out (D0073): the island isn't opened for it.
+    expect(welcomeOf(false, "claude", agents(status("claude", { loggedIn: false, login: "unknown", reason: "timed out" })), [], [], "/h")).toMatchObject({ loggedIn: false, open: false });
     expect(welcomeOf(false, "claude", null, [], [], "/h")).toMatchObject({ loggedIn: true, open: false });
   });
 

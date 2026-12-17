@@ -79,7 +79,7 @@ async function open(o: Options = {}) {
   if (o.mark === false) rmSync(mark);
   writeFileSync(env.CLEAT_CONFIG, JSON.stringify({ workspaces: [], shell: { hotkey: "Control+Alt+Space", snipHotkey: "Control+Alt+S", chatHotkey: "Control+Alt+C", dock: true, startOnLogin: true }, plugins: { calendar: { enabled: o.plugins === true }, codes: { enabled: false }, mail: { enabled: true } } }));
   const agent = { loggedIn: o.loggedIn === true };
-  const status = async () => ({ agents: [{ agent: "claude" as const, installed: true, version: "2", loggedIn: agent.loggedIn, detail: "", fix: "", ...(agent.loggedIn ? { plan: "Claude Max" } : {}) }], checkedAt: "" });
+  const status = async () => ({ agents: [{ agent: "claude" as const, installed: true, version: "2", loggedIn: agent.loggedIn, login: agent.loggedIn ? ("in" as const) : ("out" as const), reason: null, detail: "", fix: "", ...(agent.loggedIn ? { plan: "Claude Max" } : {}) }], checkedAt: "" });
   const runner = startServer(loadConfig(env), undefined, undefined, undefined, undefined, status, {}, {}, home);
   runners.push(runner);
   await runner.pluginsLoaded;

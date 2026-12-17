@@ -91,6 +91,8 @@ export function welcomeOf(firstRun: boolean, agent: AgentKind, agents: AgentsRes
   const status = agents?.agents.find((a) => a.agent === agent);
   // Not asked (an older status source), it is taken as logged in: the window is not opened for nothing.
   const loggedIn = status ? status.installed && status.loggedIn : true;
+  // Couldn't be checked (D0073) isn't signed out: nothing is asked of the person for it.
+  const out = !loggedIn && status?.login !== "unknown";
   const taken = new Set(workspacePaths.map((p) => resolve(p)));
-  return { firstRun, agent, loggedIn, open: firstRun || !loggedIn, home, suggestions: suggested.filter((p) => !taken.has(resolve(p))) };
+  return { firstRun, agent, loggedIn, open: firstRun || out, home, suggestions: suggested.filter((p) => !taken.has(resolve(p))) };
 }

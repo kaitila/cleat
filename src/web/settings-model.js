@@ -229,6 +229,11 @@ export function agentLines(response, reachable, used = ["claude"]) {
     if (!status) return { key: agent, name, tone: "unknown", value: "Unknown", detail: `${needs} ${reachable ? "Checking." : "Shown once the runner answers."}`, line: reachable ? "Checking…" : "Shown once the runner answers." };
     const ready = status.installed === true && status.loggedIn === true;
     if (ready) return { key: agent, name, tone: "ok", value: "Ready", detail: `${needs} Found ${status.detail}.`, line: `Signed in${status.version ? ` · ${status.version}` : ""}`, action: "login", actionLabel: "Sign in again" };
+    // The login couldn't be checked (D0073): not the same as logged out, so amber, with why; signing in again may fix it.
+    if (status.installed === true && status.login === "unknown") {
+      const reason = typeof status.reason === "string" && status.reason ? `: ${status.reason}` : "";
+      return { key: agent, name, tone: "off", value: "Couldn't check", detail: `${needs} Couldn't check the login${reason}. ${status.fix || "Try: cleat restart"}`, line: `Couldn't check the sign-in${reason}`, action: "login", actionLabel: "Sign in" };
+    }
     const tone = used.includes(agent) ? "bad" : "off";
     const value = status.installed ? "Not signed in" : "Not installed";
     const fix = typeof status.fix === "string" && status.fix ? ` ${status.fix}` : "";

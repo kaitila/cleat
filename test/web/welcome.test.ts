@@ -45,7 +45,7 @@ describe("folders", () => {
 });
 
 describe("the login step", () => {
-  const response = (over: Partial<AgentsResponse["agents"][number]>): AgentsResponse => ({ agents: [{ agent: "claude", installed: true, version: "2.1.0", loggedIn: false, detail: "2.1.0, not logged in", fix: "Press Log in.", ...over }], checkedAt: "" });
+  const response = (over: Partial<AgentsResponse["agents"][number]>): AgentsResponse => ({ agents: [{ agent: "claude", installed: true, version: "2.1.0", loggedIn: false, login: "out", reason: null, detail: "2.1.0, not logged in", fix: "Press Log in.", ...over }], checkedAt: "" });
 
   test("offers Sign in while the agent is installed and not signed in; done once it is", () => {
     expect(loginStep(response({}), "claude")).toEqual({ done: false, name: "Claude Code", detail: "Sessions run on it.", action: true });
@@ -101,9 +101,11 @@ describe("the first run's steps (D0085)", () => {
   });
 
   test("the sign-in row's words, from its start to its end", () => {
-    const out: AgentsResponse = { agents: [{ agent: "claude", installed: true, version: "2", loggedIn: false, detail: "", fix: "" }], checkedAt: "" };
+    const out: AgentsResponse = { agents: [{ agent: "claude", installed: true, version: "2", loggedIn: false, login: "out" as const, reason: null, detail: "", fix: "" }], checkedAt: "" };
     const inn: AgentsResponse = { agents: [{ ...out.agents[0]!, loggedIn: true, plan: "Claude Max" }], checkedAt: "" };
     expect(signInRow(out, "claude")).toMatchObject({ line: "Sessions run on it.", button: "Sign in", done: false });
+    const unsure = { agents: [{ ...out.agents[0]!, login: "unknown" as const, reason: "claude auth status timed out after 10 s" }], checkedAt: "" };
+    expect(signInRow(unsure, "claude")).toMatchObject({ line: "Couldn't check the sign-in: claude auth status timed out after 10 s.", button: "Sign in", done: false });
     expect(signInRow(out, "claude", { status: "running" })).toMatchObject({ line: "Finish in your browser. The sign-in page opened there.", button: null });
     expect(signInRow(out, "claude", { status: "running", code: true }).line).toContain("paste the code");
     expect(signInRow(out, "claude", { status: "failed", result: "bad code" })).toMatchObject({ line: "It didn't work: bad code", button: "Try again", tone: "bad" });

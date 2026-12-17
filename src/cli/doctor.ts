@@ -3,6 +3,8 @@
 import { existsSync, readFileSync } from "node:fs";
 import { claudeBinary } from "../runner/agent-claude";
 import { codexBinary } from "../runner/agent-codex";
+import { claudeLogin, codexLogin, type CommandRun, KEYCHAIN_PROBE, keychainVerdict, type LoginAnswer, needsKeychain } from "../runner/agent-status";
+import type { AgentsResponse } from "../shared/protocol";
 import { loadConfig } from "../runner/config";
 import { isInstalled, login, pidFile } from "../shell/install";
 import { autostartFile, autostartOn, currentPlatform, type Layout, type Platform } from "../shell/platform";
@@ -27,6 +29,14 @@ export interface Check {
 export interface Probes {
   /** The first line a command prints, or null when it cannot be run or fails. */
   output(cmd: string[]): string | null;
+  /**
+   * What running a command did: its exit code, all it printed, how long and whether it timed out.
+   * The login checks read it, as a logout and a failure both exit non-zero (D0073). Without it, it is
+   * made from `output`.
+   */
+  run?(cmd: string[]): CommandRun;
+  /** The runner's own GET /api/agents at this URL, or null when it doesn't answer. Without it, not asked. */
+  runnerAgents?(url: string): Promise<AgentsResponse | null>;
   /** The config's path, or the error reading it gave. */
   config(): { ok: true; path: string } | { ok: false; error: string };
   /** The runner's URL when one answers. */
@@ -86,7 +96,7 @@ function gitFix(layout: Layout): string {
  * own, which `bun install` brings; `claude` on the PATH is used only when that one is missing.
  * Setup checks these before it asks anything.
  */
-export function prerequisites(platform: Platform, probes: Pick<Probes, "output" | "claude">): Check[] {
+export function prerequisites(platform: Platform, probes: Pick<Probes, "output" | "claude" | "run">): Check[] {
   const out: Check[] = [];
   const add = (c: Check) => out.push(c);
 
@@ -106,23 +116,65 @@ export function prerequisites(platform: Platform, probes: Pick<Probes, "output" 
   });
 
   if (claude !== null) {
-    const status = probes.output([cmd, "auth", "status"]);
-    const loggedIn = status !== null && /"loggedIn"\s*:\s*true/.test(status);
-    add({ name: "Claude Code login", ok: loggedIn, needed: true, detail: loggedIn ? "logged in" : "not logged in", fix: "log in: `cleat login`" });
+    const answer = loginAnswer(probes, platform, claudeLogin(runOf(probes, [cmd, "auth", "status"])));
+    add(loginCheck("Claude Code login", true, answer, "log in: `cleat login`"));
   }
   return out;
 }
 
+/**
+ * A command's whole run: the `run` probe's, or made from `output` (which says only what a command
+ * printed when it exited with 0) where there is no `run`.
+ */
+function runOf(probes: Pick<Probes, "output" | "run">, cmd: string[]): CommandRun {
+  if (probes.run) return probes.run(cmd);
+  const said = probes.output(cmd);
+  return { cmd, code: said === null ? 1 : 0, stdout: said ?? "", stderr: "", ms: 0, timedOut: false, error: null };
+}
+
+/** An "out" on macOS stands only when this process can reach the keychain (D0073). */
+function loginAnswer(probes: Pick<Probes, "output" | "run">, platform: Platform, answer: LoginAnswer): LoginAnswer {
+  return needsKeychain(answer, platform.layout === "macos" ? "darwin" : "linux") ? keychainVerdict(answer, runOf(probes, KEYCHAIN_PROBE)) : answer;
+}
+
+/** A login check: logged in, not logged in (with how to log in), or couldn't check (with why: not the same as logged out). */
+function loginCheck(name: string, needed: boolean, answer: LoginAnswer, logIn: string): Check {
+  if (answer.login === "in") return { name, ok: true, needed, detail: answer.detail, fix: "" };
+  if (answer.login === "out") return { name, ok: false, needed, detail: "not logged in", fix: logIn };
+  return { name, ok: false, needed, detail: `couldn't check: ${answer.reason}`, fix: "not the same as logged out: run `cleat doctor` again, and if it says the same, the reason above names what failed" };
+}
+
 /** Codex, the second agent (docs/agents.md), and its login: optional, as sessions run on Claude Code unless the config says codex. */
-export function codexChecks(probes: Pick<Probes, "output" | "codex">): Check[] {
+export function codexChecks(probes: Pick<Probes, "output" | "codex" | "run">, platform?: Platform): Check[] {
   const out: Check[] = [];
   const codex = probes.codex();
   const codexVersion = codex === null ? null : probes.output([codex, "--version"]);
   out.push({ name: "Codex", ok: codexVersion !== null, needed: false, detail: codexVersion ?? "not installed", fix: "`cleat update` installs it again with the app (the Codex SDK brings it); only needed for sessions on Codex" });
   if (codexVersion !== null) {
-    const status = probes.output([codex!, "login", "status"]);
-    const loggedIn = status !== null && /^logged in/i.test(status);
-    out.push({ name: "Codex login", ok: loggedIn, needed: false, detail: loggedIn ? status! : "not logged in", fix: "log in: `cleat login codex` (only needed for sessions on Codex)" });
+    const run = runOf(probes, [codex!, "login", "status"]);
+    let answer = codexLogin(run);
+    // The detail as Codex says it, capital and all.
+    if (answer.login === "in") answer = { ...answer, detail: (run.stdout.trim() || run.stderr.trim()).split("\n")[0]!.trim() };
+    out.push(loginCheck("Codex login", false, platform ? loginAnswer(probes, platform, answer) : answer, "log in: `cleat login codex` (only needed for sessions on Codex)"));
+  }
+  return out;
+}
+
+/**
+ * What the runner itself finds (GET /api/agents), where it differs from what this process found: the
+ * runner is what starts sessions, and a runner left from an earlier login can't see a login this
+ * terminal sees (D0073). Not needed: doctor's own checks say whether the machine is ready.
+ */
+export function runnerLoginChecks(own: Check[], agents: AgentsResponse | null): Check[] {
+  if (!agents) return [];
+  const out: Check[] = [];
+  for (const [agent, name] of [["claude", "Claude Code login"], ["codex", "Codex login"]] as const) {
+    const theirs = agents.agents.find((a) => a.agent === agent);
+    const mine = own.find((c) => c.name === name);
+    if (!theirs || !theirs.installed || !mine?.ok || theirs.loggedIn) continue;
+    const found = theirs.login === "unknown" ? `couldn't check: ${theirs.reason ?? "no reason given"}` : "not logged in";
+    // This process sees the login and the runner doesn't: a runner started here sees what this process sees.
+    out.push({ name: `runner: ${name}`, ok: false, needed: false, detail: `the runner finds ${found}`, fix: "`cleat restart`, which starts it again from here" });
   }
   return out;
 }
@@ -142,10 +194,11 @@ export async function checks(platform: Platform, probes: Probes, env: Env = proc
     add({ name: "display", ok: unavailable === null, needed: false, detail: unavailable ?? (env.WAYLAND_DISPLAY ? `WAYLAND_DISPLAY=${env.WAYLAND_DISPLAY}` : `DISPLAY=${env.DISPLAY}`), fix: "run cleat from a desktop session: the shell needs a display" });
   }
 
-  out.push(...codexChecks(probes));
+  out.push(...codexChecks(probes, platform));
 
   const url = config.ok ? await probes.runner() : null;
   add({ name: "runner", ok: url !== null, needed: false, detail: url ? `running at ${url}` : "not running", fix: "`cleat start` (or `cleat up`)" });
+  if (url && probes.runnerAgents) out.push(...runnerLoginChecks(out, await probes.runnerAgents(url)));
 
   const installed = probes.shellInstalled();
   // windows-wsl asks Windows for the folder: without Windows there is none to name.
@@ -216,41 +269,81 @@ function firstOf(stdout: string, stderr: string): string {
   return text.startsWith("{") ? text.replace(/\s+/g, " ") : (text.split("\n")[0] ?? "");
 }
 
-/** firstLine without blocking: the event loop (and a spinner) keeps going while the command runs. */
-export async function firstLineAsync(cmd: string[]): Promise<string | null> {
+const DOCTOR_TIMEOUT_MS = 20_000;
+
+/** A command that could not be started: not found, or the spawn failed. */
+const notStarted = (cmd: string[], error: string, ms = 0): CommandRun => ({ cmd, code: null, stdout: "", stderr: "", ms, timedOut: false, error });
+
+/** Runs a command without blocking: the event loop (and a spinner) keeps going while it runs. */
+export async function runAsync(cmd: string[]): Promise<CommandRun> {
   const exe = Bun.which(cmd[0]!);
-  if (!exe) return null;
+  if (!exe) return notStarted(cmd, "not found");
+  const start = Date.now();
   try {
-    const p = Bun.spawn([exe, ...cmd.slice(1)], { stdin: "ignore", stdout: "pipe", stderr: "pipe", timeout: 20_000 });
-    const [out, err, code] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text(), p.exited]);
-    return code === 0 ? firstOf(out, err) : null;
-  } catch {
-    return null;
+    const p = Bun.spawn([exe, ...cmd.slice(1)], { stdin: "ignore", stdout: "pipe", stderr: "pipe", timeout: DOCTOR_TIMEOUT_MS });
+    const streams = Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text()]);
+    const code = await p.exited;
+    const timedOut = p.signalCode !== null && Date.now() - start >= DOCTOR_TIMEOUT_MS;
+    // A child of the command can hold the pipes after it ended (agent-status.ts runCommand): read for a moment more at most.
+    const grace = new Promise<null>((resolve) => setTimeout(() => resolve(null), timedOut ? 0 : 1000));
+    const [stdout, stderr] = (await Promise.race([streams, grace])) ?? ["", ""];
+    return { cmd, code: timedOut ? null : code, stdout, stderr, ms: Date.now() - start, timedOut, error: null };
+  } catch (e) {
+    return notStarted(cmd, e instanceof Error ? e.message : String(e), Date.now() - start);
   }
+}
+
+export function runSync(cmd: string[]): CommandRun {
+  const exe = Bun.which(cmd[0]!);
+  if (!exe) return notStarted(cmd, "not found");
+  const start = Date.now();
+  try {
+    const p = Bun.spawnSync([exe, ...cmd.slice(1)], { stdin: "ignore", stdout: "pipe", stderr: "pipe", timeout: DOCTOR_TIMEOUT_MS });
+    const timedOut = p.exitedDueToTimeout === true;
+    return { cmd, code: timedOut ? null : p.exitCode, stdout: p.stdout.toString(), stderr: p.stderr.toString(), ms: Date.now() - start, timedOut, error: null };
+  } catch (e) {
+    return notStarted(cmd, e instanceof Error ? e.message : String(e), Date.now() - start);
+  }
+}
+
+/** What `output` says of a run: its first line (or JSON whole) when it exited with 0, else null. */
+const outputOf = (run: CommandRun): string | null => (run.code === 0 && !run.timedOut && run.error === null ? firstOf(run.stdout, run.stderr) : null);
+
+/** firstLine without blocking. */
+export async function firstLineAsync(cmd: string[]): Promise<string | null> {
+  return outputOf(await runAsync(cmd));
 }
 
 export function firstLine(cmd: string[]): string | null {
-  const exe = Bun.which(cmd[0]!);
-  if (!exe) return null;
-  try {
-    const p = Bun.spawnSync([exe, ...cmd.slice(1)], { stdin: "ignore", stdout: "pipe", stderr: "pipe", timeout: 20_000 });
-    if (p.exitCode !== 0) return null;
-    return firstOf(p.stdout.toString(), p.stderr.toString());
-  } catch {
-    return null;
-  }
+  return outputOf(runSync(cmd));
 }
 
 /** A command's answers, warmed in the background and read back without running it again. */
-export function warmedOutput(): Pick<Probes, "output" | "warm"> {
-  const cache = new Map<string, string | null>();
+export function warmedOutput(): Pick<Probes, "output" | "run" | "warm"> {
+  const cache = new Map<string, CommandRun>();
   const key = (cmd: string[]) => JSON.stringify(cmd);
+  const run = (cmd: string[]) => {
+    const k = key(cmd);
+    if (!cache.has(k)) cache.set(k, runSync(cmd));
+    return cache.get(k)!;
+  };
   return {
-    output: (cmd) => (cache.has(key(cmd)) ? cache.get(key(cmd))! : firstLine(cmd)),
+    output: (cmd) => outputOf(run(cmd)),
+    run,
     warm: async (cmds) => {
-      await Promise.all(cmds.filter((c) => !cache.has(key(c))).map(async (c) => cache.set(key(c), await firstLineAsync(c))));
+      await Promise.all(cmds.filter((c) => !cache.has(key(c))).map(async (c) => cache.set(key(c), await runAsync(c))));
     },
   };
+}
+
+/** The runner's GET /api/agents, or null when it doesn't answer in time. */
+async function runnerAgents(url: string): Promise<AgentsResponse | null> {
+  try {
+    const res = await fetch(new URL("/api/agents", url), { signal: AbortSignal.timeout(25_000) });
+    return res.ok ? ((await res.json()) as AgentsResponse) : null;
+  } catch {
+    return null;
+  }
 }
 
 /** The machine's own answers. */
@@ -265,6 +358,7 @@ export function machineProbes(platform: Platform, env: Env = process.env): Probe
       }
     },
     runner: () => runnerUrl(env),
+    runnerAgents,
     codex: codexBinary,
     claude: claudeBinary,
     shellInstalled: () => {

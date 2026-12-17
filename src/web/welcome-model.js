@@ -74,6 +74,8 @@ export function loginStep(agents, agent) {
   if (!status) return { done: false, name, detail: "Checking…", action: false };
   if (!status.installed) return { done: false, name, detail: `Not installed. ${status.fix}`.trim(), action: false };
   if (status.loggedIn) return { done: true, name, detail: `Signed in${status.plan ? ` · ${status.plan}` : ""}`, action: false };
+  // Not the same as signed out (D0073); signing in may fix it.
+  if (status.login === "unknown") return { done: false, name, detail: `Couldn't check the sign-in${status.reason ? `: ${status.reason}` : ""}.`, action: true };
   return { done: false, name, detail: "Sessions run on it.", action: true };
 }
 
