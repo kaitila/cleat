@@ -19,6 +19,11 @@ export const PLUGIN_FILE = "plugin.ts";
 export const DEFAULT_REFRESH_MS = 5 * 60_000;
 /** A view() or a search that takes longer is given up. */
 export const PLUGIN_TIMEOUT_MS = 90_000;
+/**
+ * How long importing a plugin may take before a load gives up on it. Bun 1.3 can leave the import of
+ * a module graph that held a syntax error, imported again, unsettled forever: a load must still end.
+ */
+export const IMPORT_TIMEOUT_MS = 10_000;
 /** What a view may hold: more is cut off. */
 export const MAX_SECTIONS = 20;
 export const MAX_ROWS = 200;
@@ -257,6 +262,8 @@ export interface PluginsOptions {
   log?: (...parts: unknown[]) => void;
   /** The runner's Google accounts (D0081). Default: a store in `dataDir`. */
   google?: GoogleAccounts;
+  /** Default IMPORT_TIMEOUT_MS. */
+  importTimeoutMs?: number;
 }
 
 /** The plugin folders in `dir`: each folder with a plugin.ts and an id-shaped name. */
@@ -328,6 +335,13 @@ function reach(files: Map<string, PluginFile>, from: string, lazy: boolean): str
   return [...seen];
 }
 
+/**
+ * Plugin entries whose import never settled. Bun can't drop a module that is still loading, so importing
+ * it again would wait on the same import: only a runner restart loads it again.
+ */
+const stuck = new Set<string>();
+const STUCK = "importing it never finished; restart the runner (cleat restart) to load it again";
+
 /** What each plugin file and all it imports held when it was last imported; "" for one that has to be imported again. */
 const imported = new Map<string, string>();
 
@@ -336,8 +350,9 @@ const imported = new Map<string, string>();
  * its path: one that changed, or that imports one that did, is dropped from `require.cache` (ES modules
  * are in it too) first. An unchanged one stays, with its state, and so does one two plugins share.
  */
-async function importFresh(path: string): Promise<unknown> {
+async function importFresh(path: string, timeoutMs: number): Promise<unknown> {
   const entry = realpathSync(path);
+  if (stuck.has(entry)) throw new Error(STUCK);
   const files = pluginFiles(entry);
   for (const file of files.keys()) {
     const now = reach(files, file, true)
@@ -349,7 +364,17 @@ async function importFresh(path: string): Promise<unknown> {
     imported.set(file, now);
   }
   try {
-    return await import(entry);
+    let settled = false;
+    const work = import(entry).finally(() => (settled = true));
+    try {
+      return await withTimeout(work, timeoutMs, "importing it");
+    } catch (e) {
+      if (!settled) {
+        stuck.add(entry);
+        throw new Error(STUCK);
+      }
+      throw e;
+    }
   } catch (e) {
     // The next reload tries again. Bun can't drop a file that was loaded but never ran (one that lacks an
     // export another file wants, or comes after one that failed), so each such file is run by itself here.
@@ -357,7 +382,7 @@ async function importFresh(path: string): Promise<unknown> {
     const unfinished = reach(files, entry, false).filter((f) => !(f in require.cache));
     for (const file of unfinished) {
       imported.set(file, "");
-      if (file !== entry && !reach(files, file, false).some((f) => files.get(f)!.broken)) await import(file).catch(() => {});
+      if (file !== entry && !reach(files, file, false).some((f) => files.get(f)!.broken)) await withTimeout(import(file), timeoutMs, "importing it").catch(() => {});
     }
     throw e;
   }
@@ -366,7 +391,7 @@ async function importFresh(path: string): Promise<unknown> {
 function withTimeout<T>(work: Promise<T>, ms: number, what: string): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error(`${what} took longer than ${Math.round(ms / 1000)} s`)), ms);
+    timer = setTimeout(() => reject(new Error(`${what} took longer than ${ms < 1000 ? `${ms} ms` : `${Math.round(ms / 1000)} s`}`)), ms);
   });
   return Promise.race([work, late]).finally(() => clearTimeout(timer));
 }
@@ -428,7 +453,7 @@ export class Plugins {
         let definition: PluginDefinition | null = null;
         let error: string | null = null;
         try {
-          const module: unknown = await importFresh(file);
+          const module: unknown = await importFresh(file, this.options.importTimeoutMs ?? IMPORT_TIMEOUT_MS);
           const d = definitionOf(module);
           if ("error" in d) error = d.error;
           else definition = d;

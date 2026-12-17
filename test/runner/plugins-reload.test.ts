@@ -165,6 +165,20 @@ test.each([
   expect(await reload()).toMatchObject({ title: "new ABCDC BCD D", error: null });
 });
 
+test("an import that never settles: the load ends with an error that says to restart, at once the next time", async () => {
+  plugins = new Plugins({ builtInDir: join(dir, "none"), userDir: join(dir, "plugins"), settings: () => ({}), dataDir: join(dir, "data"), agent: fakePluginAgent(), send: () => {}, importTimeoutMs: 300 });
+  write("plugins/mine/plugin.ts", `import { title } from "./title"; export default { title, async view() { return { sections: [] }; } };`);
+  write("plugins/mine/title.ts", `await new Promise(() => {}); export const title = "never";`);
+  const started = Date.now();
+  expect((await reload()).error).toContain("restart the runner (cleat restart)");
+  expect(Date.now() - started).toBeLessThan(3000);
+  // Bun can't drop a module still loading: another load doesn't wait on it again.
+  write("plugins/mine/title.ts", `export const title = "Fixed";`);
+  const again = Date.now();
+  expect((await reload()).error).toContain("restart the runner (cleat restart)");
+  expect(Date.now() - again).toBeLessThan(250);
+});
+
 test("a JSON file that is cut short, until it is whole", async () => {
   write("plugins/mine/plugin.ts", `import { title } from "./title"; export default { title, async view() { return { sections: [] }; } };`);
   write("plugins/mine/title.ts", `import j from "./title.json"; export const title = j.title;`);
