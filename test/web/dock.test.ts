@@ -87,7 +87,7 @@ describe("served by the runner", () => {
 
   test("every module the dock imports is one the runner serves", async () => {
     const imports = (file: string) => [...source(file).matchAll(/from "\.\/([^"]+)"/g)].map((m) => m[1]!);
-    expect(imports("dock.js")).toEqual(["chat-format.js", "chat-manage.js", "markdown.js", "reply-box.js", "pictures.js", "questions.js", "agent.js", "keys.js", "shortcuts.js", "shortcuts-sheet.js", "dock-state.js", "dock-plugins.js", "tool-icons.js", "working.js"]);
+    expect(imports("dock.js")).toEqual(["chat-format.js", "chat-manage.js", "markdown.js", "reply-box.js", "pictures.js", "questions.js", "agent.js", "keys.js", "shortcuts.js", "shortcuts-sheet.js", "dock-state.js", "dock-first.js", "dock-plugins.js", "tool-icons.js", "working.js"]);
     expect(imports("dock-state.js")).toEqual(["chat-format.js", "keys.js"]);
     for (const file of [...imports("dock.js"), ...imports("dock-state.js")]) expect((await runner.get(`/assets/${file}`)).status).toBe(200);
   });
@@ -104,7 +104,7 @@ describe("the contract with the shell", () => {
     expect(DOCK_SIZES).toEqual(SHELL_SIZES);
     expect(DOCK_WINDOW).toEqual({ ...SHELL_WINDOW });
     expect(DOCK_WINDOW).toEqual({ width: 960, height: 680 });
-    expect(DOCK_SIZES).toEqual({ idle: { width: 128, height: 22 }, peek: { width: 380, height: 40 }, open: { width: 460, height: 480 }, chat: { width: 960, height: 680 } });
+    expect(DOCK_SIZES).toEqual({ idle: { width: 128, height: 22 }, peek: { width: 380, height: 40 }, open: { width: 460, height: 480 }, chat: { width: 960, height: 680 }, first: { width: 460, height: 480 } });
     // The owner's limits: a pill of at most 24, a peek of at most 52, and nothing larger than the window.
     expect(DOCK_SIZES.idle.height).toBeLessThanOrEqual(24);
     expect(QUIET_HEIGHT).toBeLessThan(DOCK_SIZES.idle.height);
@@ -197,7 +197,8 @@ describe("the contract with the shell", () => {
   test("a change of state animates the island's own size (its clip) and the content's opacity, transform and clearing blur, and nothing else", () => {
     const css = noComments(source("dock.css"));
     // Every transition names what it moves: the island's size as drawn, which only its clip reads, and its opacity.
-    const transitions = [...css.matchAll(/transition:([^;}]*)/g)].map((m) => m[1]!.trim());
+    // The first run's dots apart (D0085): a few pixels of their own, out of the flow, the current one widening into a pill.
+    const transitions = [...css.replace(/\.first-dot \{[^}]*\}/, "").matchAll(/transition:([^;}]*)/g)].map((m) => m[1]!.trim());
     expect(transitions.length).toBeGreaterThan(0);
     for (const t of transitions) for (const part of t.split(/,(?![^(]*\))/)) expect(part.trim()).toMatch(/^(--island-w|--island-h|opacity) /);
     // The two sizes are registered lengths, read by the clip-path alone, and inherited by nothing.
@@ -224,9 +225,9 @@ describe("the contract with the shell", () => {
     expect(noComments(source("dock.js"))).not.toMatch(/resizeTo|resizeBy|innerWidth|innerHeight/);
   });
 
-  test("the bridge is used for setState, onChat, onChatKey, onAway and onPlugin and nothing else, and the page works without it", () => {
+  test("the bridge is used for setState, pickFolder, onChat, onChatKey, onAway, onFirstRun and onPlugin and nothing else, and the page works without it", () => {
     const js = noComments(source("dock.js"));
-    expect(js.match(/cleatDock[?.\w]*/g)).toEqual(["cleatDock?.setState", "cleatDock?.onChat?.", "cleatDock?.onChatKey?.", "cleatDock?.onAway?.", "cleatDock?.onPlugin?."]);
+    expect(js.match(/cleatDock[?.\w]*/g)).toEqual(["cleatDock?.setState", "cleatDock?.setState", "cleatDock?.pickFolder", "cleatDock.pickFolder", "cleatDock?.onChat?.", "cleatDock?.onChatKey?.", "cleatDock?.onAway?.", "cleatDock?.onFirstRun?.", "cleatDock?.onPlugin?."]);
   });
 
   test("New task is a new window on /prompt; Open in chat grows the island into the chat, not a window (D0042)", () => {

@@ -8,13 +8,14 @@ import { commandDigit, commandK, MAC } from "./keys.js";
  * numbers as the shell's DOCK_SIZES. The shell takes the mouse only inside this rectangle, so the
  * island is never drawn outside it. Idle is as narrow as its text, open as short as its content.
  * Chat is the chat view, the notch grown large (D0042): this size when the shell tells none
- * (`?chat=WxH`, parseChat).
+ * (`?chat=WxH`, parseChat). First is the first run (D0085): the most a step of it takes.
  */
 export const DOCK_SIZES = {
   idle: { width: 128, height: 22 },
   peek: { width: 380, height: 40 },
   open: { width: 460, height: 480 },
   chat: { width: 960, height: 680 },
+  first: { width: 460, height: 480 },
 };
 
 /** The shell's window for a chat size: as large as the largest state, for the dock's whole life. The same as the shell's dockWindow. */
@@ -66,8 +67,12 @@ export function dockSizes(notch, chat = DOCK_SIZES.chat) {
     peek: { width: Math.max(DOCK_SIZES.peek.width, idle.width), height: notch.height + DOCK_SIZES.peek.height },
     open: DOCK_SIZES.open,
     chat,
+    first: DOCK_SIZES.first,
   };
 }
+
+/** How wide the island is for each step of the first run (D0085); as tall as the step's content. */
+export const FIRST_WIDTHS = { setup: 400, signin: 420, workspaces: 440, accounts: 460, shortcut: 420, done: 340 };
 
 /** The pill with nothing going on is shorter still: a dot in a sliver. */
 export const QUIET_HEIGHT = 16;
@@ -99,7 +104,8 @@ export function islandRect(state, notch = null, chat = DOCK_SIZES.chat, wings = 
  * The size the island is drawn at: never more than the state's rectangle. Idle is as wide as the
  * pill's content (`measured.pill`, in pixels) and at least as wide as it is tall, and shorter with nothing going on
  * (`measured.quiet`); open is as tall
- * as the panel's content (`measured.panel`); peek and chat are exactly their rectangles.
+ * as the panel's content (`measured.panel`); the first run has its step's size (`measured.first`);
+ * peek and chat are exactly their rectangles.
  */
 export function islandSize(state, measured, notch = null, chat = DOCK_SIZES.chat) {
   const sizes = dockSizes(notch, chat);
@@ -111,6 +117,7 @@ export function islandSize(state, measured, notch = null, chat = DOCK_SIZES.chat
     const height = measured?.quiet ? Math.min(QUIET_HEIGHT, most.height) : most.height;
     return { width: fit(measured?.pill, height, most.width), height };
   }
+  if (state === "first") return { width: fit(measured?.first?.width, sizes.idle.height, most.width), height: fit(measured?.first?.height, sizes.idle.height, most.height) };
   if (state === "open") return { width: most.width, height: fit(measured?.panel, sizes.peek.height, most.height) };
   return { ...most };
 }
@@ -132,7 +139,7 @@ export function onIsland(state, drawn, x, y, notch = null, chat = DOCK_SIZES.cha
   const inside = (size) => y >= 0 && y < size.height && Math.abs(x) <= size.width / 2;
   // Idle under a notch: the notch, and its wings while they are drawn (D0064), as the shell takes the mouse there only.
   if (state === "idle" && notch) return inside(notch) || inside(drawn);
-  return inside(drawn) || (state !== "open" && inside(dockSizes(notch, chat)[state]));
+  return inside(drawn) || (state !== "open" && state !== "first" && inside(dockSizes(notch, chat)[state]));
 }
 
 /** A point outside the island older than this (ms) doesn't say where the pointer came from. */
@@ -173,7 +180,7 @@ export function sideTab(sides, side, { peeking = false, has }) {
  * down to the open dock, null leaves it to what was clicked. One click from the notch: on the pill or
  * the peek; on the open dock, on the notch's band above its head or on the head itself, but not on
  * one of the head's controls (`control`); on the chat, the notch's band steps it back down. `y` is
- * from the island's top edge; `head`: the click was on the open dock's head.
+ * from the island's top edge; the first run is left to its own buttons; `head`: the click was on the open dock's head.
  */
 export function clickAction(state, { y, head = false, control = false }, notch = null) {
   const band = notch !== null && y >= 0 && y < notch.height;

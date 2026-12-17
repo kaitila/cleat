@@ -26,6 +26,8 @@ describe("an agent's status, as doctor checks it", () => {
   test("Claude Code: installed and logged in, installed and not, or missing", async () => {
     const ok = table({ "claude --version": "2.1.0 (Claude Code)", "claude auth status": '{"loggedIn": true, "authMethod": "claude.ai"}' });
     expect(await claudeStatus(ok.output)).toEqual({ agent: "claude", installed: true, version: "2.1.0 (Claude Code)", loggedIn: true, detail: "2.1.0 (Claude Code), logged in", fix: "" });
+    const max = table({ "claude --version": "2.1.0 (Claude Code)", "claude auth status": '{"loggedIn": true, "subscriptionType": "max"}' });
+    expect(await claudeStatus(max.output)).toMatchObject({ loggedIn: true, plan: "Claude Max" });
     const out = table({ "claude --version": "2.1.0 (Claude Code)", "claude auth status": '{"loggedIn": false}' });
     expect(await claudeStatus(out.output)).toMatchObject({ installed: true, loggedIn: false, fix: "Press Log in (or, in a terminal: cleat login)." });
     // The Agent SDK's own Claude Code, when it is there: the same checks, asked of it.
@@ -39,7 +41,7 @@ describe("an agent's status, as doctor checks it", () => {
 
   test("Codex: the SDK's binary, its version and its login", async () => {
     const ok = table({ "/x/codex --version": "codex-cli 0.169.0", "/x/codex login status": "Logged in using ChatGPT" });
-    expect(await codexStatus(ok.output, "/x/codex")).toEqual({ agent: "codex", installed: true, version: "codex-cli 0.169.0", loggedIn: true, detail: "codex-cli 0.169.0, logged in using ChatGPT", fix: "" });
+    expect(await codexStatus(ok.output, "/x/codex")).toEqual({ agent: "codex", installed: true, version: "codex-cli 0.169.0", loggedIn: true, detail: "codex-cli 0.169.0, logged in using ChatGPT", fix: "", plan: "ChatGPT" });
     const out = table({ "/x/codex --version": "codex-cli 0.169.0", "/x/codex login status": "Not logged in" });
     expect(await codexStatus(out.output, "/x/codex")).toMatchObject({ installed: true, loggedIn: false, fix: "Press Log in (or, in a terminal: cleat login codex)." });
     const none = table({});

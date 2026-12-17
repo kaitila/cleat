@@ -1,6 +1,8 @@
-// The welcome page's pure logic (D0079): the folder list (workspaces and suggestions, in a steady
-// order), a workspace added or taken away by its folder, names as `cleat setup` gives them, and paths
-// written with ~. No DOM here, so test/web/welcome.test.ts runs it in bun.
+// The first run's pure logic (D0079, in the island since D0085): its steps and the dots that say where
+// the person is, the sign-in row's words, which accounts the plugins use, the folder list (workspaces
+// and suggestions, in a steady order), a workspace added or taken away by its folder, names as `cleat
+// setup` gives them, and paths written with ~. No DOM here, so test/web/welcome.test.ts runs it in bun.
+import { ownLogins } from "./settings-accounts.js";
 
 /** A folder's last part: "/home/me/code/app" is "app"; "/" is "home". */
 function baseName(path) {
@@ -71,6 +73,70 @@ export function loginStep(agents, agent) {
   const name = agentName(agent);
   if (!status) return { done: false, name, detail: "Checking…", action: false };
   if (!status.installed) return { done: false, name, detail: `Not installed. ${status.fix}`.trim(), action: false };
-  if (status.loggedIn) return { done: true, name, detail: `Signed in${status.version ? ` · ${status.version}` : ""}`, action: false };
-  return { done: false, name, detail: "Sessions run on it: sign in to start.", action: true };
+  if (status.loggedIn) return { done: true, name, detail: `Signed in${status.plan ? ` · ${status.plan}` : ""}`, action: false };
+  return { done: false, name, detail: "Sessions run on it.", action: true };
+}
+
+// ---------- the first run in the island (D0085) ----------
+
+/**
+ * The accounts the plugins that are on use: Google when one of them reads the linked Google accounts
+ * (it declares `google` scopes), and each one with a sign-in of its own (ownLogins). Nothing else.
+ */
+export function accountsFor(plugins) {
+  const on = (Array.isArray(plugins) ? plugins : []).filter((p) => p?.enabled && !p.error);
+  return { google: on.some((p) => Array.isArray(p.google) && p.google.length > 0), own: ownLogins(plugins) };
+}
+
+/** Whether the Accounts step has anything to show. */
+export function hasAccounts(plugins) {
+  const a = accountsFor(plugins);
+  return a.google || a.own.length > 0;
+}
+
+/**
+ * The first run's steps, in order: Set up, Sign in, Workspaces, Accounts (only when a plugin that is on
+ * uses one), Shortcut, Done. `again`: the config isn't new, only the agent is signed out: Sign in alone.
+ */
+export function firstSteps(plugins, again = false) {
+  if (again) return ["signin"];
+  return ["setup", "signin", "workspaces", ...(hasAccounts(plugins) ? ["accounts"] : []), "shortcut", "done"];
+}
+
+/** The steps the dots stand for: all but Set up and Done. */
+export function dottedSteps(steps) {
+  return steps.filter((s) => s !== "setup" && s !== "done");
+}
+
+/** The dots in the island's band: one per dotted step, the current one wide, the ones behind it lit. None on Set up or Done, nor for one step alone. */
+export function dotsOf(steps, step) {
+  const dotted = dottedSteps(steps);
+  const at = dotted.indexOf(step);
+  if (at === -1 || steps.length === 1) return [];
+  return dotted.map((s, i) => ({ step: s, current: i === at, past: i < at }));
+}
+
+/** The step after `step`, or the last one. A step that is gone (Accounts, its plugin turned off) goes on from where it was. */
+export function nextStep(steps, step, order = ["setup", "signin", "workspaces", "accounts", "shortcut", "done"]) {
+  const at = order.indexOf(step);
+  return order.slice(at + 1).find((s) => steps.includes(s)) ?? steps[steps.length - 1];
+}
+
+/**
+ * The Sign in row: the agent's name, its one line, its tone, and the button it offers ("Sign in",
+ * "Try again" or none). `login` is the sign-in started from the row (a LoginState), or null. Signed in
+ * (`done`), the island goes on by itself.
+ */
+export function signInRow(agents, agent, login = null) {
+  const step = loginStep(agents, agent);
+  const running = login?.status === "running";
+  if (step.done) return { name: step.name, line: step.detail, tone: "ok", button: null, done: true };
+  if (running) {
+    const line = login.question ? "" : login.code ? "Sign in on the page that opened, then paste the code it shows." : "Finish in your browser. The sign-in page opened there.";
+    return { name: step.name, line, tone: "muted", button: null, done: false };
+  }
+  // Ended well: the agent's status is asked again, and says "Signed in" in a moment.
+  if (login?.status === "done") return { name: step.name, line: "Checking…", tone: "muted", button: null, done: false };
+  if (login?.status === "failed") return { name: step.name, line: login.result ? `It didn't work: ${login.result}` : "It didn't work.", tone: "bad", button: "Try again", done: false };
+  return { name: step.name, line: step.detail, tone: step.action ? "muted" : agents ? "bad" : "muted", button: step.action ? "Sign in" : null, done: false };
 }

@@ -1,6 +1,6 @@
 # D0079: After the install line, setup is finished in the app's own window
 
-Date: 2026-12-15. Status: active (steps reworked in D0082: Sign in, Workspaces, Accounts, Dock tabs). Foreman task T-0029. Builds on D0077 (sign-ins in the runner), D0030 (`cleat setup`) and D0047 (the install line); replaces the terminal part of D0074.
+Date: 2026-12-15. Status: active for the install line, the mark and the API; the window and its page are replaced by the island ([D0085](D0085-first-run-in-the-island.md)). Foreman task T-0029. Builds on D0077 (sign-ins in the runner), D0030 (`cleat setup`) and D0047 (the install line); replaces the terminal part of D0074.
 
 ## Context
 The install line (`curl … | sh`) ran `cleat setup` on the terminal: requirements, workspaces, hotkeys, permissions, start at login, each a terminal prompt. For a tray app that was the wrong place: the terminal is where the person was least likely to be afterwards (on Windows it is WSL's), the folder list was a long multiselect of paths, a hotkey had to be typed as an Electron accelerator, and the terminal needed the tty-device workaround of D0074. Since D0077 every sign-in runs in the runner and is followed from a page, so the terminal is no longer needed for any step.

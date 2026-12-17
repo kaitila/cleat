@@ -36,9 +36,11 @@ export async function claudeStatus(output: Output, binary: string | null = null)
   if (version === null) return { agent: "claude", installed: false, version: null, loggedIn: false, detail: "Not installed", fix: "cleat update installs it again with the app, then press Log in." };
   const status = await output([cmd, "auth", "status"]);
   const loggedIn = status !== null && /"loggedIn"\s*:\s*true/.test(status);
-  return { agent: "claude", installed: true, version, loggedIn, detail: loggedIn ? `${version}, logged in` : `${version}, not logged in`, fix: loggedIn ? "" : "Press Log in (or, in a terminal: cleat login)." };
+  return { agent: "claude", installed: true, version, loggedIn, detail: loggedIn ? `${version}, logged in` : `${version}, not logged in`, fix: loggedIn ? "" : "Press Log in (or, in a terminal: cleat login).", ...(loggedIn ? planOf(/"subscriptionType"\s*:\s*"([a-z]+)"/i.exec(status!)?.[1], "Claude ") : {}) };
 }
 
+/** What the login is on, in words ("Claude Max", "ChatGPT"), when the agent says it. */
+const planOf = (said: string | undefined, prefix = ""): { plan?: string } => (said ? { plan: `${prefix}${said.charAt(0).toUpperCase()}${said.slice(1)}` } : {});
 const firstLine = (text: string | null) => text?.split("\n")[0]?.trim() || null;
 const lower = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
 
@@ -48,7 +50,7 @@ export async function codexStatus(output: Output, binary: string | null): Promis
   if (version === null) return { agent: "codex", installed: false, version: null, loggedIn: false, detail: "Not installed", fix: "cleat update installs it again with the app, then press Log in." };
   const status = firstLine(await output([binary!, "login", "status"]));
   const loggedIn = status !== null && /^logged in/i.test(status);
-  return { agent: "codex", installed: true, version, loggedIn, detail: loggedIn ? `${version}, ${lower(status!)}` : `${version}, not logged in`, fix: loggedIn ? "" : "Press Log in (or, in a terminal: cleat login codex)." };
+  return { agent: "codex", installed: true, version, loggedIn, detail: loggedIn ? `${version}, ${lower(status!)}` : `${version}, not logged in`, fix: loggedIn ? "" : "Press Log in (or, in a terminal: cleat login codex).", ...(loggedIn ? planOf(/ using (?:an? )?(ChatGPT|API key)/i.exec(status!)?.[1]) : {}) };
 }
 
 /** What the route answers with: a function the server calls for each GET. `fresh`: ask again now (after a sign-in, D0077). */

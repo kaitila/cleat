@@ -1,4 +1,4 @@
-// The Settings page's Accounts → Google section (D0081), also the welcome window's plugin step (D0079):
+// The Settings page's Accounts → Google section (D0081), (the first run in the island draws its own rows: dock-first.js, D0085):
 // the Google accounts linked to the runner, each its address, what it has given Cleat (Calendar,
 // Gmail) and Remove; and Link a Google account, which opens the sign-in dialog (POST /api/logins with
 // { google: true }, D0077). Remove asks once more on the button itself, then posts
