@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import { parseArgs } from "../../shell/src/args";
 import { captureBody, clipFileName, clipsToPrune, isPng, KEEP_CLIPS, MAX_TEXT, PNG_SIGNATURE, saveClip } from "../../shell/src/clip";
 import { acceptedRect, acceptedSender, captureSize, cropPlan, isSnipPage, matchSources, SELF_TEST_CROP, SNIP_CAPTURE, SNIP_CLOSE, SNIP_CROP, SNIP_PATH, SNIP_PRELOAD, snipUrl, toPixels } from "../../shell/src/snip";
-import { acceptedState, chatSize, DOCK_AWAY_CHANNEL, DOCK_CHANNEL, DOCK_CHAT_CHANNEL, DOCK_CHAT_KEY_CHANNEL, dockWindow, DOCK_CHECK_MS, DOCK_MISSES, DOCK_STALE_RUNNER, DOCK_PRELOAD, DOCK_NEAR, DOCK_SIZES, DOCK_STATES, DOCK_WATCH_FAR_MS, DOCK_WATCH_NEAR_MS, DOCK_WINDOW, dockBounds, type DockState, dockFocusable, isDockState, islandDistance, islandRect, takesMouse, watchMs } from "../../shell/src/dock";
+import { acceptedState, chatSize, DOCK_AWAY_CHANNEL, DOCK_CHANNEL, DOCK_CHAT_CHANNEL, DOCK_CHAT_KEY_CHANNEL, DOCK_FIRST_CHANNEL, firstSize, dockWindow, DOCK_CHECK_MS, DOCK_MISSES, DOCK_STALE_RUNNER, DOCK_PRELOAD, DOCK_NEAR, DOCK_SIZES, DOCK_STATES, DOCK_WATCH_FAR_MS, DOCK_WATCH_NEAR_MS, DOCK_WINDOW, dockBounds, type DockState, dockFocusable, isDockState, islandDistance, islandRect, takesMouse, watchMs } from "../../shell/src/dock";
 import { centred, markBitmap, tileBitmap } from "../../shell/src/geometry";
 import { APP_ID, loginItem, parseLogin } from "../../shell/src/login";
 import { chatUrl, dockUrl, externalLink, isSettingsLink, promptUrl, sameOrigin, sessionOf, settingsUrl, windowTarget } from "../../shell/src/origin";
@@ -14,7 +14,7 @@ import type { SelfTestResult } from "../../shell/src/result";
 import { DEFAULT_SETTINGS, dropLegacy, hasLegacy, loadSettings, parseSettings, PID_FILE, SETTINGS_FILE, withoutLegacy, withWsl } from "../../shell/src/settings";
 import { parseWsl, RUNNER_START_MS, runnerCommand } from "../../shell/src/wsl";
 import { acceptedFit, fittedHeight, POPUP_FIT, POPUP_MAX_HEIGHT, POPUP_MIN_HEIGHT, POPUP_PRELOAD, POPUP_WIDTH } from "../../shell/src/popup";
-import { acceptedPick, runnerPath, WELCOME_PICK, WELCOME_PRELOAD, welcomeUrl, welcomeWanted } from "../../shell/src/welcome";
+import { acceptedPick, PICK_FOLDER, runnerPath } from "../../shell/src/folder";
 import { shellRunning } from "../../src/cli/up";
 import { buildShell, BUNDLE, isCurrent, isInstalled, pidFile, runnerLocation, wantedElectron, writeRunnerLocation } from "../../src/shell/install";
 import { REPO } from "../../src/shell/paths";
@@ -39,7 +39,7 @@ describe("bundle", () => {
   test("the dock's preload is its own small file beside it, and exposes setState, onChat, onChatKey, onPlugin and onAway and nothing else", async () => {
     const out = join(dir, "bundle-preload");
     await buildShell(out);
-    expect(readdirSync(out).sort()).toEqual([DOCK_PRELOAD, SNIP_PRELOAD, POPUP_PRELOAD, WELCOME_PRELOAD, BUNDLE].sort());
+    expect(readdirSync(out).sort()).toEqual([DOCK_PRELOAD, SNIP_PRELOAD, POPUP_PRELOAD, BUNDLE].sort());
     const code = readFileSync(join(out, DOCK_PRELOAD), "utf8");
     expect(code).toContain('require("electron")');
     expect(code).not.toMatch(/^\s*(import|export)\s/m);
@@ -50,17 +50,22 @@ describe("bundle", () => {
 
     const src = readFileSync(join(REPO, "shell", "src", "dock-preload.ts"), "utf8");
     expect(src.match(/exposeInMainWorld\(/g)).toHaveLength(1);
-    expect(src).toContain('contextBridge.exposeInMainWorld("cleatDock", {\n  setState: (state: unknown, wings?: unknown): void => {\n    ipcRenderer.send(DOCK_CHANNEL, state, wings === true);\n  },\n');
+    expect(src).toContain('contextBridge.exposeInMainWorld("cleatDock", {\n  setState: (state: unknown, wings?: unknown, size?: unknown): void => {\n    ipcRenderer.send(DOCK_CHANNEL, state, wings === true, size);\n  },\n');
     // One way out of the page: a send on the dock's channel. Two ways in: the chat's channel (D0042),
     // and what comes in is a session id or null, never the event or anything else the shell sent; and
     // the chat's hotkey (D0046), which hands the page nothing at all.
-    expect(src.match(/ipcRenderer\.\w+/g)).toEqual(["ipcRenderer.send", "ipcRenderer.on", "ipcRenderer.on", "ipcRenderer.on", "ipcRenderer.on"]);
+    expect(src.match(/ipcRenderer\.\w+/g)).toEqual(["ipcRenderer.send", "ipcRenderer.on", "ipcRenderer.on", "ipcRenderer.on", "ipcRenderer.on", "ipcRenderer.on", "ipcRenderer.invoke"]);
     expect(code).toContain(DOCK_CHAT_CHANNEL);
     expect(code).toContain(DOCK_CHAT_KEY_CHANNEL);
     expect(src).toContain("ipcRenderer.on(DOCK_CHAT_KEY_CHANNEL, () => callback());");
     // The pop-up opening (onAway) hands the page nothing either.
     expect(code).toContain(DOCK_AWAY_CHANNEL);
     expect(src).toContain("ipcRenderer.on(DOCK_AWAY_CHANNEL, () => callback());");
+    // Nor does the first run (D0085); its folder picker hands the shell nothing: the dialog is the shell's.
+    expect(code).toContain(DOCK_FIRST_CHANNEL);
+    expect(src).toContain("ipcRenderer.on(DOCK_FIRST_CHANNEL, () => callback());");
+    expect(code).toContain(PICK_FOLDER);
+    expect(src).toContain("ipcRenderer.invoke(PICK_FOLDER),");
     expect(src).toContain("ipcRenderer.on(DOCK_CHAT_CHANNEL, (_event, session: unknown) => {\n      callback(typeof session === \"string\" && session ? session : null);");
   });
 
@@ -100,38 +105,32 @@ describe("bundle", () => {
     expect(src.match(/ipcRenderer\.\w+\([^)]*\)/g)).toEqual(["ipcRenderer.send(POPUP_FIT, height)"]);
   });
 
-  test("the welcome window's preload is its own small file, and exposes pickFolder and nothing else (D0079)", async () => {
-    const out = join(dir, "bundle-welcome-preload");
-    await buildShell(out);
-    const code = readFileSync(join(out, WELCOME_PRELOAD), "utf8");
-    expect(code.match(/require\("[^"]+"\)/g)).toEqual(['require("electron")']);
-    expect(code).not.toMatch(/^\s*(import|export)\s/m);
-    expect(code).toContain(WELCOME_PICK);
-    expect(code.length).toBeLessThan(5_000);
-
-    const src = readFileSync(join(REPO, "shell", "src", "welcome-preload.ts"), "utf8");
-    expect(src.match(/exposeInMainWorld\(/g)).toHaveLength(1);
-    expect(src).toContain('contextBridge.exposeInMainWorld("cleatWelcome", {');
-    const bridge = src.slice(src.indexOf("exposeInMainWorld"));
-    expect([...bridge.matchAll(/^  (\w+):/gm)].map((m) => m[1])).toEqual(["pickFolder"]);
-    // One call, and the page hands nothing over: the dialog is the shell's.
-    expect(src.match(/ipcRenderer\.\w+\([^)]*\)/g)).toEqual(["ipcRenderer.invoke(WELCOME_PICK)"]);
+  test("the first run is in the island: no window of its own, offered once the dock's page is up, and only the dock's own page may pick a folder (D0085)", () => {
+    const runner = "http://127.0.0.1:4777";
+    expect(acceptedPick({ fromDock: true, mainFrame: true, url: `${runner}/dock` }, runner)).toBe(true);
+    expect(acceptedPick({ fromDock: false, mainFrame: true, url: `${runner}/dock` }, runner)).toBe(false);
+    expect(acceptedPick({ fromDock: true, mainFrame: false, url: `${runner}/dock` }, runner)).toBe(false);
+    expect(acceptedPick({ fromDock: true, mainFrame: true, url: "https://example.com/" }, runner)).toBe(false);
+    const main = readFileSync(join(REPO, "shell", "src", "main.ts"), "utf8");
+    expect(main).not.toMatch(/welcomeWindow|openWelcome|WELCOME_/);
+    // Once per start, never in the self-test, and never before the page is loaded and shown.
+    expect(main).toContain("if (args.selfTest || (firstRunOffered && !firstRunShowing) || !dockLoaded || !dock || dock.isDestroyed()) return;");
+    expect(main.indexOf("offerFirstRun();", main.indexOf("win.showInactive();"))).toBeGreaterThan(0);
+    // The step's next size takes no keyboard from the browser the person signs in with.
+    expect(main).toContain('const resized = state === "first" && dockState === "first";');
   });
 
-  test("the welcome window: its page, when it opens, and only its own page may pick a folder (D0079)", () => {
-    const runner = "http://127.0.0.1:4777";
-    expect(welcomeUrl(runner)).toBe(`${runner}/welcome`);
-    expect(welcomeWanted({ open: true, firstRun: true })).toBe(true);
-    expect(welcomeWanted({ open: false, firstRun: true })).toBe(false);
-    expect(welcomeWanted({ open: "true" })).toBe(false);
-    expect(welcomeWanted(null)).toBe(false);
-    expect(acceptedPick({ fromWelcome: true, mainFrame: true, url: `${runner}/welcome` }, runner)).toBe(true);
-    expect(acceptedPick({ fromWelcome: false, mainFrame: true, url: `${runner}/welcome` }, runner)).toBe(false);
-    expect(acceptedPick({ fromWelcome: true, mainFrame: false, url: `${runner}/welcome` }, runner)).toBe(false);
-    expect(acceptedPick({ fromWelcome: true, mainFrame: true, url: "https://example.com/" }, runner)).toBe(false);
-    const main = readFileSync(join(REPO, "shell", "src", "main.ts"), "utf8");
-    // Asked once per start, never in the self-test.
-    expect(main).toContain("if (welcomeAsked || args.selfTest) return;");
+  test("the first run's island: the mouse is taken on the step shown, not on the most a step may take", () => {
+    const win = dockBounds({ x: 0, y: 0, width: 1920, height: 1080 });
+    const step = { width: 400, height: 200 };
+    expect(islandRect("first")).toEqual({ x: 250, y: 0, width: 460, height: 480 });
+    expect(islandRect("first", null, undefined, false, step)).toEqual({ x: 280, y: 0, width: 400, height: 200 });
+    // A size said in another state changes nothing.
+    expect(islandRect("open", null, undefined, false, step)).toEqual(islandRect("open"));
+    expect(takesMouse(win, "first", { x: 960, y: 199 }, null, undefined, false, step)).toBe(true);
+    expect(takesMouse(win, "first", { x: 960, y: 200 }, null, undefined, false, step)).toBe(false);
+    expect(firstSize(step)).toEqual(step);
+    for (const bad of [null, undefined, "400x200", {}, { width: 400 }, { width: 461, height: 200 }, { width: 400, height: 481 }, { width: 0, height: 200 }, { width: 400.5, height: 200 }, { width: "400", height: 200 }]) expect(firstSize(bad)).toBeNull();
   });
 
   test("a picked folder as the runner sees it: as it is on macOS and Linux; /mnt or the distribution's own path from Windows", () => {
@@ -178,9 +177,6 @@ describe("bundle", () => {
     // Nor without the pop-up's (D0056).
     expect(isInstalled(paths)).toBe(false);
     writeFileSync(join(app, POPUP_PRELOAD), "");
-    // Nor without the welcome window's (D0079).
-    expect(isInstalled(paths)).toBe(false);
-    writeFileSync(join(app, WELCOME_PRELOAD), "");
     expect(isInstalled(paths)).toBe(true);
   });
 
@@ -247,24 +243,23 @@ describe("bundle", () => {
     expect(wantedElectron()).toBe(root.devDependencies.electron);
   });
 
-  test("only main.ts and the preloads import electron, and the windows are sandboxed without Node; only the dock, the snip, the pop-up and the welcome window have a preload", () => {
+  test("only main.ts and the preloads import electron, and the windows are sandboxed without Node; only the dock, the snip and the pop-up have a preload", () => {
     const src = join(REPO, "shell", "src");
     for (const name of readdirSync(src)) {
       const imports = /from "electron"|require\("electron"\)/.test(readFileSync(join(src, name), "utf8"));
-      expect(`${name}: ${imports}`).toBe(`${name}: ${["main.ts", "dock-preload.ts", "snip-preload.ts", "popup-preload.ts", "welcome-preload.ts"].includes(name)}`);
+      expect(`${name}: ${imports}`).toBe(`${name}: ${["main.ts", "dock-preload.ts", "snip-preload.ts", "popup-preload.ts"].includes(name)}`);
     }
     const main = readFileSync(join(src, "main.ts"), "utf8");
     expect(main).toContain("sandbox: true, contextIsolation: true, nodeIntegration: false");
-    expect(main.match(/new BrowserWindow\(/g)).toHaveLength(7);
+    expect(main.match(/new BrowserWindow\(/g)).toHaveLength(6);
     // The chat, the Settings window and the dock's keyboard sink (a Mac's, it loads nothing): no preload.
     // The dock, the snip overlays and the pop-up: the same preferences, plus their preload.
     expect(main.match(/webPreferences: WEB_PREFERENCES/g)).toHaveLength(3);
-    expect(main.match(/webPreferences:/g)).toHaveLength(7);
+    expect(main.match(/webPreferences:/g)).toHaveLength(6);
     expect(main).toContain("webPreferences: { ...WEB_PREFERENCES, preload: join(app.getAppPath(), DOCK_PRELOAD) }");
     expect(main).toContain("webPreferences: { ...WEB_PREFERENCES, backgroundThrottling: false, preload: join(app.getAppPath(), SNIP_PRELOAD) }");
     expect(main).toContain("webPreferences: { ...WEB_PREFERENCES, preload: join(app.getAppPath(), POPUP_PRELOAD) }");
-    expect(main).toContain("webPreferences: { ...WEB_PREFERENCES, preload: join(app.getAppPath(), WELCOME_PRELOAD) }");
-    expect(main.match(/preload\s*:/g)).toHaveLength(4);
+    expect(main.match(/preload\s*:/g)).toHaveLength(3);
     expect(main).not.toMatch(/nodeIntegration: true|sandbox: false|contextIsolation: false|webSecurity: false/);
   });
 });
@@ -657,10 +652,10 @@ describe("the dock", () => {
   const display = { x: 0, y: 0, width: 1920, height: 1080 };
   const sender = { fromDock: true, mainFrame: true, url: "http://127.0.0.1:4777/dock" };
 
-  test("four states, one window as large as the largest, and the most the island covers in each", () => {
-    expect([...DOCK_STATES]).toEqual(["idle", "peek", "open", "chat"]);
+  test("five states, one window as large as the largest, and the most the island covers in each", () => {
+    expect([...DOCK_STATES]).toEqual(["idle", "peek", "open", "chat", "first"]);
     expect(DOCK_WINDOW).toEqual({ width: 960, height: 680 });
-    expect(DOCK_SIZES).toEqual({ idle: { width: 128, height: 22 }, peek: { width: 380, height: 40 }, open: { width: 460, height: 480 }, chat: { width: 960, height: 680 } });
+    expect(DOCK_SIZES).toEqual({ idle: { width: 128, height: 22 }, peek: { width: 380, height: 40 }, open: { width: 460, height: 480 }, chat: { width: 960, height: 680 }, first: { width: 460, height: 480 } });
     // The chat the shell works out for a display sizes the window (D0042): never smaller than the open dock.
     expect(dockWindow({ width: 1180, height: 820 })).toEqual({ width: 1180, height: 820 });
     expect(dockWindow({ width: 300, height: 300 })).toEqual({ width: 460, height: 480 });
@@ -750,7 +745,7 @@ describe("the dock", () => {
     const main = readFileSync(join(import.meta.dir, "..", "..", "shell", "src", "main.ts"), "utf8");
     const body = (name: string) => main.match(new RegExp("function " + name + "\\([^)]*\\)[^{]*\\{[\\s\\S]*?\\n\\}"))?.[0] ?? "";
     expect(body("placeDock")).toContain("dock.setBounds(want)");
-    expect(body("dockWindowBounds")).toContain("DOCK_TRANSPARENT ? dockPlace() : opaqueDockBounds(dockPlace(), islandRect(dockState ?? \"idle\", null, dockChat))");
+    expect(body("dockWindowBounds")).toContain("DOCK_TRANSPARENT ? dockPlace() : opaqueDockBounds(dockPlace(), islandRect(dockState ?? \"idle\", null, dockChat, false, dockFirst))");
     // A state reaches the window's bounds only through fitOpaqueDock, which does nothing for a transparent dock.
     expect(body("fitOpaqueDock")).toContain("if (!DOCK_TRANSPARENT) placeDock();");
     for (const name of ["setDockState", "onDockState", "watchDockMouse", "setDockMouse", "forgetDockState"]) {
@@ -763,8 +758,8 @@ describe("the dock", () => {
     expect(body("createDock")).toContain("win.setIgnoreMouseEvents(true, { forward: true })");
   });
 
-  test("only open and the chat can take the keyboard", () => {
-    expect(DOCK_STATES.map(dockFocusable)).toEqual([false, false, true, true]);
+  test("only open, the chat and the first run can take the keyboard", () => {
+    expect(DOCK_STATES.map(dockFocusable)).toEqual([false, false, true, true, true]);
   });
 
   test("setState is taken from the dock's main frame on the runner's origin, with one of the four values", () => {
@@ -809,7 +804,7 @@ describe("the dock", () => {
     expect(dockCode.match(/\.focus\(\)/g)).toEqual([".focus()", ".focus()"]);
     expect(dockCode).toContain("sink.focus();\n  sink.blur();");
     expect(dockCode).toContain("if (giveBack && OS === \"macos\") giveKeyboardBack(win);");
-    expect(dockCode).toContain("if (focusable && !win.isFocused()) win.focus();");
+    expect(dockCode).toContain("if (focusable && !resized && !win.isFocused()) win.focus();");
     // From the primary display, through dockArea: its bounds on Windows and Linux, from the work area's top on a Mac, or from its notch.
     expect(dockCode).toContain("return dockBounds(dockArea(OS, display.bounds, display.workArea, dockNotch), dockChat);");
     // The chat's size (D0042) from the same area the dock hangs in, worked out again with the notch.
@@ -836,14 +831,14 @@ describe("the dock", () => {
 
   test("main.ts: one listener on the dock's channel, and it takes a state only through the validation", () => {
     const main = readFileSync(join(REPO, "shell", "src", "main.ts"), "utf8");
-    // The dock's one channel, the pop-up's, the snip's three (see "the snip" for those) and the welcome window's (D0079).
-    expect(main.match(/ipcMain\.\w+\([^)]*\)/g)).toEqual(["ipcMain.on(POPUP_FIT, onPopupFit)", "ipcMain.handle(SNIP_CAPTURE, onSnipCapture)", "ipcMain.handle(SNIP_CROP, onSnipCrop)", "ipcMain.on(SNIP_CLOSE, onSnipClose)", "ipcMain.handle(WELCOME_PICK, onWelcomePick)", "ipcMain.on(DOCK_CHANNEL, onDockState)"]);
+    // The dock's one channel, the pop-up's, the snip's three (see "the snip" for those) and the first run's folder picker (D0085).
+    expect(main.match(/ipcMain\.\w+\([^)]*\)/g)).toEqual(["ipcMain.on(POPUP_FIT, onPopupFit)", "ipcMain.handle(SNIP_CAPTURE, onSnipCapture)", "ipcMain.handle(SNIP_CROP, onSnipCrop)", "ipcMain.on(SNIP_CLOSE, onSnipClose)", "ipcMain.handle(PICK_FOLDER, onPickFolder)", "ipcMain.on(DOCK_CHANNEL, onDockState)"]);
     expect(main).toContain("ipcMain.on(DOCK_CHANNEL, onDockState);");
     const handler = main.slice(main.indexOf("function onDockState("), main.indexOf("/** Listens for the page's setState"));
     expect(handler).toContain("event.sender === dock.webContents");
     expect(handler).toContain("frame.parent === null");
     expect(handler).toContain("acceptedState(");
-    expect(handler).toContain("if (state) setDockState(state, wings === true);");
+    expect(handler).toContain("setDockState(state, wings === true, firstSize(size));");
   });
 
   test("main.ts: a page that fails to load, a 404 or a crashed page hides the dock; 'Show dock' is in the tray", () => {
@@ -1025,7 +1020,7 @@ describe("self-test runner", () => {
     popupVisible: true, popupCentred: true, foreignNavigationRefused: true, foreignWindowRefused: true, pageClosedPopup: true,
     noWindowWithoutRunner: true, clipboardRestored: true, loginItemRead: true, openAtLogin: false,
     // On 2560x1440 the chat is 1180x860 (chatSize), and the window is as large as that.
-    dockOffNoWindow: true, dockCreated: true, dockUrl: "http://127.0.0.1:5000/dock?chat=1180x860", dockNotch: null, dockVisible: true, dockBridge: "object:setState,onChat,onChatKey,onPlugin,onAway:undefined:undefined",
+    dockOffNoWindow: true, dockCreated: true, dockUrl: "http://127.0.0.1:5000/dock?chat=1180x860", dockNotch: null, dockVisible: true, dockBridge: "object:setState,onChat,onChatKey,onPlugin,onAway,onFirstRun,pickFolder:undefined:undefined",
     primaryDisplay: display, dockIgnoresMouseBeforeLoad: true, dockIdleBounds: { x: 690, y: 0, width: 1180, height: 860 }, dockIdleFocusable: false, dockIdleFocused: false,
     dockMouseOnIdleIsland: true, dockMouseAwayIgnored: true, dockMouseBelowPillIgnored: true,
     dockPeekBounds: { x: 690, y: 0, width: 1180, height: 860 }, dockPeekFocusable: false, dockMouseOnPeekIsland: true,

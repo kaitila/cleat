@@ -1,7 +1,7 @@
-// The first-run window (docs/decisions/D0079): after the install line, setup is finished in the app.
-// A new config leaves a mark in the data folder (`first-run`); the shell asks GET /api/welcome when it
-// connects and opens the welcome page (/welcome) when the config is new or the agent isn't logged in.
-// The page's Done (POST /api/welcome/done) takes the mark away. `cleat setup` in a terminal takes it
+// The first run (docs/decisions/D0079, D0085): after the install line, setup is finished in the app.
+// A new config leaves a mark in the data folder (`first-run`); the dock's page asks GET /api/welcome once
+// it is up and opens its island into the first run when the config is new or the agent isn't logged in.
+// Its Done (POST /api/welcome/done) takes the mark away. `cleat setup` in a terminal takes it
 // away too: the person answered there.
 import { existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -85,12 +85,14 @@ export function suggestWorkspaces(home: string = homedir(), max = MAX_SUGGESTION
 
 /**
  * What GET /api/welcome answers: whether the config is new, whether the default agent is logged in, so
- * whether the shell opens the window, and the folders to suggest (those not workspaces already).
+ * whether the dock opens into the first run, and the folders to suggest (those not workspaces already).
  */
 export function welcomeOf(firstRun: boolean, agent: AgentKind, agents: AgentsResponse | null, suggested: string[], workspacePaths: string[], home: string = homedir()): WelcomeResponse {
   const status = agents?.agents.find((a) => a.agent === agent);
   // Not asked (an older status source), it is taken as logged in: the window is not opened for nothing.
   const loggedIn = status ? status.installed && status.loggedIn : true;
+  // Couldn't be checked (D0073) isn't signed out: nothing is asked of the person for it.
+  const out = !loggedIn && status?.login !== "unknown";
   const taken = new Set(workspacePaths.map((p) => resolve(p)));
-  return { firstRun, agent, loggedIn, open: firstRun || !loggedIn, home, suggestions: suggested.filter((p) => !taken.has(resolve(p))) };
+  return { firstRun, agent, loggedIn, open: firstRun || out, home, suggestions: suggested.filter((p) => !taken.has(resolve(p))) };
 }

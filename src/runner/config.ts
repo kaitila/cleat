@@ -171,7 +171,7 @@ export function dataDirOf(env: Record<string, string | undefined> = process.env)
 
 /**
  * Reads the config file, writing the default one first if there is none. A config written here is new:
- * the first run's mark goes beside the data, so the shell opens the welcome window (welcome.ts, D0079).
+ * the first run's mark goes beside the data, so the dock opens into the first run (welcome.ts, D0079).
  */
 export function loadConfig(env: Record<string, string | undefined> = process.env): Config {
   const path = configPath(env);

@@ -164,7 +164,7 @@ describe("the dock per OS", () => {
   test("out of a notch, idle is the notch and its wings, peek its line below the notch, and the mouse is taken on the notch alone in idle", () => {
     const notch = { x: 666.5, width: 179, height: 38 };
     expect(sizesFor(null)).toEqual(DOCK_SIZES);
-    expect(sizesFor(notch)).toEqual({ idle: { width: 179 + 2 * NOTCH_WING, height: 38 }, peek: { width: 380, height: 78 }, open: DOCK_SIZES.open, chat: DOCK_SIZES.chat });
+    expect(sizesFor(notch)).toEqual({ idle: { width: 179 + 2 * NOTCH_WING, height: 38 }, peek: { width: 380, height: 78 }, open: DOCK_SIZES.open, chat: DOCK_SIZES.chat, first: DOCK_SIZES.first });
     expect(dockSizes(notch).chat).toEqual(SMALL);
     // Grown into the chat out of the notch: the chat's whole rectangle takes the mouse, far below the open dock's.
     const chat = chatSize(dockArea("macos", bounds, workArea, notch));

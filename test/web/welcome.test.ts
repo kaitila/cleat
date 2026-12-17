@@ -1,9 +1,9 @@
-// The welcome page's pure logic (src/web/welcome-model.js, D0079) and its markup's promises.
+// The first run's pure logic (src/web/welcome-model.js, D0079, D0085) and its markup's promises.
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { AgentsResponse } from "../../src/shared/protocol";
-import { agentName, folderRows, loginStep, nameFor, tilde, typedPath, withFolder, withoutFolder } from "../../src/web/welcome-model.js";
+import { accountsFor, agentName, dotsOf, firstSteps, folderRows, loginStep, nameFor, nextStep, signInRow, tilde, typedPath, withFolder, withoutFolder } from "../../src/web/welcome-model.js";
 
 const WEB = join(import.meta.dir, "..", "..", "src", "web");
 
@@ -48,9 +48,9 @@ describe("the login step", () => {
   const response = (over: Partial<AgentsResponse["agents"][number]>): AgentsResponse => ({ agents: [{ agent: "claude", installed: true, version: "2.1.0", loggedIn: false, login: "out", reason: null, detail: "2.1.0, not logged in", fix: "Press Log in.", ...over }], checkedAt: "" });
 
   test("offers Sign in while the agent is installed and not signed in; done once it is", () => {
-    expect(loginStep(response({}), "claude")).toEqual({ done: false, name: "Claude Code", detail: "Sessions run on it: sign in to start.", action: true });
-    expect(loginStep(response({ loggedIn: true, detail: "2.1.0, logged in" }), "claude")).toEqual({ done: true, name: "Claude Code", detail: "Signed in · 2.1.0", action: false });
-    expect(loginStep(response({ loggedIn: true, version: null }), "claude")).toMatchObject({ done: true, detail: "Signed in" });
+    expect(loginStep(response({}), "claude")).toEqual({ done: false, name: "Claude Code", detail: "Sessions run on it.", action: true });
+    expect(loginStep(response({ loggedIn: true, plan: "Claude Max" }), "claude")).toEqual({ done: true, name: "Claude Code", detail: "Signed in · Claude Max", action: false });
+    expect(loginStep(response({ loggedIn: true }), "claude")).toMatchObject({ done: true, detail: "Signed in" });
   });
 
   test("no Log in for an agent that isn't installed, nor before the status is in", () => {
@@ -60,32 +60,75 @@ describe("the login step", () => {
   });
 });
 
-describe("the page", () => {
-  const html = readFileSync(join(WEB, "welcome.html"), "utf8");
-  const js = readFileSync(join(WEB, "welcome.js"), "utf8");
+describe("the first run's steps (D0085)", () => {
+  const plugin = (over: object) => ({ id: "x", title: "X", enabled: true, error: null, login: false, google: [] as string[], ...over });
+  const calendar = plugin({ id: "calendar", google: ["https://www.googleapis.com/auth/calendar.readonly"], login: true });
+  const own = plugin({ id: "own", login: true });
 
-  test("four steps in order, one primary button (Done), and the sign-in dialog Settings has", () => {
-    const steps = [...html.matchAll(/<h2 id="h-[a-z]+" class="section-title"><span class="step">(\d)<\/span>([^<]+?)\s*(?:<span class="muted optional">(optional)<\/span>)?<\/h2>/g)].map((m) => [m[1], m[2], m[3] ?? ""]);
-    expect(steps).toEqual([["1", "Sign in", ""], ["2", "Workspaces", ""], ["3", "Accounts", "optional"], ["4", "Dock tabs", "optional"]]);
-    // No hotkeys step: the lede says the new-task key.
-    expect(html).not.toContain('id="h-keys"');
-    expect(html.slice(html.indexOf('class="lede"'), html.indexOf("</p>", html.indexOf('class="lede"')))).toContain('id="keys-line"');
-    // The same dialog as Settings': the runner's lines under Details, and Try again.
-    for (const part of ['class="login-details', 'class="mono muted login-lines"', 'login-retry']) expect(html).toContain(part);
-    expect(js).toContain("signIn({ google: true })");
-    const main = html.slice(html.indexOf("<main"), html.indexOf("</main>"));
-    // Done, and Sign in, which shows only while the agent needs it.
-    expect(main.match(/<button[^>]*class="primary[^>]*>/g)).toEqual(['<button id="done" class="primary" type="button">']);
-    // While the agent isn't signed in, Sign in is the primary one instead (welcome.js).
-    expect(js).toContain('button.classList.toggle("primary", Boolean(step.action));');
-    expect(js).toContain('$("done").classList.toggle("primary", !step.action);');
-    expect(main).toContain('<button id="done" class="primary" type="button">Done</button>');
-    expect(html).toContain('<dialog id="login" class="login glass-float"');
+  test("Accounts only when a plugin that is on uses one: Google for its scopes, a row for its own login", () => {
+    expect(firstSteps([])).toEqual(["setup", "signin", "workspaces", "shortcut", "done"]);
+    expect(firstSteps([plugin({})])).not.toContain("accounts");
+    expect(firstSteps([{ ...calendar, enabled: false }, { ...own, error: "broken" }])).not.toContain("accounts");
+    expect(firstSteps([calendar])).toEqual(["setup", "signin", "workspaces", "accounts", "shortcut", "done"]);
+    expect(accountsFor([calendar, plugin({})])).toEqual({ google: true, own: [] });
+    expect(accountsFor([own])).toEqual({ google: false, own: [own] });
+    expect(accountsFor(null)).toEqual({ google: false, own: [] });
   });
 
-  test("Done takes the mark away; the folder picker is the shell's, only where the window has one", () => {
-    expect(js).toContain('post("/api/welcome/done", {})');
-    expect(js).toContain("window.cleatWelcome?.pickFolder");
-    expect(js).toContain('$("pick-folder").hidden = typeof picker !== "function";');
+  test("only the agent signed out, on a config that isn't new: Sign in alone, and no dots", () => {
+    expect(firstSteps([calendar], true)).toEqual(["signin"]);
+    expect(dotsOf(["signin"], "signin")).toEqual([]);
+  });
+
+  test("the dots: one per step between Set up and Done, the current one marked, the ones behind it lit", () => {
+    const steps = firstSteps([calendar]);
+    expect(dotsOf(steps, "setup")).toEqual([]);
+    expect(dotsOf(steps, "done")).toEqual([]);
+    expect(dotsOf(steps, "workspaces")).toEqual([
+      { step: "signin", current: false, past: true },
+      { step: "workspaces", current: true, past: false },
+      { step: "accounts", current: false, past: false },
+      { step: "shortcut", current: false, past: false },
+    ]);
+    expect(dotsOf(firstSteps([]), "signin")).toHaveLength(3);
+  });
+
+  test("the next step, over one that is left out or went away meanwhile", () => {
+    expect(nextStep(firstSteps([]), "workspaces")).toBe("shortcut");
+    expect(nextStep(firstSteps([calendar]), "workspaces")).toBe("accounts");
+    expect(nextStep(firstSteps([]), "accounts")).toBe("shortcut");
+    expect(nextStep(firstSteps([]), "shortcut")).toBe("done");
+  });
+
+  test("the sign-in row's words, from its start to its end", () => {
+    const out: AgentsResponse = { agents: [{ agent: "claude", installed: true, version: "2", loggedIn: false, login: "out" as const, reason: null, detail: "", fix: "" }], checkedAt: "" };
+    const inn: AgentsResponse = { agents: [{ ...out.agents[0]!, loggedIn: true, plan: "Claude Max" }], checkedAt: "" };
+    expect(signInRow(out, "claude")).toMatchObject({ line: "Sessions run on it.", button: "Sign in", done: false });
+    const unsure = { agents: [{ ...out.agents[0]!, login: "unknown" as const, reason: "claude auth status timed out after 10 s" }], checkedAt: "" };
+    expect(signInRow(unsure, "claude")).toMatchObject({ line: "Couldn't check the sign-in: claude auth status timed out after 10 s.", button: "Sign in", done: false });
+    expect(signInRow(out, "claude", { status: "running" })).toMatchObject({ line: "Finish in your browser. The sign-in page opened there.", button: null });
+    expect(signInRow(out, "claude", { status: "running", code: true }).line).toContain("paste the code");
+    expect(signInRow(out, "claude", { status: "failed", result: "bad code" })).toMatchObject({ line: "It didn't work: bad code", button: "Try again", tone: "bad" });
+    expect(signInRow(inn, "claude", { status: "done" })).toMatchObject({ line: "Signed in · Claude Max", button: null, done: true });
+  });
+});
+
+describe("the first run in the dock's page (D0085)", () => {
+  const html = readFileSync(join(WEB, "dock.html"), "utf8");
+  const first = html.slice(html.indexOf('<section id="first"'), html.indexOf("</section>", html.indexOf('<section id="first"')));
+
+  test("the six steps in order, all put away until shown, with one primary button at most in each and no dialog", () => {
+    const steps = first.split('<div class="first-step"').slice(1);
+    expect(steps.map((s) => /data-step="(\w+)"/.exec(s)?.[1] ?? "")).toEqual(["setup", "signin", "workspaces", "accounts", "shortcut", "done"]);
+    for (const s of steps) {
+      expect(s.slice(0, s.indexOf(">"))).toContain("hidden");
+      expect((s.match(/class="primary"/g) ?? []).length).toBeLessThanOrEqual(1);
+    }
+    expect(first).not.toContain("<dialog");
+    expect(html).not.toContain("<dialog");
+  });
+
+  test("there is no welcome page or window any more", () => {
+    for (const f of ["welcome.html", "welcome.css", "welcome.js"]) expect(existsSync(join(WEB, f))).toBe(false);
   });
 });

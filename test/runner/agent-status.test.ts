@@ -45,6 +45,8 @@ describe("an agent's status, as doctor checks it", () => {
   test("Claude Code: installed and logged in, installed and not, or missing", async () => {
     const ok = table({ "claude --version": "2.1.0 (Claude Code)", "claude auth status": '{"loggedIn": true, "authMethod": "claude.ai"}' });
     expect(await claudeStatus({ run: ok.run, platform: "linux" })).toEqual({ agent: "claude", installed: true, version: "2.1.0 (Claude Code)", loggedIn: true, login: "in", reason: null, detail: "2.1.0 (Claude Code), logged in", fix: "" });
+    const max = table({ "claude --version": "2.1.0 (Claude Code)", "claude auth status": '{"loggedIn": true, "subscriptionType": "max"}' });
+    expect(await claudeStatus({ run: max.run, platform: "linux" })).toMatchObject({ loggedIn: true, plan: "Claude Max" });
     // Claude Code exits 1 when it isn't logged in: the JSON says so, and that is a definite "out".
     const out = table({ "claude --version": "2.1.0 (Claude Code)", "claude auth status": { code: 1, stdout: LOGGED_OUT } });
     expect(await claudeStatus({ run: out.run, platform: "linux" })).toMatchObject({ installed: true, loggedIn: false, login: "out", reason: null, fix: "Press Sign in (or, in a terminal: cleat login)." });
@@ -100,7 +102,7 @@ describe("an agent's status, as doctor checks it", () => {
 
   test("Codex: the SDK's binary, its version and its login", async () => {
     const ok = table({ "/x/codex --version": "codex-cli 0.169.0", "/x/codex login status": { stderr: "Logged in using ChatGPT\n" } });
-    expect(await codexStatus({ run: ok.run, platform: "linux" }, "/x/codex")).toEqual({ agent: "codex", installed: true, version: "codex-cli 0.169.0", loggedIn: true, login: "in", reason: null, detail: "codex-cli 0.169.0, logged in using ChatGPT", fix: "" });
+    expect(await codexStatus({ run: ok.run, platform: "linux" }, "/x/codex")).toEqual({ agent: "codex", installed: true, version: "codex-cli 0.169.0", loggedIn: true, login: "in", reason: null, detail: "codex-cli 0.169.0, logged in using ChatGPT", fix: "", plan: "ChatGPT" });
     // `codex login status` exits 1 and says so on stderr when it isn't logged in: a definite "out".
     const out = table({ "/x/codex --version": "codex-cli 0.169.0", "/x/codex login status": { code: 1, stderr: "Not logged in\n" } });
     expect(await codexStatus({ run: out.run, platform: "linux" }, "/x/codex")).toMatchObject({ installed: true, loggedIn: false, login: "out", fix: "Press Sign in (or, in a terminal: cleat login codex)." });

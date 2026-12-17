@@ -241,8 +241,6 @@ describe("the page", () => {
     expect(html).toContain('id="link-google"');
     const js = readFileSync(join(WEB, "settings.js"), "utf8");
     expect(js).toContain("signIn({ google: true })");
-    const welcome = readFileSync(join(WEB, "welcome.js"), "utf8");
-    expect(welcome).toContain("signIn({ google: true })");
   });
 
   const runner = testRunner();

@@ -1,5 +1,5 @@
 // The first-run window's runner half (D0079): the mark a new config leaves, GET /api/welcome (whether
-// the shell opens the window, and the folders it suggests), POST /api/welcome/done and the /welcome page.
+// the dock opens into the first run, and the folders it suggests), POST /api/welcome/done and the /welcome page.
 import { afterAll, describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -35,6 +35,8 @@ describe("welcomeOf", () => {
     expect(welcomeOf(false, "codex", both, [], [], "/h")).toMatchObject({ loggedIn: false, open: true });
     expect(welcomeOf(false, "claude", agents(status("claude", { installed: false, loggedIn: false })), [], [], "/h")).toMatchObject({ loggedIn: false, open: true });
     // No status to go by: nothing is opened for it.
+    // A login that couldn't be checked isn't signed out (D0073): the island isn't opened for it.
+    expect(welcomeOf(false, "claude", agents(status("claude", { loggedIn: false, login: "unknown", reason: "timed out" })), [], [], "/h")).toMatchObject({ loggedIn: false, open: false });
     expect(welcomeOf(false, "claude", null, [], [], "/h")).toMatchObject({ loggedIn: true, open: false });
   });
 
@@ -99,10 +101,10 @@ describe("GET /api/welcome and POST /api/welcome/done", () => {
     expect(isFirstRun(dataDir)).toBe(true);
   });
 
-  test("/welcome is the welcome page", async () => {
+  test("/welcome is the dock's page, which opens into the first run there (D0085)", async () => {
     const { r } = runner(true);
     const page = await fetch(`${r.url}/welcome`);
     expect(page.status).toBe(200);
-    expect(await page.text()).toContain('<script type="module" src="/assets/welcome.js"></script>');
+    expect(await page.text()).toContain('<script type="module" src="/assets/dock.js"></script>');
   });
 });

@@ -68,6 +68,46 @@
       </div>
     </section>
 
+    <!-- The first run (D0085, dock-first.js): one step at a time, the island as large as the step, tiny
+         dots in its band for where it is. Each step is laid out at its own width and measured. -->
+    <section id="first" class="first layer" aria-label="Set up Cleat" hidden>
+      <div id="first-dots" class="first-dots" role="img" hidden></div>
+      <div class="first-step" data-step="setup" tabindex="-1" hidden>
+        <p class="first-name strong"><svg class="mark" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle class="mark-dot" cx="16.5" cy="10" r="4.5"/><rect x="2" y="16.5" width="20" height="4" rx="2"/></svg>Cleat</p>
+        <h2 class="first-line"><span data-agent>Claude Code</span>, from the notch. Two minutes to set up.</h2>
+        <div class="first-foot"><button id="first-start" class="primary" type="button">Set up</button></div>
+      </div>
+      <div class="first-step" data-step="signin" tabindex="-1" hidden>
+        <h2 class="first-line">Sign in to <span data-agent>Claude Code</span></h2>
+        <ul class="first-rows"><li id="first-signin" class="first-row"></li></ul>
+        <div class="first-foot"><button id="first-later" class="quiet" type="button">Later</button></div>
+      </div>
+      <div class="first-step" data-step="workspaces" tabindex="-1" hidden>
+        <div><h2 class="first-line">Where do you work?</h2><p class="muted">Tasks start in one of these. Add more any time.</p></div>
+        <ul id="first-folders" class="first-rows first-folders" aria-label="Folders"></ul>
+        <p id="first-folders-error" class="small first-error" role="alert" hidden></p>
+        <div class="first-foot">
+          <button id="first-pick" type="button" hidden>Choose folder…</button>
+          <form id="first-add" class="first-add" hidden><input id="first-path" class="input mono" type="text" placeholder="~/code/project" aria-label="Add a folder by its path" spellcheck="false" autocomplete="off"></form>
+          <button id="first-continue" class="primary" type="button">Continue</button>
+        </div>
+      </div>
+      <div class="first-step" data-step="accounts" tabindex="-1" hidden>
+        <div><h2 class="first-line">Link accounts</h2><p class="muted">Optional. Your plugins read what you link here.</p></div>
+        <ul id="first-accounts" class="first-rows first-accounts" aria-label="Accounts"></ul>
+        <div class="first-foot"><button id="first-skip" class="quiet" type="button">Skip</button><button id="first-linked" class="primary" type="button">Continue</button></div>
+      </div>
+      <div class="first-step" data-step="shortcut" tabindex="-1" hidden>
+        <div><h2 class="first-line">One key, from any app</h2><p class="muted">Press it and type a task. <span data-agent-short>Claude</span> starts on it.</p></div>
+        <div class="first-keys"><span id="first-keys" class="first-caps"></span><a id="first-try" class="button" href="/prompt" target="_blank" rel="noopener">Try it</a></div>
+        <p id="first-done-error" class="small first-error" role="alert" hidden></p>
+        <div class="first-foot"><button id="first-done" class="primary" type="button">Done</button></div>
+      </div>
+      <div class="first-step" data-step="done" tabindex="-1" role="status" hidden>
+        <div><h2 class="first-line">You're set.</h2><p class="muted">Cleat waits up here. Sessions show in the notch.</p></div>
+      </div>
+    </section>
+
     <!-- The chat (D0042): the chat view itself, /?embed=dock, loaded once and kept, laid out at its
          full size while hidden, so growing into it draws what is already there. dock.js sets its src. -->
     <section id="chat" class="chat layer" aria-label="Chat" data-off inert>
@@ -75,6 +115,8 @@
     </section>
     </div>
   </main>
+  <!-- A row of the first run that is done: signed in, linked. Its line says so in words. -->
+  <template id="first-check"><svg class="first-check" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></template>
   <!-- While a turn runs, at the stream's end, as in the chat (D0051, D0055; working.js): the Ledge, whose
        dot hops; the step under way (its icon) or an island word; how long the turn has run. -->
   <template id="working-template"><div class="working" role="status" aria-label="Working"><svg class="working-mark" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><circle class="working-dot" cx="16.5" cy="10" r="4.5"/><rect x="2" y="16.5" width="20" height="4" rx="2"/></svg><span class="working-step" hidden></span><span class="working-word"></span><span class="working-time" hidden></span></div></template>
