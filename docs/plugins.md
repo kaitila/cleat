@@ -10,6 +10,11 @@ The folder's name is the plugin's id: lowercase letters, digits and dashes, at m
 
 The runner loads every plugin when it starts. After you add or change one, press **Reload plugins** in Settings → Plugins (or `POST /api/plugins/reload`): the changed files are imported afresh, no restart needed.
 
+A reload covers `plugin.ts` and the files it imports, directly or through one another, wherever they are: a `plugin.ts` that is only `export { default } from "/path/to/my-plugin/plugin.ts"` picks up changes there too. A file is run again when it, or something it imports, changed; the others keep running as they are, with what they hold in memory. Restart the runner (`cleat stop`, `cleat start`) after a change to:
+- a package in `node_modules`;
+- Cleat's own code (`src/`);
+- a file imported by a name worked out as the plugin runs (`import(name)`).
+
 ## A first plugin
 The quickest start is
 
