@@ -131,11 +131,28 @@ describe("bundle", () => {
     expect(open).toContain("dock.webContents.send(DOCK_SETTINGS_CHANNEL, section ?? null);");
     // With the dock off, its window is loaded for Settings alone, and closed once Settings is put away.
     expect(open).toContain("if (!dockLoaded) await showDock(true);");
-    expect(main).toContain("if ((!prefs.dock && !forSettings) || dockLoaded) return Promise.resolve();");
-    expect(main).toContain("else if (!settingsShowing) closeDock();");
+    expect(main).toContain("if ((!prefs.dock && !borrowed) || dockLoaded) return Promise.resolve();");
+    expect(main).toContain("else if (!panelShowing) closeDock();");
     expect(main).toContain('{ label: "Settings…", click: () => void openSettings() }');
     // A shortcut being recorded in the island isn't taken by the shell's own hotkeys.
     expect(main).toContain('if (dockState === "settings" && dock && !dock.isDestroyed() && dock.isFocused()) return;');
+  });
+
+  test("the chat is in the island too (D0084): no chat window; with the dock off, its window is loaded for the chat", () => {
+    const main = readFileSync(join(REPO, "shell", "src", "main.ts"), "utf8");
+    expect(main).not.toMatch(/let chat: BrowserWindow|const CHAT = /);
+    const open = main.slice(main.indexOf("async function openChat("), main.indexOf("/** Every section the shell asked"));
+    expect(open).not.toContain("new BrowserWindow");
+    expect(open).toContain("if (!dockLoaded) await showDock(true);");
+    // The first run isn't pushed aside by a second launch or the tray.
+    expect(open).toContain("if (firstRunShowing) return;");
+    expect(main).toContain('if (state === "settings" || state === "chat") panelShowing = true;');
+  });
+
+  test("the pop-up has no window shadow: a see-through window's shadow stands off the card as it grows", () => {
+    const main = readFileSync(join(REPO, "shell", "src", "main.ts"), "utf8");
+    const popup = main.slice(main.indexOf("async function openPopup("), main.indexOf("popup = win;"));
+    expect(popup).toContain("hasShadow: false,");
   });
 
   test("Settings' island: the mouse is taken on the section shown, never more than the window", () => {
@@ -288,11 +305,11 @@ describe("bundle", () => {
     }
     const main = readFileSync(join(src, "main.ts"), "utf8");
     expect(main).toContain("sandbox: true, contextIsolation: true, nodeIntegration: false");
-    expect(main.match(/new BrowserWindow\(/g)).toHaveLength(5);
-    // The chat and the dock's keyboard sink (a Mac's, it loads nothing): no preload. Settings is in the dock (D0088).
+    expect(main.match(/new BrowserWindow\(/g)).toHaveLength(4);
+    // The dock's keyboard sink (a Mac's, it loads nothing): no preload. Settings and the chat are in the dock (D0088, D0084).
     // The dock, the snip overlays and the pop-up: the same preferences, plus their preload.
-    expect(main.match(/webPreferences: WEB_PREFERENCES/g)).toHaveLength(2);
-    expect(main.match(/webPreferences:/g)).toHaveLength(5);
+    expect(main.match(/webPreferences: WEB_PREFERENCES/g)).toHaveLength(1);
+    expect(main.match(/webPreferences:/g)).toHaveLength(4);
     expect(main).toContain("webPreferences: { ...WEB_PREFERENCES, preload: join(app.getAppPath(), DOCK_PRELOAD) }");
     expect(main).toContain("webPreferences: { ...WEB_PREFERENCES, backgroundThrottling: false, preload: join(app.getAppPath(), SNIP_PRELOAD) }");
     expect(main).toContain("webPreferences: { ...WEB_PREFERENCES, preload: join(app.getAppPath(), POPUP_PRELOAD) }");
@@ -898,7 +915,7 @@ describe("the dock", () => {
     // The retry: every check while the runner answers loads the page again when no dock is shown.
     const check = main.slice(main.indexOf("async function checkDock()"), main.indexOf("/** Checks every few seconds."));
     expect(check).toContain("await showDock();");
-    expect(main).toContain("if ((!prefs.dock && !forSettings) || dockLoaded) return Promise.resolve();");
+    expect(main).toContain("if ((!prefs.dock && !borrowed) || dockLoaded) return Promise.resolve();");
   });
 });
 
