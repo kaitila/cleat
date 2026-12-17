@@ -22,13 +22,16 @@
 //      After step 3 the answer is instead `The tool call was allowed.` or `The tool call was denied.`
 //   4b. A prompt containing "count slowly" instead streams "1" to "200", one line every 10 steps
 //      (10 seconds at 5 ms), so a test can stop it; the full count is stored only if nobody did.
+//   4c. As it starts, each turn reports its folder's slash commands, FAKE_COMMANDS; a prompt containing
+//      "learn a command" reports them again with FAKE_LEARNED added, as Claude Code's commands_changed
+//      does. Asked without a turn (commands) it answers FAKE_COMMANDS. On Codex there are none.
 //   5. A prompt containing "fail" then ends in an `error` event ("the fake agent failed");
 //      any other prompt ends in a `result` with ok true.
 //
 // Between steps it waits `stepMs` (5 ms by default), so a test can see the session running.
 // Interrupted (TurnInput.interrupt, the person's Stop), it returns at the next step without a result,
 // as an interrupted Claude Code turn ends; an approval it waits for is denied by the runner first.
-import type { ApprovalDecision } from "../shared/protocol";
+import type { ApprovalDecision, SlashCommand } from "../shared/protocol";
 import type { AgentDriver, AgentOutput, TurnInput } from "./agent";
 import { DENIED } from "./agent-claude";
 
@@ -85,6 +88,21 @@ export function fakeDecided(decision: ApprovalDecision): string {
   return `The tool call was ${decision === "allow" ? "allowed" : "denied"}.`;
 }
 
+export const LEARN_COMMAND = "learn a command";
+/** The fake's slash commands: one at least from everywhere a command can come from, and more than a list shows at once. */
+export const FAKE_COMMANDS: SlashCommand[] = [
+  { name: "deploy", description: "Ships the site", source: "project", argumentHint: "<where>" },
+  { name: "tidy", description: "Tidies the code that changed", source: "user" },
+  { name: "compact", description: "Free up context by summarizing the conversation so far", source: "builtin", argumentHint: "<optional custom summarization instructions>" },
+  { name: "context", description: "Show current context usage", source: "builtin" },
+  { name: "init", description: "Initialize a new CLAUDE.md file with codebase documentation", source: "builtin" },
+  { name: "usage", description: "Show session cost and plan usage", source: "builtin", aliases: ["cost", "stats"] },
+  { name: "security-review", description: "Complete a security review of the pending changes on the current branch", source: "builtin" },
+  { name: "reports:weekly", description: "Writes the week's report", source: "plugin" },
+  { name: "pdf", description: "Reads and fills in PDF files", source: "skill" },
+];
+export const FAKE_LEARNED: SlashCommand = { name: "learned", description: "Found while the turn ran", source: "project" };
+
 /** Each fake conversation's prompts, by its fake Claude Code session id. */
 const conversations = new Map<string, string[]>();
 
@@ -97,8 +115,13 @@ export function fakeFork(from: string): string {
 
 export function fakeDriver(stepMs = 5): AgentDriver {
   return {
+    commands: async ({ agent }) => (agent === "claude" ? FAKE_COMMANDS : []),
     async *run(input: TurnInput): AsyncIterable<AgentOutput> {
       const started = Date.now();
+      if (input.agent === "claude") {
+        input.commands?.(FAKE_COMMANDS);
+        if (input.prompt.includes(LEARN_COMMAND)) input.commands?.([...FAKE_COMMANDS, FAKE_LEARNED]);
+      }
       const cut = () => input.signal.aborted || input.interrupt?.aborted === true;
       const id = input.resume ?? `fake-${crypto.randomUUID()}`;
       const prompts = conversations.get(id) ?? [];

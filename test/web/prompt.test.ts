@@ -159,7 +159,7 @@ describe("the task box (composer.js, D0056)", () => {
   test("the page: no clipboard of its own; the box a plain-text editable that takes paste and drop, and the window fits it", () => {
     const page = readFileSync(join(WEB, "prompt.js"), "utf8");
     expect(page).not.toMatch(/api\/clipboard|attachment/);
-    expect(page).toContain("window.cleatPopup.fit(pick.offsetHeight + task.scrollHeight + foot.offsetHeight)");
+    expect(page).toContain("window.cleatPopup.fit(pick.offsetHeight + task.scrollHeight + slash.el.offsetHeight + foot.offsetHeight)");
     const box = readFileSync(join(WEB, "composer.js"), "utf8");
     expect(box).toContain('box.contentEditable = "plaintext-only"');
     for (const event of ["paste", "drop", "dragover", "input"]) expect(box).toContain(`addEventListener("${event}"`);

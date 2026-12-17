@@ -10,6 +10,7 @@ import { composer, sessionBody } from "./composer.js";
 import { commandAria, commandDigit, MAC } from "./keys.js";
 import { hintLine, tip } from "./shortcuts.js";
 import { renderHint, tooltips } from "./shortcuts-sheet.js";
+import { slashList } from "./slash.js";
 
 export { sessionBody };
 
@@ -79,7 +80,7 @@ function start() {
     fitQueued = true;
     requestAnimationFrame(() => {
       fitQueued = false;
-      window.cleatPopup.fit(pick.offsetHeight + task.scrollHeight + foot.offsetHeight);
+      window.cleatPopup.fit(pick.offsetHeight + task.scrollHeight + slash.el.offsetHeight + foot.offsetHeight);
     });
   };
   const box = composer(task, {
@@ -94,6 +95,19 @@ function start() {
   /** The agent the person flipped to, or null to follow the workspace's. */
   let agentOverride = null;
   const agent = () => pickAgent(listed, chosen(), agentOverride);
+
+  /** The hint line: the box's own keys, or the list's while it is open. */
+  const ownKeys = () => renderHint(document, document.getElementById("keys"), hintLine("prompt", MAC));
+  /** "/" first in the task: the chosen workspace's commands, under it (slash.js, D0087). */
+  const slash = slashList({
+    field: task,
+    read: () => box.text(),
+    fill: (text) => box.fill(text),
+    url: () => (chosen() === null ? null : `/api/commands?workspace=${encodeURIComponent(chosen())}&agent=${agent()}`),
+    changed: fit,
+    keys: document.getElementById("keys"),
+    restore: ownKeys,
+  });
 
   /** The chosen workspace's background, behind the chips (prompt.css). */
   const mark = document.createElement("span");
@@ -189,6 +203,8 @@ function start() {
     agentButton.title = `Starts on ${agentName(kind)}. ${tip(`Switch to ${agentName(flipAgent(kind))}`, "task.agent")}`;
     agentButton.setAttribute("aria-label", `Agent: ${agentName(kind)}. Switch to ${agentName(flipAgent(kind))}`);
     task.dataset.placeholder = taskPlaceholder(kind);
+    // Another workspace or agent has other commands: an open list follows.
+    if (document.activeElement === task) slash.update();
   }
 
   function flip() {
@@ -296,7 +312,7 @@ function start() {
   // The workspaces wrapping onto a second row, a status line, a font arriving: the window follows.
   new ResizeObserver(fit).observe(form);
   new ResizeObserver(fit).observe(task);
-  renderHint(document, document.getElementById("keys"), hintLine("prompt", MAC));
+  ownKeys();
   tooltips(document, document.body);
   box.focus();
   fit();

@@ -3,9 +3,9 @@
 import { existsSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
-import type { CanUseTool, McpServerStatus, Options, SDKMessage, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
-import { ASK_USER_QUESTION, type QuestionAnswers } from "../shared/protocol";
-import type { AgentDriver, AgentOutput, NewEvent, TurnInput } from "./agent";
+import type { CanUseTool, McpServerStatus, Options, SDKMessage, SDKUserMessage, SlashCommand as SdkCommand } from "@anthropic-ai/claude-agent-sdk";
+import { ASK_USER_QUESTION, type CommandSource, type QuestionAnswers, type SlashCommand } from "../shared/protocol";
+import type { AgentDriver, AgentOutput, CommandsInput, NewEvent, TurnInput } from "./agent";
 import { toolSummary } from "./notifications";
 
 /**
@@ -189,6 +189,109 @@ export function reduce(message: SDKMessage, inputs: Map<string, unknown> = new M
   }
 }
 
+/**
+ * The commands that only make sense in a terminal, hidden until a turn's init message names this
+ * Claude Code's own (`terminal_slash_commands`): an ask without a turn gets no init message.
+ */
+export const TERMINAL_COMMANDS: readonly string[] = ["color", "doctor", "exit", "focus", "reload-plugins", "statusline"];
+/** A command's description is cut to this many characters. */
+export const MAX_COMMAND_DESCRIPTION = 200;
+
+/**
+ * The SDK's commands as the pages get them: without the terminal's own and Claude Code's internal ones
+ * ("__..."), each name once (Claude Code's own wins, as `/name` runs that one), and where each comes
+ * from. The SDK says that only for its own (`builtin`); for the rest Claude Code writes it into the
+ * description, "... (project)" or "(plugin) ...", which is taken out again.
+ */
+export function commandsOf(list: SdkCommand[], terminal: readonly string[] = TERMINAL_COMMANDS): SlashCommand[] {
+  const out = new Map<string, SlashCommand>();
+  for (const c of list) {
+    if (!c.name || c.name.startsWith("_")) continue;
+    // A person's own /focus is no terminal command, whatever Claude Code's is.
+    if (c.builtin && terminal.includes(c.name)) continue;
+    if (out.has(c.name) && !c.builtin) continue;
+    let description = (c.description ?? "").replace(/\s+/g, " ").trim();
+    let source: CommandSource = c.builtin ? "builtin" : "skill";
+    if (!c.builtin) {
+      const scope = / ?\((project|user)\)$/.exec(description);
+      const plugin = c.name.includes(":") ? `(${c.name.slice(0, c.name.indexOf(":"))})` : null;
+      if (scope) {
+        source = scope[1] as CommandSource;
+        description = description.slice(0, scope.index);
+      } else if (plugin && description.startsWith(plugin)) {
+        source = "plugin";
+        description = description.slice(plugin.length).trim();
+      }
+    }
+    out.set(c.name, {
+      name: c.name,
+      description: description.length > MAX_COMMAND_DESCRIPTION ? `${description.slice(0, MAX_COMMAND_DESCRIPTION - 1)}…` : description,
+      source,
+      ...(c.argumentHint ? { argumentHint: c.argumentHint } : {}),
+      ...(c.aliases?.length ? { aliases: c.aliases } : {}),
+    });
+  }
+  return [...out.values()];
+}
+
+/**
+ * Follows one turn's messages for its commands: at the init message the whole list is asked for
+ * (`supported`), and a commands_changed message carries the new one. Both go to `report`.
+ */
+export function commandsWatch(supported: () => Promise<SdkCommand[]>, report: (list: SlashCommand[]) => void): (message: SDKMessage) => void {
+  let terminal: readonly string[] = TERMINAL_COMMANDS;
+  /** The lists pushed so far: one that came while the init's was asked for is newer than it. */
+  let pushed = 0;
+  return (message) => {
+    if (message.type !== "system") return;
+    if (message.subtype === "commands_changed") {
+      pushed += 1;
+      report(commandsOf(message.commands, terminal));
+    } else if (message.subtype === "init") {
+      terminal = message.terminal_slash_commands ?? TERMINAL_COMMANDS;
+      const before = pushed;
+      supported().then(
+        (list) => {
+          if (pushed === before) report(commandsOf(list, terminal));
+        },
+        // The turn ended first, or this Claude Code can't say: the list kept so far stays.
+        () => {},
+      );
+    }
+  };
+}
+
+/**
+ * The options Claude Code is asked for a folder's commands with: the folder's and the person's
+ * settings, for their commands, skills and plugins, but no hooks, no MCP servers and no transcript.
+ * No prompt is sent, so no turn runs and nothing is spent.
+ */
+export function commandsOptions(cwd: string, abortController: AbortController): Options {
+  return { cwd, abortController, env: claudeEnv(), strictMcpConfig: true, persistSession: false, settings: { disableAllHooks: true } };
+}
+
+async function listCommands({ cwd, signal }: CommandsInput): Promise<SlashCommand[]> {
+  const { query } = await import("@anthropic-ai/claude-agent-sdk");
+  const abortController = new AbortController();
+  const abort = () => abortController.abort();
+  if (signal.aborted) abort();
+  signal.addEventListener("abort", abort, { once: true });
+  let end = () => {};
+  const ended = new Promise<void>((r) => (end = r));
+  // An input that never says anything, open until the commands are in.
+  const silent = (async function* (): AsyncGenerator<SDKUserMessage> {
+    await ended;
+  })();
+  const q = query({ prompt: silent, options: commandsOptions(cwd, abortController) });
+  try {
+    return commandsOf(await q.supportedCommands());
+  } finally {
+    signal.removeEventListener("abort", abort);
+    end();
+    q.close();
+  }
+}
+
 /** After the person's Stop, how long an interrupted turn may take to end before it is aborted outright. */
 export const STOP_GRACE_MS = 5000;
 
@@ -251,6 +354,7 @@ export async function* turnPrompt(prompt: string, ready: Promise<void>, done: Pr
 
 export function claudeDriver(): AgentDriver {
   return {
+    commands: listCommands,
     async *run(input: TurnInput): AsyncIterable<AgentOutput> {
       const abortController = new AbortController();
       const abort = () => abortController.abort();
@@ -278,8 +382,10 @@ export function claudeDriver(): AgentDriver {
         };
         if (input.interrupt?.aborted) onStop();
         else input.interrupt?.addEventListener("abort", onStop, { once: true });
+        const watchCommands = commandsWatch(() => q.supportedCommands(), (list) => input.commands?.(list));
         for await (const message of q) {
           if (input.signal.aborted) return;
+          watchCommands(message);
           const id = (message as { session_id?: unknown }).session_id;
           if (typeof id === "string" && id && id !== sessionId) {
             sessionId = id;
