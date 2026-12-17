@@ -428,7 +428,7 @@ try {
   await until("Shortcuts: Chat is recorded", () => stored.shell?.chatHotkey === "Control+Alt+K");
   check("and its error goes", (await visibleError(page, '[data-error-for="shell.chatHotkey"]')) === null);
   const pageKeys = await page.evaluate(() => [...document.querySelectorAll("#page-keys .guide-title")].map((t) => t.textContent).join(","));
-  check("under the shortcuts, the pages' keys, read-only: the guide's list less the global three", pageKeys === "Dock,Chat,New task and snip", pageKeys);
+  check("under the shortcuts, the pages' keys, read-only: the guide's list less the global three", pageKeys === "Dock,Chat,New task and snip,Slash commands", pageKeys);
   check("in this platform's words", (await page.evaluate(() => [...document.querySelectorAll('#page-keys [data-key="dock.switch"] kbd')].map((k) => k.textContent).join(""))) === (MAC ? "⌘K" : "CtrlK"));
   const unnamed = await page.evaluate(unnamedControls);
   check(`every button and link has a name, and every glyph-only one a tooltip`, unnamed.length === 0, unnamed.join("; "));

@@ -168,7 +168,7 @@ try {
   await page.locator("#keys-button").click();
   await page.locator(".sheet:not([hidden])").waitFor();
   const guideTitles = (await text(".sheet .guide-title")).join(",");
-  check(guideTitles === "Anywhere,Dock,Chat,New task and snip", `the ? button opens every shortcut: ${guideTitles}`);
+  check(guideTitles === "Anywhere,Dock,Chat,New task and snip,Slash commands", `the ? button opens every shortcut: ${guideTitles}`);
   const caps = async (key: string) => (await page.locator(`.sheet .guide-row[data-key="${key}"] .combo`).first().locator("kbd").allTextContents()).join("");
   check((await caps("chatHotkey")) === "⌘⇧J" && (await caps("hotkey")) === "⌘⇧Space" && (await caps("chat.find")) === "⌘K", `with the defaults before the shell has sent its own, in a Mac's words (${await caps("hotkey")}, ${await caps("chatHotkey")})`);
   await shot("chat-shortcuts-light");

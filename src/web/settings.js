@@ -672,7 +672,7 @@ export function settingsPanel(doc, layer, { mac = false, resized = () => {}, clo
 
   // The pages' keys, read-only under the recordable ones: the guide's list less its global part.
   $("page-keys").replaceChildren(renderGuide(doc, guide({ mac, global: false })));
-  tooltips(doc, layer);
+  tooltips(doc, layer, { id: "settings-tip", enabled: () => !layer.hidden });
 
   // A sign-in's question, a plugin opened, a section's rows arriving: the island follows the shown section's size.
   const sized = new ResizeObserver(() => resized());
