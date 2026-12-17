@@ -467,7 +467,7 @@ try {
     check((await page.locator("#switcher #title").textContent()) !== "" && (await page.locator("#switcher .session-agent svg").count()) === 1, "the switch shows the session's title and its agent's glyph");
     await page.locator("#more").click();
     const items = await d.text(".menu:not([hidden]) .menu-item");
-    check(items[0] === "Open in chat" && items.slice(-4).join(",") === "Rename,Pin,Archive,Keyboard shortcuts" && (await page.locator("#more").getAttribute("aria-expanded")) === "true", `"…" opens a small menu: ${items.join(", ")}`);
+    check(items[0] === "Open in chat" && items.slice(-5).join(",") === "Rename,Pin,Archive,Keyboard shortcuts,Settings" && (await page.locator("#more").getAttribute("aria-expanded")) === "true", `"…" opens a small menu: ${items.join(", ")}`);
     await page.locator(".menu").evaluate((el: Element) => Promise.all(el.getAnimations().map((x) => x.finished)));
     await d.shot("open-more");
     await page.locator("#more").click();
@@ -481,7 +481,7 @@ try {
     await page.locator("#more").click();
     await page.locator(".menu-item", { hasText: "Keyboard shortcuts" }).click();
     await page.locator(".sheet:not([hidden])").waitFor();
-    check((await d.text(".sheet .guide-title")).join(",") === "Anywhere,Dock,Chat,New task and snip", `"Keyboard shortcuts" in the "…" opens the guide: ${(await d.text(".sheet .guide-title")).join(", ")}`);
+    check((await d.text(".sheet .guide-title")).join(",") === "Anywhere,Dock,Chat,New task and snip,Slash commands", `"Keyboard shortcuts" in the "…" opens the guide: ${(await d.text(".sheet .guide-title")).join(", ")}`);
     const caps = async (key: string) => (await page.locator(`.sheet .guide-row[data-key="${key}"] .combo`).first().locator("kbd").allTextContents()).join("");
     check((await caps("chatHotkey")) === "⌃⌥K" && (await caps("hotkey")) === "⌃⌥Space" && (await caps("snipHotkey")) === "⌃⌥S", `it lists the recorded global keys as keycaps (${await caps("hotkey")}, ${await caps("snipHotkey")}, ${await caps("chatHotkey")})`);
     check((await caps("dock.switch")) === "⌘K" && (await caps("task.agent")) === "⌥A" && (await caps("dock.next")) === "⌃Tab", "and the dock's, the chat's and the pop-up's keys in a Mac's words (⌘K, ⌥A, ⌃Tab)");
@@ -506,8 +506,8 @@ try {
     // The tooltips are the page's own, inside the island.
     await page.locator("#expand").hover();
     await page.locator(".tip:not([hidden])").waitFor({ timeout: 2000 });
-    const tipText = await page.locator(".tip").textContent();
-    const tipBox = await page.locator(".tip").boundingBox();
+    const tipText = await page.locator("#tip").textContent();
+    const tipBox = await page.locator("#tip").boundingBox();
     const island = await page.locator("#panel").boundingBox();
     check(tipText === "Open in the chat (⌃⌥K)" && tipBox && island && tipBox.x >= island.x && tipBox.x + tipBox.width <= island.x + island.width && tipBox.y + tipBox.height <= island.y + island.height, `hovering the chat's button shows its tooltip with the recorded key, inside the island (${tipText})`);
     await d.shot("open-tooltip");
@@ -1342,7 +1342,7 @@ try {
       check((await frame.locator(".session-title").allTextContents()).join("|") === longTitle, `${where}: the search finds a session by a word of its title (${(await frame.locator(".session-title").allTextContents()).join(" | ")})`);
       await frame.locator("#search").fill("");
       // A link that would leave the page opens a window of the shell, never inside the island.
-      check((await frame.locator("a.new-task").getAttribute("target")) === "_blank" && (await frame.locator("a.settings-link").getAttribute("target")) === "_blank", `${where}: New task and Settings open as windows, not inside the island`);
+      check((await frame.locator("a.new-task").getAttribute("target")) === "_blank" && (await frame.locator("a.settings-link").getAttribute("target")) !== "_blank", `${where}: New task opens as a window; Settings is no window (D0088)`);
 
       // ---- Esc steps down, one step at a time ----
       await frame.locator("#reply-text").focus();
@@ -1360,6 +1360,17 @@ try {
       await c.settle("idle");
       check((await c.lastCall()).state === "idle", `${where}: a second Esc closes it`);
 
+      // ---- the chat's gear grows the island into Settings, and Esc gathers it into the notch (D0088) ----
+      await p.evaluate(() => (window as Any).__onChatKey());
+      await c.settle("chat");
+      await frame.locator("a.settings-link").click();
+      await c.settle("settings");
+      check((await c.lastCall()).state === "settings" && (await p.locator("#settings").isVisible()) && (await p.locator('[data-tab="accounts"]').getAttribute("aria-selected")) === "true", `${where}: the chat's gear grows the island into Settings, on Accounts`);
+      await c.shot(notch ? "settings-notch" : "settings");
+      await p.keyboard.press("Escape");
+      await c.settle("idle");
+      check((await c.lastCall()).state === "idle", `${where}: Esc gathers Settings back into the notch`);
+
       // ---- the chat's hotkey (D0046): from the pill into the chat, the keyboard in it, and out again ----
       await p.evaluate(() => (window as Any).__onChatKey());
       await c.settle("chat");
@@ -1368,7 +1379,7 @@ try {
       await frame.locator("#keys-button").click();
       await frame.locator(".sheet:not([hidden])").waitFor();
       const chatGuide = (await frame.locator(".sheet .guide-title").allTextContents()).join(",");
-      check(chatGuide === "Anywhere,Dock,Chat,New task and snip", `${where}: the chat's ? button opens the same guide (${chatGuide})`);
+      check(chatGuide === "Anywhere,Dock,Chat,New task and snip,Slash commands", `${where}: the chat's ? button opens the same guide (${chatGuide})`);
       await c.shot(`chat-shortcuts${notch ? "-notch" : ""}`);
       await p.keyboard.press("Escape");
       check((await frame.locator(".sheet:not([hidden])").count()) === 0 && (await c.lastCall()).state === "chat", `${where}: Esc puts the guide away and the chat stays`);

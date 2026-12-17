@@ -13,11 +13,11 @@ import { app, BrowserWindow, clipboard, ClipboardItem, desktopCapturer, dialog, 
 import { dropOldLoginItem } from "./legacy";
 import { parseArgs } from "./args";
 import { type Capture, captureBody, isPng, saveClip } from "./clip";
-import { acceptedState, chatSize, DOCK_AWAY_CHANNEL, DOCK_CHANNEL, DOCK_SIZES, DOCK_CHAT_CHANNEL, DOCK_CHAT_KEY_CHANNEL, DOCK_FIRST_CHANNEL, DOCK_PLUGIN_CHANNEL, firstSize, movesDock, DOCK_CHECK_MS, DOCK_STALE_RUNNER, DOCK_MISSES, DOCK_PRELOAD, DOCK_WATCH_FAR_MS, type DockState, dockBounds, dockFocusable, islandRect, type Notch, type Size, takesMouse, watchMs } from "./dock";
+import { acceptedState, chatSize, DOCK_AWAY_CHANNEL, DOCK_CHANNEL, DOCK_SIZES, DOCK_CHAT_CHANNEL, DOCK_CHAT_KEY_CHANNEL, DOCK_FIRST_CHANNEL, DOCK_PLUGIN_CHANNEL, DOCK_SETTINGS_CHANNEL, movesDock, DOCK_CHECK_MS, DOCK_STALE_RUNNER, DOCK_MISSES, DOCK_PRELOAD, DOCK_WATCH_FAR_MS, type DockState, dockBounds, dockFocusable, islandRect, type Notch, type Size, takesMouse, toldSize, watchMs } from "./dock";
 import { centred, markBitmap, tileBitmap } from "./geometry";
 import { APP_ID, autostartEntry, autostartFile, launchAgentFile, launchAgentPlist, loginItem, type LoginResult } from "./login";
-import { chatUrl, dockUrl, externalLink, isSettingsLink, promptUrl, sameOrigin, settingsUrl, windowTarget } from "./origin";
-import { hotkeyNotice, migratedPrefs, releaseBoth, parseRunnerSettings, reconnectMs, type RunnerSettings, SELF_TEST_PREFS, SETTINGS_PATH, SETTINGS_WINDOW, SHELL_DEFAULTS, type ShellPrefs, settingsMessage, swapHotkey, withShell } from "./prefs";
+import { chatUrl, dockUrl, externalLink, isSettingsLink, promptUrl, sameOrigin, windowTarget } from "./origin";
+import { hotkeyNotice, migratedPrefs, releaseBoth, parseRunnerSettings, reconnectMs, type RunnerSettings, SELF_TEST_PREFS, SETTINGS_PATH, SHELL_DEFAULTS, type ShellPrefs, settingsMessage, swapHotkey, withShell } from "./prefs";
 import { REPORT_PATH, type ShellReport, shellAction, shellReport, shellSocketUrl } from "./report";
 import type { SelfTestResult } from "./result";
 import { dropLegacy, hasLegacy, loadSettings, PID_FILE, SETTINGS_FILE, type Settings } from "./settings";
@@ -41,6 +41,8 @@ const LOGIN_SESSION: Promise<string | null> = OS === "macos" ? ownLoginSession()
 const DOCK_TRANSPARENT = dockTransparent(OS);
 /** A dock page that has not loaded in this long is given up on, and its window replaced at the next check: a stuck page process must not wedge the dock. */
 const DOCK_LOAD_MS = 15_000;
+/** How long the island takes to gather back into the notch: a dock loaded for Settings alone closes after it (D0088). */
+const DOCK_GATHER_MS = 1000;
 /** What an opaque dock (and the snip, before its page draws) shows behind the page. */
 const OPAQUE_BACKGROUND = "#0f0f11";
 /** The OS material behind the pop-up's page (acrylic, vibrancy or none); the dock and the snip never get one (os.ts windowMaterial). */
@@ -63,7 +65,6 @@ let tray: Tray | null = null;
 let popup: BrowserWindow | null = null;
 let popupOpening = false;
 let chat: BrowserWindow | null = null;
-let settingsWindow: BrowserWindow | null = null;
 let dock: BrowserWindow | null = null;
 
 type Clip = { kind: "image"; png: Buffer } | { kind: "text"; text: string } | { kind: "empty" };
@@ -295,11 +296,10 @@ function guard(): void {
     // A link followed in the page to http:, https: or mailto: elsewhere goes to the default browser. A redirect never does.
     contents.on("will-navigate", (event) => {
       if (sameOrigin(event.url, settings.runnerUrl)) {
-        // A link to the Settings page followed in another window opens the Settings window instead.
-        const inSettings = settingsWindow !== null && !settingsWindow.isDestroyed() && contents === settingsWindow.webContents;
-        if (!inSettings && isSettingsLink(event.url, settings.runnerUrl)) {
+        // A link to the Settings page followed in any window opens Settings in the island instead (D0088).
+        if (isSettingsLink(event.url, settings.runnerUrl)) {
           event.preventDefault();
-          void openSettings(Boolean(args.selfTest));
+          void openSettings();
         }
         return;
       }
@@ -313,7 +313,7 @@ function guard(): void {
       // the pop-up, as the hotkey does. Nothing else opens. The self-test opens them without taking the focus.
       const target = windowTarget(url, settings.runnerUrl, dock !== null && !dock.isDestroyed() && contents === dock.webContents);
       if (target?.kind === "chat") void openChat(target.session, Boolean(args.selfTest));
-      else if (target?.kind === "settings") void openSettings(Boolean(args.selfTest));
+      else if (target?.kind === "settings") void openSettings();
       else if (target?.kind === "prompt") args.selfTest ? void openPopup(true) : newTask();
       else openExternal(url);
       return { action: "deny" };
@@ -519,43 +519,30 @@ async function openChat(sessionId?: string, inactive = false): Promise<void> {
   }
 }
 
-/** Opens the Settings window on the runner's Settings page, or focuses it when it is open. `inactive`: without taking the focus (the self-test). */
-async function openSettings(inactive = false): Promise<BrowserWindow | null> {
-  if (settingsWindow && !settingsWindow.isDestroyed()) {
-    if (settingsWindow.isMinimized()) settingsWindow.restore();
-    if (inactive) settingsWindow.showInactive();
-    else {
-      settingsWindow.show();
-      settingsWindow.focus();
-    }
-    return settingsWindow;
-  }
+/** Every section the shell asked the dock to open Settings on ("" for the page's own pick): the self-test reads it. */
+const settingsInDock: string[] = [];
+
+/**
+ * Opens Settings in the dock's island (D0088): the island grows from the notch into the panel, on a
+ * section when given one. There is no Settings window. With the dock turned off, its window is loaded
+ * for Settings alone and closed again once Settings is put away (onDockState). False when there is no
+ * runner to load it from.
+ */
+async function openSettings(section?: string): Promise<boolean> {
   if (!(await ensureRunner())) {
     runnerDown();
-    return null;
+    return false;
   }
-  try {
-    const win = new BrowserWindow({ ...SETTINGS_WINDOW, show: false, title: "Cleat settings", icon: icon(), autoHideMenuBar: true, webPreferences: WEB_PREFERENCES });
-    win.on("closed", () => {
-      if (settingsWindow === win) settingsWindow = null;
-    });
-    // Back from System Settings, say: the Setup section shows what is so now.
-    win.on("focus", () => reportShell());
-    settingsWindow = win;
-    await win.loadURL(settingsUrl(settings.runnerUrl));
-    if (win.isDestroyed()) return null;
-    if (inactive) win.showInactive();
-    else {
-      win.show();
-      win.focus();
-    }
-    return win;
-  } catch (e) {
-    console.error("opening the settings failed", e);
-    settingsWindow?.destroy();
+  if (!dockLoaded) await showDock(true);
+  if (!dockLoaded || !dock || dock.isDestroyed()) {
     runnerDown();
-    return null;
+    return false;
   }
+  if (args.selfTest) settingsInDock.push(section ?? "");
+  // Back from System Settings, say: the About section shows what is so now.
+  reportShell();
+  dock.webContents.send(DOCK_SETTINGS_CHANNEL, section ?? null);
+  return true;
 }
 
 // --- The first run's folder picker (D0079, D0085) ---
@@ -912,8 +899,10 @@ function snipEvents(): void {
 let dockState: DockState | null = null;
 /** Whether the page last said its idle pill shows its wings beside the notch (D0064): then they take the mouse too. */
 let dockWings = false;
-/** The size of the first run's step the page shows (D0085), null outside it. */
-let dockFirst: Size | null = null;
+/** The size the page told with its state: the first run's step (D0085) or the Settings section (D0088); null in the other states. */
+let dockTold: Size | null = null;
+/** True from the page showing Settings until it puts it away: with the dock off, the window goes then (D0088). */
+let settingsShowing = false;
 /** The page was told it may open into the first run: once per start of the shell, and again when a page that was showing it loads anew. */
 let firstRunOffered = false;
 let firstRunShowing = false;
@@ -1005,7 +994,7 @@ function setDockLevel(win: BrowserWindow): void {
 
 /** The window's bounds: its one place, or for an opaque dock the island of the state the page last reported, at the top centre of that place. */
 function dockWindowBounds(): Electron.Rectangle {
-  return DOCK_TRANSPARENT ? dockPlace() : opaqueDockBounds(dockPlace(), islandRect(dockState ?? "idle", null, dockChat, false, dockFirst));
+  return DOCK_TRANSPARENT ? dockPlace() : opaqueDockBounds(dockPlace(), islandRect(dockState ?? "idle", null, dockChat, false, dockTold));
 }
 
 /** Puts the dock's window in its place. Called for a change of display, and for an opaque dock's change of state only (fitOpaqueDock). */
@@ -1042,8 +1031,8 @@ function watchDockMouse(): number {
   const cursor = dockCursor();
   // A page that has reported nothing, or a window that is not shown, takes nothing.
   const state = dockLoaded ? dockState : null;
-  setDockMouse(win, takesMouse(bounds, state, cursor, dockNotch, dockChat, dockWings, dockFirst));
-  return watchMs(bounds, state, cursor, dockNotch, dockChat, dockWings, dockFirst);
+  setDockMouse(win, takesMouse(bounds, state, cursor, dockNotch, dockChat, dockWings, dockTold));
+  return watchMs(bounds, state, cursor, dockNotch, dockChat, dockWings, dockTold);
 }
 
 /** Looks at the cursor now and again after a while, for as long as the shell runs. */
@@ -1061,8 +1050,9 @@ function watchDockMouseLoop(): void {
 /** The page is gone or starting over: no state, so the window lets the mouse through until the page reports one. */
 function forgetDockState(): void {
   dockState = null;
+  settingsShowing = false;
   dockWings = false;
-  dockFirst = null;
+  dockTold = null;
   const win = dock;
   if (!win || win.isDestroyed()) return;
   fitOpaqueDock();
@@ -1115,14 +1105,15 @@ function giveKeyboardBack(win: BrowserWindow): void {
 }
 
 /** Takes the page's state: where the island is for the mouse, and the keyboard only in "open". The window stays as it is. */
-function setDockState(state: DockState, wings = false, first: Size | null = null): void {
+function setDockState(state: DockState, wings = false, told: Size | null = null): void {
   const win = dock;
   if (!win || win.isDestroyed()) return;
-  // The first run's next size, not a new state: the person may be in the browser, signing in, and keeps the keyboard there.
-  const resized = state === "first" && dockState === "first";
+  // The first run's next step or another Settings section, not a new state: the person may be in the
+  // browser, signing in, and keeps the keyboard there.
+  const resized = (state === "first" || state === "settings") && dockState === state;
   dockState = state;
   dockWings = wings;
-  dockFirst = state === "first" ? first : null;
+  dockTold = state === "first" || state === "settings" ? told : null;
   const focusable = dockFocusable(state);
   // Closing with the keyboard in it: the keyboard goes back to the window below. On a Mac once the
   // dock can't take it any more, through the sink (giveKeyboardBack), so the island stays on the screen.
@@ -1153,6 +1144,7 @@ function hideDock(): void {
 function closeDock(): void {
   dockLoaded = false;
   dockState = null;
+  settingsShowing = false;
   if (dock && !dock.isDestroyed()) dock.destroy();
   dock = null;
 }
@@ -1275,14 +1267,15 @@ async function loadDock(): Promise<void> {
  * anew (another display, a newer build). Never in the self-test.
  */
 function offerFirstRun(): void {
-  if (args.selfTest || (firstRunOffered && !firstRunShowing) || !dockLoaded || !dock || dock.isDestroyed()) return;
+  // With the dock off nothing opens, also while its window is up for Settings alone (D0085, D0088).
+  if (args.selfTest || !prefs.dock || (firstRunOffered && !firstRunShowing) || !dockLoaded || !dock || dock.isDestroyed()) return;
   firstRunOffered = true;
   dock.webContents.send(DOCK_FIRST_CHANNEL);
 }
 
 /** Loads the dock's page and shows it, unless the setting is off or it is already up. Calls at the same moment share one load. */
-function showDock(): Promise<void> {
-  if (!prefs.dock || dockLoaded) return Promise.resolve();
+function showDock(forSettings = false): Promise<void> {
+  if ((!prefs.dock && !forSettings) || dockLoaded) return Promise.resolve();
   dockLoading ??= loadDock().finally(() => {
     dockLoading = null;
   });
@@ -1297,7 +1290,16 @@ function onDockState(event: Electron.IpcMainEvent, value: unknown, wings?: unkno
   if (!state) return;
   // A page that loads says idle first, whatever it showed before: only a page already up puts the first run away.
   if (dockLoaded) firstRunShowing = state === "first";
-  setDockState(state, wings === true, firstSize(size));
+  setDockState(state, wings === true, toldSize(state, size, dockChat));
+  if (!dockLoaded) return;
+  if (state === "settings") settingsShowing = true;
+  else if (settingsShowing) {
+    settingsShowing = false;
+    // Loaded for Settings alone, the dock being off: it goes once the island has gathered back.
+    if (!prefs.dock) setTimeout(() => {
+      if (!prefs.dock && !settingsShowing) closeDock();
+    }, DOCK_GATHER_MS);
+  }
 }
 
 /** Listens for the page's setState and for the displays changing, and starts watching the cursor. */
@@ -1402,12 +1404,12 @@ let activeChatHotkey: string | null = null;
 const hotkeySaid: Record<"hotkey" | "snip hotkey" | "chat hotkey", string | null> = { hotkey: null, "snip hotkey": null, "chat hotkey": null };
 
 /**
- * A hotkey's press, except while the Settings window has the keyboard: there the person records
- * shortcuts, and pressing the one they have now must not open the pop-up or the snip over the page.
+ * A hotkey's press, except while Settings in the island has the keyboard (D0088): there the person
+ * records shortcuts, and pressing the one they have now must not open the pop-up or the snip over it.
  */
 function unlessSettings(press: () => void): () => void {
   return () => {
-    if (settingsWindow && !settingsWindow.isDestroyed() && settingsWindow.isFocused()) return;
+    if (dockState === "settings" && dock && !dock.isDestroyed() && dock.isFocused()) return;
     press();
   };
 }
@@ -1506,7 +1508,8 @@ function applyPrefs(next: ShellPrefs): void {
   registerHotkeys();
   // At once: on loads the page and shows it (when the runner answers), off closes the window.
   if (next.dock) void showDock();
-  else closeDock();
+  // Turned off from Settings in the island: the window stays until Settings is put away (onDockState).
+  else if (!settingsShowing) closeDock();
   // The self-test only reads start on login: it never changes it on this machine.
   if (!args.selfTest) {
     try {
@@ -1724,10 +1727,10 @@ async function selfTest(): Promise<SelfTestResult> {
     snipCaptured: null, snipBridge: null, snipCropRect: null, snipCropPath: null, snipBadRectsRefused: false, snipClosed: false, snipEscClosed: false,
     settingsFileKeys: null, settingsHotkeyRegistered: false, settingsHotkeyChanged: false, settingsInvalidHotkeyKept: false, settingsTakenHotkeyKept: false,
     settingsNotices: [], settingsDockShown: false, settingsDockHidden: false, settingsTheme: null, settingsOpenAtLogin: null,
-    settingsWindowUrl: null, settingsWindowWidth: 0, settingsWindowHeight: 0, settingsWindowReused: false, settingsLinkOpened: null,
+    settingsInDock: [], settingsDockForSettings: false, settingsNoWindow: false, settingsDockFocusable: null, settingsDockClosedAfter: false,
     externalLinks: [], errors: [],
     os: OS, dockTransparent: DOCK_TRANSPARENT, primaryWorkArea: null, dockNotch: null,
-    windowsRelease: OS === "windows" ? release() : null, popupMaterial: POPUP_MATERIAL, dockMaterial: DOCK_MATERIAL, snipMaterial: "none", settingsMaterial: "none",
+    windowsRelease: OS === "windows" ? release() : null, popupMaterial: POPUP_MATERIAL, dockMaterial: DOCK_MATERIAL, snipMaterial: "none",
     screenAccess: OS === "macos" ? systemPreferences.getMediaAccessStatus("screen") : "granted",
   };
   selfTestSoFar = r;
@@ -2093,24 +2096,25 @@ async function selfTest(): Promise<SelfTestResult> {
     // Read again after all that: still what it was. The self-test never changes it.
     r.settingsOpenAtLogin = startsOnLogin();
 
-    // The Settings window, then the same window again rather than a second one.
-    const win = await openSettings(true);
-    if (!win) throw new Error("the Settings window did not open");
-    r.settingsWindowUrl = win.webContents.getURL();
-    // The outer bounds: the window is made that size, title bar and all.
-    const bounds = win.getBounds();
-    r.settingsWindowWidth = bounds.width;
-    r.settingsWindowHeight = bounds.height;
-    const windows = BrowserWindow.getAllWindows().length;
-    r.settingsWindowReused = (await openSettings(true)) === win && BrowserWindow.getAllWindows().length === windows;
-    win.destroy();
-    // A page's link to /settings opens it.
+    // Settings is in the island (D0088). The dock is off now, so its window is loaded for Settings alone.
+    const noSettingsWindow = () => BrowserWindow.getAllWindows().every((w) => w.isDestroyed() || !isSettingsLink(w.webContents.getURL(), settings.runnerUrl));
+    if (!(await openSettings())) throw new Error("Settings did not open in the dock");
+    const shown = dock;
+    r.settingsDockForSettings = !prefs.dock && dockLoaded && shown !== null && !shown.isDestroyed() && shown.isVisible();
+    if (!shown || shown.isDestroyed()) throw new Error("the dock's window was not there for Settings");
+    // The stub's dock page says what the real one would: Settings, at a section's size, then put away.
+    await shown.webContents.executeJavaScript('window.cleatDock.setState("settings", false, { width: 520, height: 320 }); 0', true);
+    if (await until(() => dockState === "settings")) r.settingsDockFocusable = shown.isFocusable();
+    await shown.webContents.executeJavaScript('window.cleatDock.setState("idle", false); 0', true);
+    r.settingsDockClosedAfter = await until(() => dock === null && shown.isDestroyed());
+    // A page's link to /settings opens it in the island too.
     await openChat(undefined, true);
     if (!chat) throw new Error("the chat window did not open");
     await chat.webContents.executeJavaScript(`window.open(${JSON.stringify(new URL("/settings", settings.runnerUrl).href)}); 0`, true);
-    await until(() => settingsWindow !== null && !settingsWindow.isDestroyed() && settingsWindow.isVisible());
-    r.settingsLinkOpened = settingsWindow?.webContents.getURL() ?? null;
-    settingsWindow?.destroy();
+    await until(() => settingsInDock.length >= 2);
+    r.settingsInDock = [...settingsInDock];
+    r.settingsNoWindow = noSettingsWindow();
+    closeDock();
     chat?.destroy();
     syncSocket?.close();
     globalShortcut.unregisterAll();

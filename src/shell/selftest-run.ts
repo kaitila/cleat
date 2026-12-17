@@ -10,7 +10,7 @@ import { dockArea, opaqueDockBounds, windowMaterial } from "../../shell/src/os";
 import { cropPlan, SELF_TEST_CROP } from "../../shell/src/snip";
 import { POPUP_MIN_HEIGHT, POPUP_WIDTH } from "../../shell/src/popup";
 import type { Area } from "../../shell/src/geometry";
-import { parseRunnerSettings, type RunnerSettings, SELF_TEST_PREFS, SETTINGS_PAGE, SETTINGS_WINDOW } from "../../shell/src/prefs";
+import { parseRunnerSettings, type RunnerSettings, SELF_TEST_PREFS } from "../../shell/src/prefs";
 import type { SelfTestResult } from "../../shell/src/result";
 import { HOST, type ClipboardPostRequest } from "../shared/protocol";
 import { electron, install } from "./install";
@@ -82,8 +82,6 @@ export function stubRunner() {
         for (const ws of sockets) ws.send(message);
         return Response.json(stored);
       }
-      // The Settings page: the real one once src/web has it, else a stand-in. /settings is its alias.
-      if (req.method === "GET" && (path === "/settings" || (path === SETTINGS_PAGE && !existsSync(join(WEB, "settings.html"))))) return new Response(PAGE, { headers: { "content-type": "text/html" } });
       if (req.method === "GET" && path === "/health") return Response.json({ ok: true, version: "self-test" });
       if (req.method === "GET" && (path === "/" || path === "/prompt")) return new Response(PAGE, { headers: { "content-type": "text/html" } });
       // /dock?silent: the same page without its call, as a page that never got as far as reporting a state.
@@ -174,7 +172,7 @@ export function notes(r: Partial<SelfTestResult>): string[] {
 /** Which OS material each window got: printed on every run, so a person sees it for this machine. */
 export function materials(r: Partial<SelfTestResult>): string {
   const release = r.windowsRelease ? ` (Windows ${r.windowsRelease})` : "";
-  return `materials${release}: pop-up ${r.popupMaterial}, dock ${r.dockMaterial}, snip ${r.snipMaterial}, settings ${r.settingsMaterial}`;
+  return `materials${release}: pop-up ${r.popupMaterial}, dock ${r.dockMaterial}, snip ${r.snipMaterial}`;
 }
 
 /** What is wrong with a self-test result, given what the stub runner received. Empty when all is well. */
@@ -206,7 +204,7 @@ export function problems(r: Partial<SelfTestResult>, seen: Seen, runnerUrl: stri
   need(windows === (typeof r.windowsRelease === "string"), `the shell gave Windows' release ${JSON.stringify(r.windowsRelease)} on ${layout}`);
   const popupWants = r.os && typeof r.dockTransparent === "boolean" ? windowMaterial("popup", r.os, r.windowsRelease ?? "", r.dockTransparent) : undefined;
   need(r.popupMaterial !== undefined && r.popupMaterial === popupWants, `the pop-up's material is ${JSON.stringify(r.popupMaterial)}, not ${JSON.stringify(popupWants)}`);
-  for (const [which, got] of [["dock", r.dockMaterial], ["snip", r.snipMaterial], ["settings", r.settingsMaterial]] as const) {
+  for (const [which, got] of [["dock", r.dockMaterial], ["snip", r.snipMaterial]] as const) {
     need(got === "none", `the ${which}'s material is ${JSON.stringify(got)}, not "none"`);
   }
   need(r.popupCreated, "the pop-up was not created");
@@ -231,7 +229,7 @@ export function problems(r: Partial<SelfTestResult>, seen: Seen, runnerUrl: stri
   const notch: Notch | null = r.dockNotch ?? null;
   need(notch === null || (OS_OF[layout] === "macos" && notch.width >= 40 && notch.height >= 16), `the shell measured a notch ${JSON.stringify(r.dockNotch)} on ${layout}`);
   need(r.dockVisible, "the dock was not shown");
-  need(r.dockBridge === "object:setState,onChat,onChatKey,onPlugin,onAway,onFirstRun,pickFolder:undefined:undefined", `the page sees more or less than cleatDock.setState, onChat, onChatKey, onPlugin, onAway, onFirstRun and pickFolder: ${r.dockBridge}`);
+  need(r.dockBridge === "object:setState,onChat,onChatKey,onPlugin,onAway,onFirstRun,onSettings,pickFolder:undefined:undefined", `the page sees more or less than cleatDock.setState, onChat, onChatKey, onPlugin, onAway, onFirstRun, onSettings and pickFolder: ${r.dockBridge}`);
   // The same pure function the shell uses, run here on the display the shell reported.
   const display = isArea(r.primaryDisplay) && r.primaryDisplay.width > 0 && r.primaryDisplay.height > 0 ? r.primaryDisplay : null;
   need(display, `the primary display's bounds are ${JSON.stringify(r.primaryDisplay)}`);
@@ -301,11 +299,12 @@ export function problems(r: Partial<SelfTestResult>, seen: Seen, runnerUrl: stri
   need(r.settingsDockHidden, "the dock was not closed at once when the setting turned it off");
   need(r.settingsTheme === "dark", `the shell's windows' theme was ${r.settingsTheme} after the setting said dark`);
   need(typeof r.settingsOpenAtLogin === "boolean" && r.settingsOpenAtLogin === r.openAtLogin, `start on login was ${r.openAtLogin} at the start and ${r.settingsOpenAtLogin} at the end: the self-test must not change it`);
-  const settingsPage = `${runnerUrl}${SETTINGS_PAGE}`;
-  need(r.settingsWindowUrl === settingsPage, `the Settings window loaded ${r.settingsWindowUrl}, not ${settingsPage}`);
-  need(near(r.settingsWindowWidth, SETTINGS_WINDOW.width) && near(r.settingsWindowHeight, SETTINGS_WINDOW.height), `the Settings window is ${r.settingsWindowWidth}x${r.settingsWindowHeight}, not ${SETTINGS_WINDOW.width}x${SETTINGS_WINDOW.height}`);
-  need(r.settingsWindowReused, "opening Settings again made a second window");
-  need(r.settingsLinkOpened === settingsPage, `a page's link to /settings opened ${r.settingsLinkOpened}, not the Settings window on ${settingsPage}`);
+  // Settings is in the island (D0088): never a window of its own.
+  need(JSON.stringify(r.settingsInDock) === JSON.stringify(["", ""]), `the shell asked the dock for Settings ${JSON.stringify(r.settingsInDock)}, not twice (the tray's Settings, then a page's link to /settings)`);
+  need(r.settingsDockForSettings, "with the dock off, Settings did not load the dock's window to open in");
+  need(r.settingsNoWindow, "a window loaded a Settings page: there is no Settings window");
+  need(r.settingsDockFocusable === true, `the dock's window did not take the keyboard while it showed Settings (${r.settingsDockFocusable})`);
+  need(r.settingsDockClosedAfter, "the dock's window, loaded for Settings alone, did not close once Settings was put away");
 
   need(Array.isArray(r.externalLinks) && JSON.stringify([...r.externalLinks].sort()) === JSON.stringify(expectedExternal(runnerUrl)), `the links handed to the browser were ${JSON.stringify(r.externalLinks)}, not ${JSON.stringify(expectedExternal(runnerUrl))}`);
 

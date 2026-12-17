@@ -1,10 +1,10 @@
-// The Settings page's Plugins section (D0057, D0063): each plugin the runner found as one compact row
+// Settings' Plugins section (D0057, D0063; in the island: D0088): each plugin the runner found as one compact row
 // (its name, a short line, its hotkey if it has one, and its switch) that opens to its own settings:
 // what it may call and its hotkey. From a handful of plugins on, a filter shows over the list, so many
 // plugins stay a short list of names. Saved with PUT /api/plugins/:id; Reload reads the plugin files
 // again (POST /api/plugins/reload). Sign-ins are under Accounts (D0082): a plugin's row only says
 // whether it has what it needs, and one that reads the linked Google accounts has Choose accounts in
-// its opened row (its login, in the sign-in dialog, D0077). A plugin's title, tools and error are text
+// its opened row (its login, D0077, drawn under that row: loginSlot). A plugin's title, tools and error are text
 // from its file: set as text, never as markup.
 import { keycaps, recordKey } from "./settings-model.js";
 
@@ -73,10 +73,11 @@ export function sideOptions(plugins, chosen) {
 /**
  * The section: `list` (the <div> the rows go in), `filter` (the bar with the filter's input and its
  * count, shown from FILTER_FROM plugins on; optional), `mac` for the keycaps, `taken()` the shell's own
- * hotkeys (a plugin's may not be one of them), `say(text, tone)` the page's status line, `onPlugins(plugins)`
- * is told each new list, `onLogin(id)` that its Connect was pressed.
+ * hotkeys (a plugin's may not be one of them), `say(text, tone)` the status line, `onPlugins(plugins)`
+ * is told each new list, `onLogin(id)` that its Choose… was pressed, and `loginSlot(id)` gives the
+ * element its sign-in is drawn in (the same one each time, so it outlives a new list), or null.
  */
-export function pluginSettings(doc, list, { filter = null, mac, taken, say, onPlugins = () => {}, onLogin = () => {} }) {
+export function pluginSettings(doc, list, { filter = null, mac, taken, say, onPlugins = () => {}, onLogin = () => {}, loginSlot = () => null }) {
   let plugins = [];
   let recording = null;
   /** The plugins whose rows are open; kept over a new list. */
@@ -237,6 +238,8 @@ export function pluginSettings(doc, list, { filter = null, mac, taken, say, onPl
       button.addEventListener("click", () => onLogin(p.id));
       manage.append(what, button);
       body.append(manage);
+      const slot = loginSlot(p.id);
+      if (slot) body.append(slot);
     }
     shut();
     head.append(toggle, end);

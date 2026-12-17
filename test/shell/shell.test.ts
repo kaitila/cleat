@@ -5,11 +5,11 @@ import { dirname, join } from "node:path";
 import { parseArgs } from "../../shell/src/args";
 import { captureBody, clipFileName, clipsToPrune, isPng, KEEP_CLIPS, MAX_TEXT, PNG_SIGNATURE, saveClip } from "../../shell/src/clip";
 import { acceptedRect, acceptedSender, captureSize, cropPlan, isSnipPage, matchSources, SELF_TEST_CROP, SNIP_CAPTURE, SNIP_CLOSE, SNIP_CROP, SNIP_PATH, SNIP_PRELOAD, snipUrl, toPixels } from "../../shell/src/snip";
-import { acceptedState, chatSize, DOCK_AWAY_CHANNEL, DOCK_CHANNEL, DOCK_CHAT_CHANNEL, DOCK_CHAT_KEY_CHANNEL, DOCK_FIRST_CHANNEL, firstSize, dockWindow, DOCK_CHECK_MS, DOCK_MISSES, DOCK_STALE_RUNNER, DOCK_PRELOAD, DOCK_NEAR, DOCK_SIZES, DOCK_STATES, DOCK_WATCH_FAR_MS, DOCK_WATCH_NEAR_MS, DOCK_WINDOW, dockBounds, type DockState, dockFocusable, isDockState, islandDistance, islandRect, takesMouse, watchMs } from "../../shell/src/dock";
+import { acceptedState, chatSize, DOCK_AWAY_CHANNEL, DOCK_CHANNEL, DOCK_CHAT_CHANNEL, DOCK_CHAT_KEY_CHANNEL, DOCK_FIRST_CHANNEL, DOCK_SETTINGS_CHANNEL, firstSize, dockWindow, DOCK_CHECK_MS, DOCK_MISSES, DOCK_STALE_RUNNER, DOCK_PRELOAD, DOCK_NEAR, DOCK_SIZES, DOCK_STATES, DOCK_WATCH_FAR_MS, DOCK_WATCH_NEAR_MS, DOCK_WINDOW, dockBounds, type DockState, dockFocusable, isDockState, islandDistance, islandRect, settingsMost, settingsSize, takesMouse, toldSize, watchMs } from "../../shell/src/dock";
 import { centred, markBitmap, tileBitmap } from "../../shell/src/geometry";
 import { APP_ID, loginItem, parseLogin } from "../../shell/src/login";
-import { chatUrl, dockUrl, externalLink, isSettingsLink, promptUrl, sameOrigin, sessionOf, settingsUrl, windowTarget } from "../../shell/src/origin";
-import { hotkeyNotice, migratedPrefs, parseRunnerSettings, releaseBoth, parseShellPrefs, RECONNECT_MAX_MS, reconnectMs, type RunnerSettings, SELF_TEST_PREFS, SETTINGS_WINDOW, SHELL_DEFAULTS, settingsMessage, socketUrl, swapHotkey, withShell } from "../../shell/src/prefs";
+import { chatUrl, dockUrl, externalLink, isSettingsLink, promptUrl, sameOrigin, sessionOf, windowTarget } from "../../shell/src/origin";
+import { hotkeyNotice, migratedPrefs, parseRunnerSettings, releaseBoth, parseShellPrefs, RECONNECT_MAX_MS, reconnectMs, type RunnerSettings, SELF_TEST_PREFS, SHELL_DEFAULTS, settingsMessage, socketUrl, swapHotkey, withShell } from "../../shell/src/prefs";
 import type { SelfTestResult } from "../../shell/src/result";
 import { DEFAULT_SETTINGS, dropLegacy, hasLegacy, loadSettings, parseSettings, PID_FILE, SETTINGS_FILE, withoutLegacy, withWsl } from "../../shell/src/settings";
 import { parseWsl, RUNNER_START_MS, runnerCommand } from "../../shell/src/wsl";
@@ -54,7 +54,7 @@ describe("bundle", () => {
     // One way out of the page: a send on the dock's channel. Two ways in: the chat's channel (D0042),
     // and what comes in is a session id or null, never the event or anything else the shell sent; and
     // the chat's hotkey (D0046), which hands the page nothing at all.
-    expect(src.match(/ipcRenderer\.\w+/g)).toEqual(["ipcRenderer.send", "ipcRenderer.on", "ipcRenderer.on", "ipcRenderer.on", "ipcRenderer.on", "ipcRenderer.on", "ipcRenderer.invoke"]);
+    expect(src.match(/ipcRenderer\.\w+/g)).toEqual(["ipcRenderer.send", "ipcRenderer.on", "ipcRenderer.on", "ipcRenderer.on", "ipcRenderer.on", "ipcRenderer.on", "ipcRenderer.on", "ipcRenderer.invoke"]);
     expect(code).toContain(DOCK_CHAT_CHANNEL);
     expect(code).toContain(DOCK_CHAT_KEY_CHANNEL);
     expect(src).toContain("ipcRenderer.on(DOCK_CHAT_KEY_CHANNEL, () => callback());");
@@ -66,6 +66,9 @@ describe("bundle", () => {
     expect(src).toContain("ipcRenderer.on(DOCK_FIRST_CHANNEL, () => callback());");
     expect(code).toContain(PICK_FOLDER);
     expect(src).toContain("ipcRenderer.invoke(PICK_FOLDER),");
+    // Settings in the island (D0088): what comes in is a section's key (lower-case letters) or null, nothing else.
+    expect(code).toContain(DOCK_SETTINGS_CHANNEL);
+    expect(src).toContain("ipcRenderer.on(DOCK_SETTINGS_CHANNEL, (_event, section: unknown) => {\n      callback(typeof section === \"string\" && /^[a-z]+$/.test(section) ? section : null);");
     expect(src).toContain("ipcRenderer.on(DOCK_CHAT_CHANNEL, (_event, session: unknown) => {\n      callback(typeof session === \"string\" && session ? session : null);");
   });
 
@@ -114,10 +117,44 @@ describe("bundle", () => {
     const main = readFileSync(join(REPO, "shell", "src", "main.ts"), "utf8");
     expect(main).not.toMatch(/welcomeWindow|openWelcome|WELCOME_/);
     // Once per start, never in the self-test, and never before the page is loaded and shown.
-    expect(main).toContain("if (args.selfTest || (firstRunOffered && !firstRunShowing) || !dockLoaded || !dock || dock.isDestroyed()) return;");
+    expect(main).toContain("if (args.selfTest || !prefs.dock || (firstRunOffered && !firstRunShowing) || !dockLoaded || !dock || dock.isDestroyed()) return;");
     expect(main.indexOf("offerFirstRun();", main.indexOf("win.showInactive();"))).toBeGreaterThan(0);
     // The step's next size takes no keyboard from the browser the person signs in with.
-    expect(main).toContain('const resized = state === "first" && dockState === "first";');
+    expect(main).toContain('const resized = (state === "first" || state === "settings") && dockState === state;');
+  });
+
+  test("Settings is in the island (D0088): no window of its own; the tray, a link and the dock's channel open it there", () => {
+    const main = readFileSync(join(REPO, "shell", "src", "main.ts"), "utf8");
+    expect(main).not.toMatch(/settingsWindow|SETTINGS_WINDOW|settingsUrl|title: "Cleat settings"/);
+    const open = main.slice(main.indexOf("async function openSettings("), main.indexOf("// --- The first run's folder picker"));
+    expect(open).not.toContain("new BrowserWindow");
+    expect(open).toContain("dock.webContents.send(DOCK_SETTINGS_CHANNEL, section ?? null);");
+    // With the dock off, its window is loaded for Settings alone, and closed once Settings is put away.
+    expect(open).toContain("if (!dockLoaded) await showDock(true);");
+    expect(main).toContain("if ((!prefs.dock && !forSettings) || dockLoaded) return Promise.resolve();");
+    expect(main).toContain("else if (!settingsShowing) closeDock();");
+    expect(main).toContain('{ label: "Settings…", click: () => void openSettings() }');
+    // A shortcut being recorded in the island isn't taken by the shell's own hotkeys.
+    expect(main).toContain('if (dockState === "settings" && dock && !dock.isDestroyed() && dock.isFocused()) return;');
+  });
+
+  test("Settings' island: the mouse is taken on the section shown, never more than the window", () => {
+    const win = dockBounds({ x: 0, y: 0, width: 1920, height: 1080 });
+    const section = { width: 540, height: 300 };
+    expect(islandRect("settings")).toEqual({ x: 190, y: 0, width: 580, height: 640 });
+    expect(islandRect("settings", null, undefined, false, section)).toEqual({ x: 210, y: 0, width: 540, height: 300 });
+    expect(takesMouse(win, "settings", { x: 960, y: 299 }, null, undefined, false, section)).toBe(true);
+    expect(takesMouse(win, "settings", { x: 960, y: 300 }, null, undefined, false, section)).toBe(false);
+    expect(settingsSize(section)).toEqual(section);
+    expect(toldSize("settings", section)).toEqual(section);
+    expect(toldSize("first", { width: 400, height: 200 })).toEqual({ width: 400, height: 200 });
+    expect(toldSize("open", section)).toBeNull();
+    for (const bad of [null, "540x300", {}, { width: 581, height: 300 }, { width: 540, height: 641 }, { width: 0, height: 300 }, { width: 540.5, height: 300 }]) expect(settingsSize(bad)).toBeNull();
+    // A small screen's chat makes the window smaller: Settings fits in it.
+    const small = { width: 460, height: 480 };
+    expect(settingsMost(small)).toEqual({ width: 460, height: 480 });
+    expect(settingsSize({ width: 540, height: 300 }, small)).toBeNull();
+    expect(settingsSize({ width: 460, height: 480 }, small)).toEqual({ width: 460, height: 480 });
   });
 
   test("the first run's island: the mouse is taken on the step shown, not on the most a step may take", () => {
@@ -251,11 +288,11 @@ describe("bundle", () => {
     }
     const main = readFileSync(join(src, "main.ts"), "utf8");
     expect(main).toContain("sandbox: true, contextIsolation: true, nodeIntegration: false");
-    expect(main.match(/new BrowserWindow\(/g)).toHaveLength(6);
-    // The chat, the Settings window and the dock's keyboard sink (a Mac's, it loads nothing): no preload.
+    expect(main.match(/new BrowserWindow\(/g)).toHaveLength(5);
+    // The chat and the dock's keyboard sink (a Mac's, it loads nothing): no preload. Settings is in the dock (D0088).
     // The dock, the snip overlays and the pop-up: the same preferences, plus their preload.
-    expect(main.match(/webPreferences: WEB_PREFERENCES/g)).toHaveLength(3);
-    expect(main.match(/webPreferences:/g)).toHaveLength(6);
+    expect(main.match(/webPreferences: WEB_PREFERENCES/g)).toHaveLength(2);
+    expect(main.match(/webPreferences:/g)).toHaveLength(5);
     expect(main).toContain("webPreferences: { ...WEB_PREFERENCES, preload: join(app.getAppPath(), DOCK_PRELOAD) }");
     expect(main).toContain("webPreferences: { ...WEB_PREFERENCES, backgroundThrottling: false, preload: join(app.getAppPath(), SNIP_PRELOAD) }");
     expect(main).toContain("webPreferences: { ...WEB_PREFERENCES, preload: join(app.getAppPath(), POPUP_PRELOAD) }");
@@ -548,11 +585,10 @@ describe("origin", () => {
     }
   });
 
-  test("the Settings window's page", () => {
-    expect(settingsUrl("http://127.0.0.1:4777")).toBe("http://127.0.0.1:4777/assets/settings.html");
+  test("a link to Settings, which opens it in the island (D0088): /settings, or the old page's address", () => {
     expect(isSettingsLink("http://127.0.0.1:4777/settings", "http://127.0.0.1:4777")).toBe(true);
+    expect(isSettingsLink("http://127.0.0.1:4777/assets/settings.html", "http://127.0.0.1:4777")).toBe(true);
     expect(isSettingsLink("http://127.0.0.1:4778/settings", "http://127.0.0.1:4777")).toBe(false);
-    expect(SETTINGS_WINDOW).toEqual({ width: 720, height: 640 });
   });
 
   test("the pages' addresses", () => {
@@ -652,10 +688,10 @@ describe("the dock", () => {
   const display = { x: 0, y: 0, width: 1920, height: 1080 };
   const sender = { fromDock: true, mainFrame: true, url: "http://127.0.0.1:4777/dock" };
 
-  test("five states, one window as large as the largest, and the most the island covers in each", () => {
-    expect([...DOCK_STATES]).toEqual(["idle", "peek", "open", "chat", "first"]);
+  test("six states, one window as large as the largest, and the most the island covers in each", () => {
+    expect([...DOCK_STATES]).toEqual(["idle", "peek", "open", "chat", "first", "settings"]);
     expect(DOCK_WINDOW).toEqual({ width: 960, height: 680 });
-    expect(DOCK_SIZES).toEqual({ idle: { width: 128, height: 22 }, peek: { width: 380, height: 40 }, open: { width: 460, height: 480 }, chat: { width: 960, height: 680 }, first: { width: 460, height: 480 } });
+    expect(DOCK_SIZES).toEqual({ idle: { width: 128, height: 22 }, peek: { width: 380, height: 40 }, open: { width: 460, height: 480 }, chat: { width: 960, height: 680 }, first: { width: 460, height: 480 }, settings: { width: 580, height: 640 } });
     // The chat the shell works out for a display sizes the window (D0042): never smaller than the open dock.
     expect(dockWindow({ width: 1180, height: 820 })).toEqual({ width: 1180, height: 820 });
     expect(dockWindow({ width: 300, height: 300 })).toEqual({ width: 460, height: 480 });
@@ -745,7 +781,7 @@ describe("the dock", () => {
     const main = readFileSync(join(import.meta.dir, "..", "..", "shell", "src", "main.ts"), "utf8");
     const body = (name: string) => main.match(new RegExp("function " + name + "\\([^)]*\\)[^{]*\\{[\\s\\S]*?\\n\\}"))?.[0] ?? "";
     expect(body("placeDock")).toContain("dock.setBounds(want)");
-    expect(body("dockWindowBounds")).toContain("DOCK_TRANSPARENT ? dockPlace() : opaqueDockBounds(dockPlace(), islandRect(dockState ?? \"idle\", null, dockChat, false, dockFirst))");
+    expect(body("dockWindowBounds")).toContain("DOCK_TRANSPARENT ? dockPlace() : opaqueDockBounds(dockPlace(), islandRect(dockState ?? \"idle\", null, dockChat, false, dockTold))");
     // A state reaches the window's bounds only through fitOpaqueDock, which does nothing for a transparent dock.
     expect(body("fitOpaqueDock")).toContain("if (!DOCK_TRANSPARENT) placeDock();");
     for (const name of ["setDockState", "onDockState", "watchDockMouse", "setDockMouse", "forgetDockState"]) {
@@ -758,8 +794,8 @@ describe("the dock", () => {
     expect(body("createDock")).toContain("win.setIgnoreMouseEvents(true, { forward: true })");
   });
 
-  test("only open, the chat and the first run can take the keyboard", () => {
-    expect(DOCK_STATES.map(dockFocusable)).toEqual([false, false, true, true, true]);
+  test("only open, the chat, the first run and Settings can take the keyboard", () => {
+    expect(DOCK_STATES.map(dockFocusable)).toEqual([false, false, true, true, true, true]);
   });
 
   test("setState is taken from the dock's main frame on the runner's origin, with one of the four values", () => {
@@ -838,7 +874,7 @@ describe("the dock", () => {
     expect(handler).toContain("event.sender === dock.webContents");
     expect(handler).toContain("frame.parent === null");
     expect(handler).toContain("acceptedState(");
-    expect(handler).toContain("setDockState(state, wings === true, firstSize(size));");
+    expect(handler).toContain("setDockState(state, wings === true, toldSize(state, size, dockChat));");
   });
 
   test("main.ts: a page that fails to load, a 404 or a crashed page hides the dock; 'Show dock' is in the tray", () => {
@@ -862,7 +898,7 @@ describe("the dock", () => {
     // The retry: every check while the runner answers loads the page again when no dock is shown.
     const check = main.slice(main.indexOf("async function checkDock()"), main.indexOf("/** Checks every few seconds."));
     expect(check).toContain("await showDock();");
-    expect(main).toContain("if (!prefs.dock || dockLoaded) return Promise.resolve();");
+    expect(main).toContain("if ((!prefs.dock && !forSettings) || dockLoaded) return Promise.resolve();");
   });
 });
 
@@ -969,9 +1005,9 @@ describe("the snip", () => {
     expect(section.match(/saveClip\(|writeFileSync\(|writeFile\(/g)).toEqual(["saveClip("]);
     expect(section).toContain('saveClip(join(app.getPath("temp"), "cleat"), cut.toPNG(), new Date(), "snip")');
     expect(main).toContain('activeSnipHotkey = one("snip hotkey", activeSnipHotkey, prefs.snipHotkey, unlessSettings(() => void snip()));');
-    // Pressed while Settings has the keyboard (recording a shortcut), neither hotkey opens anything.
+    // Pressed while Settings in the island has the keyboard (recording a shortcut, D0088), neither hotkey opens anything.
     expect(main).toContain('activeHotkey = one("hotkey", activeHotkey, prefs.hotkey, unlessSettings(newTask));');
-    expect(main).toContain("if (settingsWindow && !settingsWindow.isDestroyed() && settingsWindow.isFocused()) return;");
+    expect(main).toContain('if (dockState === "settings" && dock && !dock.isDestroyed() && dock.isFocused()) return;');
     expect(main).toContain('{ label: "Snip", click: () => void snip() }');
   });
 
@@ -1020,7 +1056,7 @@ describe("self-test runner", () => {
     popupVisible: true, popupCentred: true, foreignNavigationRefused: true, foreignWindowRefused: true, pageClosedPopup: true,
     noWindowWithoutRunner: true, clipboardRestored: true, loginItemRead: true, openAtLogin: false,
     // On 2560x1440 the chat is 1180x860 (chatSize), and the window is as large as that.
-    dockOffNoWindow: true, dockCreated: true, dockUrl: "http://127.0.0.1:5000/dock?chat=1180x860", dockNotch: null, dockVisible: true, dockBridge: "object:setState,onChat,onChatKey,onPlugin,onAway,onFirstRun,pickFolder:undefined:undefined",
+    dockOffNoWindow: true, dockCreated: true, dockUrl: "http://127.0.0.1:5000/dock?chat=1180x860", dockNotch: null, dockVisible: true, dockBridge: "object:setState,onChat,onChatKey,onPlugin,onAway,onFirstRun,onSettings,pickFolder:undefined:undefined",
     primaryDisplay: display, dockIgnoresMouseBeforeLoad: true, dockIdleBounds: { x: 690, y: 0, width: 1180, height: 860 }, dockIdleFocusable: false, dockIdleFocused: false,
     dockMouseOnIdleIsland: true, dockMouseAwayIgnored: true, dockMouseBelowPillIgnored: true,
     dockPeekBounds: { x: 690, y: 0, width: 1180, height: 860 }, dockPeekFocusable: false, dockMouseOnPeekIsland: true,
@@ -1040,11 +1076,10 @@ describe("self-test runner", () => {
       hotkeyNotice("hotkey", SELF_TEST_PREFS.invalid, SELF_TEST_PREFS.changed), hotkeyNotice("hotkey", SELF_TEST_PREFS.snipHotkey, SELF_TEST_PREFS.changed),
     ].map((n) => `${n.title}: ${n.body}`),
     settingsDockShown: true, settingsDockHidden: true, settingsTheme: "dark", settingsOpenAtLogin: false,
-    settingsWindowUrl: "http://127.0.0.1:5000/assets/settings.html", settingsWindowWidth: 720, settingsWindowHeight: 640, settingsWindowReused: true,
-    settingsLinkOpened: "http://127.0.0.1:5000/assets/settings.html",
+    settingsInDock: ["", ""], settingsDockForSettings: true, settingsNoWindow: true, settingsDockFocusable: true, settingsDockClosedAfter: true,
     externalLinks: expectedExternal("http://127.0.0.1:5000"), errors: [],
     os: "windows", dockTransparent: true, primaryWorkArea: { ...display, height: 1400 }, screenAccess: "granted",
-    windowsRelease: "10.0.22631", popupMaterial: "acrylic", dockMaterial: "none", snipMaterial: "none", settingsMaterial: "none",
+    windowsRelease: "10.0.22631", popupMaterial: "acrylic", dockMaterial: "none", snipMaterial: "none",
   };
   const posts = [{ text: "cleat self-test 1" }, { imagePath }];
   const base = stubSettings(5000);
@@ -1168,8 +1203,8 @@ describe("self-test runner", () => {
       expect(at({ ...linux, popupMaterial: "acrylic" }, { layout: "linux" })).toHaveLength(1);
       expect(at({ ...mac, dockMaterial: "vibrancy" }, { layout: "macos" })).toEqual([expect.stringContaining("the dock's material")]);
       expect(at({ ...mac, windowsRelease: "10.0.22631" }, { layout: "macos" }).length).toBeGreaterThan(0);
-      expect(materials(mac)).toBe("materials: pop-up none, dock none, snip none, settings none");
-      expect(materials(good)).toBe("materials (Windows 10.0.22631): pop-up acrylic, dock none, snip none, settings none");
+      expect(materials(mac)).toBe("materials: pop-up none, dock none, snip none");
+      expect(materials(good)).toBe("materials (Windows 10.0.22631): pop-up acrylic, dock none, snip none");
     });
 
     test("an opaque dock is judged as the island of each state", () => {
@@ -1256,9 +1291,12 @@ describe("self-test runner", () => {
     expect(check({ ...good, settingsFileKeys: ["dock", "runnerUrl"] })).toHaveLength(1);
     expect(check({ ...good, settingsNotices: good.settingsNotices.slice(0, 1) })).toHaveLength(1);
     expect(check({ ...good, settingsNotices: [...good.settingsNotices].reverse() })).toHaveLength(1);
-    expect(check({ ...good, settingsWindowUrl: "http://127.0.0.1:5000/settings" })).toHaveLength(1);
-    expect(check({ ...good, settingsWindowWidth: 721 })).toEqual([]);
-    expect(check({ ...good, settingsWindowHeight: 720 })).toHaveLength(1);
+    // Settings in the island (D0088): asked of the dock twice, never a window, the dock's window gone after.
+    expect(check({ ...good, settingsInDock: [""] })).toHaveLength(1);
+    expect(check({ ...good, settingsNoWindow: false })).toHaveLength(1);
+    expect(check({ ...good, settingsDockForSettings: false })).toHaveLength(1);
+    expect(check({ ...good, settingsDockFocusable: false })).toHaveLength(1);
+    expect(check({ ...good, settingsDockClosedAfter: false })).toHaveLength(1);
   });
 
   test("what the stub runner received and the saved file are asserted too", () => {
@@ -1291,8 +1329,6 @@ describe("self-test runner", () => {
       for (const file of ["snip.js", "snip-geometry.js", "snip.css", "base.css"]) expect(`${file} ${(await fetch(`${runner.url}/assets/${file}`)).status}`).toBe(`${file} 200`);
       for (const path of ["/assets/../../package.json", "/assets/%2e%2e/%2e%2e/package.json", "/assets/nope.js"]) expect(`${path} ${(await fetch(`${runner.url}${path}`)).status}`).toBe(`${path} 404`);
       expect(await (await fetch(`${runner.url}/api/workspaces`)).json()).toEqual({ workspaces: [], lastUsed: null });
-      // The Settings page, a stand-in until src/web has it, and its alias.
-      for (const path of ["/assets/settings.html", "/settings"]) expect((await fetch(`${runner.url}${path}`)).headers.get("content-type")).toContain("text/html");
     } finally {
       await runner.stop();
     }

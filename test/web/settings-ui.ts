@@ -1,6 +1,6 @@
-// Drives the settings page and the themes in headless Chromium, against a stub server that
-// implements the settings contract (docs/protocol.md, "Settings"; T-0030 builds the runner's half)
-// and serves src/web as the runner does. Run it on this machine: `bun test/web/settings-ui.ts`.
+// Drives Settings in the dock's island (D0088; /settings in a browser) and the themes in headless
+// Chromium, against a stub server that implements the settings contract (docs/protocol.md,
+// "Settings") and serves src/web as the runner does. One section shows at a time: `tab` picks it. Run it on this machine: `bun test/web/settings-ui.ts`.
 // It uses the playwright installed globally for bun, and prints "skipped" and exits 0 without one.
 import { existsSync, mkdirSync, mkdtempSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
@@ -225,7 +225,7 @@ const server = Bun.serve({
     if (path === "/api/sessions") return json({ sessions: [] });
     if (path === "/health") return json({ ok: true, version: "0.1.0", build: "stub" });
     if (path === "/prompt") return file("prompt.html");
-    if (path === "/settings") return file("settings.html");
+    if (path === "/settings") return file("dock.html");
     if (path.startsWith("/assets/")) {
       const rel = normalize(path.slice("/assets/".length));
       if (rel.startsWith("..")) return json({ error: "not found" }, 404);
@@ -255,12 +255,17 @@ async function open(path: string, colorScheme: "light" | "dark", size = { width:
   return page;
 }
 const loaded = (page: Page) => page.waitForFunction(() => !document.querySelector(".settings")!.hasAttribute("aria-busy"), undefined, { timeout: 5000 });
+/** Chooses a section by its pill: the island shows only that one (D0088). */
+async function tab(page: Page, key: string): Promise<void> {
+  await page.click(`[data-tab="${key}"]`);
+  await page.waitForFunction((k) => !document.querySelector<HTMLElement>(`[data-section="${k}"]`)!.hidden, key, { timeout: 2000 });
+}
 async function until(name: string, fn: () => boolean | Promise<boolean>, detail: () => unknown = () => stored): Promise<void> {
   for (let i = 0; i < 40; i++) {
     if (await fn()) return check(name, true);
     await Bun.sleep(50);
   }
-  check(name, false, JSON.stringify(detail()));
+  check(name, false, JSON.stringify(await detail()));
 }
 async function shot(page: Page, name: string): Promise<void> {
   await page.evaluate(() => document.fonts.ready);
@@ -270,7 +275,7 @@ async function shot(page: Page, name: string): Promise<void> {
   console.log(`screenshot: ${path}`);
 }
 // The scheme a page is in, by its ground (--bg): the pop-up's own page is see-through (D0028), so its colour is the token's.
-const theme = (page: Page) => page.evaluate(() => ({ attr: document.documentElement.getAttribute("data-theme"), bg: getComputedStyle(document.body).getPropertyValue("--bg").trim() }));
+const theme = (page: Page) => page.evaluate(() => ({ attr: document.documentElement.getAttribute("data-theme"), bg: getComputedStyle(document.documentElement).getPropertyValue("--bg").trim() }));
 const LIGHT_BG = "#eceef4";
 const DARK_BG = "#101219";
 const visibleError = (page: Page, selector: string) =>
@@ -281,7 +286,7 @@ const visibleError = (page: Page, selector: string) =>
 
 try {
   // ---------- the page shows what is stored ----------
-  const page = await open("/assets/settings.html", "light");
+  const page = await open("/settings", "light");
   await loaded(page);
   const shown = await page.evaluate(() => ({
     theme: document.querySelector<HTMLInputElement>('input[name="theme"]:checked')?.value,
@@ -304,7 +309,22 @@ try {
   check("nothing is wider than the window", !shown.overflow);
   await until("each workspace says whether its folder exists", async () => (await page.evaluate(() => [...document.querySelectorAll(".exists")].map((e) => e.textContent).join())) === ",Not found", () => "");
 
+  // ---------- the island: a pill per section, one section at a time, Accounts first ----------
+  const island = await page.evaluate(() => ({
+    state: document.querySelector<HTMLElement>(".island")?.dataset.state,
+    pills: [...document.querySelectorAll("[data-tab]")].map((b) => b.textContent),
+    chosen: document.querySelector('[data-tab][aria-selected="true"]')?.getAttribute("data-tab"),
+    shown: [...document.querySelectorAll<HTMLElement>(".settings-section")].filter((s) => !s.hidden).map((s) => s.dataset.section),
+    dialogs: document.querySelectorAll("dialog").length,
+  }));
+  check("/settings opens the island into Settings on Accounts, one section shown", island.state === "settings" && island.chosen === "accounts" && island.shown.join() === "accounts" && island.dialogs === 0, JSON.stringify(island));
+  check("its pills: Accounts, General, Agents, Workspaces, Keys, Plugins, Notch, About", island.pills.join() === "Accounts,General,Agents,Workspaces,Keys,Plugins,Notch,About", JSON.stringify(island.pills));
+  await shot(page, "settings-island-accounts");
+
   // ---------- every setting round-trips ----------
+  await tab(page, "general");
+  const general = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>(".settings-section")].filter((s) => !s.hidden).map((s) => s.dataset.section).join());
+  check("a pill shows its section alone", general === "general", general);
   await page.click('label.theme:has(input[value="dark"])');
   await until("Appearance: Dark is saved", () => stored.theme === "dark");
   let t = await theme(page);
@@ -318,6 +338,7 @@ try {
   t = await theme(page);
   check("System removes data-theme and follows the scheme (light here)", t.attr === null && t.bg === LIGHT_BG, JSON.stringify(t));
 
+  await tab(page, "agents");
   await page.click('.segmented label:has(input[value="default"])');
   await until("Sessions: Ask is saved", () => stored.permissionMode === "default");
   await page.click('.segmented label:has(input[value="auto"])');
@@ -335,6 +356,7 @@ try {
   await shot(page, "settings-agents-codex");
   await page.click('.segmented label:has(input[value="claude"])');
   await until("Agents: back to Claude Code", () => stored.agent === "claude");
+  await tab(page, "workspaces");
   await page.selectOption(".workspace:nth-child(1) .agent", "codex");
   await until("Workspaces: a workspace's own agent is saved", () => stored.workspaces[0]?.agent === "codex");
   await page.selectOption(".workspace:nth-child(1) .agent", "");
@@ -362,7 +384,7 @@ try {
 
   const before = puts.length;
   await page.click("#add-workspace");
-  const focused = await page.evaluate(() => document.activeElement?.classList.contains("name") && document.activeElement.closest(".workspace") === document.querySelector(".workspace:last-child"));
+  const focused = await page.evaluate(() => document.activeElement?.classList.contains("name") && document.activeElement.closest(".workspace") === document.querySelector("#workspaces > .workspace:last-child"));
   check("Add workspace puts the focus in the new row's name", focused === true);
   await page.keyboard.type("new");
   await page.keyboard.press("Tab");
@@ -374,10 +396,12 @@ try {
   await page.click(".workspace:nth-child(3) .remove");
   await until("Workspaces: remove", () => stored.workspaces.map((w) => w.name).join() === "alpha2,gone");
 
+  await tab(page, "keys");
   await page.click('[data-shortcut="hotkey"]');
   check("a shortcut being recorded says so", (await page.evaluate(() => document.querySelector('[data-shortcut="hotkey"]')!.textContent)) === "Press the keys…");
   await page.keyboard.press("Escape");
   await Bun.sleep(150);
+  check("Esc while recording leaves the island open", (await page.evaluate(() => document.querySelector<HTMLElement>(".island")?.dataset.state)) === "settings");
   check("Esc keeps the old shortcut", stored.shell?.hotkey === "Control+Alt+Space" && (await page.evaluate(() => document.querySelector('[data-shortcut="hotkey"] kbd')?.textContent)) === (MAC ? "⌃" : "Ctrl"));
   await page.click('[data-shortcut="hotkey"]');
   await page.keyboard.press("k");
@@ -404,11 +428,12 @@ try {
   await until("Shortcuts: Chat is recorded", () => stored.shell?.chatHotkey === "Control+Alt+K");
   check("and its error goes", (await visibleError(page, '[data-error-for="shell.chatHotkey"]')) === null);
   const pageKeys = await page.evaluate(() => [...document.querySelectorAll("#page-keys .guide-title")].map((t) => t.textContent).join(","));
-  check("under the shortcuts, the pages' keys, read-only: the guide's list less the global three", pageKeys === "Dock,Chat,New task and snip", pageKeys);
+  check("under the shortcuts, the pages' keys, read-only: the guide's list less the global three", pageKeys === "Dock,Chat,New task and snip,Slash commands", pageKeys);
   check("in this platform's words", (await page.evaluate(() => [...document.querySelectorAll('#page-keys [data-key="dock.switch"] kbd')].map((k) => k.textContent).join(""))) === (MAC ? "⌘K" : "CtrlK"));
   const unnamed = await page.evaluate(unnamedControls);
   check(`every button and link has a name, and every glyph-only one a tooltip`, unnamed.length === 0, unnamed.join("; "));
 
+  await tab(page, "general");
   await page.click('label.setting:has([data-switch="dock"])');
   await until("Dock: off is saved", () => stored.shell?.dock === false);
   await page.click('label.setting:has([data-switch="startOnLogin"])');
@@ -416,33 +441,42 @@ try {
   check("the port is never what the page decides", (puts.at(-1) as Settings).port === server.port);
 
   // ---------- a 400 shows at its field ----------
+  await tab(page, "keys");
   await page.click('[data-shortcut="snipHotkey"]');
   await page.keyboard.press("Control+Shift+K");
   await until("a 400 for the snip shortcut shows under it", async () => ((await visibleError(page, '[data-error-for="shell.snipHotkey"]')) ?? "").includes("already"), () => "");
   check("the field is marked invalid, and the status says it wasn't saved", await page.evaluate(() => document.querySelector('[data-shortcut="snipHotkey"]')!.getAttribute("aria-invalid") === "true" && document.querySelector("#status")!.textContent === "Not saved"));
   check("nothing was stored", stored.shell?.snipHotkey === "Alt+F9");
+  await tab(page, "workspaces");
   await page.fill(".workspace:nth-child(2) .path", "relative/folder");
   await page.keyboard.press("Enter");
   await until("a 400 for a workspace's folder shows in that row", async () => ((await visibleError(page, ".workspace:nth-child(2) .field-error")) ?? "").includes("absolute"), () => "");
   check("only that row's folder is marked", await page.evaluate(() => [...document.querySelectorAll("[aria-invalid=true]")].map((e) => e.getAttribute("data-field")).join() === "workspaces.1.path"));
   await shot(page, "settings-light-error");
   await page.fill(".workspace:nth-child(2) .path", join(dir, "gone"));
+  await tab(page, "keys");
   await page.click('[data-shortcut="snipHotkey"]');
   await page.keyboard.press("Control+Alt+S");
   await until("fixed, it saves and the errors go", async () => stored.shell?.snipHotkey === "Control+Alt+S" && (await page.evaluate(() => document.querySelectorAll("[aria-invalid=true]").length === 0 && [...document.querySelectorAll<HTMLElement>(".field-error")].every((e) => e.hidden))), () => stored.shell);
 
   // ---------- another window's change arrives on /ws ----------
+  // The last save's answer lands first: it would otherwise be adopted over the change below.
+  await Bun.sleep(300);
   setStored({ theme: "dark", permissionMode: "default" });
   await until("a change from elsewhere shows on the open page", async () => {
     const s = await page.evaluate(() => [document.querySelector<HTMLInputElement>('input[name="theme"]:checked')?.value, document.querySelector<HTMLInputElement>('input[name="permissionMode"]:checked')?.value, document.documentElement.getAttribute("data-theme")]);
     return s.join() === "dark,default,dark";
-  }, () => "");
+  }, () => page.evaluate(() => [document.querySelector<HTMLInputElement>('input[name="theme"]:checked')?.value, document.querySelector<HTMLInputElement>('input[name="permissionMode"]:checked')?.value, document.documentElement.getAttribute("data-theme")]));
   setStored({ theme: "system", permissionMode: "auto" });
+
+  // ---------- the close button and Esc gather the island back into the notch ----------
+  await page.click("#settings-close");
+  await until("the close button gathers Settings into the notch", async () => (await page.evaluate(() => document.querySelector<HTMLElement>(".island")?.dataset.state)) === "idle", () => "");
 
   // ---------- the shell hasn't sent its values yet ----------
   const shell = stored.shell;
   stored = { ...stored, shell: null };
-  const fresh = await open("/assets/settings.html", "light");
+  const fresh = await open("/settings", "light");
   await loaded(fresh);
   check("with no shell values its controls are off, with a note", await fresh.evaluate(() => (document.querySelector('[data-shortcut="hotkey"]') as HTMLButtonElement).disabled && (document.querySelector('[data-switch="dock"]') as HTMLInputElement).disabled && !document.querySelector<HTMLElement>("#shell-missing")!.hidden));
   stored = { ...stored, shell };
@@ -511,8 +545,9 @@ try {
 
   // ---------- the Setup section ----------
   {
-    const p = await open("/assets/settings.html", "light");
+    const p = await open("/settings", "light");
     await loaded(p);
+    await tab(p, "about");
     const lines = () => p.evaluate(() => [...document.querySelectorAll("#setup [data-setup]")].map((li) => ({ key: (li as HTMLElement).dataset.setup, tone: (li as HTMLElement).dataset.tone, button: !(li.querySelector(".setup-action") as HTMLElement).hidden })));
     await until("setup: layout, runner, shell, start at login, shortcuts and Screen Recording", async () => (await lines()).map((l) => l.key).join() === "layout,runner,shell,startOnLogin,hotkeys,screenRecording", () => lines());
     const screen = (await lines()).find((l) => l.key === "screenRecording");
@@ -534,13 +569,14 @@ try {
   // ---------- plugins: a short list of rows with a filter, each opening to its settings (D0063) ----------
   {
     setStored({ notchSides: { left: "sessions", right: "notes", below: "sessions" } } as Partial<Settings>);
-    const p = await open("/assets/settings.html", "light");
+    const p = await open("/settings", "light");
     await loaded(p);
+    await tab(p, "plugins");
     await until("plugins: a row each", async () => (await p.evaluate(() => document.querySelectorAll("#plugins > .plugin").length)) === 20, () => "");
     const closed = await p.evaluate(() => ({
       filter: !document.querySelector<HTMLElement>("#plugin-filter")!.hidden,
       count: document.querySelector("#plugin-filter [data-count]")!.textContent,
-      open: document.querySelectorAll(".plugin-body:not([hidden])").length,
+      open: document.querySelectorAll("#plugins .plugin-body:not([hidden])").length,
       height: document.querySelector("#plugins")!.getBoundingClientRect().height,
     }));
     check("plugins: the filter shows over many, with a count", closed.filter && closed.count === "20 plugins, 13 on", JSON.stringify(closed));
@@ -573,6 +609,7 @@ try {
     check("plugins: the broken one says why, without a row to open", await p.evaluate(() => !document.querySelector('[data-plugin="docs"] .plugin-toggle') && (document.querySelector('[data-plugin="docs"] .switch') as HTMLInputElement).disabled && (document.querySelector<HTMLElement>('[data-plugin="docs"] .plugin-error')?.offsetHeight ?? 0) > 0 && document.querySelector('[data-plugin="docs"] .plugin-error')!.textContent === "Can't be loaded: no default export"));
 
     // The notch's sides as a picture: a select on each side of the notch.
+    await tab(p, "notch");
     const sides = await p.evaluate(() => {
       const box = (s: string) => document.querySelector(s)!.getBoundingClientRect();
       const notch = box(".notch-shape");
@@ -593,22 +630,28 @@ try {
     check("sides: named Left, Right and Below", words === "Left,Right,Below", words);
     await p.selectOption('[data-side="below"]', "tickets");
     await until("sides: a tile's choice is saved", () => (stored as unknown as { notchSides: Record<string, string> }).notchSides.below === "tickets");
+    await tab(p, "plugins");
     await p.click('[data-plugin="weather"] .plugin-toggle');
     await shot(p, "settings-plugins-light");
+    await p.keyboard.press("Escape");
+    await until("Esc gathers Settings into the notch", async () => (await p.evaluate(() => document.querySelector<HTMLElement>(".island")?.dataset.state)) === "idle", () => "");
+    await p.goto(`${url}/settings`);
+    await loaded(p);
     await p.setViewportSize({ width: 400, height: 900 });
-    check("plugins and sides: at 400px nothing is wider than the window", await p.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth));
+    await Bun.sleep(300);
+    check("plugins and sides: at 400px the island fits the window", await p.evaluate(() => { const r = document.querySelector("#settings")!.getBoundingClientRect(); return document.documentElement.scrollWidth <= document.documentElement.clientWidth && r.left >= 0 && r.right <= document.documentElement.clientWidth; }));
     await shot(p, "settings-plugins-narrow");
   }
 
   // ---------- screenshots of the settings page ----------
   for (const scheme of ["light", "dark"] as const) {
-    const p = await open("/assets/settings.html", scheme);
+    const p = await open("/settings", scheme);
     await loaded(p);
     await shot(p, `settings-${scheme}`);
   }
-  const narrow = await open("/assets/settings.html", "dark", { width: 400, height: 900 });
+  const narrow = await open("/settings", "dark", { width: 400, height: 900 });
   await loaded(narrow);
-  check("at 400px nothing is wider than the window", await narrow.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth));
+  check("at 400px the island fits the window", await narrow.evaluate(() => { const r = document.querySelector("#settings")!.getBoundingClientRect(); return document.documentElement.scrollWidth <= document.documentElement.clientWidth && r.left >= 0 && r.right <= document.documentElement.clientWidth; }));
   await shot(narrow, "settings-dark-narrow");
 } finally {
   await browser.close();

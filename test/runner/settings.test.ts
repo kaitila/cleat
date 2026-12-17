@@ -220,11 +220,11 @@ describe("PUT /api/settings", () => {
   });
 });
 
-test("/settings serves the settings page", async () => {
+test("/settings serves the dock's page, which opens into Settings in the island (D0088)", async () => {
   const r = runner();
   const res = await r.get("/settings");
   expect(res.status).toBe(200);
-  expect(await res.text()).toContain("/assets/settings.js");
+  expect(await res.text()).toContain("/assets/dock.js");
 });
 
 describe("config settings", () => {

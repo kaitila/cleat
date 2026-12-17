@@ -64,7 +64,7 @@ It turns start at login off, quits and removes the tray app, stops the runner an
 ## Where settings live
 | What | Where |
 |---|---|
-| Configuration: workspaces, port, permission mode, the agent (`"claude"` or `"codex"`, see [agents](docs/agents.md)), the theme, and the tray app's hotkeys, dock and start on login (the Settings window edits them) | `~/.config/cleat/config.json` |
+| Configuration: workspaces, port, permission mode, the agent (`"claude"` or `"codex"`, see [agents](docs/agents.md)), the theme, and the tray app's hotkeys, dock and start on login (Settings, in the dock's island, edits them) | `~/.config/cleat/config.json` |
 | Your plugins, one folder each ([plugins](docs/plugins.md)); turning them on, their hotkeys and options are under `plugins` in the configuration | `~/.config/cleat/plugins/<name>/plugin.ts` |
 | Sessions, their events, the runner's log | `~/.local/share/cleat/` |
 | Windows: where the tray app finds the runner (`runnerUrl` and `wsl` only) | `%APPDATA%\cleat-shell\settings.json` |

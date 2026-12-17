@@ -126,12 +126,13 @@ export function shortcutsSheet(document, within, { sections, onChange = () => {}
  * rest of the pointer, or at once for a keyboard focus, placed under the control (over it when there
  * is no room) and kept inside `within`. A `title` is moved to `data-tip` when first pointed at, so
  * the OS's tooltip doesn't show as well; a control named only by its title keeps it as aria-label.
- * `enabled()` can turn them off (the dock while it is a pill).
+ * `enabled()` can turn them off (the dock while it is a pill). `id` is the tooltip's own, unique in the page
+ * (the dock has two: its panel's and Settings').
  */
-export function tooltips(document, within, { delay = 500, enabled = () => true } = {}) {
+export function tooltips(document, within, { delay = 500, enabled = () => true, id = "tip" } = {}) {
   const tipEl = h(document, "div", "tip small");
   tipEl.setAttribute("role", "tooltip");
-  tipEl.id = "tip";
+  tipEl.id = id;
   tipEl.hidden = true;
   within.append(tipEl);
   let timer = 0;

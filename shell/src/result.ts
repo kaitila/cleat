@@ -155,13 +155,19 @@ export interface SelfTestResult {
   settingsTheme: string | null;
   /** Start on login read again at the end: what it was at the start. The self-test never changes it. */
   settingsOpenAtLogin: boolean | null;
-  /** The Settings window: its URL and outer size, and a second open giving the same window. */
-  settingsWindowUrl: string | null;
-  settingsWindowWidth: number;
-  settingsWindowHeight: number;
-  settingsWindowReused: boolean;
-  /** The Settings window's URL after the chat page opened /settings in a new window. */
-  settingsLinkOpened: string | null;
+  /**
+   * Settings in the island (D0088), with the dock turned off: the sections the shell asked the dock to
+   * open it on, in order ("" for the page's own pick: the tray's Settings, then a page's link to /settings).
+   */
+  settingsInDock: string[];
+  /** The dock's window was loaded for Settings alone, the dock being off. */
+  settingsDockForSettings: boolean;
+  /** No window ever loaded a Settings page: there is no Settings window. */
+  settingsNoWindow: boolean;
+  /** The dock's window takes the keyboard while the page shows Settings (null when it never got there). */
+  settingsDockFocusable: boolean | null;
+  /** The page put Settings away: the dock's window, loaded for Settings alone, closed after it. */
+  settingsDockClosedAfter: boolean;
   /** What the shell would have handed to the default browser (the self-test opens none). */
   externalLinks: string[];
   /** Anything that threw on the way. Empty on a clean run. */
@@ -182,5 +188,4 @@ export interface SelfTestResult {
   popupMaterial: WindowMaterial;
   dockMaterial: WindowMaterial;
   snipMaterial: WindowMaterial;
-  settingsMaterial: WindowMaterial;
 }

@@ -278,7 +278,8 @@ try {
   console.log("settings");
   const context = await browser.newContext({ viewport: { width: 760, height: 900 }, colorScheme: "dark" });
   const page = await context.newPage();
-  await page.goto(`${runner.url}/assets/settings.html`);
+  await page.goto(`${runner.url}/settings`);
+  await page.click('[data-tab="notch"]');
   const left = page.locator('[data-side="left"]');
   await page.waitForFunction(() => document.querySelectorAll('[data-side="left"] option').length === 3);
   check((await left.locator("option").allTextContents()).join() === "Sessions,Day,People" && (await left.inputValue()) === "sessions", "each side offers the sessions and the plugins that are on");
@@ -286,7 +287,6 @@ try {
   await left.selectOption("day");
   await page.waitForFunction(() => document.getElementById("status")?.textContent === "Saved");
   check((await (await runner.get("/api/settings")).json() as { notchSides: { left: string } }).notchSides.left === "day", "a choice is saved at once");
-  await page.locator("#h-sides").scrollIntoViewIfNeeded();
   await page.screenshot({ path: join(shots, "settings.png") });
   console.log(`  screenshot: ${join(shots, "settings.png")}`);
   await context.close();
