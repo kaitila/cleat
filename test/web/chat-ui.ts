@@ -224,7 +224,7 @@ try {
   // ---- the theme setting (docs/design.md, "Themes"): theme.js first, then live ----
   check(await page.evaluate(() => document.head.querySelector("script, link")?.getAttribute("src") === "/assets/theme.js"), "theme.js is the first thing the page loads");
   const gear = page.locator(".sidebar-head .settings-link");
-  check((await gear.getAttribute("href")) === "/assets/settings.html" && (await gear.getAttribute("aria-label")) === "Settings", "the sidebar has a gear that opens the settings page");
+  check((await gear.getAttribute("href")) === "/settings" && (await gear.getAttribute("aria-label")) === "Settings", "the sidebar has a gear that opens Settings (in the dock's island, D0088)");
   const colours = () => page.evaluate(() => ({ theme: document.documentElement.getAttribute("data-theme"), bg: getComputedStyle(document.body).backgroundColor, sidebar: getComputedStyle(document.querySelector(".sidebar")!).backgroundColor })) as Promise<{ theme: string | null; bg: string; sidebar: string }>;
   const LIGHT = { bg: "rgb(236, 238, 244)", sidebar: "rgba(250, 250, 253, 0.62)" };
   const DARK = { bg: "rgb(16, 18, 25)", sidebar: "rgba(18, 18, 24, 0.56)" };

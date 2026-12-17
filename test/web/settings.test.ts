@@ -1,16 +1,19 @@
-// The settings page: its files are served, its pure logic (shortcuts from key presses, keycaps,
-// the PUT body, where a 400's field points) does what the page relies on, and its markup has every
-// section and field the contract has. The page in a browser: settings-ui.ts.
+// Settings in the dock's island (D0088): its files are served, its pure logic (shortcuts from key
+// presses, keycaps, the PUT body, where a 400's field points, a sign-in's row) does what it relies on,
+// and its markup in dock.html has every section and field the contract has. In a browser: settings-ui.ts.
 import { afterAll, describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { accountLine, linkNote, scopeWords } from "../../src/web/settings-accounts.js";
+import { accountLine, linkNote, loginRow, ownLogins, pluginAccountLine, scopeWords } from "../../src/web/settings-accounts.js";
+import { SETTINGS_SECTIONS, settingsSection } from "../../src/web/dock-state.js";
 import { agentLines, fieldKeys, isDraft, keycaps, keyOf, move, putBody, recordKey, setupLines, usedAgents } from "../../src/web/settings-model.js";
-import type { AgentsResponse, AgentStatus, PlatformResponse, ShellReport } from "../../src/shared/protocol";
+import type { AgentsResponse, AgentStatus, LoginState, PlatformResponse, ShellReport } from "../../src/shared/protocol";
 import { testRunner } from "../runner/helpers";
 
 const WEB = join(import.meta.dir, "..", "..", "src", "web");
-const html = readFileSync(join(WEB, "settings.html"), "utf8");
+/** The dock's page, which has Settings' layer and its rows' templates; `html` is the layer alone. */
+const dock = readFileSync(join(WEB, "dock.html"), "utf8");
+const html = dock.slice(dock.indexOf('<section id="settings"'), dock.indexOf("</section>\n\n    <!-- The chat"));
 
 describe("recording a shortcut", () => {
   test("letters, digits, function keys, arrows and punctuation are Electron's names", () => {
@@ -191,28 +194,80 @@ describe("the Status section", () => {
 
   test("the page has the section's list and its row, and draws it through setupLines", () => {
     expect(html).toContain('id="setup"');
-    expect(html).toContain('id="setup-row"');
+    expect(dock).toContain('id="setup-row"');
     const js = readFileSync(join(WEB, "settings.js"), "utf8");
     expect(js).toContain("/api/platform");
     expect(js).toContain("/api/platform/open-screen-recording");
   });
 });
 
-describe("the page", () => {
-  test("has every section the task names, in order", () => {
-    const sections = [...html.matchAll(/<h2 id="h-[a-z]+" class="section-title">([^<]+)<\/h2>/g)].map((m) => m[1]);
-    expect(sections).toEqual(["Accounts", "General", "Agents", "Workspaces", "Shortcuts", "Plugins", "Notch", "About"]);
+describe("Settings in the island", () => {
+  test("has every section the task names, in order: a pill each in the head, Accounts first, one panel each", () => {
+    const pills = [...html.matchAll(/data-tab="([a-z]+)"[^>]*>([^<]+)<\/button>/g)].map((m) => [m[1]!, m[2]!]);
+    expect(pills.map((p) => p[1])).toEqual(["Accounts", "General", "Agents", "Workspaces", "Keys", "Plugins", "Notch", "About"]);
+    expect(pills.map((p) => p[0])).toEqual(SETTINGS_SECTIONS.map((s) => s.key));
+    expect(SETTINGS_SECTIONS.map((s) => s.name)).toEqual(pills.map((p) => p[1]!));
+    const panels = [...html.matchAll(/class="settings-section" role="tabpanel" data-section="([a-z]+)" aria-labelledby="tab-\1" hidden/g)].map((m) => m[1]);
+    expect(panels).toEqual(SETTINGS_SECTIONS.map((s) => s.key));
+    // One at a time: every panel starts hidden; settings.js shows the one chosen.
+    expect(html.match(/class="settings-section"/g)).toHaveLength(8);
+    // A close button in the head; Esc does the same (dock.js).
+    expect(html).toContain('id="settings-close"');
+  });
+
+  test("opens on the section asked for, else the one shown last, else Accounts; each fits the island", () => {
+    expect(settingsSection(null)).toBe("accounts");
+    expect(settingsSection("plugins")).toBe("plugins");
+    expect(settingsSection(null, "notch")).toBe("notch");
+    expect(settingsSection("nope", "notch")).toBe("notch");
+    expect(settingsSection("nope", "nope")).toBe("accounts");
+    for (const s of SETTINGS_SECTIONS) expect(s.width).toBeLessThanOrEqual(580);
   });
 
   test("Accounts holds every sign-in (D0082): the agents, Google and its accounts, then the plugins' own", () => {
-    const accounts = html.slice(html.indexOf('id="h-accounts"'), html.indexOf('id="h-general"'));
-    const order = ['id="agents"', 'id="google-help"', 'id="link-google"', 'id="google-accounts"', 'id="plugin-accounts"'].map((id) => accounts.indexOf(id));
+    const accounts = html.slice(html.indexOf('data-section="accounts"'), html.indexOf('data-section="general"'));
+    const order = ['id="agents"', 'id="google-help"', 'id="link-google"', 'id="google-slot"', 'id="google-accounts"', 'id="plugin-accounts"'].map((id) => accounts.indexOf(id));
     expect(order.every((at) => at >= 0)).toBe(true);
     expect(order).toEqual([...order].sort((a, b) => a - b));
-    expect(html).toContain('<template id="account-row">');
-    // Calm: no glass card, no backdrop on the body.
+    expect(dock).toContain('<template id="account-row">');
+    // Each account row has a slot under its line for what its sign-in asks.
+    const row = dock.slice(dock.indexOf('<template id="account-row">'), dock.indexOf("</template>", dock.indexOf('<template id="account-row">')));
+    expect(row).toContain('class="account-slot"');
+    // Calm: no glass card, and no dialog over the island: sign-ins are drawn in their rows (D0088).
     expect(html).not.toContain("card glass");
-    expect(html).toMatch(/<body>/);
+    expect(dock).not.toContain("<dialog");
+    const js = readFileSync(join(WEB, "settings.js"), "utf8");
+    expect(js).toContain("loginInline(");
+    expect(js).not.toMatch(/loginDialog|showModal/);
+  });
+
+  test("a sign-in in its row: its status sentence in the row's line, Cancel while it runs, Try again when it failed", () => {
+    const base = { line: "Not connected", tone: "off", action: "connect", actionLabel: "Connect" };
+    const login = (status: LoginState["status"], more: Partial<LoginState> = {}): LoginState =>
+      ({ id: "l1", version: 1, target: { plugin: "x" }, title: "X", status, url: null, open: false, code: false, question: null, lines: [], result: null, ...more }) as LoginState;
+    expect(loginRow(null, base)).toEqual(base);
+    expect(loginRow(login("cancelled"), base)).toEqual(base);
+    expect(loginRow(login("running"), base)).toMatchObject({ line: "Starting…", tone: "muted", action: "cancel", actionLabel: "Cancel" });
+    expect(loginRow(login("running", { url: "https://example.com/", open: true }), base).line).toBe("Finish in your browser: the sign-in page opened there.");
+    expect(loginRow(login("running", { code: true, url: "https://example.com/" }), base).line).toBe("Sign in on the page that opened, then paste the code it shows.");
+    expect(loginRow(login("failed", { result: "denied" }), base)).toMatchObject({ line: "It didn't work: denied", tone: "bad", action: "retry", actionLabel: "Try again" });
+    expect(loginRow(login("done", { result: "Connected." }), base)).toMatchObject({ line: "Connected.", tone: "ok", action: null });
+    expect(pluginAccountLine({ signedIn: true })).toEqual({ line: "Connected", tone: "ok", action: "connect", actionLabel: "Reconnect" });
+    expect(pluginAccountLine({ signedIn: false }).actionLabel).toBe("Connect");
+  });
+
+  test("plugins that read the linked Google accounts (Calendar, Codes) have no Connect of their own under Accounts (D0081, D0082)", () => {
+    const g = ["https://www.googleapis.com/auth/calendar.readonly"];
+    const plugins = [
+      { id: "calendar", title: "Calendar", enabled: true, error: null, login: true, google: g },
+      { id: "codes", title: "Codes", enabled: true, error: null, login: true, google: g },
+      { id: "own", title: "Own", enabled: true, error: null, login: true },
+      { id: "off", title: "Off", enabled: false, error: null, login: true },
+    ];
+    expect(ownLogins(plugins).map((p) => p.id)).toEqual(["own"]);
+    // Their accounts are chosen in their own row under Plugins, the sign-in drawn there.
+    const js = readFileSync(join(WEB, "settings-plugins.js"), "utf8");
+    expect(js).toContain("const slot = loginSlot(p.id);");
   });
 
   test("has a control for every setting of the contract, each named for the 400's field", () => {
@@ -224,7 +279,7 @@ describe("the page", () => {
   });
 
   test("never turns the runner's text into markup", () => {
-    for (const file of ["settings.js", "settings-accounts.js"]) {
+    for (const file of ["settings.js", "settings-accounts.js", "login-dialog.js"]) {
       const js = readFileSync(join(WEB, file), "utf8");
       expect({ file, markup: /innerHTML|outerHTML|insertAdjacentHTML|document\.write/.test(js) }).toEqual({ file, markup: false });
     }
@@ -240,16 +295,20 @@ describe("the page", () => {
     expect(html).toContain('id="google-accounts"');
     expect(html).toContain('id="link-google"');
     const js = readFileSync(join(WEB, "settings.js"), "utf8");
-    expect(js).toContain("signIn({ google: true })");
+    expect(js).toContain('rowLogin("google", $("google-slot"), { google: true }');
   });
 
   const runner = testRunner();
   afterAll(() => runner.stop());
-  test("the runner serves it and its files", async () => {
-    for (const file of ["settings.html", "settings.css", "settings.js", "settings-model.js", "theme.js"]) {
+  test("the runner serves it and its files; /settings is the dock's page, which opens into Settings in a browser", async () => {
+    for (const file of ["dock.html", "settings.css", "settings.js", "settings-model.js", "settings-accounts.js", "settings-plugins.js", "theme.js"]) {
       const res = await runner.get(`/assets/${file}`);
       expect({ file, status: res.status }).toEqual({ file, status: 200 });
     }
+    const page = await runner.get("/settings");
+    expect(await page.text()).toContain("/assets/dock.js");
+    expect((await runner.get("/assets/settings.html")).status).toBe(404);
+    expect(dock).toContain('<link rel="stylesheet" href="/assets/settings.css">');
   });
 });
 
@@ -309,6 +368,6 @@ describe("the Agents section", () => {
     expect(html).toContain('data-field="agent"');
     expect(html).toMatch(/<input type="radio" name="agent" value="claude"><span>Claude Code<\/span>/);
     expect(html).toMatch(/<input type="radio" name="agent" value="codex"><span>Codex<\/span>/);
-    expect(html).toMatch(/<select class="select agent" aria-label="Agent">[\s\S]*<option value="">Default agent<\/option>[\s\S]*<option value="codex">Codex<\/option>/);
+    expect(dock).toMatch(/<select class="select agent" aria-label="Agent">[\s\S]*<option value="">Default agent<\/option>[\s\S]*<option value="codex">Codex<\/option>/);
   });
 });

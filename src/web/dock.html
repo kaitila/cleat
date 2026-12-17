@@ -10,6 +10,7 @@
   <link rel="icon" href="/assets/mark.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/assets/base.css">
   <link rel="stylesheet" href="/assets/dock.css">
+  <link rel="stylesheet" href="/assets/settings.css">
   <script type="module" src="/assets/dock.js"></script>
 </head>
 <body class="dark">
@@ -108,6 +109,183 @@
       </div>
     </section>
 
+    <!-- Settings (D0088, settings.js): the island grown from the notch into a panel, one section at a
+         time. The pills in its head choose the section; the island springs to the section's size and
+         its rows come into focus after. A long section scrolls inside the island. -->
+    <section id="settings" class="settings layer" aria-label="Settings" aria-busy="true" hidden>
+      <header class="settings-head">
+        <div class="settings-tabs" role="tablist" aria-label="Settings">
+          <button id="tab-accounts" class="settings-tab small" type="button" role="tab" data-tab="accounts" aria-controls="section-accounts" aria-selected="false" tabindex="-1">Accounts</button>
+          <button id="tab-general" class="settings-tab small" type="button" role="tab" data-tab="general" aria-controls="section-general" aria-selected="false" tabindex="-1">General</button>
+          <button id="tab-agents" class="settings-tab small" type="button" role="tab" data-tab="agents" aria-controls="section-agents" aria-selected="false" tabindex="-1">Agents</button>
+          <button id="tab-workspaces" class="settings-tab small" type="button" role="tab" data-tab="workspaces" aria-controls="section-workspaces" aria-selected="false" tabindex="-1">Workspaces</button>
+          <button id="tab-keys" class="settings-tab small" type="button" role="tab" data-tab="keys" aria-controls="section-keys" aria-selected="false" tabindex="-1">Keys</button>
+          <button id="tab-plugins" class="settings-tab small" type="button" role="tab" data-tab="plugins" aria-controls="section-plugins" aria-selected="false" tabindex="-1">Plugins</button>
+          <button id="tab-notch" class="settings-tab small" type="button" role="tab" data-tab="notch" aria-controls="section-notch" aria-selected="false" tabindex="-1">Notch</button>
+          <button id="tab-about" class="settings-tab small" type="button" role="tab" data-tab="about" aria-controls="section-about" aria-selected="false" tabindex="-1">About</button>
+        </div>
+        <span id="status" class="status small" role="status" aria-live="polite"></span>
+        <button id="settings-close" class="quiet small icon settings-close" type="button" aria-label="Close Settings" title="Close (Esc)"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
+      </header>
+      <div class="settings-body">
+        <p id="load-error" class="load-error small" role="alert" hidden></p>
+        <p id="shell-missing" class="note muted small" hidden></p>
+        <div id="section-accounts" class="settings-section" role="tabpanel" data-section="accounts" aria-labelledby="tab-accounts" hidden>
+          <div class="group">
+            <ul id="agents" class="rows" aria-label="Agents"></ul>
+            <div class="google-row">
+              <div class="setting google">
+                <span class="setting-text">
+                  <span class="strong" id="google-name">Google</span>
+                  <span class="muted small" id="google-help" role="status">Calendar and Codes read the accounts linked here.</span>
+                </span>
+                <button id="link-google" class="small" type="button">Link account</button>
+              </div>
+              <div id="google-slot" class="account-slot"></div>
+            </div>
+            <ul id="google-accounts" class="rows accounts" aria-labelledby="google-name"></ul>
+            <ul id="plugin-accounts" class="rows" aria-label="Plugins' sign-ins"></ul>
+          </div>
+          <p class="section-note muted small">Sign-ins stay on this machine.</p>
+        </div>
+        <div id="section-general" class="settings-section" role="tabpanel" data-section="general" aria-labelledby="tab-general" hidden>
+          <div class="group">
+            <div class="setting">
+              <span class="strong" id="theme-name">Theme</span>
+              <div class="segmented" role="radiogroup" aria-labelledby="theme-name" data-field="theme">
+                <label class="theme"><input type="radio" name="theme" value="system"><span>System</span></label>
+                <label class="theme"><input type="radio" name="theme" value="light"><span>Light</span></label>
+                <label class="theme"><input type="radio" name="theme" value="dark"><span>Dark</span></label>
+              </div>
+            </div>
+            <p class="field-error small" data-error-for="theme" hidden></p>
+            <label class="setting">
+              <span class="strong">Show the dock</span>
+              <input class="switch" type="checkbox" role="switch" data-switch="dock" data-field="shell.dock">
+            </label>
+            <p class="field-error small" data-error-for="shell.dock" hidden></p>
+            <label class="setting">
+              <span class="strong">Start at login</span>
+              <input class="switch" type="checkbox" role="switch" data-switch="startOnLogin" data-field="shell.startOnLogin">
+            </label>
+            <p class="field-error small" data-error-for="shell.startOnLogin" hidden></p>
+          </div>
+          <p class="field-error small" data-error-for="shell" hidden></p>
+        </div>
+        <div id="section-agents" class="settings-section" role="tabpanel" data-section="agents" aria-labelledby="tab-agents" hidden>
+          <div class="group">
+            <div class="setting">
+              <span class="strong" id="agent-name">Default agent</span>
+              <div class="segmented" role="radiogroup" aria-labelledby="agent-name" data-field="agent">
+                <label><input type="radio" name="agent" value="claude"><span>Claude Code</span></label>
+                <label><input type="radio" name="agent" value="codex"><span>Codex</span></label>
+              </div>
+            </div>
+            <p class="field-error small" data-error-for="agent" hidden></p>
+            <div class="setting">
+              <div class="setting-text">
+                <span class="strong" id="mode-name">Permissions</span>
+                <span class="muted small" id="mode-help">Codex never asks: Auto lets it edit the workspace, Ask keeps it read-only.</span>
+              </div>
+              <div class="segmented" role="radiogroup" aria-labelledby="mode-name" aria-describedby="mode-help" data-field="permissionMode">
+                <label><input type="radio" name="permissionMode" value="auto"><span>Auto</span></label>
+                <label><input type="radio" name="permissionMode" value="default"><span>Ask</span></label>
+              </div>
+            </div>
+            <p class="field-error small" data-error-for="permissionMode" hidden></p>
+          </div>
+        </div>
+        <div id="section-workspaces" class="settings-section" role="tabpanel" data-section="workspaces" aria-labelledby="tab-workspaces" hidden>
+          <div class="group" data-field="workspaces">
+            <ol id="workspaces" class="workspaces" aria-label="Workspaces"></ol>
+            <p id="workspaces-empty" class="empty muted small" hidden>No workspaces yet.</p>
+            <div class="group-foot">
+              <button id="add-workspace" class="quiet small" type="button">Add workspace</button>
+              <span class="muted small">The first is the pop-up's default.</span>
+            </div>
+          </div>
+          <p class="field-error small" data-error-for="workspaces" hidden></p>
+        </div>
+        <div id="section-keys" class="settings-section" role="tabpanel" data-section="keys" aria-labelledby="tab-keys" hidden>
+          <div class="group">
+            <div class="setting">
+              <span class="strong" id="hotkey-name">New task</span>
+              <button class="shortcut quiet" type="button" title="Click, then press the new keys" data-shortcut="hotkey" data-field="shell.hotkey" aria-labelledby="hotkey-name hotkey-keys"><span class="keycaps" id="hotkey-keys"></span></button>
+            </div>
+            <p class="field-error small" data-error-for="shell.hotkey" hidden></p>
+            <div class="setting">
+              <span class="strong" id="snip-name">Snip</span>
+              <button class="shortcut quiet" type="button" title="Click, then press the new keys" data-shortcut="snipHotkey" data-field="shell.snipHotkey" aria-labelledby="snip-name snip-keys"><span class="keycaps" id="snip-keys"></span></button>
+            </div>
+            <p class="field-error small" data-error-for="shell.snipHotkey" hidden></p>
+            <div class="setting">
+              <span class="strong" id="chat-name">Chat</span>
+              <button class="shortcut quiet" type="button" title="Click, then press the new keys" data-shortcut="chatHotkey" data-field="shell.chatHotkey" aria-labelledby="chat-name chat-keys"><span class="keycaps" id="chat-keys"></span></button>
+            </div>
+            <p class="field-error small" data-error-for="shell.chatHotkey" hidden></p>
+            <!-- The pages' own keys, read-only: the same list as the guide in the dock and the chat (shortcuts.js, D0046). -->
+            <details class="page-keys">
+              <summary class="setting"><span class="strong">Keys inside the app</span><span class="disclose" aria-hidden="true"></span></summary>
+              <div id="page-keys" class="page-keys-body"></div>
+            </details>
+          </div>
+        </div>
+        <div id="section-plugins" class="settings-section" role="tabpanel" data-section="plugins" aria-labelledby="tab-plugins" hidden>
+          <div class="section-head">
+            <span class="muted small">On, off, and each one's hotkey.</span>
+            <button id="reload-plugins" class="quiet small icon" type="button" title="Reload plugins" aria-label="Reload plugins"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.46-3.54"/><path d="M12.5 1.8v2.9H9.6"/></svg></button>
+          </div>
+          <div class="group">
+            <!-- Shown from a handful of plugins on (settings-plugins.js, D0063). -->
+            <div id="plugin-filter" class="plugin-filter" hidden>
+              <input class="input" type="search" placeholder="Filter" aria-label="Filter plugins" aria-controls="plugins" spellcheck="false" autocomplete="off">
+              <span class="muted small num" data-count aria-live="polite"></span>
+            </div>
+            <div id="plugins" class="plugins" aria-labelledby="tab-plugins"></div>
+          </div>
+        </div>
+        <div id="section-notch" class="settings-section" role="tabpanel" data-section="notch" aria-labelledby="tab-notch" hidden>
+          <div class="group notch-card" role="group" aria-labelledby="tab-notch" aria-describedby="sides-help" data-field="notchSides">
+            <p id="sides-help" class="muted small notch-help">The tab that opens when the pointer comes in from each side.</p>
+            <div class="notch-map">
+              <span class="notch-shape" aria-hidden="true"></span>
+              <label class="side-tile" data-tile="left">
+                <span class="side-name small" id="side-left">Left</span>
+                <select class="select small" data-side="left" data-field="notchSides.left" aria-labelledby="side-left" disabled>
+                  <button><selectedcontent></selectedcontent></button>
+                </select>
+              </label>
+              <label class="side-tile" data-tile="right">
+                <span class="side-name small" id="side-right">Right</span>
+                <select class="select small" data-side="right" data-field="notchSides.right" aria-labelledby="side-right" disabled>
+                  <button><selectedcontent></selectedcontent></button>
+                </select>
+              </label>
+              <label class="side-tile" data-tile="below">
+                <span class="side-name small" id="side-below">Below</span>
+                <select class="select small" data-side="below" data-field="notchSides.below" aria-labelledby="side-below" disabled>
+                  <button><selectedcontent></selectedcontent></button>
+                </select>
+              </label>
+            </div>
+            <p class="field-error small" data-error-for="notchSides.left" hidden></p>
+            <p class="field-error small" data-error-for="notchSides.right" hidden></p>
+            <p class="field-error small" data-error-for="notchSides.below" hidden></p>
+          </div>
+        </div>
+        <div id="section-about" class="settings-section" role="tabpanel" data-section="about" aria-labelledby="tab-about" hidden>
+          <div class="group">
+            <ul id="setup" class="setup" aria-label="Status"></ul>
+            <dl class="about">
+              <div class="setting"><dt>Version</dt><dd id="version" class="num muted">…</dd></div>
+              <div class="setting"><dt>Port</dt><dd id="port" class="num muted">…</dd></div>
+            </dl>
+          </div>
+          <p id="setup-error" class="field-error small" role="alert" hidden></p>
+        </div>
+      </div>
+    </section>
+
     <!-- The chat (D0042): the chat view itself, /?embed=dock, loaded once and kept, laid out at its
          full size while hidden, so growing into it draws what is already there. dock.js sets its src. -->
     <section id="chat" class="chat layer" aria-label="Chat" data-off inert>
@@ -120,5 +298,62 @@
   <!-- While a turn runs, at the stream's end, as in the chat (D0051, D0055; working.js): the Ledge, whose
        dot hops; the step under way (its icon) or an island word; how long the turn has run. -->
   <template id="working-template"><div class="working" role="status" aria-label="Working"><svg class="working-mark" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><circle class="working-dot" cx="16.5" cy="10" r="4.5"/><rect x="2" y="16.5" width="20" height="4" rx="2"/></svg><span class="working-step" hidden></span><span class="working-word"></span><span class="working-time" hidden></span></div></template>
+  <!-- One sign-in under Accounts (D0082): who or what, its state in a line, one button; what the sign-in asks opens under it, in the row (D0088). -->
+  <template id="account-row">
+    <li class="account-row">
+      <div class="setting">
+        <span class="setting-text">
+          <span class="strong account-name"></span>
+          <span class="muted small account-line" role="status"></span>
+        </span>
+        <button class="small account-action" type="button"></button>
+      </div>
+      <div class="account-slot"></div>
+    </li>
+  </template>
+
+  <template id="setup-row">
+    <li class="setting setup-line">
+      <span class="setting-text">
+        <span class="strong setup-name"></span>
+        <span class="muted small setup-detail"></span>
+      </span>
+      <span class="setup-end">
+        <button class="small setup-action" type="button" hidden>Open System Settings</button>
+        <span class="small setup-value"></span>
+        <span class="dot" aria-hidden="true"></span>
+      </span>
+    </li>
+  </template>
+
+  <template id="workspace-row">
+    <li class="workspace">
+      <div class="workspace-fields">
+        <input class="input name" type="text" placeholder="Name" aria-label="Name" spellcheck="false" autocomplete="off">
+        <input class="input path mono" type="text" placeholder="/home/you/project" aria-label="Folder" spellcheck="false" autocomplete="off">
+      </div>
+      <div class="workspace-choices">
+        <select class="select mode" aria-label="Permissions">
+          <button><selectedcontent></selectedcontent></button>
+          <option value="">Default mode</option>
+          <option value="auto">Auto</option>
+          <option value="default">Ask</option>
+        </select>
+        <select class="select agent" aria-label="Agent">
+          <button><selectedcontent></selectedcontent></button>
+          <option value="">Default agent</option>
+          <option value="claude">Claude Code</option>
+          <option value="codex">Codex</option>
+        </select>
+      </div>
+      <div class="workspace-actions">
+        <span class="exists small"></span>
+        <button class="quiet small up" type="button" aria-label="Move up" title="Move up">↑</button>
+        <button class="quiet small down" type="button" aria-label="Move down" title="Move down">↓</button>
+        <button class="quiet small remove" type="button">Remove</button>
+      </div>
+      <p class="field-error small" hidden></p>
+    </li>
+  </template>
 </body>
 </html>

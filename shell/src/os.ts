@@ -256,7 +256,7 @@ export function screenAllowed(os: ShellOs, status: string): boolean {
 export type WindowMaterial = "acrylic" | "vibrancy" | "none";
 
 /** The windows the shell makes that a material could go on. */
-export type MaterialWindow = "popup" | "dock" | "snip" | "settings";
+export type MaterialWindow = "popup" | "dock" | "snip";
 
 /** Windows 11 22H2: the first build where Electron's backgroundMaterial takes effect. */
 export const ACRYLIC_BUILD = 22621;
@@ -274,7 +274,7 @@ export function windowsBuild(release: string): number | null {
  * shows around the card. The dock never does: its window is a fixed
  * rectangle bigger than the island, and neither acrylic nor vibrancy can be clipped to the island's
  * rounded shape (setShape takes rectangles only, and not on macOS), so a material would be a blurred
- * rectangle across the top of the screen. The snip's overlay covers a display, and Settings is a normal window.
+ * rectangle across the top of the screen. The snip's overlay covers a display. Settings is in the dock's island (D0088).
  * `transparent`: whether a transparent window shows what is under it here (dockTransparent).
  */
 export function windowMaterial(which: MaterialWindow, os: ShellOs, release: string, transparent: boolean): WindowMaterial {

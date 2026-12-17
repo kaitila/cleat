@@ -120,7 +120,18 @@ if (EMBED) {
   document.documentElement.dataset.embed = "dock";
   document.body.classList.remove("backdrop");
   document.body.classList.add("dark");
-  for (const a of document.querySelectorAll('a[href="/prompt"], a.settings-link')) a.target = "_blank";
+  for (const a of document.querySelectorAll('a[href="/prompt"]')) a.target = "_blank";
+  // The gear: Settings grows out of the dock's own island (D0088), not a page of its own.
+  for (const a of document.querySelectorAll("a.settings-link")) {
+    a.addEventListener("click", (e) => {
+      e.preventDefault();
+      try {
+        window.parent.postMessage({ cleatEmbed: "settings" }, location.origin);
+      } catch {
+        // No dock around it: nothing to grow.
+      }
+    });
+  }
   collapse.hidden = false;
   collapse.addEventListener("click", stepDown);
 }

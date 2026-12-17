@@ -1,6 +1,6 @@
 // The dock: a pill that says what the sessions are doing, a peek when one finishes or needs the
 // person, and, on hover, an open view where a session is read, approved and continued.
-// The contract with the shell is docs/protocol.md, "Dock": the page picks one of five states (chat is the chat view grown out of the notch: D0042; first is the first run: D0085, dock-first.js) and
+// The contract with the shell is docs/protocol.md, "Dock": the page picks one of six states (chat is the chat view grown out of the notch: D0042; first is the first run: D0085, dock-first.js; settings is Settings: D0088, settings.js) and
 // tells the shell through window.cleatDock.setState, which is absent in a normal browser.
 // The shell's window never changes size: the page draws the island inside it and animates it alone.
 // Text from the model, from tools and from the person is untrusted: it reaches the page only as
@@ -76,6 +76,7 @@ import {
   stepSession,
 } from "./dock-state.js";
 import { firstRun } from "./dock-first.js";
+import { settingsPanel } from "./settings.js";
 import { pluginDeck, POLL_MS, SESSIONS } from "./dock-plugins.js";
 import { toolIcon } from "./tool-icons.js";
 import { workingIndicator } from "./working.js";
@@ -124,6 +125,7 @@ const els = {
   chat: $("chat"),
   chatFrame: $("chat-frame"),
   first: $("first"),
+  settings: $("settings"),
 };
 
 /** The box's pictures and its queue (reply-box.js, D0066). */
@@ -354,7 +356,7 @@ function storage() {
 
 // ---------- the states ----------
 
-/** What the island shows: "idle", "peek", "open", "chat" or "first". */
+/** What the island shows: "idle", "peek", "open", "chat", "first" or "settings". */
 let state = "idle";
 /** What the shell was last told. Null before the first call. */
 let told = null;
@@ -367,11 +369,13 @@ const wings = (s = state) => showsWings(s, NOTCH, els.pill.dataset.tone === "non
 /**
  * Tells the shell the state, at once, growing or shrinking: its window never changes, it only needs
  * to know where the island is for the mouse, the wings beside the notch included (D0064). In the
- * first run (D0085) the step's size goes with it: it may stay a while, and covers no more than it draws.
+ * first run (D0085) the step's size goes with it, and in Settings (D0088) the section's: either may stay
+ * a while, and covers no more than it draws. A select's list open in Settings may hang past the island:
+ * then the most Settings covers.
  */
 function tellShell(next) {
   const wide = wings(next);
-  const size = next === "first" ? { ...drawn } : undefined;
+  const size = next === "first" ? { ...drawn } : next === "settings" ? (settings.picking() ? { ...SIZES.settings } : { ...drawn }) : undefined;
   const key = `${next}:${wide}:${size ? `${size.width}x${size.height}` : ""}`;
   if (told === key) return;
   told = key;
@@ -383,7 +387,7 @@ function tellShell(next) {
   }
 }
 
-const LAYERS = { idle: els.pill, peek: els.peek, open: els.panel, chat: els.chat, first: els.first };
+const LAYERS = { idle: els.pill, peek: els.peek, open: els.panel, chat: els.chat, first: els.first, settings: els.settings };
 
 /**
  * Whether a layer is off. The chat is never taken out of the layout, only out of sight and reach
@@ -421,7 +425,7 @@ function show(el, on) {
  * no box changes size, here or in the shell.
  */
 function resize() {
-  const size = islandSize(state, { pill: els.pill.offsetWidth, panel: els.panel.offsetHeight, quiet: els.pill.dataset.tone === "none", ...(state === "first" ? { first: first.size() } : {}) }, NOTCH, CHAT);
+  const size = islandSize(state, { pill: els.pill.offsetWidth, panel: els.panel.offsetHeight, quiet: els.pill.dataset.tone === "none", ...(state === "first" ? { first: first.size() } : {}), ...(state === "settings" ? { settings: settings.size() } : {}) }, NOTCH, CHAT);
   if (size.width === drawn.width && size.height === drawn.height) return;
   drawn = size;
   // Both the island and its surface: the size is not inherited, so each springs to it (dock.css).
@@ -429,7 +433,7 @@ function resize() {
     el.style.setProperty("--island-w", `${size.width}px`);
     el.style.setProperty("--island-h", `${size.height}px`);
   }
-  if (state === "first") tellShell(state);
+  if (state === "first" || state === "settings") tellShell(state);
 }
 
 /** Plays an element's animations again from their start: a peek that follows another pops in anew. */
@@ -480,8 +484,8 @@ function go(next) {
   if (next !== "open") deck.closed();
   // Back on the open dock (from the chat, say): the tab shown is looked at again, and kept fresh.
   else if (before !== "open") deck.opened();
-  // The first run says its size too: once it is measured (resize).
-  if (next !== "first") tellShell(next);
+  // The first run and Settings say their size too: once it is measured (resize).
+  if (next !== "first" && next !== "settings") tellShell(next);
   els.island.dataset.state = next;
   clearTimeout(fromTimer);
   delete els.island.dataset.from;
@@ -503,11 +507,11 @@ function go(next) {
     };
     els.island.addEventListener("transitionend", onEnd);
     fromTimer = setTimeout(arrived, 3 * (ms("--dur-soft") + 2 * ms("--lag")) + 200);
-  } else cap(next === "open" || next === "chat" || next === "first" ? SIZES[next] : null);
+  } else cap(next === "open" || next === "chat" || next === "first" || next === "settings" ? SIZES[next] : null);
   for (const [name, el] of Object.entries(LAYERS)) show(el, name === next);
   resize();
   // Back on a step of the size the island already has: nothing to spring, but the shell is told all the same.
-  if (next === "first") tellShell(next);
+  if (next === "first" || next === "settings") tellShell(next);
 }
 
 // The pill is as wide as its text and the panel as tall as its content: when either changes
@@ -585,8 +589,8 @@ function checkPeek() {
 
 function onNotification(notification) {
   const peek = asPeek(notification);
-  // Open, the list shows it; grown into the chat, its sidebar. The first run is not talked over.
-  if (!peek || state === "open" || state === "chat" || state === "first") return;
+  // Open, the list shows it; grown into the chat, its sidebar. The first run and Settings are not talked over.
+  if (!peek || state === "open" || state === "chat" || state === "first" || state === "settings") return;
   queue = enqueue(queue, peek);
   if (!peeking) showPeek();
 }
@@ -1198,14 +1202,16 @@ els.more.addEventListener("click", () => {
     return;
   }
   const keysItem = { action: "keys", label: "Keyboard shortcuts" };
+  // Settings grows out of the same island (D0088): never a window of its own.
+  const settingsItem = { action: "settings", label: "Settings" };
   els.more.setAttribute("aria-expanded", "true");
   if (!session) {
-    menu.open([keysItem], els.more, (action) => action === "keys" && sheet.open());
+    menu.open([keysItem, settingsItem], els.more, (action) => (action === "keys" ? sheet.open() : action === "settings" && showSettings()));
     return;
   }
   const items = [{ action: "chat", label: "Open in chat" }];
   if (resumeCommand(session)) items.push({ action: "resume", label: "Continue in terminal" });
-  menu.open([...items, ...menuItems(session, false), keysItem], els.more, (action) => void act(session.id, action));
+  menu.open([...items, ...menuItems(session, false), keysItem, settingsItem], els.more, (action) => (action === "settings" ? showSettings() : void act(session.id, action)));
 });
 new MutationObserver(() => {
   if (!menu.isOpen) els.more.setAttribute("aria-expanded", "false");
@@ -1630,6 +1636,13 @@ document.addEventListener("keydown", (e) => {
     hideFirst();
     return;
   }
+  // Settings gathers back into the notch, unless the Esc was a field's own (a filter emptied, a select's list closed).
+  if (e.key === "Escape" && !e.isComposing && state === "settings") {
+    if (e.defaultPrevented || settings.picking()) return;
+    e.preventDefault();
+    hideSettings();
+    return;
+  }
   if (e.key === "Escape" && !e.isComposing && state === "chat") {
     e.preventDefault();
     stepDown();
@@ -1733,6 +1746,55 @@ function hideFirst() {
   go("idle");
 }
 
+// ---------- Settings (D0088) ----------
+
+/**
+ * Settings in the island (settings.js): the tray's Settings and a link to /settings (the shell's
+ * onSettings), the head's "…" and the chat's gear; in a browser, the page at /settings.
+ */
+const settings = settingsPanel(document, els.settings, {
+  mac: MAC,
+  resized: () => state === "settings" && resize(),
+  close: () => hideSettings(),
+});
+els.settings.style.setProperty("--settings-h", `${SIZES.settings.height}px`);
+// A select's list opening or closing in Settings changes what the shell takes the mouse on (tellShell).
+for (const type of ["click", "change", "keydown", "focusout"]) {
+  els.settings.addEventListener(type, () => setTimeout(() => state === "settings" && tellShell("settings"), 0));
+}
+
+/** Grows the island into Settings, on a section (its key) or the one it showed last. It stays until closed: the close button, Esc, the pop-up. */
+function showSettings(section = null) {
+  clearTimeout(openTimer);
+  clearTimeout(closeTimer);
+  clearTimeout(peekTimer);
+  peeking = null;
+  queue = [];
+  if (listOpen) showList(false);
+  menu.close();
+  sheet.close(false);
+  if (state === "chat") embed()?.hide();
+  settings.open(section);
+  if (state !== "settings") go("settings");
+  // The keyboard is Settings' (the shell gives the window the keyboard): the chosen pill has it.
+  els.settings.querySelector('[role="tab"][aria-selected="true"]')?.focus({ preventScroll: true });
+}
+
+/** Gathers Settings back into the notch. Under the pointer, the notch stays closed until the pointer has left. */
+function hideSettings() {
+  if (state !== "settings") return;
+  dismissed = inside;
+  inside = false;
+  if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+  go("idle");
+}
+
+try {
+  window.cleatDock?.onSettings?.((section) => showSettings(typeof section === "string" ? section : null));
+} catch {
+  // An older bridge: its shell still has a Settings window.
+}
+
 // ---------- the chat: the island grown large (D0042) ----------
 
 /** What the chat's page lets the dock ask of it (chat.js, window.cleatEmbed), or null until it has loaded. */
@@ -1802,6 +1864,8 @@ els.chatFrame.addEventListener("load", () => {
 window.addEventListener("message", (e) => {
   if (e.origin !== location.origin || e.source !== els.chatFrame.contentWindow) return;
   if (e.data?.cleatEmbed === "down") stepDown();
+  // The chat's gear: Settings, out of the same island (D0088).
+  else if (e.data?.cleatEmbed === "settings") showSettings();
 });
 
 // One click from the notch to the chat (dock-state.js, clickAction): the pill, the peek, the notch's
@@ -1844,6 +1908,7 @@ try {
   window.cleatDock?.onAway?.(() => {
     clearTimeout(openTimer);
     if (state === "first") first.away();
+    else if (state === "settings") hideSettings();
     else close();
   });
 } catch {
@@ -1873,6 +1938,7 @@ let build = null;
 
 function onMessage(message) {
   if (message) first.onMessage(message);
+  if (message) settings.onMessage(message);
   switch (message?.type) {
     case "hello": {
       // The chat in the island is its own page: it sees the same hello and reloads itself.
@@ -1996,6 +2062,7 @@ function connect() {
     // Quietly: the pill keeps saying what it last knew, and only the open dock says "reconnecting".
     streamed.clear();
     renderStreamed();
+    settings.offline();
     els.connection.hidden = false;
     setTimeout(connect, backoffMs(attempt));
     attempt += 1;
@@ -2040,6 +2107,8 @@ connect();
 void loadKeys();
 // In a browser: the address cleat setup gives where there is no shell (D0085).
 if (location.pathname === "/welcome") void first.start(true);
+// Settings in a browser: the address of Settings where there is no shell (D0088).
+if (location.pathname === "/settings") showSettings();
 // The chat's page, loaded once and kept (D0042): soon after the dock's own, so it does not hold up the pill.
 setTimeout(() => {
   els.chatFrame.src = "/?embed=dock";

@@ -74,4 +74,7 @@ declare module "*/web/settings-accounts.js" {
   export function accountLine(account: { scopes: string[]; ownClient: boolean }): string;
   export function linkNote(scopes: unknown): string;
   export function ownLogins<T extends { enabled: boolean; error: string | null; login?: boolean; google?: string[] }>(plugins: T[] | null | undefined): T[];
+  interface RowView { line: string; tone: string; action?: string | null; actionLabel?: string | null }
+  export function loginRow<B extends RowView | null>(login: import("../../src/shared/protocol").LoginState | null, base: B): B | RowView;
+  export function pluginAccountLine(p: { signedIn?: boolean | null }): RowView;
 }

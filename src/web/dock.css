@@ -59,6 +59,15 @@ body { display: flex; justify-content: center; align-items: flex-start; }
 .island[data-state="first"], .island[data-state="first"] > .surface {
   transition: --island-h var(--dur-bouncy) var(--ease-bouncy), --island-w var(--dur-bouncy) var(--ease-bouncy) var(--lag), opacity var(--motion) var(--ease);
 }
+/* Settings (D0088): the island grows from the notch into the panel and takes each section's shape on
+   the same spring, height first and the width a moment later. Its ink is the notch's black in both
+   themes, light text on it (the page's .dark), with or without a notch. */
+.island[data-state="settings"], .island[data-state="settings"] > .surface {
+  background: var(--notch);
+  transition: --island-h var(--dur-bouncy) var(--ease-bouncy), --island-w var(--dur-bouncy) var(--ease-bouncy) var(--lag), opacity var(--motion) var(--ease);
+}
+/* The panel itself comes into focus once the shape is most of the way there; its sections do the same on each choice (settings.css). */
+.settings.layer { transform-origin: 50% 0; animation: layer-pop var(--dur-gentle) var(--ease-gentle) calc(var(--lag) * 4) backwards, layer-fade var(--dur-gentle) var(--ease-gentle) calc(var(--lag) * 4) backwards; }
 /* Growing into the chat (D0042): the same drop, larger, on the soft spring, which hardly overshoots:
    a panel that size wobbling reads as a toy. Down first, then out a moment later. */
 .island[data-state="chat"], .island[data-state="chat"] > .surface {
@@ -139,6 +148,9 @@ body { display: flex; justify-content: center; align-items: flex-start; }
   .layer { animation: layer-fade var(--dur-fade) var(--ease-gentle) !important; }
   .layer.leaving { animation: none !important; }
   .first.layer { animation: none !important; }
+  /* Settings: no animation at all, the shape and its content at once. */
+  .settings.layer { animation: none !important; }
+  .island[data-state="settings"], .island[data-state="settings"] > .surface { transition: opacity var(--motion) var(--ease); }
 }
 /* The dock's own chrome is not text to select: a drag that starts on it selects nothing. The stream is. */
 .pill, .peek, .panel-head, .sessions-list { user-select: none; }
@@ -214,7 +226,7 @@ button.live-session { flex: 0 1 auto; min-width: var(--control-s); max-width: ca
 .sessions-top { display: flex; align-items: center; gap: var(--space-2); padding: 0 var(--space-2) var(--space-1); }
 .find { flex: 1; min-width: 0; min-height: var(--control-s); padding-block: 0; border-color: var(--line); background: var(--surface); }
 .find:focus-visible { border-color: var(--line-strong); outline-color: transparent; }
-.workspace { flex: 0 1 auto; min-width: 0; max-width: 40%; }
+select.workspace { flex: 0 1 auto; min-width: 0; max-width: 40%; }
 /* About four rows, the rest scroll, so the stream below has the room. */
 .sessions {
   flex: none;

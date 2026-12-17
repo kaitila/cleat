@@ -547,7 +547,8 @@ async function handle(req: Request, app: App): Promise<Response> {
     if (path === "/") return page("chat.html");
     if (path === "/prompt") return page("prompt.html");
     if (path === "/dock") return page("dock.html");
-    if (path === "/settings") return page("settings.html");
+    // Settings in a browser: the dock's page, which opens into it there (D0088).
+    if (path === "/settings") return page("dock.html");
     // The first run in a browser: the dock's page, which opens into it there (D0085).
     if (path === "/welcome") return page("dock.html");
     if (path.startsWith("/assets/")) {

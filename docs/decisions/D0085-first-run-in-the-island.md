@@ -12,7 +12,7 @@ The first run was a window of its own (`/welcome`, D0079), which D0084 calls a b
 - **It waits; it doesn't nag or trap.** It isn't closed by the pointer leaving or another window. Esc, or the pop-up opening, puts it back into the notch, and the notch opens on it again, on the same step. Sign in has Later, Accounts has Skip.
 - **Try it ends it.** The pop-up opening from the Shortcut step is what the step asked for: the mark is taken away as Done would.
 - **Only signed out**: on a config that isn't new, with the agent signed out, the island shows Sign in alone, without dots, then gathers back. A login that couldn't be checked (D0073) doesn't open it.
-- **Sign-ins are drawn in their row** (`loginInline` in `login-dialog.js`): the question, the code box and the error under the row's line. Settings keeps its dialog until it moves into the island too.
+- **Sign-ins are drawn in their row** (`loginInline` in `login-dialog.js`): the question, the code box and the error under the row's line. Settings keeps its dialog until it moves into the island too (it did: [D0088](D0088-settings-in-the-island.md)).
 - **"Signed in · Claude Max"**: `AgentStatus` has `plan`, from `claude auth status` (`subscriptionType`) or Codex's "Logged in using ChatGPT"; left out when the agent doesn't say.
 - **`/welcome` is the dock's page**, which opens into the first run there: the address `cleat setup` gives where there is no shell. With no OS picker, Workspaces has a path field in its place.
 - **Dock tabs (the plugins' switches) are no step**: Settings has them.

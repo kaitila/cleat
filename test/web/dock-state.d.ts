@@ -1,7 +1,9 @@
 // Types for src/web/dock-state.js, so the tests typecheck (see chat-format.d.ts for why they live here).
 declare module "*/web/dock-state.js" {
-  export type DockState = "idle" | "peek" | "open" | "chat" | "first";
+  export type DockState = "idle" | "peek" | "open" | "chat" | "first" | "settings";
   export const FIRST_WIDTHS: Record<"setup" | "signin" | "workspaces" | "accounts" | "shortcut" | "done", number>;
+  export const SETTINGS_SECTIONS: { key: string; name: string; width: number }[];
+  export function settingsSection(asked: unknown, last?: string | null): string;
   interface SessionLike { id: string; status: string; updatedAt: string }
   export interface Peek { kind: "finished" | "needs_approval" | "error"; sessionId: string; title: string; body: string }
   export interface Pill { tone: "none" | "running" | "needs" | "failed"; text: string; status: string | null; failed: boolean }
@@ -13,6 +15,7 @@ declare module "*/web/dock-state.js" {
   export function parseNotch(search: string): Size | null;
   export function parseChat(search: string): Size | null;
   export function dockWindow(chat?: Size): Size;
+  export function settingsMost(chat?: Size): Size;
   export function dockSizes(notch: Size | null, chat?: Size): Record<DockState, Size>;
   export type NotchSide = "left" | "right" | "below";
   export const ENTRY_FRESH_MS: number;
@@ -25,7 +28,7 @@ declare module "*/web/dock-state.js" {
   export const PEEK_MAX: number;
   export const RECENT_EVENTS: number;
   export function islandRect(state: DockState, notch?: Size | null, chat?: Size, wings?: boolean): { x: number; y: number; width: number; height: number };
-  export function islandSize(state: DockState, measured?: { pill?: number; panel?: number; quiet?: boolean; first?: Size }, notch?: Size | null, chat?: Size): Size;
+  export function islandSize(state: DockState, measured?: { pill?: number; panel?: number; quiet?: boolean; first?: Size; settings?: Size }, notch?: Size | null, chat?: Size): Size;
   export function showsWings(state: DockState, notch: Size | null, quiet: boolean): boolean;
   export function onIsland(state: DockState, drawn: Size, x: number, y: number, notch?: Size | null, chat?: Size): boolean;
   export function pillOf(sessions: Iterable<SessionLike>): Pill;

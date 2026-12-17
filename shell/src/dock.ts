@@ -1,9 +1,9 @@
-// The dock: its window, its five states, where the island is in each, and which setState calls are
+// The dock: its window, its six states, where the island is in each, and which setState calls are
 // taken. No Electron imports here: main.ts owns the window, dock-preload.ts the bridge.
 import type { Area } from "./geometry";
 import { sameOrigin } from "./origin";
 
-export const DOCK_STATES = ["idle", "peek", "open", "chat", "first"] as const;
+export const DOCK_STATES = ["idle", "peek", "open", "chat", "first", "settings"] as const;
 export type DockState = (typeof DOCK_STATES)[number];
 
 export interface Size { width: number; height: number }
@@ -15,6 +15,9 @@ export interface Size { width: number; height: number }
  * size when the page is told none; the shell tells it one for the display (chatSize, `?chat=WxH`).
  * First is the first run (D0085): this is the most a step takes; the page says the size of the one it
  * shows with the state (firstSize), so nothing under the island is covered while a step is small.
+ * Settings is the island grown into a panel, one section at a time (D0088): this is the most it takes,
+ * never more than the window (settingsMost); the page says the size of the section it shows
+ * (settingsSize), as the first run does.
  * The same numbers as the page's (src/web/dock-state.js).
  */
 export const DOCK_SIZES: Record<DockState, Size> = {
@@ -23,6 +26,7 @@ export const DOCK_SIZES: Record<DockState, Size> = {
   open: { width: 460, height: 480 },
   chat: { width: 960, height: 680 },
   first: { width: 460, height: 480 },
+  settings: { width: 580, height: 640 },
 };
 
 /**
@@ -36,6 +40,12 @@ export function dockWindow(chat: Size = DOCK_SIZES.chat): Size {
 
 /** The window for the chat's default size. */
 export const DOCK_WINDOW: Size = dockWindow();
+
+/** The most Settings covers for a chat size (D0088): DOCK_SIZES.settings, inside the window, which fits the screen. */
+export function settingsMost(chat: Size = DOCK_SIZES.chat): Size {
+  const win = dockWindow(chat);
+  return { width: Math.min(DOCK_SIZES.settings.width, win.width), height: Math.min(DOCK_SIZES.settings.height, win.height) };
+}
 
 /** The chat's size as a share of the area it hangs in, and the most it is (D0042). */
 export const CHAT_SHARE = { width: 0.62, height: 0.76 } as const;
@@ -69,6 +79,8 @@ export const DOCK_CHAT_KEY_CHANNEL = "cleat-dock:chat-key";
 export const DOCK_PLUGIN_CHANNEL = "cleat-dock:plugin";
 /** The pop-up is opening (the hotkey, New task): the page puts an open dock or chat away, so it does not cover the pop-up. Nothing else rides on it. */
 export const DOCK_AWAY_CHANNEL = "cleat-dock:away";
+/** Settings, in the island (D0088): the page grows into it, on a section (its key) or on the one it showed last (null). The tray's Settings, a link to /settings. */
+export const DOCK_SETTINGS_CHANNEL = "cleat-dock:settings";
 /** Sent once the page has loaded: it asks the runner whether the first run is due (GET /api/welcome) and opens into it when so (D0085). Nothing else rides on it. */
 export const DOCK_FIRST_CHANNEL = "cleat-dock:first-run";
 /** The preload's bundle, beside main.cjs in the app folder. */
@@ -104,7 +116,7 @@ export const NOTCH_WING = 76;
  * line below the notch's band, and open is as before. The same as the page's dockSizes.
  */
 export function dockSizes(notch: Pick<Notch, "width" | "height"> | null, chat: Size = DOCK_SIZES.chat): Record<DockState, Size> {
-  if (!notch) return { ...DOCK_SIZES, chat };
+  if (!notch) return { ...DOCK_SIZES, chat, settings: settingsMost(chat) };
   const idle = { width: notch.width + 2 * NOTCH_WING, height: notch.height };
   return {
     idle,
@@ -112,6 +124,7 @@ export function dockSizes(notch: Pick<Notch, "width" | "height"> | null, chat: S
     open: DOCK_SIZES.open,
     chat,
     first: DOCK_SIZES.first,
+    settings: settingsMost(chat),
   };
 }
 
@@ -133,10 +146,11 @@ export function dockBounds(area: Area, chat: Size = DOCK_SIZES.chat): Area {
  * The island's rectangle in a state, inside the window: top centre, the state's size. It is where
  * the shell takes the mouse. With a notch, idle's is the notch and its wings while the page shows
  * them (`wings`: something going on, D0064), else the notch alone: nothing is drawn beside it, and
- * the menu bar there takes its clicks. In the first run it is the step's own size (`first`), once told.
+ * the menu bar there takes its clicks. In the first run and in Settings it is the size the page told
+ * with the state (`told`: the step's, the section's), once told.
  */
-export function islandRect(state: DockState, notch: Notch | null = null, chat: Size = DOCK_SIZES.chat, wings = false, first: Size | null = null): Area {
-  const { width, height } = state === "idle" && notch && !wings ? notch : state === "first" && first ? first : dockSizes(notch, chat)[state];
+export function islandRect(state: DockState, notch: Notch | null = null, chat: Size = DOCK_SIZES.chat, wings = false, told: Size | null = null): Area {
+  const { width, height } = state === "idle" && notch && !wings ? notch : (state === "first" || state === "settings") && told ? told : dockSizes(notch, chat)[state];
   return { x: (dockWindow(chat).width - width) / 2, y: 0, width, height };
 }
 
@@ -144,8 +158,8 @@ export function islandRect(state: DockState, notch: Notch | null = null, chat: S
 export interface Spot { x: number; y: number }
 
 /** How far the cursor is from the island, in pixels: 0 on it. `win` is the window's bounds on the screen. */
-export function islandDistance(win: Area, state: DockState, cursor: Spot, notch: Notch | null = null, chat: Size = DOCK_SIZES.chat, wings = false, first: Size | null = null): number {
-  const r = islandRect(state, notch, chat, wings, first);
+export function islandDistance(win: Area, state: DockState, cursor: Spot, notch: Notch | null = null, chat: Size = DOCK_SIZES.chat, wings = false, told: Size | null = null): number {
+  const r = islandRect(state, notch, chat, wings, told);
   const left = win.x + r.x;
   const top = win.y + r.y;
   // The right and bottom edges are the first pixels outside.
@@ -159,8 +173,8 @@ export function islandDistance(win: Area, state: DockState, cursor: Spot, notch:
  * last reported. `state` is null until the page has reported one (not loaded yet, failed, crashed,
  * reloading): then the window lets every click through, so a broken page can block nothing.
  */
-export function takesMouse(win: Area, state: DockState | null, cursor: Spot, notch: Notch | null = null, chat: Size = DOCK_SIZES.chat, wings = false, first: Size | null = null): boolean {
-  return state !== null && islandDistance(win, state, cursor, notch, chat, wings, first) === 0;
+export function takesMouse(win: Area, state: DockState | null, cursor: Spot, notch: Notch | null = null, chat: Size = DOCK_SIZES.chat, wings = false, told: Size | null = null): boolean {
+  return state !== null && islandDistance(win, state, cursor, notch, chat, wings, told) === 0;
 }
 
 /** While the cursor is within this many pixels of the island it is watched closely. */
@@ -170,8 +184,8 @@ export const DOCK_WATCH_NEAR_MS = 20;
 export const DOCK_WATCH_FAR_MS = 120;
 
 /** How long until the cursor is looked at again. */
-export function watchMs(win: Area, state: DockState | null, cursor: Spot, notch: Notch | null = null, chat: Size = DOCK_SIZES.chat, wings = false, first: Size | null = null): number {
-  return state !== null && islandDistance(win, state, cursor, notch, chat, wings, first) <= DOCK_NEAR ? DOCK_WATCH_NEAR_MS : DOCK_WATCH_FAR_MS;
+export function watchMs(win: Area, state: DockState | null, cursor: Spot, notch: Notch | null = null, chat: Size = DOCK_SIZES.chat, wings = false, told: Size | null = null): number {
+  return state !== null && islandDistance(win, state, cursor, notch, chat, wings, told) <= DOCK_NEAR ? DOCK_WATCH_NEAR_MS : DOCK_WATCH_FAR_MS;
 }
 
 /**
@@ -193,9 +207,27 @@ export function firstSize(value: unknown): Size | null {
   return fits(width, DOCK_SIZES.first.width) && fits(height, DOCK_SIZES.first.height) ? { width, height } : null;
 }
 
-/** Only open, grown into the chat, and in the first run can the window take the keyboard. */
+/**
+ * The size of the Settings section the page shows (D0088), as it says it with the state: whole pixels,
+ * at most settingsMost for the chat's size. Null for anything else: the whole rectangle is taken.
+ */
+export function settingsSize(value: unknown, chat: Size = DOCK_SIZES.chat): Size | null {
+  const { width, height } = (typeof value === "object" && value !== null ? value : {}) as { width?: unknown; height?: unknown };
+  const most = settingsMost(chat);
+  const fits = (v: unknown, limit: number): v is number => Number.isInteger(v) && (v as number) > 0 && (v as number) <= limit;
+  return fits(width, most.width) && fits(height, most.height) ? { width, height } : null;
+}
+
+/** The size told with a state: the first run's step or the Settings section; null for the other states. */
+export function toldSize(state: DockState, value: unknown, chat: Size = DOCK_SIZES.chat): Size | null {
+  if (state === "first") return firstSize(value);
+  if (state === "settings") return settingsSize(value, chat);
+  return null;
+}
+
+/** Only open, grown into the chat, in the first run and in Settings can the window take the keyboard. */
 export function dockFocusable(state: DockState): boolean {
-  return state === "open" || state === "chat" || state === "first";
+  return state === "open" || state === "chat" || state === "first" || state === "settings";
 }
 
 /** Who sent a setState message, as the main process sees it. */
@@ -210,7 +242,7 @@ export interface DockSender {
 
 /**
  * The state a setState message asks for, or null when the message is refused: it must come from
- * the dock window's main frame, on the runner's origin, and name one of the five states.
+ * the dock window's main frame, on the runner's origin, and name one of the six states.
  */
 export function acceptedState(sender: DockSender, runnerUrl: string, value: unknown): DockState | null {
   if (!sender.fromDock || !sender.mainFrame || sender.url === null || !sameOrigin(sender.url, runnerUrl)) return null;

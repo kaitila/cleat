@@ -8,7 +8,8 @@ import { commandDigit, commandK, MAC } from "./keys.js";
  * numbers as the shell's DOCK_SIZES. The shell takes the mouse only inside this rectangle, so the
  * island is never drawn outside it. Idle is as narrow as its text, open as short as its content.
  * Chat is the chat view, the notch grown large (D0042): this size when the shell tells none
- * (`?chat=WxH`, parseChat). First is the first run (D0085): the most a step of it takes.
+ * (`?chat=WxH`, parseChat). First is the first run (D0085): the most a step of it takes. Settings is
+ * the island grown into a panel (D0088): the most it takes, never more than the window (settingsMost).
  */
 export const DOCK_SIZES = {
   idle: { width: 128, height: 22 },
@@ -16,6 +17,7 @@ export const DOCK_SIZES = {
   open: { width: 460, height: 480 },
   chat: { width: 960, height: 680 },
   first: { width: 460, height: 480 },
+  settings: { width: 580, height: 640 },
 };
 
 /** The shell's window for a chat size: as large as the largest state, for the dock's whole life. The same as the shell's dockWindow. */
@@ -24,6 +26,12 @@ export function dockWindow(chat = DOCK_SIZES.chat) {
 }
 /** The window for the chat's default size: the same numbers as the shell's DOCK_WINDOW. */
 export const DOCK_WINDOW = dockWindow();
+
+/** The most Settings covers for a chat size (D0088): inside the window, which fits the screen. The same as the shell's settingsMost. */
+export function settingsMost(chat = DOCK_SIZES.chat) {
+  const win = dockWindow(chat);
+  return { width: Math.min(DOCK_SIZES.settings.width, win.width), height: Math.min(DOCK_SIZES.settings.height, win.height) };
+}
 
 /**
  * The chat's size the shell worked out for its display, from the page's query (`?chat=912x726`, in
@@ -60,7 +68,7 @@ export function parseNotch(search) {
  * notch's band, open as before. The same as the shell's dockSizes.
  */
 export function dockSizes(notch, chat = DOCK_SIZES.chat) {
-  if (!notch) return { ...DOCK_SIZES, chat };
+  if (!notch) return { ...DOCK_SIZES, chat, settings: settingsMost(chat) };
   const idle = { width: notch.width + 2 * NOTCH_WING, height: notch.height };
   return {
     idle,
@@ -68,11 +76,34 @@ export function dockSizes(notch, chat = DOCK_SIZES.chat) {
     open: DOCK_SIZES.open,
     chat,
     first: DOCK_SIZES.first,
+    settings: settingsMost(chat),
   };
 }
 
 /** How wide the island is for each step of the first run (D0085); as tall as the step's content. */
 export const FIRST_WIDTHS = { setup: 400, signin: 420, workspaces: 440, accounts: 460, shortcut: 420, done: 340 };
+
+/**
+ * Settings' sections in the island (D0088), in the order of their pills: each key, its pill's word, and
+ * how wide the island is for it (as tall as its content, up to settingsMost). The first is the one it
+ * opens on the first time.
+ */
+export const SETTINGS_SECTIONS = [
+  { key: "accounts", name: "Accounts", width: 540 },
+  { key: "general", name: "General", width: 540 },
+  { key: "agents", name: "Agents", width: 540 },
+  { key: "workspaces", name: "Workspaces", width: 580 },
+  { key: "keys", name: "Keys", width: 540 },
+  { key: "plugins", name: "Plugins", width: 560 },
+  { key: "notch", name: "Notch", width: 540 },
+  { key: "about", name: "About", width: 540 },
+];
+
+/** The section Settings opens on: the one asked for when it is one, else the one shown last, else Accounts. */
+export function settingsSection(asked, last = null) {
+  const known = (key) => SETTINGS_SECTIONS.some((s) => s.key === key);
+  return known(asked) ? asked : known(last) ? last : SETTINGS_SECTIONS[0].key;
+}
 
 /** The pill with nothing going on is shorter still: a dot in a sliver. */
 export const QUIET_HEIGHT = 16;
@@ -104,8 +135,8 @@ export function islandRect(state, notch = null, chat = DOCK_SIZES.chat, wings = 
  * The size the island is drawn at: never more than the state's rectangle. Idle is as wide as the
  * pill's content (`measured.pill`, in pixels) and at least as wide as it is tall, and shorter with nothing going on
  * (`measured.quiet`); open is as tall
- * as the panel's content (`measured.panel`); the first run has its step's size (`measured.first`);
- * peek and chat are exactly their rectangles.
+ * as the panel's content (`measured.panel`); the first run has its step's size (`measured.first`),
+ * Settings its section's (`measured.settings`); peek and chat are exactly their rectangles.
  */
 export function islandSize(state, measured, notch = null, chat = DOCK_SIZES.chat) {
   const sizes = dockSizes(notch, chat);
@@ -118,6 +149,7 @@ export function islandSize(state, measured, notch = null, chat = DOCK_SIZES.chat
     return { width: fit(measured?.pill, height, most.width), height };
   }
   if (state === "first") return { width: fit(measured?.first?.width, sizes.idle.height, most.width), height: fit(measured?.first?.height, sizes.idle.height, most.height) };
+  if (state === "settings") return { width: fit(measured?.settings?.width, sizes.idle.height, most.width), height: fit(measured?.settings?.height, sizes.idle.height, most.height) };
   if (state === "open") return { width: most.width, height: fit(measured?.panel, sizes.peek.height, most.height) };
   return { ...most };
 }
@@ -139,7 +171,7 @@ export function onIsland(state, drawn, x, y, notch = null, chat = DOCK_SIZES.cha
   const inside = (size) => y >= 0 && y < size.height && Math.abs(x) <= size.width / 2;
   // Idle under a notch: the notch, and its wings while they are drawn (D0064), as the shell takes the mouse there only.
   if (state === "idle" && notch) return inside(notch) || inside(drawn);
-  return inside(drawn) || (state !== "open" && state !== "first" && inside(dockSizes(notch, chat)[state]));
+  return inside(drawn) || (state !== "open" && state !== "first" && state !== "settings" && inside(dockSizes(notch, chat)[state]));
 }
 
 /** A point outside the island older than this (ms) doesn't say where the pointer came from. */

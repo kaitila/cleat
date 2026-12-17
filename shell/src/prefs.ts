@@ -33,11 +33,9 @@ export const SELF_TEST_PREFS = {
 } as const;
 
 export const SETTINGS_PATH = "/api/settings";
-/** The Settings window's page. Links to either of these open that window. */
+/** Links to Settings: a link to either opens Settings in the dock's island (D0088). There is no Settings window; the old page's address still counts as a link to it. */
 export const SETTINGS_PAGE = "/assets/settings.html";
 export const SETTINGS_ALIAS = "/settings";
-/** The Settings window: a normal window like the chat, smaller. */
-export const SETTINGS_WINDOW = { width: 720, height: 640 } as const;
 /** The socket's reconnect: quick at first, then every 15 seconds at most, never giving up. */
 export const RECONNECT_FIRST_MS = 1000;
 export const RECONNECT_MAX_MS = 15_000;

@@ -164,7 +164,7 @@ describe("the dock per OS", () => {
   test("out of a notch, idle is the notch and its wings, peek its line below the notch, and the mouse is taken on the notch alone in idle", () => {
     const notch = { x: 666.5, width: 179, height: 38 };
     expect(sizesFor(null)).toEqual(DOCK_SIZES);
-    expect(sizesFor(notch)).toEqual({ idle: { width: 179 + 2 * NOTCH_WING, height: 38 }, peek: { width: 380, height: 78 }, open: DOCK_SIZES.open, chat: DOCK_SIZES.chat, first: DOCK_SIZES.first });
+    expect(sizesFor(notch)).toEqual({ idle: { width: 179 + 2 * NOTCH_WING, height: 38 }, peek: { width: 380, height: 78 }, open: DOCK_SIZES.open, chat: DOCK_SIZES.chat, first: DOCK_SIZES.first, settings: DOCK_SIZES.settings });
     expect(dockSizes(notch).chat).toEqual(SMALL);
     // Grown into the chat out of the notch: the chat's whole rectangle takes the mouse, far below the open dock's.
     const chat = chatSize(dockArea("macos", bounds, workArea, notch));
@@ -292,8 +292,8 @@ describe("the OS's frosted material", () => {
     expect(windowMaterial("popup", "macos", "24.1.0", false)).toBe("none");
   });
 
-  test("the dock, the snip and Settings never get one: the dock's could not follow the island's rounded shape", () => {
-    for (const which of ["dock", "snip", "settings"] as const) {
+  test("the dock and the snip never get one: the dock's could not follow the island's rounded shape (Settings is in it, D0088)", () => {
+    for (const which of ["dock", "snip"] as const) {
       for (const os of ["windows", "macos", "linux"] as const) expect(windowMaterial(which, os, "10.0.22631", true)).toBe("none");
     }
   });

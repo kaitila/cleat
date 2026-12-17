@@ -87,7 +87,7 @@ describe("served by the runner", () => {
 
   test("every module the dock imports is one the runner serves", async () => {
     const imports = (file: string) => [...source(file).matchAll(/from "\.\/([^"]+)"/g)].map((m) => m[1]!);
-    expect(imports("dock.js")).toEqual(["chat-format.js", "chat-manage.js", "markdown.js", "reply-box.js", "pictures.js", "questions.js", "agent.js", "keys.js", "shortcuts.js", "shortcuts-sheet.js", "dock-state.js", "dock-first.js", "dock-plugins.js", "tool-icons.js", "working.js"]);
+    expect(imports("dock.js")).toEqual(["chat-format.js", "chat-manage.js", "markdown.js", "reply-box.js", "pictures.js", "questions.js", "agent.js", "keys.js", "shortcuts.js", "shortcuts-sheet.js", "dock-state.js", "dock-first.js", "settings.js", "dock-plugins.js", "tool-icons.js", "working.js"]);
     expect(imports("dock-state.js")).toEqual(["chat-format.js", "keys.js"]);
     for (const file of [...imports("dock.js"), ...imports("dock-state.js")]) expect((await runner.get(`/assets/${file}`)).status).toBe(200);
   });
@@ -104,7 +104,7 @@ describe("the contract with the shell", () => {
     expect(DOCK_SIZES).toEqual(SHELL_SIZES);
     expect(DOCK_WINDOW).toEqual({ ...SHELL_WINDOW });
     expect(DOCK_WINDOW).toEqual({ width: 960, height: 680 });
-    expect(DOCK_SIZES).toEqual({ idle: { width: 128, height: 22 }, peek: { width: 380, height: 40 }, open: { width: 460, height: 480 }, chat: { width: 960, height: 680 }, first: { width: 460, height: 480 } });
+    expect(DOCK_SIZES).toEqual({ idle: { width: 128, height: 22 }, peek: { width: 380, height: 40 }, open: { width: 460, height: 480 }, chat: { width: 960, height: 680 }, first: { width: 460, height: 480 }, settings: { width: 580, height: 640 } });
     // The owner's limits: a pill of at most 24, a peek of at most 52, and nothing larger than the window.
     expect(DOCK_SIZES.idle.height).toBeLessThanOrEqual(24);
     expect(QUIET_HEIGHT).toBeLessThan(DOCK_SIZES.idle.height);
@@ -225,9 +225,9 @@ describe("the contract with the shell", () => {
     expect(noComments(source("dock.js"))).not.toMatch(/resizeTo|resizeBy|innerWidth|innerHeight/);
   });
 
-  test("the bridge is used for setState, pickFolder, onChat, onChatKey, onAway, onFirstRun and onPlugin and nothing else, and the page works without it", () => {
+  test("the bridge is used for setState, pickFolder, onSettings, onChat, onChatKey, onAway, onFirstRun and onPlugin and nothing else, and the page works without it", () => {
     const js = noComments(source("dock.js"));
-    expect(js.match(/cleatDock[?.\w]*/g)).toEqual(["cleatDock?.setState", "cleatDock?.setState", "cleatDock?.pickFolder", "cleatDock.pickFolder", "cleatDock?.onChat?.", "cleatDock?.onChatKey?.", "cleatDock?.onAway?.", "cleatDock?.onFirstRun?.", "cleatDock?.onPlugin?."]);
+    expect(js.match(/cleatDock[?.\w]*/g)).toEqual(["cleatDock?.setState", "cleatDock?.setState", "cleatDock?.pickFolder", "cleatDock.pickFolder", "cleatDock?.onSettings?.", "cleatDock?.onChat?.", "cleatDock?.onChatKey?.", "cleatDock?.onAway?.", "cleatDock?.onFirstRun?.", "cleatDock?.onPlugin?."]);
   });
 
   test("New task is a new window on /prompt; Open in chat grows the island into the chat, not a window (D0042)", () => {
