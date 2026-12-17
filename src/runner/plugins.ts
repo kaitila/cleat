@@ -281,6 +281,8 @@ interface PluginFile {
   hash: string;
   /** `lazy`: by `import()` or `require()`, so it loads only when that line runs. */
   imports: { file: string; lazy: boolean }[];
+  /** It doesn't compile, or imports something that isn't there. */
+  broken: boolean;
 }
 
 /** The plugin file `entry` and every file it imports, directly or not: not packages, nor Cleat's own code. */
@@ -288,12 +290,13 @@ function pluginFiles(entry: string): Map<string, PluginFile> {
   const files = new Map<string, PluginFile>();
   const visit = (file: string) => {
     if (files.has(file)) return;
-    const found: PluginFile = { hash: "", imports: [] };
+    const found: PluginFile = { hash: "", imports: [], broken: false };
     files.set(file, found);
     const parts: string[] = [];
     try {
       const content = readFileSync(file);
       parts.push(Bun.hash(content).toString(36));
+      if (extname(file) === ".json") JSON.parse(content.toString());
       const loader = LOADERS[extname(file)];
       for (const { path, kind } of loader ? new Bun.Transpiler({ loader }).scanImports(content) : []) {
         let to: string | null = null;
@@ -301,6 +304,7 @@ function pluginFiles(entry: string): Map<string, PluginFile> {
           to = Bun.resolveSync(path, dirname(file));
         } catch {
           // Not there (yet): the hash changes once it is.
+          if (kind === "import-statement") found.broken = true;
         }
         parts.push(`${path} ${to}`);
         const isPackage = !/^(\.|\/|file:)/.test(path) && to?.includes(`${sep}node_modules${sep}`);
@@ -308,6 +312,7 @@ function pluginFiles(entry: string): Map<string, PluginFile> {
       }
     } catch {
       // Unreadable, or a syntax error: importing it says so.
+      found.broken = true;
     }
     found.hash = parts.join("\n");
     for (const i of found.imports) visit(i.file);
@@ -346,12 +351,13 @@ async function importFresh(path: string): Promise<unknown> {
   try {
     return await import(entry);
   } catch (e) {
-    // The next reload tries again. Bun can't drop a file that was linked but never ran (one that lacks an
-    // export another file wants, or comes after one that threw), so each such file is run by itself here.
+    // The next reload tries again. Bun can't drop a file that was loaded but never ran (one that lacks an
+    // export another file wants, or comes after one that failed), so each such file is run by itself here.
+    // Not one that is broken or leads to one: importing that again may never settle (bun 1.3).
     const unfinished = reach(files, entry, false).filter((f) => !(f in require.cache));
     for (const file of unfinished) {
       imported.set(file, "");
-      if (file !== entry) await import(file).catch(() => {});
+      if (file !== entry && !reach(files, file, false).some((f) => files.get(f)!.broken)) await import(file).catch(() => {});
     }
     throw e;
   }

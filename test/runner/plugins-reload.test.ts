@@ -136,3 +136,41 @@ test("a plugin that worked, broke and was fixed, with a file after the one that 
   write("plugins/mine/end.ts", `export const end = "3";`);
   expect(await reload()).toMatchObject({ title: "C3", error: null });
 });
+
+test.each([
+  ["a missing file", `import "./gone"; export const c = "c";`],
+  ["a syntax error", "export const c = ;"],
+  ["a missing export", `export const other = "x";`],
+  ["a throw", `throw new Error("boom"); export const c = "c";`],
+])("%s deep among files that import each other, until it is fixed", async (_, source) => {
+  write("plugins/mine/plugin.ts", `import { a } from "./a"; import { b } from "./b"; import { d } from "./d"; export default { title: a + b + d, async view() { return { sections: [] }; } };`);
+  write("plugins/mine/a.ts", `import { b } from "./b"; import { c } from "./c"; export const a = "a" + b + c;`);
+  write("plugins/mine/b.ts", `import { c } from "./c"; import { d } from "./d"; export const b = "b" + c + d;`);
+  write("plugins/mine/c.ts", source);
+  write("plugins/mine/d.ts", `export const d = "d1";`);
+  expect((await reload()).error).toContain("plugin.ts could not be loaded");
+  expect((await reload()).error).toContain("plugin.ts could not be loaded");
+  write("plugins/mine/c.ts", `export const c = "c";`);
+  write("plugins/mine/d.ts", `export const d = "d2";`);
+  expect(await reload()).toMatchObject({ title: "abcd2cbcd2d2", error: null });
+  // Broken again, then every file edited, the ones that import the broken one too.
+  write("plugins/mine/c.ts", source);
+  write("plugins/mine/d.ts", `export const d = "d3";`);
+  expect((await reload()).error).toContain("plugin.ts could not be loaded");
+  write("plugins/mine/plugin.ts", `import { a } from "./a"; import { b } from "./b"; import { d } from "./d"; export default { title: ["new", a, b, d].join(" "), async view() { return { sections: [] }; } };`);
+  write("plugins/mine/a.ts", `import { b } from "./b"; import { c } from "./c"; export const a = "A" + b + c;`);
+  write("plugins/mine/b.ts", `import { c } from "./c"; import { d } from "./d"; export const b = "B" + c + d;`);
+  write("plugins/mine/c.ts", `export const c = "C";`);
+  write("plugins/mine/d.ts", `export const d = "D";`);
+  expect(await reload()).toMatchObject({ title: "new ABCDC BCD D", error: null });
+});
+
+test("a JSON file that is cut short, until it is whole", async () => {
+  write("plugins/mine/plugin.ts", `import { title } from "./title"; export default { title, async view() { return { sections: [] }; } };`);
+  write("plugins/mine/title.ts", `import j from "./title.json"; export const title = j.title;`);
+  write("plugins/mine/title.json", `{ "title": `);
+  expect((await reload()).error).toContain("plugin.ts could not be loaded");
+  expect((await reload()).error).toContain("plugin.ts could not be loaded");
+  write("plugins/mine/title.json", `{ "title": "Whole" }`);
+  expect(await reload()).toMatchObject({ title: "Whole", error: null });
+});
