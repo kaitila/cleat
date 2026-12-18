@@ -57,6 +57,7 @@ export const RETRY_MS = 60_000;
 
 const Definition = z.object({
   title: z.string().trim().min(1).max(40),
+  about: z.string().trim().min(1).max(80).optional(),
   icon: z.enum(PLUGIN_ICONS).optional(),
   hotkey: z.string().min(1).max(80).optional(),
   tools: z.array(z.string().regex(MCP_TOOL, "a tool is an MCP tool's full name, mcp__<server>__<tool>")).max(50).optional(),
@@ -486,6 +487,7 @@ export class Plugins {
         return {
           id: p.id,
           title: d?.title ?? p.id,
+          about: d?.about ?? null,
           icon: d?.icon ?? "list",
           builtIn: p.builtIn,
           enabled: p.error === null && (s.enabled ?? d?.enabled ?? !p.builtIn),

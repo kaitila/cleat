@@ -271,6 +271,7 @@ export async function codesLogin(ctx: PluginLoginContext, reach: Reach = REAL): 
 
 export default definePlugin({
   title: "Codes",
+  about: "Sign-in codes from your inbox, read-only, ready to copy",
   icon: "mail",
   hotkey: "CommandOrControl+Alt+O",
   // Gmail through the runner's linked Google accounts (D0081).
