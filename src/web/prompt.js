@@ -16,6 +16,9 @@ import { slashList } from "./slash.js";
 
 export { sessionBody };
 
+/** How the line begins when the workspaces could not be read. */
+const UNREAD = "Couldn't read the workspaces";
+
 export const UNREACHABLE = "the runner is not reachable";
 
 /**
@@ -91,7 +94,7 @@ function start() {
   const word = document.getElementById("workspace");
   const list = document.getElementById("workspaces");
   const agentButton = document.getElementById("agent");
-  /** The shell's bridge: { fit(height), leave(moves), ownEscape(on) }. None in a browser tab; an older shell has only fit. */
+  /** The shell's bridge: { fit(height), leave(moves), ownEscape(on), keep(on), hide() }. None in a browser tab; an older shell has only fit. */
   const shell = window.cleatPopup;
   // Where it is shown (prompt.css): a see-through window with room for the shadow, one the sheet's own size, or a tab.
   document.body.dataset.in = typeof shell?.fit !== "function" ? "tab" : new URLSearchParams(location.search).has("float") ? "float" : "flush";
@@ -99,6 +102,20 @@ function start() {
   let busy = false;
   /** Started: the sheet is on its way out, and takes no more keys. */
   let leaving = false;
+
+  /**
+   * A task not yet started is never lost (D0093): while the page holds one, or one is on its way to
+   * the runner, the shell keeps the page as it is when the pop-up is put away, and shows it again.
+   */
+  let keeping = false;
+  const keep = () => {
+    const on = busy || !box.isEmpty();
+    if (on === keeping || leaving) return;
+    keeping = on;
+    shell?.keep?.(on);
+  };
+  /** Puts the pop-up away. A browser tab, or an older shell, closes the window. */
+  const away = () => (typeof shell?.hide === "function" ? shell.hide() : window.close());
 
   /**
    * The window's height follows what the sheet needs (D0056): each of its parts, the task with its
@@ -115,7 +132,10 @@ function start() {
     });
   };
   const box = composer(task, {
-    changed: fit,
+    changed: () => {
+      keep();
+      fit();
+    },
     upload: async (data) => {
       const { imagePath } = await api("/api/images", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ data }) });
       return imagePath;
@@ -217,9 +237,11 @@ function start() {
     );
     word.hidden = workspaces.length === 0;
     loaded = true;
-    const selected = initialWorkspace(workspaces, lastUsed);
+    // Read again for a task that was put away: where it goes stays, while that folder is there.
+    const selected = workspaces.some((w) => w.name === workspace && w.exists) ? workspace : initialWorkspace(workspaces, lastUsed);
     choose(selected);
     if (selected === null) say(noWorkspaceText(workspaces), "needs");
+    else if (said?.kind === "needs" || said?.text.startsWith(UNREAD)) say("");
     fit();
   }
 
@@ -247,7 +269,8 @@ function start() {
     try {
       draw(await api("/api/workspaces"));
     } catch (e) {
-      say(`Couldn't read the workspaces: ${e.message}`, "error");
+      // Read before, they are still good, and what the line says is worth more.
+      if (!loaded && said === null) say(`${UNREAD}: ${e.message}`, "error");
     }
   }
 
@@ -313,6 +336,7 @@ function start() {
   async function submit() {
     if (busy || leaving || box.isEmpty()) return;
     busy = true;
+    keep();
     if (said?.kind === "error") say("");
     const slow = setTimeout(() => say("Starting…"), STARTING_AFTER_MS);
     try {
@@ -336,6 +360,7 @@ function start() {
     } finally {
       clearTimeout(slow);
       busy = false;
+      keep();
       fit();
     }
   }
@@ -363,13 +388,13 @@ function start() {
   });
   // The window is larger than the sheet, for its shadow: a click beside the sheet is a click beside the pop-up.
   document.addEventListener("pointerdown", (e) => {
-    if (document.body.dataset.in === "float" && !form.contains(e.target)) window.close();
+    if (document.body.dataset.in === "float" && !form.contains(e.target)) away();
   });
   document.addEventListener("keydown", (e) => {
     if (leaving) return e.preventDefault();
     if (e.key === "Escape") {
       e.preventDefault();
-      if (list.hidden) window.close();
+      if (list.hidden) away();
       else closeList();
       return;
     }
@@ -397,6 +422,17 @@ function start() {
     e.preventDefault();
     const w = listed[position];
     if (w?.exists && !busy) choose(w.name);
+  });
+
+  // Shown again with the task it was put away with: the caret is back in it, and what may have changed is asked again.
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState !== "visible" || leaving || !keeping) return;
+    closeList(false);
+    box.focus();
+    fit();
+    if (busy) return;
+    void load();
+    void askAgents();
   });
 
   // A status line, a font arriving, the list: the window follows.

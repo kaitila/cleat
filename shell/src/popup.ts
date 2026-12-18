@@ -22,6 +22,10 @@ export const POPUP_FIT = "cleat:popup-fit";
 export const POPUP_LEAVE = "cleat:popup-leave";
 /** The page: whether Esc is its own for now (a list is open over the task). */
 export const POPUP_ESCAPE = "cleat:popup-escape";
+/** The page: whether it holds a task not yet started, which must be there the next time it opens. */
+export const POPUP_KEEP = "cleat:popup-keep";
+/** The page: put the pop-up away, as Esc does. */
+export const POPUP_HIDE = "cleat:popup-hide";
 /** The preload's bundle, beside main.cjs. */
 export const POPUP_PRELOAD = "popup-preload.cjs";
 
