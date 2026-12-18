@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { parseArgs } from "../../shell/src/args";
@@ -11,6 +11,7 @@ import { APP_ID, loginItem, parseLogin } from "../../shell/src/login";
 import { chatUrl, dockUrl, externalLink, isSettingsLink, promptUrl, sameOrigin, sessionOf, windowTarget } from "../../shell/src/origin";
 import { hotkeyNotice, migratedPrefs, parseRunnerSettings, releaseBoth, parseShellPrefs, RECONNECT_MAX_MS, reconnectMs, type RunnerSettings, SELF_TEST_PREFS, SHELL_DEFAULTS, settingsMessage, socketUrl, swapHotkey, withShell } from "../../shell/src/prefs";
 import type { SelfTestResult } from "../../shell/src/result";
+import { platformFor } from "../../src/shell/platform";
 import { DEFAULT_SETTINGS, dropLegacy, hasLegacy, loadSettings, parseSettings, PID_FILE, SETTINGS_FILE, withoutLegacy, withWsl } from "../../shell/src/settings";
 import { parseWsl, RUNNER_START_MS, runnerCommand } from "../../shell/src/wsl";
 import { acceptedFit, fittedHeight, LET_GO_MS, letGoY, POPUP_FIT, POPUP_MAX_HEIGHT, POPUP_MIN_HEIGHT, POPUP_PRELOAD, POPUP_ROOM, POPUP_WIDTH, popupBounds } from "../../shell/src/popup";
@@ -1570,5 +1571,28 @@ describe("the repo", () => {
     const files = Bun.spawnSync(["git", "ls-files", "--cached", "--others", "--exclude-standard"], { cwd: REPO }).stdout.toString().split("\n");
     expect(files.length).toBeGreaterThan(10);
     expect(files.filter((f) => /\.(ahk|ps1|cmd|bat|sh)$/i.test(f))).toEqual(["site/install.sh"]);
+  });
+});
+
+describe("the shell's pid file after a crash", () => {
+  const native = process.platform === "win32" ? null : platformFor(process.platform === "darwin" ? "macos" : "linux");
+
+  test.skipIf(!native)("a number that now belongs to another program is not the shell; its own Electron is", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "cleat-pid-"));
+    const exe = join(dir, "node_modules", "electron", "dist", "electron");
+    mkdirSync(dirname(exe), { recursive: true });
+    symlinkSync("/bin/sleep", exe);
+    const other = Bun.spawn(["/bin/sleep", "20"]);
+    const own = Bun.spawn([exe, "20"]);
+    try {
+      expect(native!.pidAlive(other.pid)).toBe(false);
+      expect(native!.pidAlive(own.pid)).toBe(true);
+    } finally {
+      other.kill();
+      own.kill();
+      await Promise.all([other.exited, own.exited]);
+      rmSync(dir, { recursive: true, force: true });
+    }
+    expect(native!.pidAlive(own.pid)).toBe(false);
   });
 });

@@ -4,6 +4,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { commandLine } from "../cli/runner";
 import type { ElectronTarget } from "./electron-fetch";
 import { autostartEntry, autostartFile as shellAutostartFile } from "../../shell/src/login";
 import { type LocalRunner, parseLocalRunner } from "../../shell/src/os";
@@ -86,20 +87,30 @@ function shellName(): string {
   return JSON.parse(readFileSync(join(SHELL_SRC, "package.json"), "utf8")).name as string;
 }
 
+/**
+ * True when a command line is the shell's: the Electron that `shell install` unpacked. A pid file can outlive
+ * its process (a crash, a power cut), and the number can be given to another program.
+ */
+export function isShellCommand(command: string): boolean {
+  return command.includes(join("node_modules", "electron", "dist"));
+}
+
 function nativePidAlive(pid: number): boolean {
   try {
     process.kill(pid, 0);
-    return true;
   } catch (e) {
     // EPERM: it lives, as another user's process.
-    return (e as NodeJS.ErrnoException).code === "EPERM";
+    if ((e as NodeJS.ErrnoException).code !== "EPERM") return false;
   }
+  const command = commandLine(pid);
+  // Neither /proc nor ps answers: a live pid from the shell's own file is taken at its word.
+  return command === null || isShellCommand(command);
 }
 
-/** True while a Windows process has this pid (tasklist.exe). */
+/** True while a Windows process has this pid and is an electron.exe (tasklist.exe). */
 export function windowsPidAlive(pid: number): boolean {
   const p = Bun.spawnSync(["/mnt/c/Windows/System32/tasklist.exe", "/NH", "/FI", `PID eq ${pid}`], { cwd: "/mnt/c", stdin: "ignore", stdout: "pipe", stderr: "ignore" });
-  return p.exitCode === 0 && new RegExp(`\\s${pid}\\s`).test(p.stdout.toString());
+  return p.exitCode === 0 && new RegExp(`^electron\\.exe\\s+${pid}\\s`, "im").test(p.stdout.toString());
 }
 
 /** Electron's names for the architectures it ships. */
