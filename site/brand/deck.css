@@ -1,12 +1,15 @@
-/* The brand deck's slides (D0092), each drawn at 1920 by 1080 and scaled to the window (brand.js sets
-   --k). Lengths here are the drawing's, not the page's; colours are the palette in ../tokens.css.
+/* The brand deck's slides (D0092), each drawn at 1920 by 1080 and scaled to fit the window whole (fit.js
+   sets --k). What the window has over that shape is --ox at each side and --oy above and below: grounds and
+   full-bleed pictures reach out by it, and what hangs from the screen's edge goes with the edge.
+   Lengths here are the drawing's, not the page's; colours are the palette in ../tokens.css.
    Small screens: phone.css. The page around the slides: brand.css. */
 .s{--ink-2:var(--fog);--hair:var(--hair-day);
   --ease-bouncy:cubic-bezier(.34,1.56,.64,1);--ease-soft:cubic-bezier(.22,1,.36,1);--ease-gentle:cubic-bezier(.25,.9,.3,1);
-  position:relative;width:1920px;height:1080px;overflow:hidden;box-sizing:border-box;padding:120px 140px;
+  position:relative;isolation:isolate;width:1920px;height:1080px;box-sizing:border-box;padding:120px 140px;
   background:var(--paper);color:var(--ink);font-family:"Geist Variable","Geist",system-ui,sans-serif;
   font-feature-settings:"ss01";-webkit-font-smoothing:antialiased}
 .s *{box-sizing:border-box}
+.s::before{content:"";position:absolute;z-index:-1;inset:calc(-1px - var(--oy)) calc(-1px - var(--ox));background:inherit}
 .s.dark{background:var(--night);color:var(--ice);--ink-2:var(--fog-d);--hair:var(--hair-night)}
 /* Type: one statement per slide. No eyebrows, no full stop after a title. */
 .s .h{font-size:112px;line-height:1.02;letter-spacing:-.035em;font-weight:560;margin:0;max-width:1400px}
@@ -17,7 +20,7 @@
 .s .mono{font-family:"Geist Mono Variable","Geist Mono",ui-monospace,monospace}
 .s .hr{height:1px;background:var(--hair);border:0;margin:0}
 /* The folio: slide number and section, bottom left, quiet. */
-.s .folio{position:absolute;left:140px;right:140px;bottom:56px;display:flex;gap:24px;font-size:18px;color:var(--ink-2);letter-spacing:.01em}
+.s .folio{position:absolute;left:140px;right:140px;bottom:calc(56px - var(--oy));display:flex;gap:24px;font-size:18px;color:var(--ink-2);letter-spacing:.01em}
 .s .folio .sp{flex:1}
 /* The Ledge mark, still: a dot above a bar. The living one is ../mark.css. */
 .s .ledge{display:inline-block;width:1em;height:1em;vertical-align:-.12em}
@@ -27,15 +30,18 @@
 .s01 .mark{font-size:220px;line-height:1;color:var(--ink);margin:0 0 56px -14px}
 .s01 .name{font-size:200px;line-height:.9;letter-spacing:-.05em;font-weight:580;margin:0}
 .s01 .tag{font-size:36px;letter-spacing:-.015em;color:var(--ink-2);margin:36px 0 0}
-.s01 .art{position:absolute;left:0;top:-70px;width:2230px;height:auto;max-width:none;transform-origin:70% 50%;animation:s01-drift 26s ease-in-out infinite alternate}
-.s01>*:not(picture){position:relative}
-.s01 .folio{position:absolute}
+/* A full-bleed picture: the whole window, whatever its shape. */
+.s01 .art,.s14 .bg,.s16 .bg{position:absolute;left:calc(0px - var(--ox));top:calc(0px - var(--oy));width:calc(100% + 2*var(--ox));height:calc(100% + 2*var(--oy));max-width:none;object-fit:cover}
+.s01 .art{object-position:0 50%;scale:1.16;transform-origin:0 45%;animation:s01-drift 26s ease-in-out infinite alternate}
+/* In a window wider than the slide the words keep to its edge, clear of the rings. */
+.s01>*:not(picture){position:relative;translate:calc(var(--ox)*-.854)}
+.s01 .folio{position:absolute;translate:none;left:calc(140px - var(--ox)*.854);right:calc(140px - var(--ox)*.854)}
 @keyframes s01-drift{from{transform:scale(1)}to{transform:scale(1.035)}}
 
 /* ---------- 02 idea ---------- */
 .s.s02{background:var(--dusk)}
 .s02{display:flex;flex-direction:column;justify-content:flex-end;padding-bottom:200px}
-.s02 .notch{position:absolute;top:0;left:50%;transform:translateX(-50%);display:flex;justify-content:center}
+.s02 .notch{position:absolute;top:calc(0px - var(--oy));left:50%;transform:translateX(-50%);display:flex;justify-content:center}
 .s02 .isle{height:44px;background:#000;border-radius:0 0 22px 22px;display:flex;align-items:center;gap:14px;padding:0 22px;
   width:220px;overflow:hidden;white-space:nowrap;color:var(--fog-d);font-size:17px;animation:s02-isle 7s var(--ease-bouncy) infinite}
 .s02 .dot{width:9px;height:9px;border-radius:50%;background:var(--sea-d);flex:none;opacity:0;animation:s02-fade 7s ease infinite}
@@ -103,7 +109,7 @@
 @keyframes s05-breathe{0%,24%,100%{transform:scale(1)}12%{transform:scale(.74)}}
 
 /* ---------- 06 colour ---------- */
-.s06 .night{position:absolute;left:0;right:0;top:572px;bottom:0;background:var(--win)}
+.s06 .night{position:absolute;left:calc(0px - var(--ox));right:calc(0px - var(--ox));top:572px;bottom:calc(0px - var(--oy));background:var(--win)}
 .s06 .h{position:relative}
 .s06 .sw{position:absolute;left:140px;right:140px;top:0;bottom:0;display:flex;justify-content:space-between}
 .s06 .c{position:relative;width:192px}
@@ -219,7 +225,7 @@
 /* ---------- 09 icons ---------- */
 .s09{display:flex;flex-direction:column;justify-content:flex-end;padding-bottom:180px}
 /* in place: the notch island */
-.s09 .isle{position:absolute;top:0;left:50%;transform:translateX(-50%);height:56px;padding:0 30px;display:flex;align-items:center;gap:24px;background:#000;color:var(--ice);border-radius:0 0 24px 24px}
+.s09 .isle{position:absolute;top:calc(0px - var(--oy));left:50%;transform:translateX(-50%);height:56px;padding:0 30px;display:flex;align-items:center;gap:24px;background:#000;color:var(--ice);border-radius:0 0 24px 24px}
 .s09 .isle .i{width:20px;height:20px}
 .s09 .set{position:absolute;left:130px;right:130px;top:330px;display:flex;justify-content:space-between}
 .s09 .set>div{width:84px}
@@ -258,8 +264,8 @@
 @keyframes s09-i-push{0%,6%{transform:none;animation-timing-function:cubic-bezier(.5,0,.75,0)}13%{transform:translateY(-1.5px);animation-timing-function:ease-out}17%{transform:translateY(-1.5px);animation-timing-function:cubic-bezier(.3,0,.3,1)}29%,100%{transform:none}}
 
 /* ---------- 10 notch ---------- */
-.s10 .stage{position:absolute;top:0;left:50%;width:1097px;margin-left:calc(1097px / -2);height:400px;transform:scale(1.75);transform-origin:50% 0;font-size:13px;line-height:1.5}
-.s10 .bar{position:absolute;top:0;left:0;right:0;height:32px;display:flex;align-items:center;gap:20px;padding:0 18px;white-space:nowrap}
+.s10 .stage{position:absolute;top:calc(0px - var(--oy));left:50%;width:1097px;margin-left:calc(1097px / -2);height:400px;transform:scale(1.75);transform-origin:50% 0;font-size:13px;line-height:1.5}
+.s10 .bar{position:absolute;top:0;left:calc(var(--ox)/-1.75);right:calc(var(--ox)/-1.75);height:32px;display:flex;align-items:center;gap:20px;padding:0 18px;white-space:nowrap}
 .s10 .bar .apple{width:12px;height:14px;border-radius:40% 40% 45% 45%;background:currentColor}
 .s10 .bar .app{font-weight:600}
 .s10 .bar .sp{flex:1}
@@ -321,8 +327,8 @@
 @keyframes s10-r3-r{0.0%{transform:translateY(10px)}48.8182%{transform:translateY(10px);animation-timing-function:linear(0, 0.032, 0.106, 0.209, 0.328, 0.453, 0.576, 0.692, 0.796, 0.89, 0.963, 1.021, 1.063, 1.092, 1.11, 1.117, 1.117, 1.11, 1.099, 1.086, 1.071, 1.057, 1.043, 1.03, 1.018, 1.009, 1.001, 0.995, 0.991, 0.988, 0.987, 0.986, 0.987, 0.988, 0.989, 0.991, 0.993, 0.994, 0.996, 0.997, 0.998, 0.999, 1, 1.001, 1)}55.0%{transform:none}81.8182%{transform:none;animation-timing-function:step-end}81.9091%{transform:translateY(10px)}100.0%{transform:translateY(10px)}}
 
 /* ---------- 11 pop-up ---------- */
-.s11 .stage{position:absolute;top:0;left:50%;width:1200px;margin-left:calc(1200px / -2);height:400px;transform:scale(1.6);transform-origin:50% 0;font-size:13px;line-height:1.5}
-.s11 .bar{position:absolute;top:0;left:0;right:0;height:32px;display:flex;align-items:center;gap:20px;padding:0 18px;white-space:nowrap}
+.s11 .stage{position:absolute;top:calc(0px - var(--oy));left:50%;width:1200px;margin-left:calc(1200px / -2);height:400px;transform:scale(1.6);transform-origin:50% 0;font-size:13px;line-height:1.5}
+.s11 .bar{position:absolute;top:0;left:calc(var(--ox)/-1.6);right:calc(var(--ox)/-1.6);height:32px;display:flex;align-items:center;gap:20px;padding:0 18px;white-space:nowrap}
 .s11 .bar .apple{width:12px;height:14px;border-radius:40% 40% 45% 45%;background:currentColor}
 .s11 .bar .app{font-weight:600}
 .s11 .bar .sp{flex:1}
@@ -411,7 +417,7 @@
 .s12 .okb{display:inline-flex;align-items:center;height:26px;padding:0 12px;border-radius:7px;background:var(--fg);color:var(--on);font-weight:500}
 
 .s.s12{background:var(--paper-2)}
-.s12 .half{position:absolute;left:960px;right:0;top:0;bottom:0;background:var(--night)}
+.s12 .half{position:absolute;left:960px;right:calc(0px - var(--ox));top:calc(0px - var(--oy));bottom:calc(0px - var(--oy));background:var(--night)}
 .s12 .h2{position:absolute;left:60px;top:118px}
 .s12 .lead{position:absolute;left:1020px;top:122px;margin:0;width:560px;text-wrap:balance;color:var(--fog-d)}
 .s12 .folio{left:60px;right:60px}
@@ -545,7 +551,7 @@
 
 /* ---------- 14 glass ---------- */
 .s14{padding:0}
-.s14 .bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;animation:s14-drift 24s ease-in-out infinite alternate}
+.s14 .bg{animation:s14-drift 24s ease-in-out infinite alternate}
 .s14 .txt{position:absolute;left:140px;top:120px}
 @keyframes s14-drift{from{transform:scale(1.0)}to{transform:scale(1.045) translate(-.6%,.4%)}}
 
@@ -560,10 +566,13 @@
 
 /* ---------- 16 water ---------- */
 .s16{padding:0}
-.s16 .bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;animation:s16-drift 28s ease-in-out infinite alternate}
-.s16 .end{position:absolute;left:140px;bottom:110px;display:flex;align-items:center;gap:22px;font-size:56px;font-weight:560;letter-spacing:-.03em;color:var(--ice)}
+.s16 .bg{object-position:50% 0;animation:s16-drift 28s ease-in-out infinite alternate}
+.s16 .end{position:absolute;left:140px;bottom:calc(110px - var(--oy));display:flex;align-items:center;gap:22px;font-size:56px;font-weight:560;letter-spacing:-.03em;color:var(--ice)}
 .s16 .mk{font-size:60px;line-height:1;display:flex}
-.s16 .line{position:absolute;right:140px;bottom:118px;margin:0;font-size:24px;color:var(--fog-d)}
+.s16 .folio{font-size:22px}
+.s16 .folio a{color:inherit;text-decoration:none}
+.s16 .folio a:hover{color:var(--ice)}
+.s16 .line{position:absolute;right:140px;bottom:calc(118px - var(--oy));margin:0;font-size:24px;color:var(--fog-d)}
 @keyframes s16-drift{from{transform:scale(1.0)}to{transform:scale(1.05) translate(0,-.8%)}}
 
 /* Reduced motion: every slide at rest. Three of them tell a small story whose resting state says

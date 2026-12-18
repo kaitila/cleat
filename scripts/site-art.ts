@@ -11,7 +11,7 @@ import { $ } from "bun";
 const IMG = join(import.meta.dir, "..", "site", "img");
 const WIDTH = 2400;
 /** A picture's name on the site, and the render it is made from. */
-export const ART: Record<string, string> = { rings: "links_wide", glass: "vessel", ash: "ash", porcelain: "knot", stone: "stones", water: "water" };
+export const ART: Record<string, string> = { rings: "links_wide", glass: "vessel", ash: "ash", porcelain: "knot_wide", stone: "stones", water: "water" };
 /** The rings for a screen held upright: the first two, and the plaster carried on above them and, for the links, below.
     In 16 bits with a grain of one 8-bit step, so the carried plaster has no edges where it changes tone. */
 const TALL =

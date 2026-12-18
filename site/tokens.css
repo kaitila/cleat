@@ -62,6 +62,6 @@
   --margin: clamp(24px, 7.3vw, 200px);
   --foot: clamp(20px, 2.9vw, 76px);
   /* How much of an upright screen the rings take, above the links. */
-  --rings: 80vw;
+  --rings: 94vw;
   --column: calc(var(--text-body) * 31);
 }

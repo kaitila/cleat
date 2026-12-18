@@ -39,7 +39,7 @@ const pages = ["index.html", "brand/index.html", ...LEGAL, "error/index.html"];
 describe("the build", () => {
   test("writes the page, its stylesheets and script, the app's base.css, fonts and mark, and the pictures", () => {
     for (const file of ["index.html", "site.css", "site.js", "tokens.css", "mark.css", "base.css", "fonts.css", "mark.svg", "fonts/geist-latin.woff2", "fonts/geist-mono-latin.woff2", "fonts/geist-LICENSE.txt"]) expect(files).toContain(file);
-    for (const file of ["index.html", "brand.css", "brand.js", "deck.css", "phone.css"]) expect(files).toContain(`brand/${file}`);
+    for (const file of ["index.html", "brand.css", "brand.js", "fit.js", "glide.js", "deck.css", "phone.css"]) expect(files).toContain(`brand/${file}`);
     expect(files.filter((f) => /\.(png|jpe?g|webp|gif|avif)$/.test(f))).toEqual(["ash", "glass", "porcelain", "rings-tall", "rings", "stone", "water"].map((n) => `img/${n}.jpg`));
   });
 
@@ -128,7 +128,9 @@ describe("it loads nothing from outside its own folder", () => {
   });
 
   test("no import, fetch or module from elsewhere in the script", () => {
-    expect(/\bimport\s*\(|\bimport\s.+from\s|\bfetch\s*\(/.test(js)).toBe(false);
+    for (const script of [js, read("lean.js"), read("brand/brand.js"), read("brand/glide.js"), read("brand/fit.js")]) {
+      expect(/\bimport\s*\(|\bimport\s.+from\s+["'](?!\.\/[a-z]+\.js["'])|\bfetch\s*\(/.test(script)).toBe(false);
+    }
   });
 });
 
@@ -220,7 +222,7 @@ describe("every colour, font and spring is a token", () => {
 });
 
 describe("the brand page (D0092)", () => {
-  const ids = [...brand.matchAll(/<section id="([a-z-]+)" class="s s(\d\d)/g)].map((m) => ({ id: m[1]!, n: Number(m[2]) }));
+  const ids = [...brand.matchAll(/<section id="([a-z-]+)" class="page"><div class="s s(\d\d)/g)].map((m) => ({ id: m[1]!, n: Number(m[2]) }));
 
   test("has the sixteen slides in order, and the rail names each", () => {
     expect(ids.map((s) => s.n)).toEqual(Array.from({ length: 16 }, (_, i) => i + 1));
@@ -230,7 +232,7 @@ describe("the brand page (D0092)", () => {
   test("leads back to the landing page from its top and its end, and the landing page leads to it", () => {
     expect(html).toContain('<a href="brand/">Brand</a>');
     expect(brand).toMatch(/<a class="home" href="\.\.\/" aria-label="Back to Cleat"/);
-    expect(brand).toMatch(/<footer class="closing">\s*<a href="\.\.\/">Back to Cleat<\/a>/);
+    expect(brand).toMatch(/<footer class="folio"><a href="\.\.\/">Back to Cleat<\/a>/);
   });
 
   test("the small-screen query is the same in the page, its sheets and its script", () => {
@@ -238,11 +240,11 @@ describe("the brand page (D0092)", () => {
     expect(brand).toContain(`<link rel="stylesheet" href="phone.css" media="${query}">`);
     expect(brand).toContain(`<source media="${query}"`);
     expect(read("brand/brand.css")).toContain(`@media ${query} {`);
-    expect(read("brand/brand.js")).toContain(`matchMedia("${query}")`);
+    for (const file of ["brand.js", "fit.js"]) expect(read(`brand/${file}`)).toContain(`matchMedia("${query}")`);
   });
 
   test("a slide off screen holds still, and reduced motion gives every slide a resting state", () => {
-    expect(read("brand/brand.css")).toContain(".roll > .s.off :is(*, *::before, *::after) { animation-play-state: paused !important; }");
+    expect(read("brand/brand.css")).toContain(".page.off :is(*, *::before, *::after) { animation-play-state: paused !important; }");
     const rest = deck.slice(deck.lastIndexOf("@media (prefers-reduced-motion:reduce)"));
     expect(rest).toContain(".s:not(.s10,.s11,.s13) *{animation:none!important}");
     expect(rest).toContain(".s:is(.s10,.s11,.s13) :is(*,::after){animation-play-state:paused!important}");

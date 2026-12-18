@@ -1,12 +1,14 @@
-/* The brand page around its slides (D0092): the scale, the rail at the top right and the closing line.
-   The slides are deck.css; every colour is ../tokens.css's. --k is the slides' scale (brand.js). */
+/* The brand page around its slides (D0092): the scale, and the rail at the top right.
+   The slides are deck.css; every colour is ../tokens.css's. --k is the slides' scale (fit.js). */
 html { background: var(--night); }
 body { margin: 0; font-family: "Geist Variable", system-ui, sans-serif; -webkit-font-smoothing: antialiased; -webkit-text-size-adjust: 100%; }
 .defs { position: absolute; }
-.roll { display: block; width: 100%; overflow-x: clip; }
-.roll > .s { zoom: var(--k, 1); }
+.roll { display: block; }
+/* A slide is exactly the window: its drawing fits whole in the middle, and its ground fills the rest. */
+.page { display: grid; place-content: center; height: 100svh; overflow: hidden; }
+.page > .s { zoom: var(--k, 1); }
 /* A slide off screen holds still. */
-.roll > .s.off :is(*, *::before, *::after) { animation-play-state: paused !important; }
+.page.off :is(*, *::before, *::after) { animation-play-state: paused !important; }
 :focus-visible { outline: 2px solid currentColor; outline-offset: 4px; border-radius: 2px; }
 
 /* The rail: the mark goes home, and a line hangs from it with a lead that sinks as you go down.
@@ -42,15 +44,17 @@ body { margin: 0; font-family: "Geist Variable", system-ui, sans-serif; -webkit-
 .rail .line span { position: absolute; right: calc(100% + var(--k) * 6px); font-size: calc(var(--k) * 17px); white-space: nowrap; opacity: 0; transition: opacity 0.15s; pointer-events: none; }
 .rail .line a:is(:hover, :focus-visible) span { opacity: 1; }
 
-.closing { display: flex; gap: 28px; padding: 28px calc(var(--k) * 140px) 36px; font-size: 14px; background: var(--night); }
-.closing a { color: var(--fog-d); text-decoration: none; }
-.closing a:hover { color: var(--ice); }
 
 /* A phone: the home mark alone, on the cover, and it scrolls away with it. */
 @media (max-width: 600px), (max-width: 900px) and (orientation: portrait) {
   .rail { position: absolute; top: 28px; right: 24px; width: 24px; }
   .rail .line { display: none; }
-  .closing { padding-inline: 28px; }
+  .page { display: block; height: auto; }
+}
+/* A large touch screen scrolls itself and stops on whole slides. */
+@media ((hover: none) or (pointer: coarse)) and (min-width: 601px) and (orientation: landscape), (pointer: coarse) and (min-width: 901px) {
+  html { scroll-snap-type: y mandatory; }
+  .page { scroll-snap-align: start; }
 }
 @media (prefers-reduced-motion: no-preference) {
   /* From the landing page to the deck's cover is the same picture: the words change and it stays. */
