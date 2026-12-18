@@ -204,7 +204,7 @@ export function composer(box, { changed = () => {}, upload }) {
       .catch((e) => {
         info.failed = true;
         chip.dataset.state = "failed";
-        chip.title = `This picture didn't upload: ${e?.message ?? e}. Remove it, or paste it again.`;
+        chip.title = `Couldn't upload this picture: ${e?.message ?? e}. Remove it, or paste it again.`;
       })
       // Its label says how it went.
       .finally(() => tidy());
@@ -222,6 +222,7 @@ export function composer(box, { changed = () => {}, upload }) {
       if (label.textContent !== name) label.textContent = name;
       const state = chip.dataset.state === "uploading" ? ", uploading" : chip.dataset.state === "failed" ? ", didn't upload" : "";
       chip.setAttribute("aria-label", `${name}${state}`);
+      if (chip.dataset.state !== "failed") chip.title = name;
     }
     if (!box.querySelector(".chip") && box.textContent.replace(/​/g, "") === "" && box.childNodes.length > 0) box.replaceChildren();
     box.classList.toggle("empty", box.childNodes.length === 0);
@@ -310,7 +311,7 @@ export function composer(box, { changed = () => {}, upload }) {
       const now = parts();
       const pictures = now.filter((p) => p.kind === "image");
       await Promise.all(pictures.map((p) => p.info.pending));
-      if (pictures.some((p) => p.info.failed)) throw new Error("a picture didn't upload: remove it, or paste it again");
+      if (pictures.some((p) => p.info.failed)) throw new Error("a picture didn't upload. Remove it, or paste it again");
       return serializeParts(parts());
     },
     clear() {

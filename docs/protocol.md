@@ -6,7 +6,7 @@ The runner is one bun process on `127.0.0.1:4777` (`port` in the config file). I
 | Path | Page |
 |---|---|
 | `/` | Chat view: sessions in a sidebar, the selected one streaming. `/?session=<id>` opens one. `/?embed=dock` is the same page inside the dock's chat (see "Dock"). |
-| `/prompt` | Pop-up prompt: workspace picker and task box, where pasted text and pictures go in at the caret ([D0056](decisions/D0056-pop-up-paste-at-the-caret.md)). |
+| `/prompt` | Pop-up prompt: the task, and under it the workspace and the agent, where pasted text and pictures go in at the caret ([D0056](decisions/D0056-pop-up-paste-at-the-caret.md)). |
 | `/dock` | The dock: a pill, a peek and an open view of the sessions, with a tab per plugin that is on. See "Dock" and "Plugins". |
 | `/settings` | The dock's page, which opens into Settings in its island there: the address of Settings in a browser ([D0088](decisions/D0088-settings-in-the-island.md)). Every setting of `GET /api/settings`, saved with `PUT /api/settings`. See "Settings" and "Dock". |
 | `/welcome` | The dock's page, opened into the first run whatever is due: for a browser, where there is no shell. See "First run". |

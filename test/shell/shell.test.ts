@@ -13,7 +13,7 @@ import { hotkeyNotice, migratedPrefs, parseRunnerSettings, releaseBoth, parseShe
 import type { SelfTestResult } from "../../shell/src/result";
 import { DEFAULT_SETTINGS, dropLegacy, hasLegacy, loadSettings, parseSettings, PID_FILE, SETTINGS_FILE, withoutLegacy, withWsl } from "../../shell/src/settings";
 import { parseWsl, RUNNER_START_MS, runnerCommand } from "../../shell/src/wsl";
-import { acceptedFit, fittedHeight, POPUP_FIT, POPUP_MAX_HEIGHT, POPUP_MIN_HEIGHT, POPUP_PRELOAD, POPUP_WIDTH } from "../../shell/src/popup";
+import { acceptedFit, fittedHeight, LET_GO_MS, letGoY, POPUP_FIT, POPUP_MAX_HEIGHT, POPUP_MIN_HEIGHT, POPUP_PRELOAD, POPUP_ROOM, POPUP_WIDTH, popupBounds } from "../../shell/src/popup";
 import { acceptedPick, PICK_FOLDER, runnerPath } from "../../shell/src/folder";
 import { shellRunning } from "../../src/cli/up";
 import { buildShell, BUNDLE, isCurrent, isInstalled, pidFile, runnerLocation, wantedElectron, writeRunnerLocation } from "../../src/shell/install";
@@ -90,7 +90,7 @@ describe("bundle", () => {
     expect(src.match(/ipcRenderer\.\w+\([^)]*\)/g)).toEqual(["ipcRenderer.invoke(SNIP_CAPTURE)", "ipcRenderer.invoke(SNIP_CROP, rect)", "ipcRenderer.send(SNIP_CLOSE)"]);
   });
 
-  test("the pop-up's preload is its own small file, and exposes fit and nothing else (D0056)", async () => {
+  test("the pop-up's preload is its own small file, and exposes its three functions and nothing else (D0056, D0093)", async () => {
     const out = join(dir, "bundle-popup-preload");
     await buildShell(out);
     const code = readFileSync(join(out, POPUP_PRELOAD), "utf8");
@@ -103,9 +103,9 @@ describe("bundle", () => {
     expect(src.match(/exposeInMainWorld\(/g)).toHaveLength(1);
     expect(src).toContain('contextBridge.exposeInMainWorld("cleatPopup", {');
     const bridge = src.slice(src.indexOf("exposeInMainWorld"));
-    expect([...bridge.matchAll(/^  (\w+):/gm)].map((m) => m[1])).toEqual(["fit"]);
-    // One way out, a number only; nothing comes back in.
-    expect(src.match(/ipcRenderer\.\w+\([^)]*\)/g)).toEqual(["ipcRenderer.send(POPUP_FIT, height)"]);
+    expect([...bridge.matchAll(/^  (\w+):/gm)].map((m) => m[1])).toEqual(["fit", "leave", "ownEscape"]);
+    // Only ways out, a number and two yes or no; nothing comes back in.
+    expect(src.match(/ipcRenderer\.\w+\([^)]*\)/g)).toEqual(["ipcRenderer.send(POPUP_FIT, height)", "ipcRenderer.send(POPUP_LEAVE, moves === true)", "ipcRenderer.send(POPUP_ESCAPE, on === true)"]);
   });
 
   test("the first run is in the island: no window of its own, offered once the dock's page is up, and only the dock's own page may pick a folder (D0085)", () => {
@@ -199,7 +199,12 @@ describe("bundle", () => {
   });
 
   test("the pop-up opens small and grows with its task, within its range, and only its own page may ask (D0056)", () => {
-    expect(POPUP_WIDTH).toBe(520);
+    // Slide 11's sheet, and the page's own numbers: the window must fit what base.css draws.
+    expect(POPUP_WIDTH).toBe(640);
+    const css = readFileSync(join(REPO, "src", "web", "base.css"), "utf8");
+    const token = (name: string) => Number(new RegExp(`--${name}: (\\d+)(?:px|ms);`).exec(css)?.[1]);
+    expect({ width: token("popup"), max: token("popup-max"), letGo: token("dur-let-go") }).toEqual({ width: POPUP_WIDTH, max: POPUP_MAX_HEIGHT, letGo: LET_GO_MS });
+    expect({ top: token("float-top"), side: token("float-side"), bottom: token("float-bottom") }).toEqual(POPUP_ROOM);
     expect(POPUP_MIN_HEIGHT).toBeLessThan(POPUP_MAX_HEIGHT);
     expect(fittedHeight(10)).toBe(POPUP_MIN_HEIGHT);
     expect(fittedHeight(300.2)).toBe(301);
@@ -215,6 +220,31 @@ describe("bundle", () => {
     const main = readFileSync(join(REPO, "shell", "src", "main.ts"), "utf8");
     // The hotkey opens the pop-up and captures nothing for it.
     expect(main).toMatch(/function newTask\(\): void \{\n  void openPopup\(\);\n\}/);
+  });
+
+  test("the pop-up's window: the sheet, and the room for its shadow where a window can be see-through (D0093)", () => {
+    expect(popupBounds({ x: 400, y: 200 }, 88, true)).toEqual({ x: 348, y: 168, width: 744, height: 192 });
+    expect(popupBounds({ x: 400, y: 200 }, 88, false)).toEqual({ x: 400, y: 200, width: 640, height: 88 });
+  });
+
+  test("letting go: the window goes from its place to the top of the screen, slowly and then fast, and no further (D0093)", () => {
+    expect(letGoY(190, -32, 0)).toBe(190);
+    expect(letGoY(190, -32, LET_GO_MS)).toBe(-32);
+    expect(letGoY(190, -32, LET_GO_MS * 4)).toBe(-32);
+    expect(letGoY(190, -32, -5)).toBe(190);
+    const path = Array.from({ length: 17 }, (_, i) => letGoY(190, -32, i * 20));
+    expect(path.every((y, i) => i === 0 || y <= path[i - 1]!)).toBe(true);
+    expect(190 - letGoY(190, -32, LET_GO_MS / 2)).toBeLessThan((190 + 32) / 3);
+    const main = readFileSync(join(REPO, "shell", "src", "main.ts"), "utf8");
+    const leave = main.slice(main.indexOf("function onPopupLeave("), main.indexOf("function onPopupEscape("));
+    // A window letting go is no longer the pop-up: the hotkey opens a new one at once, and clicks go through it.
+    expect(leave.indexOf("popup = null;")).toBeGreaterThan(leave.indexOf("fromPopup(event)"));
+    expect(leave).toContain("win.setIgnoreMouseEvents(true);");
+    expect(leave).toContain("GONE_MS");
+    expect(main).toContain('win.on("blur", () => popup === win && win.hide())');
+    // Esc hides the pop-up even when its page is stuck, but for a list the page has open; each load starts without one.
+    expect(main).toContain('input.key === "Escape" && popup === win && !popupOwnsEscape');
+    expect(main).toMatch(/popupOwnsEscape = false;\n\s+await win\.loadURL\(promptUrl\(/);
   });
 
   test("an install without the preload counts as not installed, so `up` installs again", () => {
@@ -610,6 +640,7 @@ describe("origin", () => {
 
   test("the pages' addresses", () => {
     expect(promptUrl(RUNNER)).toBe("http://127.0.0.1:4777/prompt");
+    expect(promptUrl(RUNNER, true)).toBe("http://127.0.0.1:4777/prompt?float");
     expect(chatUrl(RUNNER)).toBe("http://127.0.0.1:4777/");
     expect(chatUrl(RUNNER, "a b&c")).toBe("http://127.0.0.1:4777/?session=a+b%26c");
     expect(sessionOf(chatUrl(RUNNER, "a b&c"))).toBe("a b&c");
@@ -885,7 +916,7 @@ describe("the dock", () => {
   test("main.ts: one listener on the dock's channel, and it takes a state only through the validation", () => {
     const main = readFileSync(join(REPO, "shell", "src", "main.ts"), "utf8");
     // The dock's one channel, the pop-up's, the snip's three (see "the snip" for those) and the first run's folder picker (D0085).
-    expect(main.match(/ipcMain\.\w+\([^)]*\)/g)).toEqual(["ipcMain.on(POPUP_FIT, onPopupFit)", "ipcMain.handle(SNIP_CAPTURE, onSnipCapture)", "ipcMain.handle(SNIP_CROP, onSnipCrop)", "ipcMain.on(SNIP_CLOSE, onSnipClose)", "ipcMain.handle(PICK_FOLDER, onPickFolder)", "ipcMain.on(DOCK_CHANNEL, onDockState)"]);
+    expect(main.match(/ipcMain\.\w+\([^)]*\)/g)).toEqual(["ipcMain.on(POPUP_FIT, onPopupFit)", "ipcMain.on(POPUP_LEAVE, onPopupLeave)", "ipcMain.on(POPUP_ESCAPE, onPopupEscape)", "ipcMain.handle(SNIP_CAPTURE, onSnipCapture)", "ipcMain.handle(SNIP_CROP, onSnipCrop)", "ipcMain.on(SNIP_CLOSE, onSnipClose)", "ipcMain.handle(PICK_FOLDER, onPickFolder)", "ipcMain.on(DOCK_CHANNEL, onDockState)"]);
     expect(main).toContain("ipcMain.on(DOCK_CHANNEL, onDockState);");
     const handler = main.slice(main.indexOf("function onDockState("), main.indexOf("/** Listens for the page's setState"));
     expect(handler).toContain("event.sender === dock.webContents");
@@ -1069,7 +1100,7 @@ describe("self-test runner", () => {
   const display = { x: 0, y: 0, width: 2560, height: 1440 };
   const good: SelfTestResult = {
     hotkeyRegistered: true, trayCreated: true, textCaptured: true, textPosted: true, imageCaptured: true, imagePosted: true, imagePath,
-    notificationsSupported: true, popupCreated: true, popupWidth: 520, popupHeight: 172, popupUrl: "http://127.0.0.1:5000/prompt",
+    notificationsSupported: true, popupCreated: true, popupWidth: 744, popupHeight: 192, popupUrl: "http://127.0.0.1:5000/prompt?float",
     popupVisible: true, popupCentred: true, foreignNavigationRefused: true, foreignWindowRefused: true, pageClosedPopup: true,
     noWindowWithoutRunner: true, clipboardRestored: true, loginItemRead: true, openAtLogin: false,
     // On 2560x1440 the chat is 1180x860 (chatSize), and the window is as large as that.
@@ -1096,7 +1127,7 @@ describe("self-test runner", () => {
     settingsInDock: ["", ""], settingsDockForSettings: true, settingsNoWindow: true, settingsDockFocusable: true, settingsDockClosedAfter: true,
     externalLinks: expectedExternal("http://127.0.0.1:5000"), errors: [],
     os: "windows", dockTransparent: true, primaryWorkArea: { ...display, height: 1400 }, screenAccess: "granted",
-    windowsRelease: "10.0.22631", popupMaterial: "acrylic", dockMaterial: "none", snipMaterial: "none",
+    windowsRelease: "10.0.22631", popupMaterial: "none", dockMaterial: "none", snipMaterial: "none",
   };
   const posts = [{ text: "cleat self-test 1" }, { imagePath }];
   const base = stubSettings(5000);
@@ -1221,16 +1252,16 @@ describe("self-test runner", () => {
       expect(at({ ...mac, dockMaterial: "vibrancy" }, { layout: "macos" })).toEqual([expect.stringContaining("the dock's material")]);
       expect(at({ ...mac, windowsRelease: "10.0.22631" }, { layout: "macos" }).length).toBeGreaterThan(0);
       expect(materials(mac)).toBe("materials: pop-up none, dock none, snip none");
-      expect(materials(good)).toBe("materials (Windows 10.0.22631): pop-up acrylic, dock none, snip none");
+      expect(materials(good)).toBe("materials (Windows 10.0.22631): pop-up none, dock none, snip none");
     });
 
     test("an opaque dock is judged as the island of each state", () => {
       const island = (s: DockState) => opaqueDockBounds(linuxPlace, islandRect(s, null, chatSize(macDisplay)));
-      const opaque = { ...linux, dockTransparent: false, dockIdleBounds: island("idle"), dockPeekBounds: island("peek"), dockOpenBounds: island("open"), dockChatBounds: island("chat"), dockBackBounds: island("idle") };
+      const opaque = { ...linux, dockTransparent: false, popupWidth: 640, popupHeight: 88, popupUrl: "http://127.0.0.1:5000/prompt", dockIdleBounds: island("idle"), dockPeekBounds: island("peek"), dockOpenBounds: island("open"), dockChatBounds: island("chat"), dockBackBounds: island("idle") };
       // Grown into the chat, an opaque dock is the whole window's place.
       expect(island("chat")).toEqual(linuxPlace);
       expect(at(opaque, { layout: "linux" })).toEqual([]);
-      expect(at({ ...opaque, dockTransparent: true }, { layout: "linux" })).toHaveLength(4);
+      expect(at({ ...opaque, dockTransparent: true }, { layout: "linux" })).toHaveLength(6);
     });
   });
 

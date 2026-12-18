@@ -1,6 +1,6 @@
-// Drives the pop-up prompt in headless Chromium, 520 wide as the shell shows it (the shell grows it with fit(); here it is
-// held at 380 tall, and a stand-in bridge records the fits), against a
-// runner with the fake agent. Run it on this machine: `bun test/web/prompt-ui.ts`.
+// Drives the pop-up prompt in headless Chromium, in a window as the shell makes it (the sheet and the room for its shadow,
+// shell/src/popup.ts): a stand-in bridge takes the page's fits, as the shell does, and records them and what else it asks,
+// against a runner with the fake agent. Run it on this machine: `bun test/web/prompt-ui.ts`.
 // It uses the playwright installed globally for bun, and prints "skipped" and exits 0 without one.
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
@@ -8,7 +8,8 @@ import { join } from "node:path";
 import type { EventsResponse, SessionsResponse, WorkspacesResponse } from "../../src/shared/protocol";
 import { loadConfig } from "../../src/runner/config";
 import { startServer } from "../../src/runner/server";
-import { atRest, frameStrip, pauseAll, type FramePage } from "./motion-frames";
+import { LET_GO_MS, letGoY, POPUP_MAX_HEIGHT, POPUP_MIN_HEIGHT, POPUP_ROOM, POPUP_WIDTH, popupBounds } from "../../shell/src/popup";
+import { atRest, type FramePage } from "./motion-frames";
 
 // The little of playwright's API this script uses (the package isn't a dependency, so no types).
 interface Page {
@@ -19,11 +20,13 @@ interface Page {
   waitForFunction(fn: () => unknown, arg?: unknown, options?: { timeout?: number }): Promise<unknown>;
   waitForEvent(event: "close", options?: { timeout?: number }): Promise<unknown>;
   screenshot(options: { path?: string; clip?: { x: number; y: number; width: number; height: number }; fullPage?: boolean }): Promise<Uint8Array>;
+  setViewportSize(size: { width: number; height: number }): Promise<void>;
+  exposeFunction(name: string, fn: (...args: never[]) => unknown): Promise<void>;
   setContent(html: string): Promise<unknown>;
   isClosed(): boolean;
   close(): Promise<void>;
   addInitScript(fn: () => void): Promise<void>;
-  route(url: string, handler: (route: { abort(): Promise<void> }) => unknown): Promise<void>;
+  route(url: string, handler: (route: { abort(): Promise<void>; continue(): Promise<void>; fulfill(answer: { status?: number; contentType?: string; body: string }): Promise<void> }) => unknown): Promise<void>;
   unroute(url: string): Promise<void>;
   keyboard: { type(text: string): Promise<void>; press(key: string): Promise<void> };
 }
@@ -82,7 +85,9 @@ const runner = startServer(loadConfig(env));
 const shots = join(dir, "screenshots");
 mkdirSync(shots);
 
-const SIZE = { width: 520, height: 380 };
+/** The window the shell opens, the room for the shadow included. */
+const WINDOW = popupBounds({ x: 0, y: 0 }, POPUP_MIN_HEIGHT, true);
+const SIZE = { width: WINDOW.width, height: WINDOW.height };
 const state = () => ({
   focus: document.activeElement?.id ?? "",
   workspaces: [...document.querySelectorAll<HTMLInputElement>("#workspaces input")].map((r) => ({
@@ -94,6 +99,8 @@ const state = () => ({
   placeholder: document.querySelector<HTMLElement>("#task")!.dataset.placeholder ?? "",
   agent: document.querySelector<HTMLElement>("#agent")!.hidden ? null : (document.querySelector<HTMLElement>("#agent")!.dataset.agent ?? null),
   agentText: document.querySelector<HTMLElement>("#agent")!.textContent ?? "",
+  word: document.querySelector<HTMLElement>("#workspace")!.hidden ? "" : (document.querySelector("#workspace")!.textContent ?? ""),
+  listOpen: !document.querySelector<HTMLElement>("#workspaces")!.hidden,
   status: document.querySelector("#status")!.textContent ?? "",
   link: document.querySelector<HTMLAnchorElement>("#status a")?.getAttribute("href") ?? null,
   noClipboard: document.querySelector("#clipboard") === null,
@@ -113,35 +120,43 @@ async function newPage(colorScheme: "light" | "dark", from = browser, reducedMot
   const context = await from.newContext({ viewport: SIZE, colorScheme, reducedMotion, ...(from === dense ? { deviceScaleFactor: 2 } : {}) });
   context.on("request", (r) => requested.push(r.url()));
   const page = await context.newPage();
-  // The shell's preload, stood in for: the fits the page asks for are kept (D0056).
+  // The shell's preload and its main process, stood in for: the window takes each height the page
+  // asks for (D0056), and what else it asks is kept.
+  await page.exposeFunction("__resize", ((h: number) => page.setViewportSize({ width: SIZE.width, height: popupBounds({ x: 0, y: 0 }, Math.min(POPUP_MAX_HEIGHT, Math.max(POPUP_MIN_HEIGHT, Math.ceil(h))), true).height }).catch(() => {})) as never);
   await page.addInitScript(() => {
-    (window as unknown as { __fits: number[] }).__fits = [];
-    (window as unknown as { cleatPopup: { fit(h: number): void } }).cleatPopup = { fit: (h: number) => (window as unknown as { __fits: number[] }).__fits.push(h) };
+    const w = window as unknown as { __fits: number[]; __asked: string[]; __resize(h: number): void; cleatPopup: unknown };
+    w.__fits = [];
+    w.__asked = [];
+    w.cleatPopup = {
+      fit: (h: number) => {
+        w.__fits.push(h);
+        w.__resize(h);
+      },
+      leave: (moves: boolean) => w.__asked.push(`leave ${moves}`),
+      ownEscape: (on: boolean) => w.__asked.push(`escape ${on}`),
+    };
   });
   return page;
 }
 async function open(colorScheme: "light" | "dark", from = browser, reducedMotion: "reduce" | "no-preference" = "no-preference"): Promise<Page> {
   const page = await newPage(colorScheme, from, reducedMotion);
-  await page.goto(`${runner.url}/prompt`);
+  await page.goto(`${runner.url}/prompt?float`);
   await page.waitForFunction(ready);
+  await Bun.sleep(80);
   return page;
 }
-/** How the page moves: the window's own animation, the workspace mark and where it is against the chosen chip. */
+/** How the page moves. */
 const motion = () => {
   const prompt = getComputedStyle(document.querySelector(".prompt")!);
-  const mark = document.querySelector<HTMLElement>(".workspace-mark")!;
-  const chip = document.querySelector("#workspaces input:checked + span")!.getBoundingClientRect();
-  const at = mark.getBoundingClientRect();
-  return {
-    page: prompt.animationName,
-    pageEasing: prompt.animationTimingFunction,
-    markTransition: getComputedStyle(mark).transitionProperty + " " + getComputedStyle(mark).transitionTimingFunction,
-    markOnChip: Math.abs(at.x - chip.x) <= 1 && Math.abs(at.y - chip.y) <= 1 && Math.abs(at.width - chip.width) <= 1,
-    markBehind: getComputedStyle(mark).backgroundColor !== "rgba(0, 0, 0, 0)" && getComputedStyle(document.querySelector("#workspaces input:checked + span")!).backgroundColor === "rgba(0, 0, 0, 0)",
-  };
+  return { page: prompt.animationName, pageEasing: prompt.animationTimingFunction };
+};
+/** The sheet and its parts as drawn, and the window round them. */
+const sheet = () => {
+  const r = (q: string) => document.querySelector(q)!.getBoundingClientRect();
+  const s = r("#prompt");
+  return { x: s.x, y: s.y, right: innerWidth - s.right, bottom: innerHeight - s.bottom, width: s.width, height: s.height, task: r("#task").bottom, aim: r(".aim").top };
 };
 const blank = async () => (await (await browser.newContext({ viewport: { width: 1200, height: 400 }, colorScheme: "light" })).newPage()) as unknown as FramePage;
-const TIMES = [0, 25, 50, 75, 100, 125, 150, 175, 200, 250, 300, 350];
 
 async function shot(page: Page, name: string): Promise<void> {
   await atRest(page as unknown as FramePage);
@@ -159,12 +174,12 @@ try {
   check("the workspaces that exist can be picked", s.workspaces.filter((w) => !w.disabled).map((w) => w.name).join() === "alpha,beta");
   check("with none used yet, the first that exists is selected", checkedOf(s) === "alpha", String(checkedOf(s)));
   check("there is no clipboard attachment element (D0056)", s.noClipboard);
-  check("no scrollbars at 520x380", !s.overflow && s.gutter === 0, JSON.stringify({ overflow: s.overflow, gutter: s.gutter }));
+  check("no scrollbars in the window as it opens", !s.overflow && s.gutter === 0, JSON.stringify({ overflow: s.overflow, gutter: s.gutter }));
   check("the agent switch shows alpha's agent, Claude Code, and the box asks Claude", s.agent === "claude" && s.agentText === "Claude Code" && s.placeholder === "What should Claude do?", JSON.stringify([s.agent, s.agentText, s.placeholder]));
   const keysFit = await page.evaluate(() => {
     const keys = document.querySelector(".keys")!.getBoundingClientRect();
     const sw = document.querySelector("#agent")!.getBoundingClientRect();
-    return keys.right <= window.innerWidth && sw.right <= window.innerWidth && document.querySelector(".keys")!.textContent!.includes("agent");
+    return keys.right <= document.querySelector("#prompt")!.getBoundingClientRect().right && sw.right <= keys.left && document.querySelector(".keys")!.textContent!.includes("agent");
   });
   check("the hints name Alt+A for the agent, and they and the switch fit the window", keysFit);
   const hint = await page.evaluate(() => [...document.querySelectorAll("#keys > *")].map((el) => el.textContent).join(" "));
@@ -172,7 +187,10 @@ try {
   await shot(page, "light-empty");
   const fonts = await page.evaluate(() => document.fonts.check('13px "Geist Variable"'));
   check("the interface font is loaded, from the runner's /assets/fonts", fonts && requested.some((u) => new URL(u).pathname === "/assets/fonts/geist-latin.woff2"), requested.join(" "));
-  const hairline = () => getComputedStyle(document.querySelector("#workspaces .workspace span")!).borderBottomWidth;
+  let g = await page.evaluate(sheet);
+  check("one sheet: the task, and one line under it, with the room for its shadow around it", g.width === POPUP_WIDTH && g.height === POPUP_MIN_HEIGHT && g.y === POPUP_ROOM.top && g.x === POPUP_ROOM.side && g.right === POPUP_ROOM.side && g.bottom === POPUP_ROOM.bottom && g.task <= g.aim, JSON.stringify(g));
+  check("the line says where it goes, in words: the workspace and the agent", s.word === "alpha" && s.agentText === "Claude Code" && !s.listOpen, JSON.stringify([s.word, s.agentText]));
+  const hairline = () => getComputedStyle(document.documentElement).getPropertyValue("--hairline").trim();
   check("a hairline is 1px where a CSS pixel is one device pixel", (await page.evaluate(hairline)) === "1px", await page.evaluate(hairline));
 
   await page.keyboard.press("Enter");
@@ -182,18 +200,10 @@ try {
   await page.keyboard.press("ControlOrMeta+1");
   check("⌘1 can't pick the missing workspace", checkedOf(await page.evaluate(state)) === "alpha");
   let m = await page.evaluate(motion);
-  check("the window's contents spring in on the gentle curve, with a fade", m.page === "page-in, fade-in" && m.pageEasing.startsWith("linear("), JSON.stringify(m));
-  check("the chosen workspace's background is one mark behind the chips, on the chosen chip", m.markOnChip && m.markBehind, JSON.stringify(m));
+  check("the sheet comes in on the gentle curve, with a fade", m.page === "page-in, fade-in" && m.pageEasing.startsWith("linear("), JSON.stringify(m));
   await page.keyboard.press("ControlOrMeta+3");
-  await pauseAll(page as unknown as FramePage);
-  m = await page.evaluate(motion);
-  check("the mark moves on a transform only, on the bouncy spring", /^transform linear\(/.test(m.markTransition), m.markTransition);
-  const markFrames = await frameStrip(page as unknown as FramePage, await blank(), { selector: ".workspace-mark", clip: { x: 0, y: 0, width: 280, height: 56 }, times: TIMES, path: join(shots, "strip-workspace-moving.png"), title: "The workspace mark sliding from alpha to beta (--ease-bouncy), at 2x", zoom: 2 });
-  console.log(`screenshot: ${join(shots, "strip-workspace-moving.png")}`);
-  check("⌘3 slides the mark (a transition was running)", markFrames === 1, String(markFrames));
   s = await page.evaluate(state);
-  check("⌘3 picks the third workspace and typing stays in the task box", checkedOf(s) === "beta" && s.focus === "task");
-  check("and the mark ends on that chip", (await page.evaluate(motion)).markOnChip);
+  check("⌘3 picks the third workspace and typing stays in the task box", checkedOf(s) === "beta" && s.word === "beta" && s.focus === "task", JSON.stringify([s.word, s.focus]));
   s = await page.evaluate(state);
   check("on beta the switch follows its agent, Codex", s.agent === "codex" && s.agentText === "Codex" && s.placeholder === "What should Codex do?", JSON.stringify([s.agent, s.placeholder]));
 
@@ -209,15 +219,26 @@ try {
   await page.keyboard.press("Enter");
   await page.waitForFunction(() => document.querySelector<HTMLElement>("#status")!.dataset.kind === "error");
   s = await page.evaluate(state);
-  check("an unreachable runner is one line, and the task is kept", s.status === "the runner is not reachable" && s.task.startsWith("Tidy the notes"), s.status);
+  check("an unreachable runner is one line, and the task is kept", s.status === "Couldn't start: the runner is not reachable" && s.task.startsWith("Tidy the notes"), s.status);
   check("no scrollbars with the error line", !s.overflow && s.gutter === 0);
   await shot(page, "light-error");
   await page.unroute("**/api/sessions");
 
-  // Enter starts the session. The window then closes itself, or says Started where it can't.
+  // Changed, the task is said to be wrong no more.
+  await page.keyboard.type("!");
+  check("typing takes the error away", (await page.evaluate(state)).status === "");
+  await page.keyboard.press("Backspace");
+
+  // Enter starts the session. The sheet lets go, and the window closes itself.
   const closed = page.waitForEvent("close", { timeout: 5000 }).then(() => true, () => false);
+  const hit = Date.now();
   await page.keyboard.press("Enter");
+  await Promise.race([closed, page.waitForFunction(() => document.querySelector("#prompt")!.hasAttribute("data-leaving"), undefined, { timeout: 5000 }).catch(() => {})]);
+  const startedIn = Date.now() - hit;
+  const asked = await page.evaluate<string[]>("window.__asked").catch(() => [] as string[]);
+  check("started, the sheet lets go and the shell is told to carry it up", asked.includes("leave true"), JSON.stringify(asked));
   await Promise.race([closed, page.waitForFunction(() => document.querySelector("#status a") !== null, undefined, { timeout: 5000 }).catch(() => {})]);
+  check(`it is gone within a third of a second of the start (started in ${startedIn} ms, gone ${Date.now() - hit - startedIn} ms later)`, Date.now() - hit - startedIn < LET_GO_MS + 300);
   const list = await sessions();
   check("Enter creates one session", list.length === 1, `${list.length} sessions`);
   check("the session is in the chosen workspace", list[0]?.workspace === "beta" && list[0]?.cwd === join(dir, "beta"), JSON.stringify(list[0]));
@@ -256,14 +277,44 @@ try {
   await again.keyboard.press("Alt+A");
   check("Alt+A again turns it back to Codex", (await again.evaluate(state)).agent === "codex");
 
-  // Tab reaches the agent switch, then the workspaces.
-  await again.keyboard.press("Shift+Tab");
-  const onSwitch = await again.evaluate(() => document.activeElement?.id ?? "");
-  check("Shift+Tab from the task reaches the agent switch", onSwitch === "agent", onSwitch);
-  await again.keyboard.press("Shift+Tab");
-  const focused = await again.evaluate(() => (document.activeElement as HTMLInputElement | null)?.value ?? "");
-  check("Tab reaches the workspace row", focused === "beta", focused);
+  // Tab goes on to the workspace's word, then the agent's. The arrows step the workspace; a click or Space opens the list.
+  const at = () => again.evaluate(() => (document.activeElement as HTMLInputElement | null)?.value || document.activeElement?.id || "");
+  await again.keyboard.press("Tab");
+  check("Tab from the task reaches the workspace's word", (await at()) === "workspace", await at());
+  await again.keyboard.press("ArrowRight");
+  check("the arrows step the workspace, past the missing one", (await again.evaluate(state)).word === "alpha");
+  await again.keyboard.press("ArrowLeft");
+  check("and back", (await again.evaluate(state)).word === "beta");
   await shot(again, "dark-workspace-focus");
+  await again.keyboard.press("Tab");
+  check("Tab again reaches the agent's word", (await at()) === "agent", await at());
+  await again.keyboard.press("Space");
+  check("Space flips it", (await again.evaluate(state)).agent === "claude");
+  await again.keyboard.press("Space");
+  await again.keyboard.press("Shift+Tab");
+  await again.keyboard.press("Space");
+  await Bun.sleep(80);
+  s = await again.evaluate(state);
+  check("Space on the workspace's word opens the list, on the chosen one", s.listOpen && (await at()) === "beta", JSON.stringify([s.listOpen, await at()]));
+  let a1 = await again.evaluate(sheet);
+  check("the list is under the line, and the window has grown to hold it", a1.height > POPUP_MIN_HEIGHT + 80 && a1.bottom === POPUP_ROOM.bottom, JSON.stringify(a1));
+  await shot(again, "dark-workspaces");
+  await again.keyboard.press("ArrowUp");
+  check("the arrows choose in it", (await again.evaluate(state)).word === "alpha");
+  await again.keyboard.press("Escape");
+  await Bun.sleep(80);
+  s = await again.evaluate(state);
+  check("Esc closes the list, not the pop-up, and typing is back in the task", !again.isClosed() && !s.listOpen && s.focus === "task", JSON.stringify(s));
+  check("the shell was told whose Esc it was", (await again.evaluate<string[]>("window.__asked")).join() === "escape true,escape false", JSON.stringify(await again.evaluate("window.__asked")));
+  await again.click("#workspace");
+  await again.click(".place:last-child");
+  await Bun.sleep(80);
+  s = await again.evaluate(state);
+  check("by mouse: a click on the word, a click on a row, and typing again", s.word === "beta" && !s.listOpen && s.focus === "task" && s.task.startsWith("A longer task"), JSON.stringify(s));
+  await again.click("#workspace");
+  await again.keyboard.press("Enter");
+  check("Enter in the list takes the workspace and starts nothing", !(await again.evaluate(state)).listOpen && !(await sessions()).some((x) => x.title?.startsWith("A longer task")));
+  await again.close();
 
   // Nothing is attached by itself any more (D0056): what is wanted is pasted into the task, at the caret.
   const userTexts = async (id: string) =>
@@ -295,7 +346,7 @@ try {
   await Bun.sleep(600);
   s = await plain.evaluate(state);
   check("nothing from the clipboard is attached, and there is no attachment element", s.noClipboard && (await chips(plain)).length === 0, JSON.stringify(s));
-  check("the page asks the shell to fit its small size as it opens", (await plain.evaluate<number[]>("window.__fits")).some((h) => h > 100 && h < 200), JSON.stringify(await plain.evaluate("window.__fits")));
+  check("the page asks the shell to fit its small size as it opens", (await plain.evaluate<number[]>("window.__fits")).every((h) => h === POPUP_MIN_HEIGHT), JSON.stringify(await plain.evaluate("window.__fits")));
 
   // A short paste goes in as text, where the caret is: here between two words.
   await plain.keyboard.type("Explain before the release");
@@ -344,7 +395,7 @@ try {
     const twice = await open(scheme, dense);
     await twice.keyboard.type("Rename the config loader and update its tests");
     s = await twice.evaluate(state);
-    const width = await twice.evaluate(() => `${devicePixelRatio} ${getComputedStyle(document.querySelector("#workspaces .workspace span")!).borderBottomWidth}`);
+    const width = await twice.evaluate(() => `${devicePixelRatio} ${getComputedStyle(document.documentElement).getPropertyValue("--hairline").trim()}`);
     check(`at 2x (${scheme}) a hairline is 0.5px and nothing scrolls`, width === "2 0.5px" && !s.overflow && s.gutter === 0, `${width} ${JSON.stringify({ overflow: s.overflow, gutter: s.gutter })}`);
     await shot(twice, `${scheme}-2x`);
     await twice.close();
@@ -355,8 +406,151 @@ try {
   // Reduced motion: the window fades in, and nothing grows, slides or bounces.
   const still = await open("light", browser, "reduce");
   m = await still.evaluate(motion);
-  check("with prefers-reduced-motion the window only fades in, linear, and the mark doesn't slide", m.page === "fade-in" && m.pageEasing === "linear" && !/[1-9]/.test(await still.evaluate(() => getComputedStyle(document.querySelector(".workspace-mark")!).transitionDuration)), JSON.stringify(m));
-  await still.close();
+  check("with prefers-reduced-motion the sheet only fades in, linear", m.page === "fade-in" && m.pageEasing === "linear", JSON.stringify(m));
+  await still.keyboard.type("Quietly");
+  await still.keyboard.press("Enter");
+  await still.waitForFunction(() => document.querySelector("#prompt")!.hasAttribute("data-leaving"), undefined, { timeout: 5000 }).catch(() => {});
+  const out = await still.evaluate(() => [getComputedStyle(document.querySelector("#prompt")!).animationName, ...(window as unknown as { __asked: string[] }).__asked].join()).catch(() => "closed");
+  check("and only fades out, its window staying where it is", out === "fade-out,leave false", out);
+  if (!still.isClosed()) await still.close();
+
+  // What can be missing, each from the runner's own answer.
+  const bare = await newPage("light");
+  await bare.route("**/api/workspaces", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ workspaces: [], lastUsed: null }) }));
+  await bare.goto(`${runner.url}/prompt?float`);
+  await bare.waitForFunction(() => document.querySelector("#status a") !== null, undefined, { timeout: 3000 }).catch(() => {});
+  s = await bare.evaluate(state);
+  check("no workspaces yet: one line, with the way to Settings, and no word for one", s.status === "No workspaces yet: add one in Settings" && s.link === "/settings" && s.word === "" && s.focus === "task", JSON.stringify(s));
+  await bare.keyboard.type("Too early");
+  await bare.keyboard.press("Enter");
+  await Bun.sleep(150);
+  s = await bare.evaluate(state);
+  check("Enter keeps the task and says the same", s.task === "Too early" && s.status.startsWith("No workspaces yet"), JSON.stringify(s));
+  await shot(bare, "light-no-workspaces");
+  await bare.close();
+
+  const out2 = await newPage("dark");
+  await out2.route("**/api/agents", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ agents: [{ agent: "claude", installed: true, login: "out" }, { agent: "codex", installed: true, login: "in" }], checkedAt: "" }) }));
+  await out2.goto(`${runner.url}/prompt?float`);
+  await out2.waitForFunction(ready);
+  await out2.keyboard.press("ControlOrMeta+2");
+  await out2.waitForFunction(() => document.querySelector("#status a") !== null, undefined, { timeout: 3000 }).catch(() => {});
+  s = await out2.evaluate(state);
+  check("not signed in: said for the agent that isn't, with the way to it", s.status === "Claude Code isn't signed in: sign in from Settings" && s.link === "/settings", JSON.stringify(s));
+  await Bun.sleep(80);
+  await shot(out2, "dark-signed-out");
+  await out2.keyboard.press("Alt+A");
+  check("and not for the other", (await out2.evaluate(state)).status === "");
+  await out2.close();
+
+  // Many workspaces, long and hostile names: the line stays one line, the list scrolls, and the sheet never passes its largest.
+  const NAMES = ["a-workspace-with-a-name-that-goes-on-and-on-well-past-the-end-of-the-line-it-is-written-on-and-then-some-more", "<img src=x onerror=alert(1)>", ...Array.from({ length: 200 }, (_, i) => `repo-${i}`)];
+  const many = await newPage("light");
+  await many.route("**/api/workspaces", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ workspaces: NAMES.map((name) => ({ name, path: `/code/${name}`, exists: name !== "repo-3", agent: "claude" })), lastUsed: null }) }));
+  await many.goto(`${runner.url}/prompt?float`);
+  await many.waitForFunction(ready);
+  await many.click("#workspace");
+  await Bun.sleep(150);
+  g = await many.evaluate(sheet);
+  const line = await many.evaluate(() => {
+    const aim = document.querySelector(".aim")!;
+    return { one: aim.scrollWidth <= aim.clientWidth && aim.getBoundingClientRect().height < 40, images: document.querySelectorAll("#workspaces img").length, scrolls: document.querySelector("#workspaces")!.scrollHeight > document.querySelector("#workspaces")!.clientHeight };
+  });
+  check("a very long name is cut short, a name is never markup, and 202 workspaces scroll", line.one && line.images === 0 && line.scrolls && g.height <= POPUP_MAX_HEIGHT && g.bottom === POPUP_ROOM.bottom, JSON.stringify({ line, g }));
+  await shot(many, "light-many-workspaces");
+  await many.keyboard.press("Escape");
+  await pasteText(many, "word ".repeat(200));
+  for (let i = 0; i < 30; i++) await many.keyboard.press("Shift+Enter");
+  await Bun.sleep(150);
+  g = await many.evaluate(sheet);
+  check("a long task grows the sheet to its largest, then scrolls, the line still under it", g.height === POPUP_MAX_HEIGHT && g.bottom === POPUP_ROOM.bottom && g.aim < g.y + g.height - 20, JSON.stringify(g));
+  await shot(many, "light-largest");
+  await many.close();
+
+  // The slash commands, from the fake agent.
+  const slashed = await open("dark");
+  await slashed.keyboard.press("ControlOrMeta+2");
+  await slashed.keyboard.type("/");
+  await slashed.waitForFunction(() => document.querySelector(".slash-row") !== null, undefined, { timeout: 3000 }).catch(() => {});
+  await Bun.sleep(80);
+  await atRest(slashed as unknown as FramePage);
+  g = await slashed.evaluate(sheet);
+  check("/ opens the commands between the task and its line, the window grown to hold them", g.height > POPUP_MIN_HEIGHT + 20 && g.bottom === POPUP_ROOM.bottom && (await slashed.evaluate<string[]>("window.__asked")).join() === "escape true", JSON.stringify(g));
+  await shot(slashed, "dark-slash");
+  await slashed.keyboard.press("Escape");
+  check("Esc closes them first", !slashed.isClosed() && (await slashed.evaluate<boolean>("document.querySelector('.slash').hidden")));
+  // A click beside the sheet, in the room for its shadow, is one beside the pop-up.
+  const beside = slashed.waitForEvent("close", { timeout: 1000 }).then(() => true, () => false);
+  await slashed.evaluate("window.close = () => { window.__closed = true; }");
+  await slashed.evaluate("document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))");
+  check("a click beside the sheet closes it", (await slashed.evaluate<boolean>("window.__closed === true")) || (await beside));
+  await slashed.close();
+
+  // In a browser tab there is no shell: the sheet on paper.
+  const tab = await (await browser.newContext({ viewport: { width: 1000, height: 420 }, colorScheme: "light" })).newPage();
+  await tab.goto(`${runner.url}/prompt`);
+  await tab.waitForFunction(ready);
+  await atRest(tab as unknown as FramePage);
+  g = await tab.evaluate(sheet);
+  check("in a browser tab the same sheet lies on paper", g.width === POPUP_WIDTH && Math.abs(g.x - g.right) <= 1, JSON.stringify(g));
+  await shot(tab, "light-tab");
+  await tab.close();
+
+  // A window that can't be see-through is the sheet's own size (no ?float), and the sheet is all of it.
+  const flush = await (await browser.newContext({ viewport: { width: POPUP_WIDTH, height: POPUP_MIN_HEIGHT }, colorScheme: "dark" })).newPage();
+  await flush.addInitScript(() => {
+    (window as unknown as { cleatPopup: unknown }).cleatPopup = { fit() {} };
+  });
+  await flush.goto(`${runner.url}/prompt`);
+  await flush.waitForFunction(ready);
+  await atRest(flush as unknown as FramePage);
+  g = await flush.evaluate(sheet);
+  check("where a window can't be see-through, the sheet fills it", g.x === 0 && g.y === 0 && g.right === 0 && g.bottom === 0, JSON.stringify(g));
+  await shot(flush, "dark-flush");
+  await flush.close();
+
+  // A slow start says so, a refusal says why in the runner's words, and both leave the task where it was.
+  const slowly = await open("light");
+  await slowly.route("**/api/sessions", (route) => void Bun.sleep(900).then(() => route.fulfill({ status: 400, contentType: "application/json", body: JSON.stringify({ error: 'the folder of workspace "alpha" is missing: /code/alpha' }) })));
+  await slowly.keyboard.type("Wait for it");
+  await slowly.keyboard.press("Enter");
+  await Bun.sleep(150);
+  const early = (await slowly.evaluate(state)).status;
+  await Bun.sleep(450);
+  const waiting = (await slowly.evaluate(state)).status;
+  await slowly.waitForFunction(() => document.querySelector<HTMLElement>("#status")!.dataset.kind === "error", undefined, { timeout: 3000 }).catch(() => {});
+  s = await slowly.evaluate(state);
+  check("only a slow start says Starting…, and one that is refused says why, the task kept", early === "" && waiting === "Starting…" && s.status === 'Couldn\'t start: the folder of workspace "alpha" is missing: /code/alpha' && s.task === "Wait for it" && !(await slowly.evaluate<boolean>("document.querySelector('#prompt').hasAttribute('data-leaving')")), JSON.stringify([early, waiting, s.status, s.task]));
+  await slowly.close();
+
+  // Letting go, as the shell shows it: the sheet's own motion, its window carried up meanwhile (popup.ts, letGoY).
+  for (const scheme of ["light", "dark"] as const) {
+    const go = await (await browser.newContext({ viewport: { width: 1000, height: 420 }, colorScheme: scheme })).newPage();
+    await go.addInitScript(() => {
+      (window as unknown as { cleatPopup: unknown }).cleatPopup = { fit() {}, leave() {}, ownEscape() {} };
+    });
+    await go.goto(`${runner.url}/prompt?float`);
+    await go.waitForFunction(ready);
+    await go.keyboard.type("Also print the error code in the installer's last line");
+    await atRest(go as unknown as FramePage);
+    const frames: string[] = [];
+    const TOP = 190;
+    for (const t of [-1, 0, 60, 120, 160, 200, 240, 270, 300, 320]) {
+      await go.evaluate(`(() => {
+        document.documentElement.style.background = "var(--second)";
+        const form = document.getElementById("prompt");
+        document.body.style.paddingTop = ${t < 0 ? TOP : letGoY(TOP, 0, t)} + "px";
+        if (${t} >= 0) { form.dataset.leaving = ""; void form.offsetWidth; for (const a of document.getAnimations()) { a.pause(); a.currentTime = ${Math.max(0, t)}; } }
+      })()`);
+      frames.push(Buffer.from(await go.screenshot({})).toString("base64"));
+    }
+    const strip = await blank();
+    await strip.setContent(`<body style="margin:0;background:#777;display:grid;grid-template-columns:repeat(2,590px);gap:8px">${frames.map((f) => `<img style="width:590px" src="data:image/png;base64,${f}">`).join("")}</body>`);
+    await strip.screenshot({ path: join(shots, `strip-let-go-${scheme}.png`), fullPage: true });
+    console.log(`screenshot: ${join(shots, `strip-let-go-${scheme}.png`)}`);
+    await strip.close();
+    await go.close();
+  }
 } catch (e) {
   check("the run finished", false, (e as Error).stack ?? String(e));
 } finally {

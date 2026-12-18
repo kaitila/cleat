@@ -15,7 +15,7 @@ const islandRect = (state: Parameters<typeof rectFor>[0], notch: Notch | null = 
 const takesMouse = (win: Area, state: Parameters<typeof mouseFor>[1], cursor: { x: number; y: number }, notch: Notch | null = null, _chat?: undefined, wings = false) => mouseFor(win, state, cursor, notch, SMALL, wings);
 import { autostartEntry, autostartFile, LAUNCH_AGENT, launchAgentFile, launchAgentPlist } from "../../shell/src/login";
 import {
-  ACRYLIC_BUILD, CLEAR, defaultHotkeys, dockArea, dockNotchOf, NOTCH_BLEED, NOTCH_PROBE, STAND_IN_NOTCH_HEIGHT, STAND_IN_NOTCH_WIDTH, parseNotch, materialOptions, windowMaterial, windowsBuild, dockTransparent, hasAppIndicator, isGnome, linuxNotices, linuxOzone, opaqueDockBounds, parseLocalRunner,
+  CLEAR, defaultHotkeys, dockArea, dockNotchOf, NOTCH_BLEED, NOTCH_PROBE, STAND_IN_NOTCH_HEIGHT, STAND_IN_NOTCH_WIDTH, parseNotch, materialOptions, windowMaterial, dockTransparent, hasAppIndicator, isGnome, linuxNotices, linuxOzone, opaqueDockBounds, parseLocalRunner,
   parseLoginSession, runnerDownHint, runnerFromOtherLogin, runnerSpawn, SCREEN_RECORDING_PANE, screenAllowed, shellOs,
 } from "../../shell/src/os";
 import { parseAsid as runnerParseAsid } from "../../src/runner/login-session";
@@ -272,29 +272,11 @@ describe("macOS", () => {
 });
 
 describe("the OS's frosted material", () => {
-  test("Windows' build is read from os.release()", () => {
-    expect(windowsBuild("10.0.22631")).toBe(22631);
-    expect(windowsBuild("10.0.19045")).toBe(19045);
-    expect(windowsBuild("6.1.7601 ")).toBe(7601);
-    expect(windowsBuild("")).toBeNull();
-    expect(windowsBuild("Windows")).toBeNull();
-  });
-
-  test("the pop-up: acrylic on Windows 11 22H2 and later, none on macOS (D0084), older Windows and Linux", () => {
-    expect(windowMaterial("popup", "windows", "10.0.22631", true)).toBe("acrylic");
-    expect(windowMaterial("popup", "windows", `10.0.${ACRYLIC_BUILD}`, true)).toBe("acrylic");
-    expect(windowMaterial("popup", "windows", "10.0.22000", true)).toBe("none");
-    expect(windowMaterial("popup", "windows", "10.0.19045", true)).toBe("none");
-    expect(windowMaterial("popup", "windows", "", true)).toBe("none");
-    expect(windowMaterial("popup", "macos", "24.1.0", true)).toBe("none");
-    expect(windowMaterial("popup", "linux", "6.8.0", true)).toBe("none");
-    // Where a transparent window would be black, there is no material either.
-    expect(windowMaterial("popup", "macos", "24.1.0", false)).toBe("none");
-  });
-
-  test("the dock and the snip never get one: the dock's could not follow the island's rounded shape (Settings is in it, D0088)", () => {
-    for (const which of ["dock", "snip"] as const) {
-      for (const os of ["windows", "macos", "linux"] as const) expect(windowMaterial(which, os, "10.0.22631", true)).toBe("none");
+  test("no window gets one, on any OS: the pages are opaque sheets, and the pop-up's window has clear room around its sheet (D0093)", () => {
+    for (const which of ["popup", "dock", "snip"] as const) {
+      for (const os of ["windows", "macos", "linux"] as const) {
+        for (const transparent of [true, false]) expect(windowMaterial(which, os, "10.0.26200", transparent)).toBe("none");
+      }
     }
   });
 

@@ -66,9 +66,9 @@ describe("the pages", () => {
     for (const file of ["prompt.js", "snip.js", "settings.js", "chat.js", "dock.js"]) expect({ file, imports: source(file).includes('from "./agent.js"') }).toEqual({ file, imports: true });
   });
 
-  test("the pop-up's switch sits beside the workspaces, and the hints name its key", () => {
+  test("the pop-up says the workspace and then the agent, in words under the task, and the hints name its key", () => {
     const html = source("prompt.html");
-    expect(html).toMatch(/id="workspaces"[\s\S]*<button id="agent" class="agent-switch[^"]*" type="button" aria-keyshortcuts="Alt\+A"/);
+    expect(html).toMatch(/id="task"[\s\S]*<button id="workspace" class="aim-word"[\s\S]*<button id="agent" class="aim-word" type="button" aria-keyshortcuts="Alt\+A"/);
     // The hint line is drawn from shortcuts.js (D0046), and names the agent's key.
     expect(html).toContain('<span id="keys" class="keys muted" aria-hidden="true"></span>');
     expect(source("prompt.js")).toContain('renderHint(document, document.getElementById("keys"), hintLine("prompt", MAC));');

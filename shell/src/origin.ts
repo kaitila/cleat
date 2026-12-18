@@ -12,8 +12,9 @@ export function sameOrigin(url: string, runnerUrl: string): boolean {
   }
 }
 
-export function promptUrl(runnerUrl: string): string {
-  return new URL("/prompt", runnerUrl).href;
+/** The pop-up's page. `float`: in a see-through window with room around the sheet, where the page draws its shadow (D0093). */
+export function promptUrl(runnerUrl: string, float = false): string {
+  return new URL(float ? "/prompt?float" : "/prompt", runnerUrl).href;
 }
 
 /**

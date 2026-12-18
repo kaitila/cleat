@@ -21,7 +21,7 @@ export interface SelfTestResult {
   /** The URL the pop-up had loaded. */
   popupUrl: string | null;
   popupVisible: boolean;
-  /** The pop-up's middle is the middle of the work area of the display under the cursor. */
+  /** The pop-up's sheet is across the middle of the work area of the display under the cursor, its top where a fully grown one's would be. */
   popupCentred: boolean;
   /** The page tried to navigate to another origin and to open a window on one; both were refused. */
   foreignNavigationRefused: boolean;
@@ -182,9 +182,9 @@ export interface SelfTestResult {
   dockNotch: { x: number; width: number; height: number } | null;
   /** macOS's Screen Recording status for the shell ("granted", "denied", "not-determined", ...); "granted" elsewhere. Without it a snip captures no windows. */
   screenAccess: string;
-  /** os.release() on Windows ("10.0.22631"): what the pop-up's acrylic was decided on. Null elsewhere. */
+  /** os.release() on Windows ("10.0.22631"), printed with the materials. Null elsewhere. */
   windowsRelease: string | null;
-  /** The OS material each window was made with (os.ts windowMaterial): the pop-up's is acrylic on Windows 11; the others always none. */
+  /** The OS material each window was made with (os.ts windowMaterial): none, for every one (D0093). */
   popupMaterial: WindowMaterial;
   dockMaterial: WindowMaterial;
   snipMaterial: WindowMaterial;
