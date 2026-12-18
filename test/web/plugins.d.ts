@@ -46,7 +46,7 @@ declare module "*/web/settings-plugins.js" {
   export function sideOptions(plugins: { id: string; title: string; enabled: boolean; error: string | null; view: boolean; search: boolean }[], chosen?: string): { value: string; label: string }[];
   export function toolWords(tool: string): string;
   export const FILTER_FROM: number;
-  export function pluginLine(p: { error: string | null; builtIn: boolean; tools: string[]; view?: boolean; search?: boolean; enabled?: boolean; login?: boolean; signedIn?: boolean | null; google?: string[] }): string;
+  export function pluginLine(p: { error: string | null; builtIn: boolean; about?: string | null; tools: string[]; view?: boolean; search?: boolean; enabled?: boolean; login?: boolean; signedIn?: boolean | null; google?: string[] }): string;
   export function pluginNeeds(p: { error: string | null; enabled?: boolean; login?: boolean; signedIn?: boolean | null; google?: string[] }): boolean;
   export function pluginUses(p: { tools?: string[] }): string;
   export function matchesFilter(p: { id: string; title: string; tools?: string[] }, query: string): boolean;

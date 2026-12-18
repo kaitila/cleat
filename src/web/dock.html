@@ -93,6 +93,12 @@
           <button id="first-continue" class="primary" type="button">Continue</button>
         </div>
       </div>
+      <div class="first-step" data-step="plugins" tabindex="-1" hidden>
+        <div><h2 class="first-line">Add to the notch</h2><p class="muted">Optional. Each is a tab beside your sessions. Change them any time in Settings.</p></div>
+        <ul id="first-plugins" class="first-rows first-plugins" aria-label="Plugins"></ul>
+        <p id="first-plugins-error" class="small first-error" role="alert" hidden></p>
+        <div class="first-foot"><button id="first-plugged" class="primary" type="button">Continue</button></div>
+      </div>
       <div class="first-step" data-step="accounts" tabindex="-1" hidden>
         <div><h2 class="first-line">Link accounts</h2><p class="muted">Optional. Your plugins read what you link here.</p></div>
         <ul id="first-accounts" class="first-rows first-accounts" aria-label="Accounts"></ul>
@@ -105,7 +111,7 @@
         <div class="first-foot"><button id="first-done" class="primary" type="button">Done</button></div>
       </div>
       <div class="first-step" data-step="done" tabindex="-1" role="status" hidden>
-        <div><h2 class="first-line">You're set.</h2><p class="muted">Cleat waits up here. Sessions show in the notch.</p></div>
+        <div><h2 id="first-done-title" class="first-line">You're set.</h2><p id="first-done-line" class="muted">Cleat waits up here. Sessions show in the notch.</p><p id="first-done-plugins" class="muted small">More tabs for the notch: Settings → Plugins.</p></div>
       </div>
     </section>
 
