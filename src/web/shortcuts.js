@@ -33,7 +33,7 @@ export const GLOBAL = [
 export const PAGE_KEYS = [
   {
     id: "dock",
-    title: "Dock",
+    title: "In the notch",
     rows: [
       { id: "dock.switch", keys: [["cmd", "K"]], what: "Switch session, or find one" },
       { id: "dock.nth", keys: [["cmd", "1–9"]], what: "Show the session in that row" },

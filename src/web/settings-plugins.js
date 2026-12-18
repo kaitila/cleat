@@ -97,11 +97,11 @@ export function pluginSettings(doc, list, { filter = null, mac, taken, say, onPl
     try {
       const res = await fetch(`/api/plugins/${encodeURIComponent(id)}`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
       const answer = await res.json();
-      if (!res.ok) return say(answer?.error ?? `Not saved: the runner answered ${res.status}`, "error");
+      if (!res.ok) return say(answer?.error ?? `Not saved: Cleat answered ${res.status}`, "error");
       set(answer.plugins);
       say("Saved", "saved");
     } catch {
-      say("Not saved: the runner is not reachable", "error");
+      say("Not saved: Cleat isn't answering", "error");
     }
   }
 
@@ -314,11 +314,11 @@ export function pluginSettings(doc, list, { filter = null, mac, taken, say, onPl
     say("Reloading the plugins…");
     try {
       const res = await fetch("/api/plugins/reload", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
-      if (!res.ok) return say(`Not reloaded: the runner answered ${res.status}`, "error");
+      if (!res.ok) return say(`Not reloaded: Cleat answered ${res.status}`, "error");
       set((await res.json()).plugins);
       say("Reloaded", "saved");
     } catch {
-      say("Not reloaded: the runner is not reachable", "error");
+      say("Not reloaded: Cleat isn't answering", "error");
     }
   }
 

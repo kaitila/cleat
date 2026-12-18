@@ -162,9 +162,9 @@ export function setupLines(platform, reachable, shell = null) {
   const where = layout === "windows-wsl" ? "In WSL" : "In a terminal";
   const lines = [];
 
-  if (!platform) lines.push({ key: "layout", name: "Layout", tone: "unknown", value: "Unknown", detail: "Shown once the runner answers." });
-  else if (layout && LAYOUT_NAMES[layout]) lines.push({ key: "layout", name: "Layout", tone: "ok", value: LAYOUT_NAMES[layout][0], detail: LAYOUT_NAMES[layout][1] });
-  else lines.push({ key: "layout", name: "Layout", tone: "bad", value: "Unknown", detail: "CLEAT_PLATFORM names no layout. Unset it, or set it to windows-wsl, macos or linux, then restart the runner: cleat stop, then cleat start." });
+  if (!platform) lines.push({ key: "layout", name: "Runs on", tone: "unknown", value: "Unknown", detail: "Shown once Cleat answers." });
+  else if (layout && LAYOUT_NAMES[layout]) lines.push({ key: "layout", name: "Runs on", tone: "ok", value: LAYOUT_NAMES[layout][0], detail: LAYOUT_NAMES[layout][1] });
+  else lines.push({ key: "layout", name: "Runs on", tone: "bad", value: "Unknown", detail: "CLEAT_PLATFORM names no layout. Unset it, or set it to windows-wsl, macos or linux, then restart the runner: cleat stop, then cleat start." });
 
   if (reachable && platform) lines.push({ key: "runner", name: "Runner", tone: "ok", value: "Running", detail: `Version ${platform.runner?.version ?? "unknown"}, on this machine's port.` });
   else lines.push({ key: "runner", name: "Runner", tone: "bad", value: "Not reachable", detail: `Nothing answers on the runner's port. ${where}: cleat up` });
@@ -172,29 +172,29 @@ export function setupLines(platform, reachable, shell = null) {
   const known = reachable && platform !== null;
   const connected = known && platform.shell?.connected === true;
   const report = connected ? (platform.shell.report ?? null) : null;
-  if (!known) lines.push({ key: "shell", name: "Shell", tone: "unknown", value: "Unknown", detail: "Shown once the runner answers." });
-  else if (connected) lines.push({ key: "shell", name: "Shell", tone: "ok", value: "Running", detail: report ? `On ${OS_NAMES[report.os] ?? report.os}: the tray, the shortcuts and the dock.` : "It hasn't said how it is yet." });
-  else lines.push({ key: "shell", name: "Shell", tone: "bad", value: "Not running", detail: `${where}: cleat up` });
+  if (!known) lines.push({ key: "shell", name: "App", tone: "unknown", value: "Unknown", detail: "Shown once Cleat answers." });
+  else if (connected) lines.push({ key: "shell", name: "App", tone: "ok", value: "Running", detail: report ? `On ${OS_NAMES[report.os] ?? report.os}: the notch, the keys and the menu bar or tray.` : "It hasn't said yet." });
+  else lines.push({ key: "shell", name: "App", tone: "bad", value: "Not running", detail: `${where}: cleat up` });
 
-  const notYet = connected ? "It hasn't said yet." : "Shown while the shell runs.";
-  if (!report) lines.push({ key: "startOnLogin", name: "Start at login", tone: "unknown", value: "Unknown", detail: notYet });
-  else if (report.startOnLogin === true) lines.push({ key: "startOnLogin", name: "Start at login", tone: "ok", value: "On", detail: "The shell starts when you log in, and starts the runner." });
-  else if (report.startOnLogin === false) lines.push({ key: "startOnLogin", name: "Start at login", tone: "off", value: "Off", detail: "After a login nothing runs until you start it. Turn on Start at login below, or: cleat shell login on" });
-  else lines.push({ key: "startOnLogin", name: "Start at login", tone: "bad", value: "Can't be read", detail: `The shell could not read it. ${where}: cleat shell login status says why.` });
+  const notYet = connected ? "It hasn't said yet." : "Shown while the app runs.";
+  if (!report) lines.push({ key: "startOnLogin", name: "Start when you log in", tone: "unknown", value: "Unknown", detail: notYet });
+  else if (report.startOnLogin === true) lines.push({ key: "startOnLogin", name: "Start when you log in", tone: "ok", value: "On", detail: "Cleat starts when you log in." });
+  else if (report.startOnLogin === false) lines.push({ key: "startOnLogin", name: "Start when you log in", tone: "off", value: "Off", detail: "After a login nothing runs until you start it. Turn on Start when you log in, under General, or: cleat shell login on" });
+  else lines.push({ key: "startOnLogin", name: "Start when you log in", tone: "bad", value: "Can't be read", detail: `The app couldn't read it. ${where}: cleat shell login status says why.` });
 
   if (report) {
     // A shell from before the chat's hotkey reports two (D0046).
     const all = [["hotkey", "New task"], ["snipHotkey", "Snip"], ["chatHotkey", "Chat"]].filter(([k]) => k !== "chatHotkey" || report.hotkeys?.chatHotkey !== undefined);
     const missing = all.filter(([k]) => report.hotkeys?.[k] !== true);
-    if (missing.length === 0) lines.push({ key: "hotkeys", name: "Shortcuts", tone: "ok", value: "Registered", detail: `${all.length === 2 ? "Both" : "All three"} work from any program.` });
+    if (missing.length === 0) lines.push({ key: "hotkeys", name: "Keys", tone: "ok", value: "Working", detail: `${all.length === 2 ? "Both" : "All three"} work from any program.` });
     else {
       const each = missing.map(([k, name]) => (shell?.[k] ? `${name} (${keycaps(shell[k]).join("+")})` : name));
       const names = each.length > 1 ? `${each.slice(0, -1).join(", ")} and ${each.at(-1)}` : each[0];
       const wayland = report.os === "linux" ? ", or the desktop refuses global shortcuts (Wayland: start the shell with DISPLAY set, or use the tray)" : "";
-      lines.push({ key: "hotkeys", name: "Shortcuts", tone: "bad", value: "Not registered", detail: `${names}: another program holds the keys${wayland}. Pick other keys under Shortcuts.` });
+      lines.push({ key: "hotkeys", name: "Keys", tone: "bad", value: "Not working", detail: `${names}: another program holds the keys${wayland}. Pick others under Keys.` });
     }
     if (report.dockTransparent === false) {
-      lines.push({ key: "dock", name: "Dock", tone: "off", value: "Opaque", detail: "No compositor here, so the dock is a small solid window. A desktop that composites (GNOME, KDE, Xfce and others) shows it as an island; CLEAT_DOCK_OPAQUE=0 forces that." });
+      lines.push({ key: "dock", name: "Notch", tone: "off", value: "Solid", detail: "No compositor here, so the notch is a small solid window. A desktop that composites (GNOME, KDE, Xfce and others) shows it as an island; CLEAT_DOCK_OPAQUE=0 forces that." });
     }
   }
 
@@ -202,8 +202,8 @@ export function setupLines(platform, reachable, shell = null) {
     const status = report?.screenRecording;
     const action = connected && report?.os === "macos" ? "open_screen_recording" : undefined;
     if (!report || status === undefined) lines.push({ key: "screenRecording", name: "Screen Recording", tone: "unknown", value: "Unknown", detail: `The snip needs it. ${notYet}` });
-    else if (status === "granted") lines.push({ key: "screenRecording", name: "Screen Recording", tone: "ok", value: "Allowed", detail: "The snip can see the screens." });
-    else lines.push({ key: "screenRecording", name: "Screen Recording", tone: "bad", value: "Not allowed", detail: "Until it is, a snip shows only the wallpaper. Open System Settings, allow Electron under Screen Recording, then quit the shell and start it again.", action, actionLabel: "Open System Settings" });
+    else if (status === "granted") lines.push({ key: "screenRecording", name: "Screen Recording", tone: "ok", value: "Allowed", detail: "The snip sees your screens." });
+    else lines.push({ key: "screenRecording", name: "Screen Recording", tone: "bad", value: "Not allowed", detail: "Until it is, a snip shows only the wallpaper. Open System Settings, allow Electron under Screen Recording, then quit Cleat and start it again.", action, actionLabel: "Open System Settings" });
   }
   return lines;
 }
@@ -226,7 +226,7 @@ export function agentLines(response, reachable, used = ["claude"]) {
   return ["claude", "codex"].map((agent) => {
     const { name, needs } = AGENT_NEEDS[agent];
     const status = reachable && Array.isArray(response?.agents) ? response.agents.find((a) => a?.agent === agent) : undefined;
-    if (!status) return { key: agent, name, tone: "unknown", value: "Unknown", detail: `${needs} ${reachable ? "Checking." : "Shown once the runner answers."}`, line: reachable ? "Checking…" : "Shown once the runner answers." };
+    if (!status) return { key: agent, name, tone: "unknown", value: "Unknown", detail: `${needs} ${reachable ? "Checking." : "Shown once Cleat answers."}`, line: reachable ? "Checking…" : "Shown once Cleat answers." };
     const ready = status.installed === true && status.loggedIn === true;
     if (ready) return { key: agent, name, tone: "ok", value: "Ready", detail: `${needs} Found ${status.detail}.`, line: `Signed in${status.version ? ` · ${status.version}` : ""}`, action: "login", actionLabel: "Sign in again" };
     // The login couldn't be checked (D0073): not the same as logged out, so amber, with why; signing in again may fix it.

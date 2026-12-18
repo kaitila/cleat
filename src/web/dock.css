@@ -518,11 +518,12 @@ button.plugin-row:is(:hover, :active) { background: var(--hover); transform: non
 .event-person-text { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: var(--leading-tight); }
 .event-person-text > .event-answer { overflow-wrap: anywhere; }
 
-/* ---------- the first run (D0085, dock-first.js) ----------
+/* ---------- the first run (D0085, D0093, dock-first.js) ----------
    One step in the island at a time, each laid out at its own width (--first-w) and hung from the top
    centre; the island springs to its measured height. The step comes into focus once the shape is most
-   of the way there; the one before it leaves at once. */
-.first { user-select: none; }
+   of the way there; the one before it leaves at once. The band over it holds the mark on the left and
+   where the person is on the right, beside the camera when there is one. */
+.first { user-select: none; width: 100%; height: 100%; }
 .first-step {
   position: absolute;
   top: 0;
@@ -532,66 +533,76 @@ button.plugin-row:is(:hover, :active) { background: var(--hover); transform: non
   flex-direction: column;
   gap: var(--space-4);
   width: var(--first-w);
-  max-height: var(--first-h);
-  padding: calc(var(--first-band) + var(--space-2)) var(--space-5) var(--space-5);
+  max-width: 100vw;
+  max-height: min(var(--first-h), 100vh);
+  padding: calc(var(--first-band) + var(--space-3)) var(--space-5) var(--space-5);
   outline: none;
   transform-origin: 50% 0;
   animation: layer-pop var(--dur-gentle) var(--ease-gentle) calc(var(--lag) * 4) backwards, layer-fade var(--dur-gentle) var(--ease-gentle) calc(var(--lag) * 4) backwards;
 }
 .first-step.leaving { animation: layer-out var(--dur-out) var(--ease) forwards; pointer-events: none; }
-.first-name { display: flex; align-items: center; gap: var(--space-2); font-size: var(--text-l); }
-.first-name .mark { font-size: var(--text-xl); }
 .first-line { font-size: var(--text-xl); font-weight: var(--regular); line-height: var(--leading-tight); letter-spacing: var(--track-l); text-wrap: balance; }
-/* Where the person is: four tiny dots beside the camera (in the middle without a notch), the current one a short pill. */
-.first-dots {
-  position: absolute;
-  z-index: 1;
-  top: 0;
-  left: 50%;
-  translate: -50% 0;
-  display: flex;
-  align-items: center;
-  gap: var(--space-1);
-  height: var(--first-band);
-}
-.island[data-notch] .first-dots { left: calc(50% + var(--notch-w) / 2 + var(--space-4)); translate: none; }
+.first-line + .muted { margin-top: var(--space-1); text-wrap: pretty; }
+/* The band: every step's island is about as wide, so the two stay where they are from step to step. */
+.first-brand, .first-dots { position: absolute; z-index: 1; top: 0; display: flex; align-items: center; height: calc(var(--first-band) + var(--space-1)); }
+.first-brand { left: calc(50% - min(var(--first-half), 50vw) + var(--space-5)); gap: var(--space-2); animation: layer-fade var(--dur-gentle) var(--ease-gentle) calc(var(--lag) * 4) backwards; }
+.first-brand .mark { display: inline-flex; }
+.first-brand[data-bare] .ledge-dot { opacity: 0; }
+.first-brand .ledge { width: var(--ledge); height: var(--ledge); }
+.first-dots { right: calc(50% - min(var(--first-half), 50vw) + var(--space-5)); gap: var(--space-1); }
+.first:has(.first-step[data-step="done"]:not([hidden], .leaving)) .first-brand { visibility: hidden; }
 .first-dot { width: var(--space-1); height: var(--space-1); border-radius: var(--radius-pill); background: var(--line-strong); transition: width var(--dur-bouncy) var(--ease-bouncy), background-color var(--dur-gentle) var(--ease); }
-.first-dot[data-past] { background: var(--text); }
+.first-dot[data-past] { background: var(--muted); }
 .first-dot[data-current] { width: var(--space-4); background: var(--text); }
-.first-rows { min-height: 0; margin: 0; padding: 0; list-style: none; border-block: var(--hairline) solid var(--line); }
-.first-rows > li + li { border-top: var(--hairline) solid var(--line); }
+.first-rows, .first-rows > ul { min-height: 0; margin: 0; padding: 0; list-style: none; }
+.first-rows { border-block: var(--hairline) solid var(--line); }
+.first-rows > li + li, .first-rows > ul > li + li, .first-rows > ul:not(:empty) + ul:not(:empty) { border-top: var(--hairline) solid var(--line); }
 .first-rows:empty { display: none; }
-/* A row: a name and its one line, and at its end a button, a breathing dot while it waits, or a check.
-   What a sign-in asks opens under it, in the row. */
+/* A row: a name and its one line, and at its end a button or a check. What a sign-in asks opens under it, in the row. */
 .first-row { padding: var(--space-3) 0; }
 .first-head { display: flex; align-items: center; gap: var(--space-3); min-height: var(--control); }
 .first-text { flex: 1; min-width: 0; }
 .first-text > * { display: block; overflow-wrap: anywhere; }
-.first-row-line { color: var(--muted); }
+.first-row-line { color: var(--muted); font-size: var(--text-s); }
 .first-row-line:empty { display: none; }
-.first-row[data-tone="bad"] .first-row-line, .first-error { color: var(--danger); }
-.first-check { flex: none; width: var(--control-s); height: var(--control-s); fill: none; stroke: var(--running); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; animation: layer-fade var(--dur-gentle) var(--ease-gentle) backwards; }
+.first-end { flex: none; }
+.first-row[data-tone="bad"] .first-row-line, .first-error { color: var(--danger); overflow-wrap: anywhere; }
+.first-check { display: block; width: var(--control-s); height: var(--control-s); fill: none; stroke: var(--sea); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; animation: layer-fade var(--dur-gentle) var(--ease-gentle) backwards; }
 .first-slot:not(:empty) { display: grid; gap: var(--space-2); }
 .first-slot:has(> :not([hidden])) { padding-top: var(--space-2); }
 .inline-question { display: grid; gap: var(--space-2); }
 .inline-line { display: flex; align-items: center; gap: var(--space-2); }
 .inline-line > .input { flex: 1; min-width: 0; }
-.inline-line > button { flex: none; height: var(--control); padding: 0 var(--space-3); }
+.inline-line > button { flex: none; height: var(--control); padding: 0 var(--space-3); border-radius: var(--radius-s); }
 .inline-choices { display: flex; flex-wrap: wrap; gap: var(--space-2); }
-.inline-choices > button { height: var(--control); padding: 0 var(--space-3); }
+.inline-choices > button { height: var(--control); padding: 0 var(--space-3); border-radius: var(--radius-s); }
 .inline-link { justify-self: start; }
 .inline-error { color: var(--danger); }
-/* The lists scroll when a step would be taller than the island may be. */
-.first-folders, .first-plugins, .first-accounts { overflow-x: hidden; overflow-y: auto; }
-.first-folder { display: flex; align-items: center; gap: var(--space-3); min-height: calc(var(--control) + var(--space-2)); cursor: pointer; }
-.first-plugin { display: flex; align-items: center; gap: var(--space-3); cursor: pointer; }
+/* The lists scroll when a step would be taller than the island may be; everything else keeps its height. */
+.first-step > * { flex: none; }
+.first-step > .first-folders, .first-step > .first-scroll { flex: 0 1 auto; overflow-x: hidden; overflow-y: auto; scrollbar-gutter: auto; }
+.first-folder, .first-choice { display: flex; align-items: center; gap: var(--space-3); cursor: pointer; }
+.first-folder { min-height: calc(var(--control) + var(--space-2)); }
+.first-scroll .first-choice { padding: var(--space-3) 0; }
+/* The switches keep their focus ring inside a list that scrolls. */
+.first-folder .switch, .first-choice .switch { margin-inline-end: var(--ring); }
 .first-folder-path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.first-foot { flex: none; display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.first-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
 .first-foot:not(:has(> :not([hidden]))) { display: none; }
-/* Skip and Later: their words start where the step's do. */
-.first-foot > .quiet { margin-left: calc(var(--space-3) * -1); }
-.first-foot > :last-child { flex: none; margin-left: auto; }
-.first-add { flex: 1; min-width: 0; }
-.first-keys { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
-.first-caps { display: inline-flex; align-items: center; gap: var(--space-1); }
-.first-caps kbd { min-width: var(--control); height: var(--control); padding: 0 var(--space-2); border-radius: var(--radius-s); color: var(--text); font-size: var(--text-m); }
+/* Later: its word starts where the step's do. */
+.first-foot > .quiet:first-child { margin-left: calc(var(--space-3) * -1); }
+.first-foot > :last-child:not(.quiet:first-child) { margin-left: auto; }
+/* Enter presses it: its key, quiet, at the button's end. */
+.first-enter { min-width: 0; height: auto; padding: 0; border: 0; color: inherit; opacity: 0.6; }
+.quiet > .first-enter { display: none; }
+.first-add { display: flex; align-items: center; gap: var(--space-2); }
+.first-add[hidden] { display: none; }
+.first-add > .input { flex: 1; min-width: 0; }
+.first-caps { display: flex; align-items: center; gap: var(--space-1); }
+.first-caps[hidden] { display: none; }
+.first-caps kbd { min-width: calc(var(--control) + var(--space-2)); height: calc(var(--control) + var(--space-2)); padding: 0 var(--space-3); border-color: var(--line-strong); border-radius: var(--radius-s); color: var(--text); font-size: var(--text-l); }
+/* The first run and Settings in a browser, where there is no desktop behind the island: it hangs from a sheet of paper. */
+html[data-browser] { background: var(--paper); }
+/* Out of a notch or not, the first run is the notch's black, as Settings is; on a dark page in a browser that would be no island at all, so there it keeps the dark sheet's ground. */
+html:not([data-browser]) .island[data-state="first"], html:not([data-browser]) .island[data-state="first"] > .surface { background: var(--notch); }
+html[data-browser] .island[data-state="settings"], html[data-browser] .island[data-state="settings"] > .surface { --settings-ground: var(--bg); background: var(--bg); }

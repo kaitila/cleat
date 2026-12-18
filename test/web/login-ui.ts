@@ -108,7 +108,7 @@ try {
     await page.click(`${claude} .account-action`);
     await page.waitForSelector(`${claude} .account-slot .inline-code`, { state: "visible" });
     check(`${scheme}: no dialog: the code box is in Claude Code's row`, await page.evaluate(() => document.querySelectorAll("dialog").length === 0));
-    check(`${scheme}: the row says what to do, and offers Cancel`, (await page.textContent(`${claude} .account-line`)) === "Sign in on the page that opened, then paste the code it shows." && (await page.textContent(`${claude} .account-action`)) === "Cancel");
+    check(`${scheme}: the row says what to do, and offers Cancel`, (await page.textContent(`${claude} .account-line`)) === "Sign in on the page in your browser, then paste the code it shows." && (await page.textContent(`${claude} .account-action`)) === "Cancel");
     const opened = await page.evaluate(() => (window as unknown as { opened: string[] }).opened);
     check(`${scheme}: the sign-in page was opened once`, opened.length === 1 && opened[0]!.startsWith("https://example.invalid/"), JSON.stringify(opened));
     await page.screenshot({ path: join(shots, `claude-code-${scheme}.png`) });

@@ -218,10 +218,12 @@
   --notch-w: 0px;
   --notch-h: 0px;
   --wing: 0px;
-  /* The first run (D0085): the step's width, as dock-first.js sets it, and the band at the island's top its dots sit in. */
+  /* The first run (D0085): the step's width, as dock-first.js sets it, and the band at the island's top the mark and the dots sit in. */
   --first-w: 100%;
   --first-h: 100%; /* the most a step takes (dock-first.js): then its list scrolls */
   --first-band: 32px;
+  --first-half: 0px; /* half the step's width, for what sits at the band's ends */
+  --settings-ground: var(--notch); /* what Settings stands on: the dark sheet in a browser */
   /* Settings in the island (D0088): the section's width and the most the panel takes, as settings.js and dock.js set them. */
   --settings-w: 100%;
   --settings-h: 100%;

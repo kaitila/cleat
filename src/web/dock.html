@@ -72,46 +72,42 @@
     <!-- The first run (D0085, dock-first.js): one step at a time, the island as large as the step, tiny
          dots in its band for where it is. Each step is laid out at its own width and measured. -->
     <section id="first" class="first layer" aria-label="Set up Cleat" hidden>
+      <p id="first-brand" class="first-brand small"><span class="mark" data-ledge="calm"></span><span id="first-brand-text" role="status">Cleat</span></p>
       <div id="first-dots" class="first-dots" role="img" hidden></div>
-      <div class="first-step" data-step="setup" tabindex="-1" hidden>
-        <p class="first-name strong"><span class="mark" data-ledge="drop"></span>Cleat</p>
-        <h2 class="first-line"><span data-agent>Claude Code</span>, from the notch. Two minutes to set up.</h2>
-        <div class="first-foot"><button id="first-start" class="primary" type="button">Set up</button></div>
-      </div>
       <div class="first-step" data-step="signin" tabindex="-1" hidden>
-        <h2 class="first-line">Sign in to <span data-agent>Claude Code</span></h2>
-        <ul class="first-rows"><li id="first-signin" class="first-row"></li></ul>
+        <div><h2 class="first-line">Sign in</h2><p id="first-signin-line" class="muted"></p></div>
+        <ul id="first-agents" class="first-rows" aria-label="Agents"></ul>
         <div class="first-foot"><button id="first-later" class="quiet" type="button">Later</button></div>
       </div>
       <div class="first-step" data-step="workspaces" tabindex="-1" hidden>
-        <div><h2 class="first-line">Where do you work?</h2><p class="muted">Tasks start in one of these. Add more any time.</p></div>
+        <div><h2 class="first-line">Where do you work?</h2><p id="first-folders-line" class="muted"></p></div>
         <ul id="first-folders" class="first-rows first-folders" aria-label="Folders"></ul>
         <p id="first-folders-error" class="small first-error" role="alert" hidden></p>
+        <form id="first-add" class="first-add" hidden><input id="first-path" class="input mono" type="text" placeholder="~/code/project" aria-label="Add a folder by its path" spellcheck="false" autocomplete="off"><button class="first-add-button" type="submit">Add folder</button></form>
+        <label id="first-mode" class="first-choice"><span class="first-text"><span class="strong first-row-name">Let tasks work on their own</span><span id="first-mode-line" class="first-row-line"></span></span><input id="first-auto" class="switch" type="checkbox" role="switch" aria-describedby="first-mode-line"></label>
         <div class="first-foot">
           <button id="first-pick" type="button" hidden>Choose folder…</button>
-          <form id="first-add" class="first-add" hidden><input id="first-path" class="input mono" type="text" placeholder="~/code/project" aria-label="Add a folder by its path" spellcheck="false" autocomplete="off"></form>
-          <button id="first-continue" class="primary" type="button">Continue</button>
+          <button id="first-continue" class="primary" type="button"><span data-word>Continue</span><kbd class="first-enter" aria-hidden="true">↵</kbd></button>
         </div>
       </div>
       <div class="first-step" data-step="plugins" tabindex="-1" hidden>
-        <div><h2 class="first-line">Add to the notch</h2><p class="muted">Optional. Each is a tab beside your sessions. Change them any time in Settings.</p></div>
-        <ul id="first-plugins" class="first-rows first-plugins" aria-label="Plugins"></ul>
+        <div><h2 class="first-line">Add tabs beside your tasks</h2><p class="muted">Optional. Tabs and their accounts are in Settings too.</p></div>
+        <div class="first-scroll first-rows">
+          <ul id="first-plugins" aria-label="Plugins"></ul>
+          <ul id="first-accounts" aria-label="Accounts"></ul>
+        </div>
         <p id="first-plugins-error" class="small first-error" role="alert" hidden></p>
-        <div class="first-foot"><button id="first-plugged" class="primary" type="button">Continue</button></div>
+        <div class="first-foot"><button id="first-plugged" class="primary" type="button"><span data-word>Continue</span><kbd class="first-enter" aria-hidden="true">↵</kbd></button></div>
       </div>
-      <div class="first-step" data-step="accounts" tabindex="-1" hidden>
-        <div><h2 class="first-line">Link accounts</h2><p class="muted">Optional. Your plugins read what you link here.</p></div>
-        <ul id="first-accounts" class="first-rows first-accounts" aria-label="Accounts"></ul>
-        <div class="first-foot"><button id="first-skip" class="quiet" type="button">Skip</button><button id="first-linked" class="primary" type="button">Continue</button></div>
-      </div>
-      <div class="first-step" data-step="shortcut" tabindex="-1" hidden>
-        <div><h2 class="first-line">One key, from any app</h2><p class="muted">Press it and type a task. <span data-agent-short>Claude</span> starts on it.</p></div>
-        <div class="first-keys"><span id="first-keys" class="first-caps"></span><a id="first-try" class="button" href="/prompt" target="_blank" rel="noopener">Try it</a></div>
+      <div class="first-step" data-step="task" tabindex="-1" hidden>
+        <div><h2 class="first-line">Hand it a task</h2><p id="first-task-line" class="muted"></p></div>
+        <p id="first-keys" class="first-caps"></p>
+        <ul id="first-needs" class="first-rows" aria-label="Still to do"></ul>
         <p id="first-done-error" class="small first-error" role="alert" hidden></p>
-        <div class="first-foot"><button id="first-done" class="primary" type="button">Done</button></div>
+        <div class="first-foot"><button id="first-done" class="quiet" type="button">Later</button><a id="first-try" class="button primary" href="/prompt" target="_blank" rel="noopener"><span data-word>Write your first task</span><kbd class="first-enter" aria-hidden="true">↵</kbd></a></div>
       </div>
       <div class="first-step" data-step="done" tabindex="-1" role="status" hidden>
-        <div><h2 id="first-done-title" class="first-line">You're set.</h2><p id="first-done-line" class="muted">Cleat waits up here. Sessions show in the notch.</p><p id="first-done-plugins" class="muted small">More tabs for the notch: Settings → Plugins.</p></div>
+        <div><h2 id="first-done-title" class="first-line">You're set</h2><p id="first-done-line" class="muted"></p></div>
       </div>
     </section>
 
@@ -158,7 +154,7 @@
           <div class="group">
             <div class="setting">
               <span class="strong" id="theme-name">Theme</span>
-              <div class="segmented" role="radiogroup" aria-labelledby="theme-name" data-field="theme">
+              <div class="segments" role="radiogroup" aria-labelledby="theme-name" data-field="theme">
                 <label class="theme"><input type="radio" name="theme" value="system"><span>System</span></label>
                 <label class="theme"><input type="radio" name="theme" value="light"><span>Light</span></label>
                 <label class="theme"><input type="radio" name="theme" value="dark"><span>Dark</span></label>
@@ -166,12 +162,12 @@
             </div>
             <p class="field-error small" data-error-for="theme" hidden></p>
             <label class="setting">
-              <span class="strong">Show the dock</span>
+              <span class="strong">Show Cleat in the notch</span>
               <input class="switch" type="checkbox" role="switch" data-switch="dock" data-field="shell.dock">
             </label>
             <p class="field-error small" data-error-for="shell.dock" hidden></p>
             <label class="setting">
-              <span class="strong">Start at login</span>
+              <span class="strong">Start when you log in</span>
               <input class="switch" type="checkbox" role="switch" data-switch="startOnLogin" data-field="shell.startOnLogin">
             </label>
             <p class="field-error small" data-error-for="shell.startOnLogin" hidden></p>
@@ -182,7 +178,7 @@
           <div class="group">
             <div class="setting">
               <span class="strong" id="agent-name">Default agent</span>
-              <div class="segmented" role="radiogroup" aria-labelledby="agent-name" data-field="agent">
+              <div class="segments" role="radiogroup" aria-labelledby="agent-name" data-field="agent">
                 <label><input type="radio" name="agent" value="claude"><span>Claude Code</span></label>
                 <label><input type="radio" name="agent" value="codex"><span>Codex</span></label>
               </div>
@@ -191,9 +187,9 @@
             <div class="setting">
               <div class="setting-text">
                 <span class="strong" id="mode-name">Permissions</span>
-                <span class="muted small" id="mode-help">Codex never asks: Auto lets it edit the workspace, Ask keeps it read-only.</span>
+                <span class="muted small" id="mode-help"></span>
               </div>
-              <div class="segmented" role="radiogroup" aria-labelledby="mode-name" aria-describedby="mode-help" data-field="permissionMode">
+              <div class="segments" role="radiogroup" aria-labelledby="mode-name" aria-describedby="mode-help" data-field="permissionMode">
                 <label><input type="radio" name="permissionMode" value="auto"><span>Auto</span></label>
                 <label><input type="radio" name="permissionMode" value="default"><span>Ask</span></label>
               </div>
@@ -207,7 +203,7 @@
             <p id="workspaces-empty" class="empty muted small" hidden>No workspaces yet.</p>
             <div class="group-foot">
               <button id="add-workspace" class="quiet small" type="button">Add workspace</button>
-              <span class="muted small">The first is the pop-up's default.</span>
+              <span class="muted small">A new task starts in the first one.</span>
             </div>
           </div>
           <p class="field-error small" data-error-for="workspaces" hidden></p>
@@ -335,19 +331,19 @@
   <template id="workspace-row">
     <li class="workspace">
       <div class="workspace-fields">
-        <input class="input name" type="text" placeholder="Name" aria-label="Name" spellcheck="false" autocomplete="off">
+        <input class="input name" type="text" placeholder="Name" aria-label="Name" title="What the pop-up calls it" spellcheck="false" autocomplete="off">
         <input class="input path mono" type="text" placeholder="/home/you/project" aria-label="Folder" spellcheck="false" autocomplete="off">
       </div>
       <div class="workspace-choices">
-        <select class="select mode" aria-label="Permissions">
+        <select class="select quiet small mode" aria-label="Permissions">
           <button><selectedcontent></selectedcontent></button>
-          <option value="">Default mode</option>
+          <option value="">Permissions: default</option>
           <option value="auto">Auto</option>
           <option value="default">Ask</option>
         </select>
-        <select class="select agent" aria-label="Agent">
+        <select class="select quiet small agent" aria-label="Agent">
           <button><selectedcontent></selectedcontent></button>
-          <option value="">Default agent</option>
+          <option value="">Agent: default</option>
           <option value="claude">Claude Code</option>
           <option value="codex">Codex</option>
         </select>
