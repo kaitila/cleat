@@ -33,12 +33,12 @@ That is the whole of it. The [script](site/install.sh) installs [bun](https://bu
 To work on cleat itself, clone it instead: `git clone https://github.com/kaitila/cleat && cd cleat && bun install && bun run setup`.
 
 `setup` walks you through it, then takes a fresh install to a running app:
-1. **Requirements**: checks bun, Claude Code and its login (offering to log in), Codex, and git (optional), with the command that fixes anything missing;
+1. **Requirements**: checks Claude Code and its sign-in (offering to sign in); `cleat doctor` checks the optional ones (Codex, git);
 2. **Workspaces**: tick the folders sessions may run in (space to toggle, enter to confirm), from the git repositories and `CLAUDE.md` folders in your home, newest first, or add one by its path; then pick the one the pop-up offers first;
 3. **Hotkeys**: keep the platform's defaults (Ctrl+Alt+Space for a new task, Ctrl+Alt+S for the snip and Ctrl+Alt+J for the chat on Windows and Linux; Cmd+Shift+Space, Cmd+Shift+S and Cmd+Shift+J on a Mac) or type others;
 4. **Permissions**: auto (recommended: routine tool calls run, the rest ask you) or ask for everything;
 5. **Start at login**: yes by default;
-6. then writes the config, puts the `cleat` command on your PATH, installs the tray app (the first time, a download of Electron of about 110 MB, from its own release), starts the runner and the tray app, and opens the pop-up, so you can send a first task. A step that fails says the command that retries it.
+6. then writes the config, puts the `cleat` command on your PATH, installs the tray app (the first time, a download of Electron of about 110 MB, from its own release), starts the runner and the tray app, and opens the pop-up, so you can send a first task. One line per step; a step that fails says what happened and what to try, with a link to its page at `cleat.kaitila.dev/error/<code>` (the details ride in the link's `#fragment`, never sent to a server) and a full log in the data folder (D0089).
 
 Esc or Ctrl+C at any question stops it with nothing written. For scripts: `bun run setup --yes` takes every default, and `--workspace [name=]<folder>` (repeatable), `--hotkey`, `--snip-hotkey`, `--chat-hotkey` (optional), `--permission-mode auto|default` and `--no-login` give the answers; without a terminal, setup needs `--yes` or all of them. Running `setup` again changes the answers; running plain `cleat` before there is any configuration starts it too. `cleat help` lists every command, and `cleat doctor --json` is the check for scripts.
 

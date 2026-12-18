@@ -14,8 +14,9 @@ import { writeSettings } from "../runner/settings";
 import { clearFirstRun, markFirstRun, MAX_SUGGESTIONS, suggestWorkspaces } from "../runner/welcome";
 import type { PermissionMode } from "../shared/protocol";
 import type { Platform } from "../shell/platform";
-import { claudeCommand, codexChecks, commandsFor, firstLine, layoutLine, prerequisites, stateOf, type Check, type Probes } from "./doctor";
-import { acceleratorError, errorText, keycaps, makeUi, stripAnsi, type State, type Ui } from "./ui";
+import { claudeCommand, commandsFor, firstLine, prerequisites, type Check, type Probes } from "./doctor";
+import { detailsOf, explain, plainError, type Failure } from "./errors";
+import { acceleratorError, keycaps, makeUi, stripAnsi, type Ui } from "./ui";
 
 type Env = Record<string, string | undefined>;
 type Workspace = StoredSettings["workspaces"][number];
@@ -251,10 +252,14 @@ export interface SetupContext {
 export async function setup(options: SetupOptions, platform: Platform, actions: Actions, ask: Ask, context: SetupContext = {}): Promise<number> {
   const env = context.env ?? process.env;
   const home = context.home ?? homedir();
-  const ui = context.ui ?? makeUi({ guide: true });
-  const probes = context.probes ?? { output: firstLine, codex: () => null };
+  // Asking draws clack's frame, so the lines join it; --yes is a calm list, two spaces in.
+  const ui = context.ui ?? makeUi(options.yes ? { margin: true } : { guide: true });
   const interactive = options.yes || (context.interactive ?? ui.term.interactive);
+  const probes = context.probes ?? { output: firstLine, codex: () => null };
   const { c } = ui;
+  const asking = !options.yes;
+  const failures: Failure[] = [];
+  const explainAll = () => explain(ui, failures, { layout: platform.layout, dataDir: dataDirOf(env), home });
 
   if (!interactive) {
     const missing = unanswered(options);
@@ -270,34 +275,43 @@ export async function setup(options: SetupOptions, platform: Platform, actions: 
     return CANCELLED;
   };
 
-  ui.intro(`cleat ${context.version ?? ""} setup`.replace(/\s+/g, " "));
-  ui.line(c.dim(layoutLine(platform)));
+  // The install line has said who it is already (CLEAT_INSTALLER): its lines and these are one list.
+  if (asking) ui.intro(`Cleat setup${context.version ? `  ${c.dim(context.version)}` : ""}`);
+  else if (!env.CLEAT_INSTALLER) {
+    ui.line(`${c.bold("Cleat")}${context.version ? `  ${c.dim(context.version)}` : ""}`);
+    ui.line();
+  }
 
-  // 1. Requirements.
-  ui.step(1, "Requirements");
+  // Requirements: one line, unless something is missing.
   let list: Check[];
   for (;;) {
     list = await requirements(ui, platform, probes);
     const blocking = list.filter((ch) => BLOCKING.includes(ch.name) && !ch.ok);
     if (blocking.length === 0) break;
+    const details = blocking.map((ch) => `${ch.name}: ${ch.detail}\nfix: ${ch.fix}`).join("\n");
     ui.line();
-    ui.line(`${ui.mark("fail")} ${c.bold(`missing: ${blocking.map((ch) => ch.name).join(", ")}`)}`);
-    ui.line(c.dim("  run each fix above in another terminal (setup never installs system packages for you)"));
+    explain(ui, [{ code: "claude-missing", message: blocking.map((ch) => `${ch.name}: ${ch.detail}`).join("; "), step: "setup: checking requirements", details }], { layout: platform.layout, dataDir: dataDirOf(env), home });
     if (options.yes || !interactive) return 1;
-    const again = await ask.select({ message: "Once they are fixed", options: [{ value: true, label: "Check again" }, { value: false, label: "Quit" }], initial: true });
+    const again = await ask.select({ message: "Once it is fixed", options: [{ value: true, label: "Check again" }, { value: false, label: "Quit" }], initial: true });
     if (again === CANCEL) return cancelled();
     if (!again) {
-      ui.outro("run `cleat setup` again once they are fixed");
+      ui.outro("run cleat setup again once it is fixed");
       return 1;
     }
   }
-  if (list.some((ch) => ch.name === "Claude Code login" && !ch.ok)) {
+  const claudeLogin = list.find((ch) => ch.name === "Claude Code login");
+  if (claudeLogin && !claudeLogin.ok) {
     // The login is Claude Code's own (a browser page, or a key): offered here on a terminal, never run without a yes.
-    const now = !options.yes && interactive && actions.agentLogin ? await ask.confirm({ message: "Log in to Claude Code now? (it opens a page in your browser)", initial: true }) : false;
+    const now = asking && interactive && actions.agentLogin ? await ask.confirm({ message: "Sign in to Claude Code now? (it opens a page in your browser)", initial: true }) : false;
     if (now === CANCEL) return cancelled();
-    const loggedIn = now && (await actions.agentLogin!("claude")) === 0 && (await requirements(ui, platform, probes)).some((ch) => ch.name === "Claude Code login" && ch.ok);
-    // With --yes the app's first run has Sign in as its first step (D0085).
-    if (!loggedIn) ui.line(`${ui.mark("warn")} sessions fail until you log in: ${options.yes ? "press Sign in in the notch at the top of your screen, or " : ""}run ${c.cyan("cleat login")} (or ${c.cyan("cleat login codex")} for Codex)`);
+    const loggedIn = now && (await actions.agentLogin!("claude")) === 0 && (await requirements(ui, platform, probes, true)).some((ch) => ch.name === "Claude Code login" && ch.ok);
+    if (loggedIn) ui.line(`${ui.mark("ok")} Signed in to Claude Code`);
+    else {
+      const unsure = claudeLogin.detail.startsWith("couldn't check");
+      // With --yes the app's first run has Sign in as its first step (D0085).
+      const how = options.yes ? "you'll sign in from the notch" : `run ${c.cyan("cleat login")} when you're ready`;
+      ui.line(`${ui.mark("warn")} ${unsure ? "Couldn't check the Claude Code sign-in" : "Not signed in to Claude Code yet"}  ${c.dim(unsure ? `${how}; cleat doctor says why` : how)}`);
+    }
   }
 
   // A missing config is not written here (loadConfig would write the default one): nothing is, until every answer is in.
@@ -306,13 +320,13 @@ export async function setup(options: SetupOptions, platform: Platform, actions: 
   try {
     current = existsSync(path) ? loadConfig(env).settings : SettingsSchema.parse(DEFAULT_CONFIG);
   } catch (e) {
-    ui.line(`${ui.mark("fail")} the config cannot be read: ${errorText(e)}`);
-    ui.outro("correct it or move it away, then run `cleat setup` again");
+    failures.push({ code: "config-read", message: `${tilde(path, home)}: ${plainError(e, home)}`, step: "setup: reading the settings", details: detailsOf(e) });
+    ui.line();
+    explainAll();
     return 1;
   }
 
-  // 2. Workspaces.
-  ui.step(2, "Workspaces");
+  // Workspaces.
   let entries: WorkspaceEntry[];
   if (options.workspaces) {
     entries = options.workspaces;
@@ -341,22 +355,15 @@ export async function setup(options: SetupOptions, platform: Platform, actions: 
     if (first === CANCEL) return cancelled();
     workspaces = [...workspaces.filter((w) => w.name === first), ...workspaces.filter((w) => w.name !== first)];
   }
-  if (workspaces.length === 0) ui.line(`${ui.mark("skip")} none for now: add them in Settings, or run setup again`);
-  else for (const [i, w] of workspaces.entries()) ui.line(`${ui.mark("ok")} ${w.name}  ${c.dim(tilde(w.path, home))}${i === 0 && workspaces.length > 1 ? c.dim("  (default)") : ""}`);
 
-  // 3. Hotkeys.
-  ui.step(3, "Hotkeys");
+  // Hotkeys.
   const defaults = defaultHotkeys(shellOsOf(platform));
   let hotkey = options.hotkey ?? current.shell?.hotkey ?? defaults.hotkey;
   let snipHotkey = options.snipHotkey ?? current.shell?.snipHotkey ?? defaults.snipHotkey;
   let chatHotkey = options.chatHotkey ?? current.shell?.chatHotkey ?? defaults.chatHotkey;
-  const shown = () => {
-    ui.line(`New task   ${keycaps(hotkey, c, ui.term.color)}`);
-    ui.line(`Snip       ${keycaps(snipHotkey, c, ui.term.color)}`);
-    ui.line(`Chat       ${keycaps(chatHotkey, c, ui.term.color)}`);
-  };
-  shown();
   if (!options.yes && (options.hotkey === undefined || options.snipHotkey === undefined)) {
+    ui.line();
+    for (const l of hotkeyLines(ui, hotkey, snipHotkey, chatHotkey)) ui.line(l);
     const keep = await ask.select({ message: "Keep these hotkeys?", options: [{ value: true, label: "Keep them" }, { value: false, label: "Change them" }], initial: true });
     if (keep === CANCEL) return cancelled();
     if (!keep) {
@@ -377,41 +384,35 @@ export async function setup(options: SetupOptions, platform: Platform, actions: 
         if (t === CANCEL) return cancelled();
         chatHotkey = t.trim();
       }
-      shown();
     }
   }
 
-  // 4. Permissions.
-  ui.step(4, "Permissions");
+  // Permissions.
   let permissionMode: PermissionMode = options.permissionMode ?? current.permissionMode;
   if (options.permissionMode === undefined && !options.yes) {
     const mode = await ask.select({ message: "How should sessions ask for permission?", options: PERMISSION_CHOICES, initial: permissionMode });
     if (mode === CANCEL) return cancelled();
     permissionMode = mode;
   }
-  ui.line(`${ui.mark("ok")} ${PERMISSION_CHOICES.find((p) => p.value === permissionMode)!.label.replace(" (recommended)", "")}  ${c.dim(permissionMode === "auto" ? "(auto)" : "(default)")}`);
 
-  // 5. Start at login.
-  ui.step(5, "Start at login");
+  // Start at login.
   let startOnLogin = options.login ?? true;
   if (options.login === undefined && !options.yes) {
-    const on = await ask.confirm({ message: "Start cleat when you log in?", initial: true });
+    const on = await ask.confirm({ message: "Start Cleat when you log in?", initial: true });
     if (on === CANCEL) return cancelled();
     startOnLogin = on;
   }
-  ui.line(`${ui.mark(startOnLogin ? "ok" : "skip")} ${startOnLogin ? "on" : "off"}`);
 
-  // The work: every answer is in, so the config is written first, at once.
-  ui.step(6, "Setting up");
-  const results: { title: string; state: State; retry?: string }[] = [];
-  const record = (title: string, state: State, retry?: string) => results.push({ title, state, retry });
+  // The work: every answer is in, so the config is written first, at once. One line per step.
+  if (asking) ui.line();
+  let kept = false;
 
   const settings: StoredSettings = { ...current, permissionMode, workspaces, shell: { hotkey, snipHotkey, chatHotkey, dock: current.shell?.dock ?? true, startOnLogin } };
   // A new config taken with --yes (the install line) is finished in the island (D0085); answers given here are the person's already (D0079).
   const fresh = !existsSync(path);
   const welcome = options.yes && fresh;
   const written = await ui.task(
-    "Writing the config",
+    "Saving your settings",
     async () => {
       mkdirSync(dirname(path), { recursive: true });
       writeSettings(path, settings);
@@ -419,110 +420,146 @@ export async function setup(options: SetupOptions, platform: Platform, actions: 
       else if (!options.yes) clearFirstRun(dataDirOf(env));
       return true;
     },
-    () => ({ state: "ok", text: `config written  ${c.dim(tilde(path, home))}` }),
-    (e) => ({ state: "fail", text: `config not written: ${errorText(e)}`, more: ["retry: cleat setup"] }),
+    () => ({ state: "ok", text: "Settings saved" }),
+    (e) => {
+      const why = plainError(e, home);
+      failures.push({ code: "config-write", message: why.includes("(") ? why : `${why} (${tilde(path, home)})`, step: "setup: saving the settings", details: `${path}\n${detailsOf(e)}` });
+      return { state: "fail", text: "Settings not saved" };
+    },
   );
-  record("config written", written === undefined ? "fail" : "ok", "cleat setup");
-  if (written === undefined) return finish(ui, results, 1);
+  if (written === undefined) return finish(ui, explainAll, 1);
 
   const linkLines: string[] = [];
-  const linked = await ui.task(
-    "Linking the command",
+  await ui.task(
+    "Linking the cleat command",
     async (update) => actions.link(options.linkDir, (l) => (linkLines.push(l), update(l))),
-    (code) => (code === 0 ? { state: linkLines.some((l) => l.includes("not on the PATH")) ? "warn" : "ok", text: "command linked", more: linkLines.filter((l) => l.includes("not on the PATH")) } : { state: "fail", text: "command not linked", more: [...linkLines, `retry: bun src/cli.ts link${options.linkDir ? ` ${options.linkDir}` : ""}`] }),
+    (code) => {
+      if (code !== 0) {
+        failures.push({ code: "link-failed", message: linkLines.at(-1) ?? `link exited with code ${code}`, step: "setup: linking the command", details: linkLines.join("\n") });
+        return { state: "fail", text: "cleat command not linked" };
+      }
+      const off = linkLines.find((l) => l.includes("not on the PATH"));
+      return off ? { state: "warn", text: `cleat command linked  ${c.dim("(its folder isn't on your PATH: open a new terminal, or add it)")}` } : { state: "ok", text: "cleat command linked" };
+    },
+    (e) => {
+      failures.push({ code: "link-failed", message: plainError(e, home), step: "setup: linking the command", details: [...linkLines, detailsOf(e)].join("\n") });
+      return { state: "fail", text: "cleat command not linked" };
+    },
   );
-  record("command linked", linked === 0 ? "ok" : "fail", "bun src/cli.ts link");
 
   const unavailable = platform.unavailable(env);
   let shellReady = false;
   if (unavailable) {
-    ui.line(`${ui.mark("skip")} shell not installed  ${c.dim(`(${unavailable})`)}`);
-    record("shell installed", "skip");
+    ui.line(`${ui.mark("skip")} App skipped  ${c.dim(`(${unavailable})`)}`);
   } else {
+    const shellLines: string[] = [];
     const done = await ui.task(
-      "Installing the shell",
-      async (update) => (await actions.installShell(update), true),
-      () => ({ state: "ok", text: "shell installed" }),
-      (e) => ({ state: "fail", text: `shell not installed: ${errorText(e)}`, more: ["retry: cleat shell install"] }),
+      "Installing the app",
+      async (update) => (await actions.installShell((l) => (shellLines.push(l), update(l))), true),
+      () => ({ state: "ok", text: "App installed" }),
+      (e) => {
+        failures.push({ code: "shell-install", message: plainError(e, home), step: "setup: installing the app", details: [...shellLines, detailsOf(e)].join("\n") });
+        return { state: "fail", text: "App not installed" };
+      },
     );
     shellReady = done === true;
-    record("shell installed", shellReady ? "ok" : "fail", "cleat shell install");
   }
 
   const runnerLines: string[] = [];
   const code = await ui.task(
     "Starting the runner",
     async (update) => actions.startRunner((l) => (runnerLines.push(...l.split("\n")), update(l))),
-    (code) =>
-      code === 0
-        ? { state: "ok", text: `runner started  ${c.dim(/https?:\/\/\S+/.exec(runnerLines.join(" "))?.[0]?.replace(/[),]$/, "") ?? "")}` }
-        : code === KEPT
-          ? { state: "warn", text: "runner kept (it runs older code, and sessions are in the way)", more: [...runnerLines, "retry: cleat restart"] }
-          : { state: "fail", text: "runner not started", more: [...runnerLines, "retry: cleat start"] },
-    (e) => ({ state: "fail", text: `runner not started: ${errorText(e)}`, more: ["retry: cleat start"] }),
+    (code) => {
+      if (code === 0) return { state: "ok", text: "Runner started" };
+      if (code === KEPT) {
+        kept = true;
+        return { state: "warn", text: `Runner kept  ${c.dim("(sessions are running: cleat restart once they're done)")}` };
+      }
+      failures.push({ code: "runner-start", message: runnerLines[0] ?? `start exited with code ${code}`, step: "setup: starting the runner", details: runnerLines.join("\n") });
+      return { state: "fail", text: "Runner not started" };
+    },
+    (e) => {
+      failures.push({ code: "runner-start", message: plainError(e, home), step: "setup: starting the runner", details: [...runnerLines, detailsOf(e)].join("\n") });
+      return { state: "fail", text: "Runner not started" };
+    },
   );
-  record("runner started", code === 0 ? "ok" : code === KEPT ? "warn" : "fail", "cleat start");
 
   if (shellReady) {
     // --yes is for scripts: the shell starts, but nobody is there for a pop-up.
-    const started = await ui.task(
-      "Starting the shell",
+    await ui.task(
+      "Starting the app",
       async () => (actions.startShell(!options.yes), true),
-      () => ({ state: "ok", text: options.yes ? "shell started" : "shell started, opening the pop-up" }),
-      (e) => ({ state: "fail", text: `shell not started: ${errorText(e)}`, more: ["retry: cleat shell start"] }),
+      () => ({ state: "ok", text: options.yes ? "App started" : "App started, opening the pop-up" }),
+      (e) => {
+        failures.push({ code: "shell-start", message: plainError(e, home), step: "setup: starting the app", details: detailsOf(e) });
+        return { state: "fail", text: "App not started" };
+      },
     );
-    record("shell started", started ? "ok" : "fail", "cleat shell start");
-    const retry = `cleat shell login ${startOnLogin ? "on" : "off"}`;
-    const on = await ui.task(
+    await ui.task(
       "Setting start at login",
       () => actions.login(startOnLogin),
-      (on) => (on === startOnLogin ? { state: "ok", text: `login item ${on ? "set" : "off"}` } : { state: "fail", text: `start at login is still ${on ? "on" : "off"}`, more: [`retry: ${retry}`] }),
-      (e) => ({ state: "fail", text: `start at login not changed: ${errorText(e)}`, more: [`retry: ${retry}`] }),
+      (on) => {
+        if (on === startOnLogin) return { state: on ? "ok" : "skip", text: on ? "Starts when you log in" : "Won't start when you log in" };
+        failures.push({ code: "login-item", message: `start at login is still ${on ? "on" : "off"}`, step: "setup: start at login" });
+        return { state: "fail", text: "Start at login not set" };
+      },
+      (e) => {
+        failures.push({ code: "login-item", message: plainError(e, home), step: "setup: start at login", details: detailsOf(e) });
+        return { state: "fail", text: "Start at login not set" };
+      },
     );
-    record("login item set", on === startOnLogin ? "ok" : "fail", retry);
-  } else {
-    const why = unavailable ? "no shell here" : "the shell is not installed";
-    ui.line(`${ui.mark("skip")} shell not started  ${c.dim(`(${why})`)}`);
-    ui.line(`${ui.mark("skip")} login item not set  ${c.dim(`(${why})`)}`);
-    if (!unavailable) {
-      record("shell started", "fail", "cleat shell start");
-      record("login item set", "fail", `cleat shell login ${startOnLogin ? "on" : "off"}`);
-    }
   }
+
+  if (failures.length > 0) return finish(ui, explainAll, 1);
 
   const url = code === 0 || code === KEPT ? await actions.runnerUrl().catch(() => null) : null;
-  const exit = results.some((r) => r.state === "fail") ? 1 : code === KEPT ? KEPT : 0;
-  const next = [
-    `${c.bold("Done.")} ${exit === 0 ? "cleat is set up." : "Some steps need another try (above)."}`,
+  const exit = kept ? KEPT : 0;
+  const next = welcome
+    ? shellReady
+      ? "Cleat opened at the top of your screen: it walks you through signing in, workspaces and accounts."
+      : `Finish in your browser: ${url ? `${url}/welcome` : "cleat start, then open /welcome on the URL it prints"}`
+    : shellReady
+      ? "Press the first one, type a task, and press Enter."
+      : `The chat: ${url ?? "the URL cleat start prints"}`;
+  const summary = [
+    `${c.bold("Cleat is ready.")}`,
     "",
-    ...padded([hotkey, snipHotkey, chatHotkey].map((k) => keycaps(k, c, ui.term.color))).map((k, i) => `${k}  ${["a new task, from anywhere", "snip a part of the screen", "the chat in the notch, and back"][i]}`),
+    ...hotkeyLines(ui, hotkey, snipHotkey, chatHotkey),
+    ...(workspaces.length > 0 ? ["", `${c.dim("Workspaces")}  ${workspaces.map((w, i) => (i === 0 && workspaces.length > 1 ? `${w.name} ${c.dim("(default)")}` : w.name)).join(", ")}`] : []),
     "",
-    ...(welcome ? [shellReady ? "Cleat opened at the top of your screen and walks you through the rest: signing in, workspaces, accounts and the new-task key." : `Finish in the app: ${url ? `${url}/welcome` : "cleat start, then open /welcome on the URL it prints"}`, ""] : []),
-    unavailable ? `chat: ${url ?? "cleat start, then open the URL it prints"}` : `chat: the tray icon${url ? `, or ${url}` : ""}`,
-    `settings: the tray menu${url ? `, or ${url}/settings` : ""}`,
-    `${c.cyan("cleat doctor")} checks everything`,
+    `${c.dim("Next")}  ${next}`,
+    `${c.dim("Help")}  ${c.cyan("cleat doctor")} checks everything; settings are in the tray menu`,
   ];
-  return finish(ui, results, exit, next);
+  if (asking) ui.outro(summary.join("\n"));
+  else {
+    ui.line();
+    for (const l of summary) ui.line(l);
+  }
+  return exit;
 }
 
-/** The requirements, each under its own spinner: a tick, a cross with its fix, or a dash for an optional one. */
-async function requirements(ui: Ui, platform: Platform, probes: Pick<Probes, "output" | "codex" | "warm" | "claude">): Promise<Check[]> {
-  const codex = probes.codex();
+/** The three hotkeys, as keycaps with what each does. */
+function hotkeyLines(ui: Ui, hotkey: string, snipHotkey: string, chatHotkey: string): string[] {
+  return padded([hotkey, snipHotkey, chatHotkey].map((k) => keycaps(k, ui.c, ui.term.color))).map((k, i) => `${k}  ${ui.c.dim(["a new task, from anywhere", "snip part of the screen", "the chat in the notch"][i]!)}`);
+}
+
+/**
+ * Requirements, under one spinner: a line with Claude Code's version when it is there; nothing when it is
+ * missing (the caller explains it) or when `quiet` (a check again after signing in).
+ */
+async function requirements(ui: Ui, platform: Platform, probes: Pick<Probes, "output" | "codex" | "warm" | "claude">, quiet = false): Promise<Check[]> {
   const claude = claudeCommand(probes);
-  const pad = "Claude Code login".length + 2;
-  const done = (ch: Check) => ({ state: stateOf(ch), text: `${ch.name.padEnd(pad)}${ui.c.dim(ch.needed ? ch.detail : `${ch.detail} (optional)`)}`, more: ch.ok ? [] : [`${" ".repeat(pad)}fix: ${ch.fix}`] });
-  const all = () => [...prerequisites(platform, probes), ...codexChecks(probes)];
-  for (const name of ["bun", "Claude Code", "Claude Code login", "Codex", "Codex login", "git"]) {
-    await probes.warm?.(commandsFor(name, codex, claude));
-    // The logins are checked only when their program is there.
-    const check = all().find((ch) => ch.name === name);
-    if (!check) continue;
-    await ui.task(`Checking ${name}`, async () => {
-      await probes.warm?.(commandsFor(name, codex, claude));
-      return check;
-    }, done);
+  // Only what setup acts on: Codex and git are optional, and cleat doctor shows them.
+  const spinner = ui.spin("Checking Claude Code");
+  await probes.warm?.(["bun", "Claude Code", "Claude Code login"].flatMap((n) => commandsFor(n, null, claude)));
+  const list = prerequisites(platform, probes);
+  const cc = list.find((ch) => ch.name === "Claude Code");
+  if (quiet || !cc?.ok) spinner.clear();
+  else {
+    const version = /\d+\.\d+\.\d+/.exec(cc.detail)?.[0];
+    spinner.end("ok", `Claude Code${version ? ` ${version}` : ""}`);
   }
-  return all();
+  return list;
 }
 
 /** "Add a folder…": a path, checked to be a folder, then its name; again until the person says no more. */
@@ -558,18 +595,11 @@ async function addFolders(ask: Ask, picked: WorkspaceEntry[], existing: Workspac
   }
 }
 
-/**
- * The outro. Each step already ended on its own line with its mark, so the checklist is those lines; here only
- * the steps that failed are named again, with the command that retries each.
- */
-function finish(ui: Ui, results: { title: string; state: State; retry?: string }[], exit: number, next?: string[]): number {
-  const failed = results.filter((r) => r.state === "fail");
-  if (failed.length > 0) {
-    ui.line();
-    ui.line(`${ui.mark("fail")} ${ui.c.bold(`${failed.length === 1 ? "one step" : `${failed.length} steps`} to try again`)}`);
-    for (const r of failed) ui.line(`  ${r.title.replace(/ (written|linked|installed|started|set)$/, "")}: ${ui.c.cyan(r.retry ?? "cleat setup")}`);
-  }
-  ui.outro((next ?? ["Setup stopped: run `cleat setup` again once the step above is fixed."]).join("\n"));
+/** Ends a run that failed: each failure in plain words, one link with the details, the log, and how to go on. */
+function finish(ui: Ui, explainAll: () => unknown, exit: number): number {
+  ui.line();
+  explainAll();
+  ui.outro(`Setup didn't finish. Once that's fixed, run ${ui.c.cyan("cleat setup")} again.`);
   return exit;
 }
 

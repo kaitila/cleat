@@ -1,12 +1,12 @@
 #!/usr/bin/env bun
-// `cleat setup` for real, in a pseudo-terminal: util-linux `script` gives it a TTY, this script types the
+// `cleat setup` for real, in a pseudo-terminal: bun's own (Bun.spawn's terminal) gives it a TTY, this script types the
 // keystrokes, and a small screen emulator renders what the person would see, at 80 and at 120 columns.
 // Everything runs in a temp HOME, config and data folder, with a fake `claude` on the PATH (logged in), no
 // display (so no Electron is downloaded or started) and the fake agent. The runner it starts is stopped at the end.
 // It checks: the whole flow with every kind of prompt (and a refused hotkey), then Esc and Ctrl+C cancelling
 // with exit 130 and no config written.
 //   env -u CI bun scripts/cli-setup-pty.ts            (the rendered screens go to stdout)
-//   PTY_OUT=<folder> keeps them as files too. Skipped when CI is set, or without `script` (Linux's util-linux).
+//   PTY_OUT=<folder> keeps them as files too. Skipped when CI is set, or on Windows itself.
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -18,8 +18,8 @@ if (process.env.CI) {
   console.log("skipped: CI is set (run with env -u CI)");
   process.exit(0);
 }
-if (process.platform !== "linux" || !Bun.which("script")) {
-  console.log("skipped: needs Linux's script (util-linux)");
+if (process.platform === "win32") {
+  console.log("skipped: needs a POSIX pseudo-terminal (macOS or Linux)");
   process.exit(0);
 }
 
@@ -111,17 +111,15 @@ function sandbox() {
   return { dir, home, env, linkDir };
 }
 
-/** Runs setup under `script` at a width, with a driver that waits for text on the screen and types. */
+/** Runs setup in a pseudo-terminal (bun's own) at a width, with a driver that waits for text on the screen and types. */
 function session(cols: number, box: ReturnType<typeof sandbox>, words: string[] = []) {
-  const quote = (s: string) => `'${s.replace(/'/g, "'\\''")}'`;
-  const command = `stty cols ${cols} rows 60; exec ${[process.execPath, CLI, "setup", "--link-dir", box.linkDir, ...words].map(quote).join(" ")}`;
-  const p = Bun.spawn(["script", "-qfec", command, "/dev/null"], { env: box.env, stdin: "pipe", stdout: "pipe", stderr: "pipe" });
   let raw = "";
   let seen = 0;
-  const done = (async () => {
-    const decoder = new TextDecoder();
-    for await (const chunk of p.stdout) raw += decoder.decode(chunk, { stream: true });
-  })();
+  const decoder = new TextDecoder();
+  const p = Bun.spawn([process.execPath, CLI, "setup", "--link-dir", box.linkDir, ...words], {
+    env: box.env,
+    terminal: { cols, rows: 60, name: "xterm-256color", data: (_t, chunk) => void (raw += decoder.decode(chunk, { stream: true })) },
+  });
   /** Waits until `text` is on the screen after what was already waited for. */
   const until = async (text: string, ms = 30_000) => {
     const end = Date.now() + ms;
@@ -138,17 +136,26 @@ function session(cols: number, box: ReturnType<typeof sandbox>, words: string[] 
   };
   const type = async (...keys: string[]) => {
     for (const k of keys) {
-      p.stdin.write(k);
-      p.stdin.flush();
+      p.terminal!.write(k);
       await Bun.sleep(k === KEY.esc ? 300 : 60);
     }
   };
   const exited = async () => {
     const code = await p.exited;
-    await done;
+    await Bun.sleep(100);
+    p.terminal!.close();
     return { code, raw, screen: render(raw, cols) };
   };
   return { until, type, exited };
+}
+
+/**
+ * The Agent SDK's own Claude Code is the one checked, and the sandbox's HOME has no login: setup offers one,
+ * and the script says no.
+ */
+async function pastLogin(s: ReturnType<typeof session>) {
+  await s.until("Sign in to Claude Code now?");
+  await s.type(KEY.down, KEY.enter);
 }
 
 function check(ok: boolean, what: string) {
@@ -168,6 +175,7 @@ for (const cols of [80, 120]) {
   const box = sandbox();
   const s = session(cols, box);
   try {
+    await pastLogin(s);
     await s.until("Which folders");
     // ~/code/web (newest), ~/notes, then Add a folder…: tick all three.
     await s.type(KEY.space, KEY.down, KEY.space, KEY.down, KEY.space, KEY.enter);
@@ -216,6 +224,7 @@ for (const cols of [80, 120]) {
   for (const [key, at, name] of [[KEY.esc, "Which folders", "Esc"], [KEY.ctrlC, "Keep these hotkeys?", "Ctrl+C"]] as const) {
     const b = sandbox();
     const c = session(cols, b);
+    await pastLogin(c);
     await c.until("Which folders");
     if (at !== "Which folders") {
       await c.type(KEY.space, KEY.enter);
@@ -229,5 +238,27 @@ for (const cols of [80, 120]) {
     check(r.screen.includes("cancelled: nothing was written"), `${cols} columns: ${name} says nothing was written`);
     if (cols === 80 && name === "Ctrl+C") console.log(`\n===== Ctrl+C, ${cols} columns =====\n${r.screen}`);
   }
+}
+// The install line's run (--yes: nothing asked), and a forced failure: the config's folder is a file, so the
+// config can't be written. Each is shown at both widths.
+for (const cols of [80, 120]) {
+  const box = sandbox();
+  try {
+    const yes = await session(cols, box, ["--yes"]).exited();
+    if (out) writeFileSync(join(out, `yes-${cols}.txt`), yes.screen);
+    console.log(`\n===== cleat setup --yes, ${cols} columns =====\n${yes.screen}`);
+    check(yes.code === 0, `${cols} columns: setup --yes exits 0 (got ${yes.code})`);
+    check(Math.max(...yes.screen.split("\n").map((l) => Bun.stringWidth(l))) <= cols, `${cols} columns: --yes: no line is wider than the terminal`);
+  } finally {
+    await stopRunner(box.env);
+  }
+  const bad = sandbox();
+  writeFileSync(join(bad.dir, "not-a-folder"), "");
+  bad.env.CLEAT_CONFIG = join(bad.dir, "not-a-folder", "config.json");
+  const failed = await session(cols, bad, ["--yes"]).exited();
+  if (out) writeFileSync(join(out, `fail-${cols}.txt`), failed.screen);
+  console.log(`\n===== cleat setup --yes, failing, ${cols} columns =====\n${failed.screen}`);
+  check(failed.code === 1, `${cols} columns: a failed step exits 1 (got ${failed.code})`);
+  check(Math.max(...failed.screen.split("\n").map((l) => Bun.stringWidth(l))) <= cols, `${cols} columns: the failure: no line is wider than the terminal`);
 }
 console.error("all good");

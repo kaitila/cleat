@@ -3,7 +3,9 @@
 // and, beside them, the app's own design system: src/web/base.css (every token the page uses) and
 // the fonts it names, with their licences, and the app's mark (src/web/mark.svg, the favicon). The page then asks no other host for anything, and
 // its links are relative, so it works from any folder (/cleat/ on GitHub Pages).
-import { cpSync, existsSync, mkdirSync, readdirSync, rmSync } from "node:fs";
+// The error page (site/error/, D0089) is copied once per code, as error/<code>.html, so /error/<code> is a
+// page of its own on both hosts; the details are in the address's fragment, which only the browser reads.
+import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 const ROOT = join(import.meta.dir, "..");
@@ -21,7 +23,16 @@ export function buildSite(out = join(ROOT, "dist-site")): string[] {
   cpSync(join(WEB, "mark.svg"), join(target, "mark.svg"));
   cpSync(join(WEB, "fonts"), join(target, "fonts"), { recursive: true });
   if (!existsSync(join(target, "index.html"))) throw new Error("site/index.html is missing");
+  for (const code of errorCodes()) copyFileSync(join(target, "error", "index.html"), join(target, "error", `${code}.html`));
   return list(target);
+}
+
+/** The codes the error page explains (site/error/codes.js). */
+export function errorCodes(): string[] {
+  const { CODES } = require(join(SITE, "error", "codes.js")) as { CODES: Record<string, unknown> };
+  const codes = Object.keys(CODES);
+  for (const code of codes) if (!/^[a-z][a-z0-9-]*$/.test(code)) throw new Error(`error code ${code} is not a slug`);
+  return codes;
 }
 
 function list(dir: string, prefix = ""): string[] {
