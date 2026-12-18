@@ -226,8 +226,8 @@ try {
   const gear = page.locator(".sidebar-head .settings-link");
   check((await gear.getAttribute("href")) === "/settings" && (await gear.getAttribute("aria-label")) === "Settings", "the sidebar has a gear that opens Settings (in the dock's island, D0088)");
   const colours = () => page.evaluate(() => ({ theme: document.documentElement.getAttribute("data-theme"), bg: getComputedStyle(document.body).backgroundColor, sidebar: getComputedStyle(document.querySelector(".sidebar")!).backgroundColor })) as Promise<{ theme: string | null; bg: string; sidebar: string }>;
-  const LIGHT = { bg: "rgb(236, 238, 244)", sidebar: "rgba(250, 250, 253, 0.62)" };
-  const DARK = { bg: "rgb(16, 18, 25)", sidebar: "rgba(18, 18, 24, 0.56)" };
+  const LIGHT = { bg: "rgb(250, 249, 247)", sidebar: "rgb(250, 249, 247)" };
+  const DARK = { bg: "rgb(21, 24, 26)", sidebar: "rgb(21, 24, 26)" };
   // Another page of the runner chooses a theme (as the settings page does), and this one follows
   // it live, without a reload: theme.js's storage listener. Each is forced against the scheme.
   const other = await context.newPage();
@@ -322,7 +322,7 @@ try {
     check((await page.locator(".reply-pictures").isHidden()) && (await box.inputValue()) === "", "sent, the picture is in the message, and the box and its tray are empty");
     await page.locator(".msg.assistant:not(.streaming)").nth(2).waitFor();
 
-    await page.locator("#status", { hasText: "idle" }).waitFor();
+    await page.locator("#status", { hasText: "tied up" }).waitFor();
     await box.fill("please count slowly");
     await box.press("Enter");
     await page.locator("#status", { hasText: "working" }).waitFor();
@@ -335,7 +335,7 @@ try {
     check((await page.locator(".queue .queued").count()) === 0, "when the turn ends, the queued reply goes in by itself");
     await page.locator(".msg.assistant:not(.streaming)", { hasText: "You said: queued after the count" }).waitFor();
 
-    await page.locator("#status", { hasText: "idle" }).waitFor();
+    await page.locator("#status", { hasText: "tied up" }).waitFor();
     await box.fill("please count slowly");
     await box.press("Enter");
     await page.locator("#status", { hasText: "working" }).waitFor();
@@ -413,7 +413,7 @@ try {
       check(JSON.stringify(bodies) === JSON.stringify([{ prompt: here, force: true }]), "'Send anyway' repeats the request with force: true, and it goes through");
       await page.locator("#reply-text:not([disabled])").waitFor();
       check((await replyBox.inputValue()) === "" && (await page.locator("#reply-hint button").count()) === 0, "then the box is empty and the offer gone");
-      await page.locator("#status", { hasText: "idle" }).waitFor();
+      await page.locator("#status", { hasText: "tied up" }).waitFor();
       check(true, "and the head no longer says 'in terminal'");
     } finally {
       await term.stop();
@@ -442,9 +442,9 @@ try {
     return value;
   });
   await page.locator('.session[aria-current="true"] .dot[data-status="waiting_approval"]').waitFor();
-  check((await colour('.session[aria-current="true"] .dot', "background-color")) === warn, "the sidebar dot of a session waiting for approval is amber");
-  check((await colour(".approval", "border-left-color")) === warn, "and the open card is accented in the same amber");
-  check((await page.locator("#status").textContent()) === "waiting for approval" && !(await page.locator("#reply-text").isDisabled()), "the head says it waits, and the reply box stays on to queue a reply");
+  check((await colour('.session[aria-current="true"] .dot', "box-shadow")).startsWith(warn), "the sidebar mark of a session waiting for approval is a ring in sand");
+  check((await colour(".approval .approval-state", "color")) === warn, "and the open card says it waits in the same sand");
+  check((await page.locator("#status").textContent()) === "waiting for you" && !(await page.locator("#reply-text").isDisabled()), "the head says it waits, and the reply box stays on to queue a reply");
   await shot("chat-approval-open-light");
   await page.emulateMedia({ colorScheme: "dark" });
   await shot("chat-approval-open-dark");
@@ -456,7 +456,7 @@ try {
   await page.locator(".msg.assistant:not(.streaming)", { hasText: "The tool call was allowed." }).waitFor();
   check(true, "the turn goes on with the call allowed");
   await page.locator(".note", { hasText: "Done" }).waitFor();
-  check((await colour(".approval", "border-left-color")) !== warn, "decided, the card is no longer accented");
+  check((await colour(".approval .approval-state", "color")) !== warn, "decided, the card is quiet again");
   await shot("chat-approval-decided-light");
   await page.reload();
   await page.locator(".note", { hasText: "Done" }).waitFor();
@@ -712,7 +712,7 @@ try {
       check(true, "Fork makes '<title> (fork)' and shows it");
       // The session before it may still be fading out: the stream is the one that stays.
       await page.locator("#stream .msg.user .user-text", { hasText: "alpha task" }).waitFor();
-      check((await page.locator("#status").textContent()) === "idle", "with the conversation so far, idle until replied to");
+      check((await page.locator("#status").textContent()) === "tied up", "with the conversation so far, tied up until replied to");
 
       // Archive with the Delete key, and Undo.
       await row("beta via F2").locator("a").focus();
@@ -777,7 +777,7 @@ try {
       check(true, "Stop ends the turn: the stream says Stopped");
       await page.locator(".msg.streaming").waitFor({ state: "detached" });
       check(true, "and what had streamed of the answer goes");
-      await page.locator("#status", { hasText: "idle" }).waitFor();
+      await page.locator("#status", { hasText: "tied up" }).waitFor();
       check(await stop.isHidden(), "the session is idle and Stop is gone");
       check(!(await page.locator("#reply-text").isDisabled()), "and the reply box is on");
       await page.setViewportSize({ width: 390, height: 720 });
@@ -818,7 +818,7 @@ try {
         }).observe(document.getElementById("stream")!, { childList: true });
       });
       await mp.waitForFunction(() => (window as Any).__card);
-      check((await names(".approval.arrive")) === "card-pop,fade-in", "an approval card that arrives pops in with a small bounce, and fades in");
+      check((await names(".approval.arrive")) === "card-pop,fade-in", "an approval card that arrives comes in on its spring, and fades in");
       check((await mp.locator(".msg.user.arrive, .msg.assistant.arrive, .tool.arrive").count()) > 0 && (await names(".msg.arrive, .tool.arrive")) === "fade-in,rise", "what arrives while the page watches rises in softly");
       // The card at moments through its arrival: scale and place from its transform, and a strip to look at.
       const moments = [0, 40, 80, 120, 160, 240, 320, 480, 680];
@@ -834,7 +834,7 @@ try {
         await mp.waitForTimeout(60);
         pictures.push((await mp.screenshot({ clip: { x: box.x - 24, y: box.y - 24, width: box.width + 48, height: box.height + 48 } })).toString("base64"));
       }
-      check(scales[0]! < 0.97 && Math.max(...scales) > 1.003 && Math.abs(scales.at(-1)! - 1) < 0.002, `the card grows from a little small, a little past its size and back (scale ${scales.map((v) => v.toFixed(3)).join(", ")})`);
+      check(scales[0]! < 0.99 && Math.max(...scales) < 1.002 && Math.abs(scales.at(-1)! - 1) < 0.002, `the card grows from a little small to its size, and not past it (scale ${scales.map((v) => v.toFixed(3)).join(", ")})`);
       await mp.evaluate(() => {
         for (const a of ((window as Any).__card as HTMLElement).getAnimations()) a.play();
       });

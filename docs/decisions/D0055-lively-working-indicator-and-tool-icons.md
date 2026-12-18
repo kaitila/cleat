@@ -1,6 +1,6 @@
 # D0055: A livelier working indicator, and icons for tools and connectors
 
-Date: 2026-11-25. Status: active. Task T-0010. Builds on [D0051](D0051-quiet-tool-calls-and-working-mark.md) and [D0053](D0053-working-mark-dock-and-island-words.md).
+Date: 2026-11-25. Status: active (the hop and the sweep are superseded by [D0093](D0093-still-water-in-the-app.md)). Task T-0010. Builds on [D0051](D0051-quiet-tool-calls-and-working-mark.md) and [D0053](D0053-working-mark-dock-and-island-words.md).
 
 ## Context
 The owner, on 2026-11-25: "make the actual chat waiting animation even more interactive, smooth and polished. use icons for the connectors / tools", then "and everything super smooth and lively", "use this skill https://github.com/leonxlnx/taste-skill", and "on the landing page, when the logo dot jumps up, the very top of the dot gets cut off".

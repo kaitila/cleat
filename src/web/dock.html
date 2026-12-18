@@ -74,7 +74,7 @@
     <section id="first" class="first layer" aria-label="Set up Cleat" hidden>
       <div id="first-dots" class="first-dots" role="img" hidden></div>
       <div class="first-step" data-step="setup" tabindex="-1" hidden>
-        <p class="first-name strong"><svg class="mark" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle class="mark-dot" cx="16.5" cy="10" r="4.5"/><rect x="2" y="16.5" width="20" height="4" rx="2"/></svg>Cleat</p>
+        <p class="first-name strong"><span class="mark" data-ledge="drop"></span>Cleat</p>
         <h2 class="first-line"><span data-agent>Claude Code</span>, from the notch. Two minutes to set up.</h2>
         <div class="first-foot"><button id="first-start" class="primary" type="button">Set up</button></div>
       </div>
@@ -302,8 +302,8 @@
   <!-- A row of the first run that is done: signed in, linked. Its line says so in words. -->
   <template id="first-check"><svg class="first-check" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></template>
   <!-- While a turn runs, at the stream's end, as in the chat (D0051, D0055; working.js): the Ledge, whose
-       dot hops; the step under way (its icon) or an island word; how long the turn has run. -->
-  <template id="working-template"><div class="working" role="status" aria-label="Working"><svg class="working-mark" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><circle class="working-dot" cx="16.5" cy="10" r="4.5"/><rect x="2" y="16.5" width="20" height="4" rx="2"/></svg><span class="working-step" hidden></span><span class="working-word"></span><span class="working-time" hidden></span></div></template>
+       dot dives; the step under way (its icon) or a sea word; how long the turn has run. -->
+  <template id="working-template"><div class="working" role="status" aria-label="Working"><span class="working-mark"></span><span class="working-step" hidden></span><span class="working-word"></span><span class="working-time" hidden></span></div></template>
   <!-- One sign-in under Accounts (D0082): who or what, its state in a line, one button; what the sign-in asks opens under it, in the row (D0088). -->
   <template id="account-row">
     <li class="account-row">

@@ -239,7 +239,7 @@ function tail() {
 
 /**
  * While the selected session's turn runs, the working indicator sits at the stream's end (D0051,
- * D0055, working.js): the step under way or an island word, and the time since the turn began. When
+ * D0055, working.js): the step under way or a sea word, and the time since the turn began. When
  * the turn ends it fades away.
  */
 function renderWorking() {
@@ -254,17 +254,17 @@ function renderWorking() {
     working = workingIndicator(document);
     workingEl = working.el;
   }
-  working.update({ step: runningStep(), since: turnStart });
+  working.update({ ...runningStep(), since: turnStart });
   if (els.stream.lastElementChild !== workingEl) {
     els.stream.append(workingEl);
     follow();
   }
 }
 
-/** The tool name of the newest call still waiting for its result, or null. */
+/** The newest call still waiting for its result, as { step, input } for the working line; { step: null } for none. */
 function runningStep() {
-  let step = null;
-  for (const tool of tools.values()) if (!tool.done) step = tool.name;
+  let step = { step: null };
+  for (const tool of tools.values()) if (!tool.done) step = { step: tool.name, input: tool.input };
   return step;
 }
 
@@ -397,7 +397,7 @@ function toolCard(toolUseId, name, input) {
     e.preventDefault();
     toggleTool(details, body);
   });
-  const tool = { id: toolUseId, name: typeof name === "string" && name ? name : "Tool", details, body, result, mark, done: false, failed: false, run: null };
+  const tool = { id: toolUseId, name: typeof name === "string" && name ? name : "Tool", input, details, body, result, mark, done: false, failed: false, run: null };
   tools.set(toolUseId, tool);
   // Calls in a row fold into one run of steps; text, an approval or a new turn starts the next.
   const prev = lastStep();

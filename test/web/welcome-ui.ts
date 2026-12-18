@@ -199,7 +199,7 @@ async function whole(scheme: "dark" | "light") {
   const [h0, h1] = [frames[0]!.h, frames.at(-1)!.h];
   const past = h1 > h0 ? Math.max(...frames.map((f) => f.h)) - h1 : h1 - Math.min(...frames.map((f) => f.h));
   const half = (k: "w" | "h") => frames.findIndex((f) => Math.abs(f[k] - frames[0]![k]) >= Math.abs(frames.at(-1)![k] - frames[0]![k]) / 2);
-  check("the next shape springs: past its size and back, the height before the width", past > 0.5 && half("h") < half("w"), { h0, h1, past, h: half("h"), w: half("w") });
+  check("the next shape springs: hardly past its size, the height before the width", past <= Math.abs(h1 - h0) * 0.04 + 0.5 && half("h") < half("w"), { h0, h1, past, h: half("h"), w: half("w") });
   check("the content comes in after the shape: unseen while it starts to move", Number(frames[Math.max(1, half("h") - 1)]!.blur) < 0.5 && Number(frames.at(-1)!.blur) === 1, frames.map((f) => f.blur).join(" "));
 
   await fits(p, "signin", [0, 5]);

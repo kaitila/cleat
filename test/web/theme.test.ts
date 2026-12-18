@@ -59,7 +59,7 @@ describe("the forced themes", () => {
     }
   });
 
-  // The contrasts on the glass, composited over every ground (test/web/glass.ts), as design.test.ts
+  // The contrasts, composited over every ground (test/web/glass.ts), as design.test.ts
   // checks them for the schemes.
   for (const [name, t] of [["light", forcedLight], ["dark", forcedDark]] as const) {
     test(`${name}: text, muted text, the accent and the status colours meet their contrast`, () => {

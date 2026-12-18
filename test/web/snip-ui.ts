@@ -275,9 +275,9 @@ try {
   check("the edge is a light neutral hairline of one device pixel, no accent", l.outlineStyle === "none" && neutral(l.edge) && l.edge[0]! >= 230 && Math.abs(l.edgeSpread - 1 / SCALE) < 0.01, JSON.stringify({ edge: l.edge, spread: l.edgeSpread }));
   check("the corner marks are the same neutral light", neutral(l.corner) && l.corner[0]! >= 230, JSON.stringify(l.corner));
   check("the size label is neutral too", neutral(l.label) && neutral(l.labelBg), JSON.stringify({ label: l.label, bg: l.labelBg }));
-  check("the area is lifted: the rest dimmed by about half, a faint light inside the edge", l.dim >= 0.45 && l.dim <= 0.6 && /inset/.test(l.glow), JSON.stringify({ dim: l.dim, glow: l.glow }));
+  check("the rest is dimmed by about half, and nothing glows inside the edge", l.dim >= 0.45 && l.dim <= 0.6 && !/inset/.test(l.glow), JSON.stringify({ dim: l.dim, glow: l.glow }));
   const pop = l.boxAnimations.find((a) => a.name === "box-pop");
-  check("on release the box springs in: the bouncy linear() curve, about 680ms, with a fade", pop !== undefined && pop.easing.startsWith("linear(") && pop.duration >= 600 && pop.duration <= 720 && l.boxAnimations.some((a) => a.name === "fade-in"), JSON.stringify(l.boxAnimations));
+  check("on release the box springs in: a linear() curve, about 530ms, with a fade", pop !== undefined && pop.easing.startsWith("linear(") && pop.duration >= 480 && pop.duration <= 580 && l.boxAnimations.some((a) => a.name === "fade-in"), JSON.stringify(l.boxAnimations));
   check("and the selection's corners settle on a spring", l.cornerAnimations.filter((n) => n.startsWith("corner-")).length === 4, JSON.stringify(l.cornerAnimations));
   check("its size is shown in device pixels", s.size === "500 × 313", String(s.size));
   check("the size label sits just above its top left corner", near(s.sizeAt.x, 200) && s.sizeAt.y + s.sizeAt.height <= 150 && s.sizeAt.y > 120, JSON.stringify(s.sizeAt));

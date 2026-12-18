@@ -1,6 +1,6 @@
 /* The chat view's layout. Every colour, size, radius and border is a token or a component of
-   base.css (docs/design.md); nothing here is a raw value. Glass (D0028): two frosted panels, the
-   sessions and the selected one, over the window's own backdrop (<body class="backdrop">). */
+   base.css (docs/design.md); nothing here is a raw value. Two panels, the sessions
+   and the selected one, on the window's own ground (<body class="backdrop">). */
 .app {
   display: grid;
   grid-template-columns: var(--sidebar) minmax(0, 1fr);
@@ -240,7 +240,7 @@
 /* Motion (docs/design.md, "Motion"): springs and fades from base.css's tokens only.
    What just happened rises in softly; loaded history doesn't (chat.js marks the new with .arrive). */
 .stream > .arrive { animation: rise var(--dur-gentle) var(--ease-gentle) backwards, fade-in var(--dur-fade) var(--ease) backwards; }
-/* An approval card arrives with a small bounce, from a little below and a little small. It is wide,
+/* An approval card arrives on its spring, from a little below and a little small. It is wide,
    so it rises twice the usual travel: from --rise alone its overshoot didn't show. */
 .stream > .approval.arrive { transform-origin: 50% 100%; animation: card-pop var(--dur-bouncy) var(--ease-bouncy) backwards, fade-in var(--dur-fade) var(--ease) backwards; }
 /* A tool row: its body springs open from under the row (the rows below glide down with it, chat.js)
@@ -275,10 +275,10 @@
 :root[data-embed] { color-scheme: dark; }
 :root[data-embed] body { background: transparent; }
 :root[data-embed] .app { gap: 0; padding: 0; }
-:root[data-embed] .sidebar, :root[data-embed] .main { background: transparent; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; border-radius: 0; }
+:root[data-embed] .sidebar, :root[data-embed] .main { background: transparent; box-shadow: none; border-radius: 0; }
 :root[data-embed] .sidebar { border-right: var(--hairline) solid var(--line); }
 :root[data-embed] .sidebar-head { padding-top: var(--space-2); }
-:root[data-embed] .sessions { padding-bottom: var(--radius-l); }
+:root[data-embed] .sessions { padding-bottom: var(--radius-island); }
 :root[data-embed] .reply { border-top-color: transparent; padding-bottom: var(--space-3); }
 :root[data-embed] .reply textarea { border-color: var(--line); background: var(--surface); }
 :root[data-embed] .reply textarea:focus-visible { border-color: var(--line-strong); outline-color: transparent; }
@@ -300,7 +300,6 @@ body > .sheet {
   width: min(var(--measure), calc(100% - var(--space-5) * 2));
   max-height: calc(100% - var(--space-6) * 2);
   margin-inline: auto;
-  backdrop-filter: var(--frost);
 }
 body > .sheet .guide { display: block; column-width: calc(var(--sidebar) + var(--space-5)); column-gap: var(--space-5); }
 body > .sheet .guide-section { break-inside: avoid; margin-bottom: var(--space-4); }

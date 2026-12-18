@@ -1,5 +1,5 @@
 /* The pop-up prompt: a window 520 wide that opens small and grows with its task (D0056). One
-   floating glass card (D0028): a row of workspace pills, the task box, one quiet line. Layout only:
+   floating sheet (D0093): a row of workspace pills, the task box, one quiet line. Layout only:
    every colour, size, radius and border is a token or a component of base.css (docs/design.md). The
    page itself is clear: the shell makes the window see-through and the card floats over the desktop. */
 html, body { background: transparent; }

@@ -1,7 +1,7 @@
 /* The snip overlay: one window over a whole display. The frozen screen, a dim over all of it but
    the selection, the selection's hairline, its size, and the prompt box beside it. Layout only:
    every colour, size, radius and border is a token or a component of base.css (docs/design.md).
-   It is Glass (D0028): a grained dim, a softly glowing edge, and a floating frosted box. */
+   It is quiet (D0093): a plain dim, a fine edge, and the prompt's sheet. */
 html, body { overflow: hidden; }
 body.snip {
   position: relative;
@@ -18,8 +18,7 @@ body.snip {
   pointer-events: none;
 }
 
-/* The dim: the dark scheme's ground at about half, with the backdrop's grain in it (a little less,
-   as under a dim), so the selection, which has none, stands out. snip.js cuts the selection out of
+/* The dim: the dark scheme's ground at about half, so the selection stands out. snip.js cuts the selection out of
    it with a clip-path, so the selection shows the screen as it is. It fades in fast once the
    capture is up. */
 .shade {
@@ -29,11 +28,10 @@ body.snip {
   opacity: var(--snip-dim);
   pointer-events: none;
 }
-.shade::after { content: ""; position: absolute; inset: 0; background: var(--grain); opacity: var(--grain-dim); mix-blend-mode: overlay; }
 body[data-ready] .shade { animation: dim-in var(--dur-fade) var(--ease) backwards; }
 
 /* The selection's edge: a light neutral hairline of one device pixel, just outside it, so every
-   selected pixel shows as it is; a faint light inside the edge lifts it off the dim (--snip-edge). It follows
+   selected pixel shows as it is (--snip-edge). It follows
    the pointer exactly: nothing here moves it on a curve. snip.js sets its box on device pixels. */
 .selection {
   position: fixed;
@@ -41,7 +39,7 @@ body[data-ready] .shade { animation: dim-in var(--dur-fade) var(--ease) backward
   pointer-events: none;
 }
 /* Corner marks, a little bolder than the edge. On release (data-settle) they come in from a few
-   pixels out and settle with a small bounce. */
+   pixels out and settle on their spring. */
 .corner {
   position: absolute;
   width: var(--space-3);
@@ -62,8 +60,8 @@ body[data-ready] .shade { animation: dim-in var(--dur-fade) var(--ease) backward
 /* A selection too small for its marks shows its edge alone. */
 .selection[data-small] .corner { display: none; }
 
-/* Its size in device pixels, small, at its top left corner: the same neutral light on a pill of
-   light glass, in the mono face (.mono in the markup). */
+/* Its size in device pixels, small, at its top left corner: the same neutral light on a
+   light ground, in the mono face (.mono in the markup). */
 .size {
   position: fixed;
   padding: 0 var(--space-2);
@@ -97,7 +95,7 @@ body[data-ready] .shade { animation: dim-in var(--dur-fade) var(--ease) backward
 }
 .hint[data-kind="error"] { border-color: var(--danger); }
 
-/* The prompt box: floating glass (.glass-float), the frozen screen frosted behind it. snip.js
+/* The prompt box: a floating sheet (.glass-float). snip.js
    places it, centred on the selection, and sets data-in when it appears: it springs up from a
    little smaller and lower, past its place and back, while the focus is already in its task box. */
 .box {

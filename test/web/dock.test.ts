@@ -89,7 +89,7 @@ describe("served by the runner", () => {
 
   test("every module the dock imports is one the runner serves", async () => {
     const imports = (file: string) => [...source(file).matchAll(/from "\.\/([^"]+)"/g)].map((m) => m[1]!);
-    expect(imports("dock.js")).toEqual(["chat-format.js", "chat-manage.js", "markdown.js", "reply-box.js", "pictures.js", "questions.js", "agent.js", "keys.js", "shortcuts.js", "shortcuts-sheet.js", "dock-state.js", "dock-first.js", "settings.js", "dock-plugins.js", "tool-icons.js", "working.js"]);
+    expect(imports("dock.js")).toEqual(["chat-format.js", "chat-manage.js", "markdown.js", "reply-box.js", "pictures.js", "questions.js", "agent.js", "keys.js", "shortcuts.js", "shortcuts-sheet.js", "dock-state.js", "dock-first.js", "settings.js", "dock-plugins.js", "tool-icons.js", "ledge.js", "working.js"]);
     expect(imports("dock-state.js")).toEqual(["chat-format.js", "keys.js"]);
     for (const file of [...imports("dock.js"), ...imports("dock-state.js")]) expect((await runner.get(`/assets/${file}`)).status).toBe(200);
   });
@@ -208,7 +208,7 @@ describe("the contract with the shell", () => {
     for (const [, prop] of css.matchAll(/([\w-]+)\s*:[^;{}]*var\(--island-[wh]\)/g)) expect(prop).toBe("clip-path");
     // Every easing and duration of a transition or an animation is a motion token (docs/design.md, "Motion").
     for (const [, value] of css.matchAll(/(?:transition|animation(?:-duration|-timing-function|-delay)?):([^;}]*)/g)) {
-      expect(value!.replace(/var\(--(?:ease|ease-gentle|ease-bouncy|ease-soft|ease-snappy|dur-gentle|dur-bouncy|dur-soft|dur-snappy|dur-fade|dur-out|motion|lag|stagger)\)/g, "")).not.toMatch(/\d(?:ms|s)\b|cubic-bezier|linear\(|\b(?:ease|ease-in|ease-out|ease-in-out|linear)\b/);
+      expect(value!.replace(/var\(--(?:ease|ease-gentle|ease-bouncy|ease-soft|ease-snappy|ease-drop|dur-drop|dur-gentle|dur-bouncy|dur-soft|dur-snappy|dur-fade|dur-out|motion|lag|stagger)\)/g, "")).not.toMatch(/\d(?:ms|s)\b|cubic-bezier|linear\(|\b(?:ease|ease-in|ease-out|ease-in-out|linear)\b/);
     }
     expect(css).not.toMatch(/transition-property|transition:\s*all\b/);
     // The keyframes move opacity and transform only, and the fade in clears a blur (the content coming into focus).
