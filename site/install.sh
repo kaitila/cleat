@@ -57,8 +57,9 @@ command -v cleat >/dev/null 2>&1 || fail install-cleat "Cleat was downloaded, bu
 ok "Cleat downloaded"
 rm -f "$LOG"
 
-# Setup with every default: it installs and starts the app, and the app asks the rest in the notch
-# (signing in, workspaces, hotkeys, plugins: D0079, D0085). `cleat setup` in a terminal asks them there instead.
+# Setup with every default: it installs and starts the app, and the notch's first run asks the rest
+# (signing in, workspaces, hotkeys, plugins and their accounts: D0079, D0085, D0091). `cleat setup` in a terminal
+# asks them there instead, and links accounts later (Settings → Accounts).
 cleat setup --yes
 
 if [ -n "$FRESH_PATH" ]; then printf '  Open a new terminal to use the cleat command.\n'; fi
