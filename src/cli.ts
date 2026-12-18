@@ -254,7 +254,7 @@ const commands: Record<string, (rest: string[]) => Promise<number | void> | numb
     const said: string[] = [];
     const code = await doctor(process.env, (l) => (said.push(l), console.log(l)), undefined, undefined, options, ui);
     if (code !== 0) {
-      const missing = said.map(stripAnsi).filter((l) => /^\s*[✗x] /.test(l)).map((l) => l.replace(/^\s*[✗x]\s+/, "").replace(/\s{2,}/g, ": "));
+      const missing = said.map(stripAnsi).filter((l) => /^\s*[✗x] (?!missing)/.test(l)).map((l) => l.replace(/^\s*[✗x]\s+/, "").replace(/\s{2,}/g, ": "));
       explainFailure([{ code: "doctor-failed", message: missing.join("; ") || "a check that Cleat needs failed (above)", step: "doctor", details: said.map(stripAnsi).join("\n") }]);
     }
     return code;
