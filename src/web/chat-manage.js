@@ -3,7 +3,7 @@
 // pieces both pages use: the menu and the inline rename. Shared by chat.js and dock.js.
 // The pure parts have no DOM and no network, so they are unit tested with bun (test/web/).
 // Titles are untrusted: they reach the page only as textContent and input values.
-import { byActivity } from "./chat-format.js";
+import { byActivity, resumeCommand } from "./chat-format.js";
 
 /** Pinned sessions first, then the newest activity first. */
 export function ordered(sessions) {
@@ -32,62 +32,6 @@ export function workspacesOf(sessions) {
   return [...new Set([...sessions].map((s) => s.workspace).filter((w) => typeof w === "string" && w))].sort((a, b) => a.localeCompare(b));
 }
 
-/**
- * The chat view's sidebar, grouped by workspace (D0033): [{ workspace, sessions }]. Each group is in
- * `ordered` order (pinned first, then the newest); the groups by their newest session, pinned or not.
- */
-export function grouped(sessions) {
-  const groups = new Map();
-  for (const s of byActivity(sessions)) {
-    const w = typeof s.workspace === "string" ? s.workspace : "";
-    if (!groups.has(w)) groups.set(w, []);
-    groups.get(w).push(s);
-  }
-  return [...groups].map(([workspace, list]) => ({ workspace, sessions: ordered(list) }));
-}
-
-/**
- * True when the sidebar draws a heading over each group: more than one workspace among the sessions
- * of the list shown (archived or not), and no workspace chosen in the filter.
- */
-export function showHeadings(sessions, { archived = false, workspace = "" } = {}) {
-  if (workspace) return false;
-  return workspacesOf(visible(sessions, { archived })).length > 1;
-}
-
-/**
- * Whether a group is drawn folded. With no headings nothing is. While a search is typed the groups
- * start unfolded, and a heading folds only for that search (`searchFolded`); otherwise the
- * remembered folds count (`folded`).
- */
-export function isFolded(workspace, { folded, searchFolded, query = "", headings = true }) {
-  if (!headings) return false;
-  return query.trim() ? searchFolded.has(workspace) : folded.has(workspace);
-}
-
-/** Where the folded workspaces are remembered, per browser. */
-export const FOLDED_KEY = "cleat.chat.folded";
-
-/** The workspaces folded last time, from `storage` (localStorage); none when it can't be read. */
-export function readFolded(storage) {
-  try {
-    const list = JSON.parse(storage?.getItem(FOLDED_KEY) ?? "[]");
-    return new Set(Array.isArray(list) ? list.filter((w) => typeof w === "string") : []);
-  } catch {
-    return new Set();
-  }
-}
-
-/** Remembers the folded workspaces; a storage that refuses is left alone (the folds last the page). */
-export function writeFolded(storage, folded) {
-  try {
-    if (folded.size) storage?.setItem(FOLDED_KEY, JSON.stringify([...folded].sort()));
-    else storage?.removeItem(FOLDED_KEY);
-  } catch {
-    // Private window or storage off: nothing to keep.
-  }
-}
-
 /** A turn the runner runs (not one arriving from a terminal): the person may stop it. */
 export function canStop(session) {
   return (session?.status === "running" || session?.status === "waiting_approval") && session.terminalTurn !== true;
@@ -109,8 +53,8 @@ export function canFork(session) {
 }
 
 /**
- * What a session's menu offers, in order: { action, label }. `full` is the chat view's (with Fork and
- * Delete); the dock's is Rename, Pin and Archive.
+ * What a session's menu offers, in order: { action, label }. `full` is the chat view's (with Fork,
+ * Continue in terminal and Delete); the dock's is Rename, Pin and Archive.
  */
 export function menuItems(session, full = true) {
   const items = [
@@ -118,6 +62,8 @@ export function menuItems(session, full = true) {
     { action: "pin", label: session?.pinned ? "Unpin" : "Pin" },
   ];
   if (full) items.push({ action: "fork", label: "Fork", disabled: !canFork(session) });
+  // Only once the agent has given its id.
+  if (full && resumeCommand(session)) items.push({ action: "resume", label: "Continue in terminal" });
   items.push({ action: "archive", label: session?.archived ? "Unarchive" : "Archive" });
   if (full && session?.source !== "terminal") items.push({ action: "delete", label: "Delete", disabled: !canDelete(session), danger: true });
   return items;
@@ -130,7 +76,7 @@ export function deleteConfirm(session) {
     title: `Delete “${title}”?`,
     body:
       "This removes the session from cleat (its messages here) and deletes its Claude Code transcript, " +
-      "so claude --resume no longer lists it. It can't be undone. To keep it out of the way instead, archive it.",
+      "so claude --resume no longer lists it. It can’t be undone. To keep it out of the way instead, archive it.",
     confirm: "Delete",
   };
 }

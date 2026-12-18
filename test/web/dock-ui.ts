@@ -522,7 +522,7 @@ try {
     check((await d.lastCall()).state === "chat" && d.context.pages().length === pagesBefore, "'Open in chat' grows the island into the chat, and the shell is told 'chat': no new window (D0042)");
     const inChat = page.frameLocator("#chat-frame");
     await inChat.locator("#title", { hasText: needs }).waitFor();
-    await inChat.locator(".approval button", { hasText: "Allow" }).waitFor();
+    await inChat.locator(".ask button", { hasText: "Allow" }).waitFor();
     check(true, "the chat shows the same session, with its approval waiting to be answered there");
     check((await page.locator(".menu:not([hidden])").count()) === 0 && (await page.locator("#more").getAttribute("aria-expanded")) === "false", "and the menu is gone");
     // Esc in the chat steps back down to the small dock, on the same session.
@@ -1328,18 +1328,19 @@ try {
       }
 
       // ---- what the chat view gives: the sessions, grouped and searchable, the whole conversation ----
-      await frame.locator(".session-title", { hasText: longTitle }).click();
+      await frame.locator(".entry-title", { hasText: longTitle }).click();
       await frame.locator("#title", { hasText: longTitle }).waitFor();
-      await frame.locator(".msg.user", { hasText: "turn 1 of a long one" }).first().waitFor();
-      const shownUsers = await frame.locator(".msg.user").count();
+      if (await frame.locator(".earlier").isVisible()) await frame.locator(".earlier").click();
+      await frame.locator(".turn", { hasText: "turn 1 of a long one" }).first().waitFor();
+      const shownUsers = await frame.locator(".turn").count();
       check(shownUsers === users, `${where}: the chat shows the whole conversation, all ${shownUsers} of the person's messages, from the first`);
-      check((await frame.locator(".group-head:not([hidden])").count()) >= 2 && (await frame.locator("#search").isVisible()) && (await frame.locator("#reply-text").isVisible()),
-        `${where}: with the sessions grouped by workspace, the search, and the reply box`);
+      check((await frame.locator(".entry-group").count()) >= 1 && (await frame.locator("#search").isVisible()) && (await frame.locator("#reply-text").isVisible()),
+        `${where}: with the sessions in their groups, the search, and the reply box`);
       await frame.locator("#scroller").evaluate((el: Element) => (el.scrollTop = el.scrollHeight));
       await p.waitForTimeout(150);
       await c.shot(notch ? "chat-notch" : "chat");
       await frame.locator("#search").fill("turn");
-      check((await frame.locator(".session-title").allTextContents()).join("|") === longTitle, `${where}: the search finds a session by a word of its title (${(await frame.locator(".session-title").allTextContents()).join(" | ")})`);
+      check((await frame.locator(".entry-title").allTextContents()).join("|") === longTitle, `${where}: the search finds a session by a word of its title (${(await frame.locator(".entry-title").allTextContents()).join(" | ")})`);
       await frame.locator("#search").fill("");
       // A link that would leave the page opens a window of the shell, never inside the island.
       check((await frame.locator("a.new-task").getAttribute("target")) === "_blank" && (await frame.locator("a.settings-link").getAttribute("target")) !== "_blank", `${where}: New task opens as a window; Settings is no window (D0088)`);

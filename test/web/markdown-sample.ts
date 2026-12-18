@@ -66,7 +66,7 @@ export function seedMarkdown(store: Store): string {
 
 /** In the page: what is missing from the drawn sample, and any link to somewhere other than http(s) or mailto. */
 export function markdownProblems([expected]: [[string, number][]]): string[] {
-  const msg = [...document.querySelectorAll(".msg.assistant.md")].find((el) => el.textContent?.includes("SPRING MEETUP"));
+  const msg = [...document.querySelectorAll(".msg.assistant.md, .outcome.md")].find((el) => el.textContent?.includes("SPRING MEETUP"));
   if (!msg) return ["the sample is not on the page"];
   const why: string[] = [];
   for (const [selector, count] of expected) {

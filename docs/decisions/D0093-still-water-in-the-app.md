@@ -16,6 +16,16 @@ The brand page shows the app as it should be (slides 5 to 13). The app was still
 - **Springs come to rest.** All are made by `motion.js`; none passes its end by 1% but `drop`, the island's, at under 4%. `--ease-bouncy` keeps its name.
 - **Six sea words**, only while a turn works. Everything else is plain words.
 
+### The sheet (the chat view)
+Supersedes [D0033](D0033-sidebar-workspace-groups.md): the sessions are grouped by what needs the person and by day, and the workspace filter is the way to one project. A list by project hid which one waits.
+
+- **A session is a sheet, not a chat** (`turn-sheet.js`). Each turn says what was asked in one quiet line, what came of it in reading size, the files it changed, and folds everything else behind "The 14 steps", where every stored event still is, in order. The outcome is the last thing the agent said; a turn that said nothing says so. Earlier turns are two-line rows that open in place, the last two in sight.
+- **Only what is seen is drawn**: an earlier turn's body, the steps and a call's input and result are made when opened. A session of 4,440 events is about 2,400 elements on the page instead of 37,000.
+- **Nothing moves under the reader.** The sheet follows only somebody at its end. Text that a newer text replaces stays for whoever is reading further up; a turn that ties up keeps its height, and its working mark fades before the changes and the steps come up in its place.
+- **One place to answer** (`ask-place.js`): the shown session's oldest request, else one line for the session that has waited longest, with its name and its whole command. What somebody points at or has the keyboard in is never swapped for another request; one answered elsewhere stays there with its buttons off; a request that has just come takes no press for 600 ms. Another session's questions and plans are opened, not answered from the line.
+- **Slim windows** show the list or the sheet, not both.
+- Left out of the slide: "Open PR #117" beside the steps. The link is in the outcome, and a page that guessed at actions could guess wrong. Added to it: what was asked, how long it took and what it cost, as the old view showed them.
+
 ## Alternatives
 - New token names throughout: every page would have had to change in the same commit, with four surfaces being rebuilt at once.
 - A model writing the question of an approval: it could be wrong, or be talked into it by what it reads.

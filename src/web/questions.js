@@ -57,7 +57,7 @@ let forms = 0;
  * The questions as a form: a fieldset each, its options as radio buttons (checkboxes for a
  * multiSelect one), then a line for the person's own words. With one option picked, typing there
  * clears it, and picking one clears the words: the answer is one or the other. `onChange` runs on
- * every change, `onSubmit` on Enter in a line of words.
+ * every change, `onSubmit` on Enter in a line of words or on an option (Space picks one, as everywhere).
  * Returns { el, answers() (null until every question has an answer), setDisabled(flag) }.
  */
 export function questionForm(questions, { onChange = () => {}, onSubmit = () => {} } = {}) {
@@ -103,6 +103,11 @@ export function questionForm(questions, { onChange = () => {}, onSubmit = () => 
       b.addEventListener("change", () => {
         if (!q.multiSelect && b.checked) own.value = "";
         onChange();
+      });
+      b.addEventListener("keydown", (e) => {
+        if (e.key !== "Enter" || e.isComposing) return;
+        e.preventDefault();
+        onSubmit();
       });
     }
     set.append(own);

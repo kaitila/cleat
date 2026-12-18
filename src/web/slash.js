@@ -96,7 +96,8 @@ export function slashList({ field, read, fill, url, changed = () => {}, keys = n
     renderHint(doc, own, hintLine("slash"));
     el.append(own);
   }
-  field.after(el);
+  // On a sheet the field stands on its own hairline (.tell): the list goes under that.
+  (field.closest(".tell") ?? field).after(el);
   field.setAttribute("aria-autocomplete", "list");
 
   /** What is typed of a name, or null while there is none: the list is closed then. */
