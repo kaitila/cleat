@@ -68,7 +68,6 @@ export function questionForm(questions, { onChange = () => {}, onSubmit = () => 
   questions.forEach((q, i) => {
     const set = h("fieldset", "question");
     const legend = h("legend", "question-text");
-    if (q.header) legend.append(h("span", "question-header small", q.header));
     legend.append(h("span", "", q.question));
     set.append(legend);
     const boxes = [];
