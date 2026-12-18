@@ -58,7 +58,7 @@ describe("raw values live only in base.css", () => {
     expect(rawValues(".a { padding: 4px; }")).toHaveLength(1);
     expect(rawValues(".a { transition: color 200ms; }")).toHaveLength(1);
     expect(rawValues(".a { backdrop-filter: blur(20px); }")).toHaveLength(2);
-    expect(rawValues(".a { border-radius: var(--radius-m) var(--radius-m) var(--radius-xs) var(--radius-m); box-shadow: var(--glass-edge); backdrop-filter: var(--frost); }")).toEqual([]);
+    expect(rawValues(".a { border-radius: var(--radius-m) var(--radius-m) var(--radius-xs) var(--radius-m); box-shadow: var(--glass-edge); filter: var(--blur-in); }")).toEqual([]);
     expect(rawValues("@media (max-width: 700px) { .a { border-bottom: var(--hairline) solid var(--line); border-radius: var(--radius-s); color: var(--muted); font-size: var(--text-s); padding: 0 var(--space-2); } }")).toEqual([]);
   });
 
@@ -107,49 +107,58 @@ describe("the tokens", () => {
     expect(colours.filter((name) => !darkOnly.has(name))).toEqual([]);
   });
 
-  // Glass is translucent: each contrast is on the colour a reader sees, the token composited over
-  // every ground it can sit on (test/web/glass.ts): the backdrop with its fields and its grain, the
-  // frosted panel over that, the floating glass over a black, grey or white desktop.
+  // Each contrast is on the colour a reader sees, a translucent token composited over every ground it
+  // can sit on (test/web/glass.ts): the sheet, a panel, what floats, the notch's black.
   for (const [scheme, t] of [["light", light], ["dark", dark]] as const) {
     const g = grounds(t);
     const at = (fg: string, ground: string, least: number) => expect({ fg, ground, ok: worst(t, g, fg, ground) >= least }).toEqual({ fg, ground, ok: true });
     test(`${scheme}: text is at least 4.5:1 on every ground`, () => {
       for (const ground of Object.keys(g)) at("text", ground, 4.5);
     });
-    test(`${scheme}: muted text is at least 4.5:1 on the backdrop, the glass, its wells and inputs, and 3:1 on a hovered or selected row`, () => {
-      for (const ground of ["backdrop", "glass", "float", "surface", "sunken"]) at("muted", ground, 4.5);
-      for (const ground of ["hover", "selected"]) at("muted", ground, 3);
+    test(`${scheme}: muted text is at least 4.5:1 on every ground, a hovered and a selected row too`, () => {
+      for (const ground of Object.keys(g)) at("muted", ground, 4.5);
     });
-    test(`${scheme}: the accent, amber and red are readable as text, and the primary button's and the chip's labels`, () => {
-      for (const c of ["accent", "warn", "danger"]) for (const ground of ["backdrop", "glass", "float", "surface", "sunken"]) at(c, ground, 4.5);
+    test(`${scheme}: the four low colours are readable as text, and the labels on ink and on the accent`, () => {
+      for (const c of ["sand", "rose", "sea", "fjord", "accent", "warn", "danger"]) for (const ground of ["backdrop", "glass", "float", "paper", "surface", "sunken", "hover"]) at(c, ground, 4.5);
+      // On a selected row too, but sand in light: there the row takes a paler ground (--selected-ask).
+      for (const c of ["rose", "sea", "fjord"]) at(c, "selected", 4.5);
       expect(contrast(parse(t.get("--accent-text")!), parse(t.get("--accent")!))).toBeGreaterThanOrEqual(4.5);
       expect(contrast(parse(t.get("--ink-text")!), parse(t.get("--ink")!))).toBeGreaterThanOrEqual(4.5);
     });
-    test(`${scheme}: the status dots are at least 3:1 on what they sit on`, () => {
-      for (const c of ["running", "warn", "danger"]) for (const ground of ["backdrop", "glass", "float", "surface", "hover", "selected"]) at(c, ground, 3);
+    test(`${scheme}: the state marks are at least 3:1 on what they sit on`, () => {
+      for (const c of ["fog", "sand", "rose", "sea"]) for (const ground of Object.keys(g)) at(c, ground, 3);
     });
-    test(`${scheme}: a hairline is quiet: under 2:1 on the glass, but there`, () => {
+    test(`${scheme}: a hairline is quiet: under 2:1 on a sheet, but there`, () => {
       expect(worst(t, g, "line", "glass")).toBeGreaterThan(1.1);
       expect(Math.max(...g.glass!.map((c) => contrast(over(parse(t.get("--line")!), c), c)))).toBeLessThan(2);
     });
-    test(`${scheme}: the glass is translucent, the floating glass denser, and the grain is light`, () => {
-      expect(parse(t.get("--glass")!).a).toBeLessThan(0.7);
-      expect(parse(t.get("--glass-float")!).a).toBeGreaterThan(parse(t.get("--glass")!).a);
-      expect(parse(t.get("--glass-float")!).a).toBeLessThan(1);
-      expect(Number(t.get("--grain-strength"))).toBeGreaterThan(0.1);
-      expect(Number(t.get("--grain-strength"))).toBeLessThanOrEqual(0.34);
+    test(`${scheme}: every sheet is opaque, and the older names hold the new colours`, () => {
+      for (const c of ["bg", "paper", "second", "glass", "glass-float", "notch"]) expect(parse(t.get(`--${c}`)!).a).toBe(1);
+      for (const [old, now] of [["warn", "sand"], ["danger", "rose"], ["accent", "fjord"], ["muted", "fog"], ["running", "fog"]]) expect(t.get(`--${old}`)).toBe(t.get(`--${now}`)!);
+      expect(t.get("--notch")).toBe("rgb(0 0 0)");
     });
   }
 
-  test("the grain is the reference's: fractal noise near 0.85, two octaves, desaturated, an overlay; lighter in light", () => {
-    const grain = decodeURIComponent(light.get("--grain")!);
-    expect(grain).toContain("<feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/>");
-    expect(grain).toContain("<feColorMatrix type='saturate' values='0'/>");
-    expect(noComments(base)).toMatch(/body\.backdrop::after \{[^}]*background: var\(--grain\); opacity: var\(--grain-strength\); mix-blend-mode: overlay;/);
-    expect(dark.get("--grain-strength")).toBe("0.34");
-    expect(Number(light.get("--grain-strength"))).toBeLessThan(0.34);
-    expect(light.get("--grain-dim")).toBe("0.28");
-    expect(light.get("--frost")).toBe("blur(26px) saturate(180%)");
+  test("a selected row with a sand line has a ground of its own, where sand is readable", () => {
+    expect(noComments(base)).toMatch(/\.entry\[aria-current="true"\]:has\(\[data-tone="sand"\]\) \{ background: var\(--selected-ask\); \}/);
+    for (const t of [light, dark]) for (const sheet of ["bg", "notch"].slice(0, t === dark ? 2 : 1)) {
+      const under = over(parse(t.get("--selected-ask")!), parse(t.get(`--${sheet}`)!));
+      expect(contrast(parse(t.get("--sand")!), under)).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(parse(t.get("--muted")!), under)).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  test("nothing glows, blurs, frosts or shimmers, in any page (D0093)", () => {
+    for (const file of files.filter((f) => f.endsWith(".css"))) {
+      const css = noComments(read(file));
+      expect({ file, found: css.match(/backdrop-filter|blur\(|linear-gradient|radial-gradient|mix-blend-mode|background-clip|feTurbulence|text-transform:\s*uppercase/g) ?? [] }).toEqual({ file, found: [] });
+    }
+  });
+
+  test("nothing in base.css is animated for ever but the living mark at work", () => {
+    const endless = [...noComments(base).matchAll(/([^{}]+)\{[^{}]*\binfinite\b[^{}]*\}/g)].map((m) => m[1]!.trim());
+    expect(endless.length).toBeGreaterThan(0);
+    for (const selector of endless) expect(selector).toMatch(/^\.ledge\[data-move="dives"\]:not\(\[data-rest\]\) /);
   });
 
   test("a hairline is 1px, and 0.5px from two device pixels per CSS pixel", () => {
@@ -159,7 +168,7 @@ describe("the tokens", () => {
 
   test("the type scale is five sizes (the fifth a page's title, D0082), and the radii run from a key hint to the pill", () => {
     expect([...light.keys()].filter((k) => k.startsWith("--text-")).map((k) => light.get(k))).toEqual(["11px", "12px", "13px", "16px", "24px"]);
-    expect([...light.keys()].filter((k) => k.startsWith("--radius")).map((k) => `${k} ${light.get(k)}`)).toEqual(["--radius-xs 6px", "--radius-s 10px", "--radius-m 14px", "--radius 18px", "--radius-l 22px", "--radius-pill 999px"]);
+    expect([...light.keys()].filter((k) => k.startsWith("--radius")).map((k) => `${k} ${light.get(k)}`)).toEqual(["--radius-xs 6px", "--radius-s 8px", "--radius-m 10px", "--radius 12px", "--radius-l 12px", "--radius-island 22px", "--radius-pill 999px"]);
   });
 
   test("motion is 150ms and stops for prefers-reduced-motion", () => {
@@ -211,8 +220,7 @@ describe("the fonts", () => {
 
   test("no file of the pages names another host", () => {
     for (const file of files) {
-      // The grain's SVG names its namespace, which is an identifier and never fetched.
-      const text = read(file).replaceAll("xmlns='http://www.w3.org/2000/svg'", "");
+      const text = read(file);
       expect({ file, elsewhere: text.match(/(?:https?:)?\/\/(?!127\.0\.0\.1|localhost|\$\{location\.host\})[a-z0-9.-]+\.[a-z]{2,}/gi)?.filter((u) => !/^\/\/\s/.test(u)) ?? [] }).toEqual({ file, elsewhere: [] });
     }
     for (const page of ["chat.html", "prompt.html"]) {

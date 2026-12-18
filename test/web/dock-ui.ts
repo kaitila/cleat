@@ -751,8 +751,8 @@ try {
   console.log(`  worst frame: ${Math.max(worst(opening), worst(closing)).toFixed(1)} ms (open ${worst(opening).toFixed(1)}, close ${worst(closing).toFixed(1)})`);
   const between = heights.filter((h) => h > DOCK_SIZES.idle.height + 1 && h < final - 1).length;
   check(between >= 5, `the island grows through ${between} frames between the pill and its full height: one shape, not a jump`);
-  // A spring: past its size a little and back, never more than the bouncy spring's 11% (and never out of the window).
-  check(Math.max(...heights) <= Math.min(final * 1.12, DOCK_WINDOW.height) + 0.5 && final <= DOCK_SIZES.open.height + 0.5, `opening, it springs to its size (${final}px) and at most a little past it (the most ${Math.max(...heights)}px), within the window`);
+  // A spring: past its size a little and back, never more than the drop spring's 4% (and never out of the window).
+  check(Math.max(...heights) <= Math.min(final * 1.04, DOCK_WINDOW.height) + 0.5 && final <= DOCK_SIZES.open.height + 0.5, `opening, it springs to its size (${final}px) and at most a little past it (the most ${Math.max(...heights)}px), within the window`);
   check(opening.every((f) => f.hung) && closing.every((f) => f.hung), `the top edge stays on the screen's edge in all ${opening.length + closing.length} frames of the open and the close`);
   const closingHeights = closing.map((f) => f.height);
   // The soft spring dips a little under the pill and settles back up: that settle is below the pill's height.
@@ -765,7 +765,7 @@ try {
     return frames.slice(moving, there + 1).reduce((sum, f) => sum + f.ms, 0);
   };
   const [openMs, closeMs] = [reach(opening, DOCK_SIZES.idle.height, final), reach(closing, final, closingHeights.at(-1)!)];
-  check(openMs >= 50 && openMs <= 400 && closeMs >= 100 && closeMs <= 400, `the shape reaches its height in ${Math.round(openMs)} ms opening (the bouncy spring, and the panel's content as it loads) and ${Math.round(closeMs)} ms closing (the softer one): neither slow`);
+  check(openMs >= 50 && openMs <= 520 && closeMs >= 100 && closeMs <= 400, `the shape reaches its height in ${Math.round(openMs)} ms opening (the drop spring, and the panel's content as it loads) and ${Math.round(closeMs)} ms closing (the softer one): neither slow`);
   check(await page.evaluate(([w, h]: number[]) => window.innerWidth === w && window.innerHeight === h, [DOCK_WINDOW.width, DOCK_WINDOW.height]), `through all of it the window stayed ${DOCK_WINDOW.width}x${DOCK_WINDOW.height}`);
 
   // ---- a failed session ----
@@ -775,11 +775,11 @@ try {
     await page.locator("#peek-title", { hasText: "please fail" }).waitFor();
   });
   {
-    // The peek pops in: wider than its line for a moment and back, hanging from the edge all the while.
+    // The peek drops in: at most a little past its width and back, hanging from the edge all the while.
     const widths = peeking.map((f) => f.width);
     const most = Math.max(...widths);
     check(worst(peeking) < FRAME_LIMIT_MS && peeking.every((f) => f.hung), `peeking: the worst of ${peeking.length} frames ${worst(peeking).toFixed(1)} ms, the top edge on the screen's edge in every one`);
-    check(most > DOCK_SIZES.peek.width + 2 && most <= DOCK_SIZES.peek.width * 1.12 && Math.abs(widths.at(-1)! - DOCK_SIZES.peek.width) <= 1, `the peek pops in a little past its width (the most ${most}px for ${DOCK_SIZES.peek.width}px) and settles`);
+    check(most <= DOCK_SIZES.peek.width * 1.04 && Math.abs(widths.at(-1)! - DOCK_SIZES.peek.width) <= 1, `the peek drops in, at most a little past its width (the most ${most}px for ${DOCK_SIZES.peek.width}px) and settles`);
   }
   check((await page.locator("#peek-label").textContent()) === "failed" && (await page.locator("#peek-body").textContent()) === "the fake agent failed", "a failed session peeks with the error's message");
   await d.shot("peek-error", false);
@@ -793,7 +793,7 @@ try {
   await d.settle("open");
   check((await page.locator('.session-row[aria-current="true"] .row-title').textContent()) === "please fail", "opened after a peek, the session that peeked last is preselected");
   await page.locator(".error", { hasText: "the fake agent failed" }).waitFor();
-  check((await page.locator("#reply-text").isEnabled()) && (await page.locator("#reply-text").getAttribute("placeholder")) === "The last turn failed. A reply tries again.", "its error is in the stream, and a reply may try again");
+  check((await page.locator("#reply-text").isEnabled()) && (await page.locator("#reply-text").getAttribute("placeholder")) === "It didn’t finish. A reply tries again.", "its error is in the stream, and a reply may try again");
   void failing;
   void first;
 
@@ -969,7 +969,7 @@ try {
   const colours = (p: Any) => p.evaluate(() => [getComputedStyle(document.querySelector(".surface")!).backgroundColor, getComputedStyle(document.body).color]) as Promise<string[]>;
   const darkColours = await colours(k.page);
   await k.page.emulateMedia({ colorScheme: "light" });
-  check((await colours(k.page)).join() === darkColours.join() && darkColours[0] === "rgba(18, 18, 24, 0.86)", `the island is the same dark in both schemes (${darkColours.join(" on ")})`);
+  check((await colours(k.page)).join() === darkColours.join() && darkColours[0] === "rgb(21, 24, 26)", `the island is the same dark in both schemes (${darkColours.join(" on ")})`);
   // The dock loads theme.js, which sets data-theme on <html>; .dark is on <body>, so it still wins.
   for (const forced of ["light", "dark", "system"]) {
     await k.page.evaluate((t: string) => (window as Any).cleatTheme.apply(t), forced);

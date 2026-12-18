@@ -9,9 +9,8 @@
    size is --island-w by --island-h (set by dock.js). A change of state animates that clip and the
    opacity, transform and clearing blur of the content, and nothing else: no layout on the way.
 
-   It is Glass (D0028): a dark frosted drop. The frost itself is the OS's: the shell makes the
-   window see-through and blurs the desktop behind it, so the page draws the glass's tint and edge
-   and no backdrop-filter of its own (it would have nothing behind it to blur, and cost a frame). */
+   It is a dark drop, opaque (D0093), with a hairline edge: no backdrop-filter and no shadow of
+   its own (the window has nothing behind it to blur, and would cut a shadow off). */
 html, body { background: transparent; overflow: hidden; }
 /* In the shell the window is exactly the island's box. In a browser it hangs from the top of the
    page, in the middle. */
@@ -23,7 +22,7 @@ body { display: flex; justify-content: center; align-items: flex-start; }
 @property --island-w { syntax: "<length>"; inherits: false; initial-value: 0; }
 @property --island-h { syntax: "<length>"; inherits: false; initial-value: 0; }
 
-/* The island's own colour is its edge, the glass's fine highlight: the surface inside it is clipped
+/* The island's own colour is its edge, a hairline ring: the surface inside it is clipped
    one hairline smaller on the three free sides, so a hairline of the island shows around it. The
    top is the screen's edge: the clip's top inset is always 0, so no spring moves it. Its bottom
    corners are as round as half its height allows, up to the floating radius: a pill when idle or
@@ -35,14 +34,14 @@ body { display: flex; justify-content: center; align-items: flex-start; }
   position: relative;
   flex: none;
   background: var(--glass-rim);
-  clip-path: inset(0 calc((100% - min(var(--island-w), var(--cap-w))) / 2) calc(100% - min(var(--island-h), var(--cap-h))) calc((100% - min(var(--island-w), var(--cap-w))) / 2) round 0 0 min(var(--island-h) / 2, var(--cap-h) / 2, var(--radius-l)) min(var(--island-h) / 2, var(--cap-h) / 2, var(--radius-l)));
+  clip-path: inset(0 calc((100% - min(var(--island-w), var(--cap-w))) / 2) calc(100% - min(var(--island-h), var(--cap-h))) calc((100% - min(var(--island-w), var(--cap-w))) / 2) round 0 0 min(var(--island-h) / 2, var(--cap-h) / 2, var(--radius-island)) min(var(--island-h) / 2, var(--cap-h) / 2, var(--radius-island)));
   cursor: default;
 }
 .surface {
   position: absolute;
   inset: 0;
   background: var(--glass-float);
-  clip-path: inset(0 calc((100% - min(var(--island-w), var(--cap-w))) / 2 + var(--hairline)) calc(100% - min(var(--island-h), var(--cap-h)) + var(--hairline)) calc((100% - min(var(--island-w), var(--cap-w))) / 2 + var(--hairline)) round 0 0 calc(min(var(--island-h) / 2, var(--cap-h) / 2, var(--radius-l)) - var(--hairline)) calc(min(var(--island-h) / 2, var(--cap-h) / 2, var(--radius-l)) - var(--hairline)));
+  clip-path: inset(0 calc((100% - min(var(--island-w), var(--cap-w))) / 2 + var(--hairline)) calc(100% - min(var(--island-h), var(--cap-h)) + var(--hairline)) calc((100% - min(var(--island-w), var(--cap-w))) / 2 + var(--hairline)) round 0 0 calc(min(var(--island-h) / 2, var(--cap-h) / 2, var(--radius-island)) - var(--hairline)) calc(min(var(--island-h) / 2, var(--cap-h) / 2, var(--radius-island)) - var(--hairline)));
 }
 /* Shrinking: it gathers back into the pill on the soft spring, narrowing a moment before it rises. */
 .island, .island > .surface {
@@ -53,18 +52,18 @@ body { display: flex; justify-content: center; align-items: flex-start; }
    the height overshoots, and only when the panel is shorter than the window. */
 .island:is([data-state="peek"], [data-state="open"]),
 .island:is([data-state="peek"], [data-state="open"]) > .surface {
-  transition: --island-h var(--dur-bouncy) var(--ease-bouncy), --island-w var(--dur-bouncy) var(--ease-bouncy) var(--lag), opacity var(--motion) var(--ease);
+  transition: --island-h var(--dur-drop) var(--ease-drop), --island-w var(--dur-drop) var(--ease-drop) var(--lag), opacity var(--motion) var(--ease);
 }
 /* The first run (D0085): each step's shape on the same spring, larger or smaller, and no fade. */
 .island[data-state="first"], .island[data-state="first"] > .surface {
-  transition: --island-h var(--dur-bouncy) var(--ease-bouncy), --island-w var(--dur-bouncy) var(--ease-bouncy) var(--lag), opacity var(--motion) var(--ease);
+  transition: --island-h var(--dur-drop) var(--ease-drop), --island-w var(--dur-drop) var(--ease-drop) var(--lag), opacity var(--motion) var(--ease);
 }
 /* Settings (D0088): the island grows from the notch into the panel and takes each section's shape on
    the same spring, height first and the width a moment later. Its ink is the notch's black in both
    themes, light text on it (the page's .dark), with or without a notch. */
 .island[data-state="settings"], .island[data-state="settings"] > .surface {
   background: var(--notch);
-  transition: --island-h var(--dur-bouncy) var(--ease-bouncy), --island-w var(--dur-bouncy) var(--ease-bouncy) var(--lag), opacity var(--motion) var(--ease);
+  transition: --island-h var(--dur-drop) var(--ease-drop), --island-w var(--dur-drop) var(--ease-drop) var(--lag), opacity var(--motion) var(--ease);
 }
 /* The panel itself comes into focus once the shape is most of the way there; its sections do the same on each choice (settings.css). */
 .settings.layer { transform-origin: 50% 0; animation: layer-pop var(--dur-gentle) var(--ease-gentle) calc(var(--lag) * 4) backwards, layer-fade var(--dur-gentle) var(--ease-gentle) calc(var(--lag) * 4) backwards; }
@@ -92,7 +91,7 @@ body { display: flex; justify-content: center; align-items: flex-start; }
 }
 /* Open: the panel scales in from the top, a little behind the shape, as its blur clears. */
 .panel.layer { transform-origin: 50% 0; animation: layer-pop var(--dur-bouncy) var(--ease-bouncy) calc(var(--lag) * 2) backwards, layer-fade calc(var(--dur-fade) * 2) var(--ease) calc(var(--lag) * 3) backwards; }
-/* Peek: the line pops in from the edge with a bounce, then its words slide in after it, one by one. */
+/* Peek: the line comes in from the edge, then its words slide in after it, one by one. */
 .peek.layer { transform-origin: 50% 0; animation: layer-pop var(--dur-bouncy) var(--ease-bouncy) calc(var(--lag) * 2) backwards, layer-fade calc(var(--dur-fade) * 2) var(--ease) calc(var(--lag) * 3) backwards; }
 .peek.layer > * { animation: slide-in var(--dur-bouncy) var(--ease-bouncy) calc(var(--lag) * 3) backwards, layer-fade var(--dur-fade) var(--ease) calc(var(--lag) * 3) backwards; }
 .peek.layer > :nth-child(2) { animation-delay: calc(var(--lag) * 3 + var(--stagger)); }
@@ -115,7 +114,7 @@ body { display: flex; justify-content: center; align-items: flex-start; }
 /* Idle: the pill fades in as the shape gathers. */
 .pill.layer { animation: layer-fade var(--dur-fade) var(--ease) calc(var(--dur-soft) / 3) backwards; }
 .layer.leaving { transform-origin: 50% 0; animation: layer-out var(--dur-out) var(--ease) forwards; pointer-events: none; }
-/* The pill's running dot breathes (base.css); a new "needs you" on the pill nudges its dot once (dock.js). */
+/* A new "needs you" on the pill nudges its dot once (dock.js). */
 .pill .dot[data-nudge] { animation: nudge var(--dur-bouncy) var(--ease-gentle); }
 
 /* Open: the sessions and the selected session's newest events arrive one after the other on the
@@ -128,7 +127,7 @@ body { display: flex; justify-content: center; align-items: flex-start; }
 .sessions > li[data-stagger="3"], .stream > [data-stagger="3"] { animation-delay: calc(var(--lag) * 3 + var(--stagger) * 3); }
 .sessions > li[data-stagger="4"], .stream > [data-stagger="4"] { animation-delay: calc(var(--lag) * 3 + var(--stagger) * 4); }
 .sessions > li[data-stagger="5"], .stream > [data-stagger="5"] { animation-delay: calc(var(--lag) * 3 + var(--stagger) * 5); }
-/* An approval card arrives with a bounce. */
+/* An approval card arrives on its spring. */
 .stream > .approval.arrive { transform-origin: 50% 100%; animation-name: card-pop, layer-fade; animation-duration: var(--dur-bouncy), var(--dur-fade); animation-timing-function: var(--ease-bouncy), var(--ease); }
 
 @keyframes layer-pop { from { transform: scale(var(--pop)); } }
@@ -282,7 +281,7 @@ select.workspace { flex: 0 1 auto; min-width: 0; max-width: 40%; }
 .msg-image { height: calc(var(--control) * 2); max-width: calc(var(--control) * 5); border-radius: var(--radius-s); object-fit: cover; }
 /* A new turn starts with air above it: the person's message after the last one's end. */
 .msg.user:not(:first-child) { margin-top: var(--space-3); }
-/* Inline code on the dark glass: a little lighter than it. */
+/* Inline code on the dark sheet: a little lighter than it. */
 .md :not(pre) > code { background: var(--surface); }
 /* A tool call: one line, its name and what it works on, small and muted so it reads as a step, not
    as the agent's words. Calls in a row stay together as one block. */
@@ -485,7 +484,7 @@ button.plugin-row:is(:hover, :active) { background: var(--hover); transform: non
 .avatar-picture { width: 100%; height: 100%; border-radius: inherit; object-fit: cover; opacity: 0; transition: opacity var(--dur-gentle) var(--ease); }
 .avatar[data-loaded] > .avatar-picture { opacity: 1; }
 .avatar[data-loaded] > .avatar-initials { visibility: hidden; }
-/* A logo's own white or clear ground keeps an edge against the glass. */
+/* A logo's own white or clear ground keeps an edge against the sheet. */
 .avatar[data-loaded][data-shape="square"] { outline: var(--hairline) solid var(--line); outline-offset: calc(var(--hairline) * -1); background: var(--surface); }
 .avatar[data-tone]::after { content: ""; position: absolute; right: calc(var(--ring) * -1); bottom: calc(var(--ring) * -1); width: var(--dot); height: var(--dot); border: var(--ring) solid var(--bg); border-radius: 50%; background: var(--line-strong); }
 .avatar[data-tone="accent"]::after { background: var(--accent); }
@@ -541,7 +540,7 @@ button.plugin-row:is(:hover, :active) { background: var(--hover); transform: non
 }
 .first-step.leaving { animation: layer-out var(--dur-out) var(--ease) forwards; pointer-events: none; }
 .first-name { display: flex; align-items: center; gap: var(--space-2); font-size: var(--text-l); }
-.first-name .mark { width: var(--text-xl); height: var(--text-xl); }
+.first-name .mark { font-size: var(--text-xl); }
 .first-line { font-size: var(--text-xl); font-weight: var(--regular); line-height: var(--leading-tight); letter-spacing: var(--track-l); text-wrap: balance; }
 /* Where the person is: four tiny dots beside the camera (in the middle without a notch), the current one a short pill. */
 .first-dots {

@@ -83,7 +83,11 @@ import { firstRun } from "./dock-first.js";
 import { settingsPanel } from "./settings.js";
 import { pluginDeck, POLL_MS, SESSIONS } from "./dock-plugins.js";
 import { toolIcon } from "./tool-icons.js";
+import { dressLedges } from "./ledge.js";
 import { workingIndicator } from "./working.js";
+
+// The mark beside the name in the first run (<span data-ledge>).
+dressLedges(document);
 
 /** A Mac's notch, from the shell (`?notch=WxH`): the island grows out of it. Null without one. */
 const NOTCH = parseNotch(location.search);
@@ -715,7 +719,7 @@ function tail() {
 
 /**
  * While the selected session's turn runs, the working indicator sits at the stream's end, as in the
- * chat (D0051, D0055, working.js): the step under way or an island word, and the time since the turn
+ * chat (D0051, D0055, working.js): the step under way or a sea word, and the time since the turn
  * began. When the turn ends it fades away.
  */
 function renderWorking() {
@@ -730,7 +734,7 @@ function renderWorking() {
     working = workingIndicator(document);
     workingEl = working.el;
   }
-  working.update({ step: [...openSteps.values()].at(-1) ?? null, since: turnStart });
+  working.update({ ...[...openSteps.values()].at(-1), since: turnStart });
   if (els.stream.lastElementChild !== workingEl) {
     els.stream.append(workingEl);
     follow();
@@ -859,7 +863,7 @@ function approvalCard(event) {
   actions.append(allow, deny, error);
   el.append(actions);
   approvals.set(event.approvalId, { el, actions, state: stateEl, questions, form });
-  // It arrives with a small bounce (dock.css, .approval.arrive).
+  // It arrives on its spring (dock.css, .approval.arrive).
   add(el);
 }
 
@@ -906,7 +910,7 @@ function apply(event) {
       break;
     case "tool_use":
       toolRow(event);
-      openSteps.set(event.toolUseId, String(event.name ?? "Tool"));
+      openSteps.set(event.toolUseId, { step: String(event.name ?? "Tool"), input: event.input });
       renderWorking();
       break;
     case "tool_result": {

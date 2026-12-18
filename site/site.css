@@ -30,7 +30,7 @@
 .runs { margin-top: calc(var(--text-body) * 0.7); font-size: var(--text-code); color: var(--muted); }
 
 .foot { position: relative; display: flex; flex-wrap: wrap; gap: var(--space-1) calc(var(--text-code) * 1.8); font-size: var(--text-code); }
-.foot a { color: var(--muted); }
+.foot a { color: var(--muted); text-decoration: none; }
 .foot a:hover { color: var(--text); text-decoration: none; }
 
 /* Taller than wide (a phone, a tablet held upright): the words above, the rings below them. */

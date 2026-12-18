@@ -1,5 +1,6 @@
 // Pure helpers for the chat view: no DOM, no network, so they are unit tested with bun (test/web/).
-// chat.js turns what these return into DOM nodes with textContent.
+// chat.js turns what these return into DOM nodes with textContent. A status in words is states.js's.
+import { statusLabel } from "./states.js";
 
 /** Tools whose one-line summary is the file they work on. */
 const PATH_KEYS = ["file_path", "path", "notebook_path"];
@@ -157,11 +158,7 @@ export function pickSession(sessions, wanted) {
   return byActivity(sessions)[0]?.id ?? null;
 }
 
-const STATUS_LABEL = { running: "working", waiting_approval: "waiting for approval", idle: "idle", error: "failed" };
-
-export function statusLabel(status) {
-  return STATUS_LABEL[status] ?? String(status);
-}
+export { statusLabel };
 
 /** What the head says beside the dot: "in terminal" while a turn arrives from a terminal, else the status. */
 export function sessionStatus(session) {
@@ -212,13 +209,13 @@ export function replyState(session) {
   // Mid-turn the box stays on, and Enter queues the reply for when the turn ends (reply-box.js, D0066).
   if (session.status === "running") return { enabled: false, queues: true, hint: "Queue a reply" };
   if (session.status === "waiting_approval") return { enabled: false, queues: true, hint: "Answer above" };
-  if (session.status === "error") return { enabled: true, hint: "The last turn failed. A reply tries again." };
+  if (session.status === "error") return { enabled: true, hint: "It didn’t finish. A reply tries again." };
   return { enabled: true, hint: "Enter to send, Shift+Enter for a new line" };
 }
 
 /** The quiet line that ends a turn: "Done · 4.2 s · $0.03". */
 export function resultLine(event) {
-  const parts = [event.ok ? "Done" : "Ended with an error"];
+  const parts = [event.ok ? "Done" : "Didn’t finish"];
   if (typeof event.durationMs === "number") {
     const s = event.durationMs / 1000;
     parts.push(s < 60 ? `${s < 10 ? s.toFixed(1) : Math.round(s)} s` : `${Math.floor(s / 60)} min ${Math.round(s % 60)} s`);
@@ -250,34 +247,13 @@ export function backoffMs(attempt) {
 }
 
 /**
- * The word beside the working mark (D0053): island and harbour lingo, as a cleat is the fitting a
- * boat is tied to. One is picked each time the mark appears and kept while it stays.
+ * The words beside the living mark (D0053, the six of D0093): sea words, as a cleat is the fitting a
+ * boat is tied to. Only while a turn works, one at a time; everything else is said in plain words.
  */
-export const WORKING_WORDS = [
-  "Island-hopping",
-  "Casting off",
-  "Charting the reef",
-  "Reading the tides",
-  "Beachcombing",
-  "Paddling out",
-  "Trimming the sails",
-  "Rowing ashore",
-  "Sounding the depths",
-  "Hauling in",
-  "Mending nets",
-  "Tying up",
-  "Riding the swell",
-  "Spotting land",
-  "Following the gulls",
-  "Waiting for the tide",
-  "Coiling rope",
-  "Scanning the horizon",
-  "Dropping anchor",
-  "Raising the flag",
-];
+export const WORKING_WORDS = ["Reading the tides", "Casting off", "Charting the reef", "Sounding the depths", "Trimming the sails", "Tying up"];
 
 /**
- * A working word, as "Island-hopping…". `random` is a number in [0, 1), Math.random's by default.
+ * A working word, as "Casting off…". `random` is a number in [0, 1), Math.random's by default.
  * `not`: the word shown now, which the next one never repeats (D0055).
  */
 export function workingWord(random = Math.random(), not = "") {

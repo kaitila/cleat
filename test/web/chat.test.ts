@@ -67,7 +67,8 @@ describe("served by the runner", () => {
   test("every module chat.js imports is one the runner serves", async () => {
     const imports = [...source("chat.js").matchAll(/from "\.\/([^"]+)"/g)].map((m) => m[1]!);
     expect(imports).toEqual(["chat-format.js", "chat-manage.js", "chat-resume.js", "agent.js", "markdown.js", "reply-box.js", "pictures.js", "questions.js", "keys.js", "shortcuts.js", "shortcuts-sheet.js", "tool-icons.js", "working.js"]);
-    expect([...source("working.js").matchAll(/from "\.\/([^"]+)"/g)].map((m) => m[1]!)).toEqual(["chat-format.js", "tool-icons.js"]);
+    expect([...source("working.js").matchAll(/from "\.\/([^"]+)"/g)].map((m) => m[1]!)).toEqual(["chat-format.js", "ledge.js", "states.js", "tool-icons.js"]);
+    for (const file of ["ledge.js", "states.js", "ask.js", "changes.js", "turns.js", "glances.js", "pieces.js"]) expect((await runner.get(`/assets/${file}`)).status).toBe(200);
     expect([...source("tool-icons.js").matchAll(/from "\.\/([^"]+)"/g)]).toEqual([]);
     expect([...source("chat-manage.js").matchAll(/from "\.\/([^"]+)"/g)].map((m) => m[1]!)).toEqual(["chat-format.js"]);
     expect([...source("chat-resume.js").matchAll(/from "\.\/([^"]+)"/g)].map((m) => m[1]!)).toEqual(["chat-format.js"]);
@@ -92,9 +93,9 @@ describe("pages reload when the runner serves new ones (D0054)", () => {
   });
 });
 
-describe("the working mark (D0051, D0053)", () => {
-  test("its word is island lingo, one of the list, ending in an ellipsis", () => {
-    expect(WORKING_WORDS.length).toBeGreaterThanOrEqual(12);
+describe("the working line (D0051, D0053, D0093)", () => {
+  test("its word is one of the six sea words, ending in an ellipsis", () => {
+    expect(WORKING_WORDS).toEqual(["Reading the tides", "Casting off", "Charting the reef", "Sounding the depths", "Trimming the sails", "Tying up"]);
     expect(new Set(WORKING_WORDS).size).toBe(WORKING_WORDS.length);
     expect(workingWord(0)).toBe(`${WORKING_WORDS[0]}…`);
     expect(workingWord(0.9999)).toBe(`${WORKING_WORDS.at(-1)}…`);
@@ -120,9 +121,9 @@ describe("the working mark (D0051, D0053)", () => {
     expect(elapsedLabel(Number.NaN)).toBe("");
   });
 
-  test("the chat and the dock both draw it from one template: the Ledge, the step's icon, the word, the time", () => {
+  test("the chat and the dock both draw it from one template: the living mark's place, the step's icon, the word, the time", () => {
     for (const [page, script] of [["chat.html", "chat.js"], ["dock.html", "dock.js"]] as const) {
-      expect(source(page)).toMatch(/<template id="working-template"><div class="working" role="status" aria-label="Working"><svg class="working-mark"[^]*<circle class="working-dot"[^]*<\/svg><span class="working-step" hidden><\/span><span class="working-word"><\/span><span class="working-time" hidden><\/span><\/div><\/template>/);
+      expect(source(page)).toMatch(/<template id="working-template"><div class="working" role="status" aria-label="Working"><span class="working-mark"><\/span><span class="working-step" hidden><\/span><span class="working-word"><\/span><span class="working-time" hidden><\/span><\/div><\/template>/);
       expect(source(script)).toContain('session?.status !== "running"');
       expect(source(script)).toContain("workingIndicator(document)");
       // A turn that ends lets it fade away rather than vanish.
@@ -131,8 +132,8 @@ describe("the working mark (D0051, D0053)", () => {
     const working = source("working.js");
     expect(working).toContain('getElementById("working-template")');
     expect(working).not.toMatch(/innerHTML|outerHTML|insertAdjacentHTML/);
-    // A loop of 2.5 to 4 seconds (D0055).
-    expect(working).toContain("WORD_MS = 4000");
+    // A word is read and then left alone (D0093).
+    expect(working).toContain("WORD_MS = 9000");
   });
 });
 
@@ -316,7 +317,7 @@ describe("the rest of the helpers", () => {
     const live = { ...s("a", "", "running"), terminalTurn: true };
     expect(sessionStatus(live)).toBe("in terminal");
     expect(sessionStatus(s("a", "", "running"))).toBe("working");
-    expect(sessionStatus({ ...s("a", "", "idle"), terminalTurn: true })).toBe("idle");
+    expect(sessionStatus({ ...s("a", "", "idle"), terminalTurn: true })).toBe("tied up");
     expect(replyState(live).enabled).toBe(true);
     expect(replyState(live).hint).not.toBe(replyState(s("a", "", "running")).hint);
   });
@@ -347,7 +348,7 @@ describe("the rest of the helpers", () => {
     expect(resultLine({ ok: true })).toBe("Done");
     expect(resultLine({ ok: true, durationMs: 4210, costUsd: 0.0312 })).toBe("Done · 4.2 s · $0.031");
     expect(resultLine({ ok: true, durationMs: 75_000, costUsd: 0 })).toBe("Done · 1 min 15 s");
-    expect(resultLine({ ok: false, durationMs: 12_400, costUsd: 1.234 })).toBe("Ended with an error · 12 s · $1.23");
+    expect(resultLine({ ok: false, durationMs: 12_400, costUsd: 1.234 })).toBe("Didn’t finish · 12 s · $1.23");
   });
   test("an unknown event kind is one quiet line", () => {
     expect(unknownNote({ kind: "approval_request", toolName: "Write", input: { file_path: "/x" } })).toBe("approval request: Write");

@@ -276,8 +276,8 @@ async function shot(page: Page, name: string): Promise<void> {
 }
 // The scheme a page is in, by its ground (--bg): the pop-up's own page is see-through (D0028), so its colour is the token's.
 const theme = (page: Page) => page.evaluate(() => ({ attr: document.documentElement.getAttribute("data-theme"), bg: getComputedStyle(document.documentElement).getPropertyValue("--bg").trim() }));
-const LIGHT_BG = "#eceef4";
-const DARK_BG = "#101219";
+const LIGHT_BG = "#faf9f7";
+const DARK_BG = "#15181a";
 const visibleError = (page: Page, selector: string) =>
   page.evaluate((s) => {
     const el = document.querySelector<HTMLElement>(s);
@@ -539,7 +539,7 @@ try {
     await snip.mouse.up();
     await Bun.sleep(500);
     const box = await snip.evaluate(() => getComputedStyle(document.querySelector("#box")!).backgroundColor);
-    check(`snip (${scheme}): the box is in the scheme's floating glass`, box === (scheme === "light" ? "rgba(250, 250, 253, 0.88)" : "rgba(18, 18, 24, 0.86)"), box);
+    check(`snip (${scheme}): the box is an opaque sheet in the scheme's colour`, box === (scheme === "light" ? "rgb(250, 249, 247)" : "rgb(21, 24, 26)"), box);
     await shot(snip, `snip-${scheme}`);
   }
 
