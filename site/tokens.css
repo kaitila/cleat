@@ -1,0 +1,67 @@
+/* The website's palette and its own sizes (D0092): calm water, from the brand deck. This is the one file
+   under site/ with raw colours and type sizes: site.css, legal.css and error/error.css take everything from
+   here or from the app's base.css, which loads before it. The brand page (brand/) takes its colours from
+   here and does without base.css: its slides are drawings with lengths of their own. */
+:root, :root[data-theme="light"] {
+  /* Day */
+  --paper: #F3F2EE;
+  --paper-2: #E9E8E3;
+  --ink: #121517;
+  --sand: #9A6229;
+  --rose: #94524D;
+  --sea: #4F6F68;
+  --fjord: #2F5A60;
+  --fog: #5E676B;
+  --hair-day: rgb(18 21 23 / 0.12);
+  /* Night: the same five, one step lighter */
+  --night: #0B0D0E;
+  --win: #15181A;
+  --dusk: #1B1F22;
+  --ice: #D9DEE0;
+  --sand-d: #C8A27F;
+  --rose-d: #BF938F;
+  --sea-d: #9DB2AC;
+  --link-d: #8FB0B6;
+  --fog-d: #868E92;
+  --hair-night: rgb(217 222 224 / 0.12);
+  /* The plaster in the rings' picture, under it while it loads, and a text grey dark enough to read on it. */
+  --plaster: #D1D1CF;
+  --slate: #474F53;
+
+  /* base.css's own names, in this palette, so its components and the pages of text follow it. */
+  --bg: var(--paper);
+  --text: var(--ink);
+  --muted: var(--fog);
+  --accent: var(--fjord);
+  --accent-text: var(--paper);
+  --accent-soft: rgb(47 90 96 / 0.2);
+  --line: var(--hair-day);
+  --line-strong: rgb(18 21 23 / 0.28);
+  --surface: transparent;
+  --sunken: var(--paper-2);
+  --hover: rgb(18 21 23 / 0.05);
+  --danger: var(--rose);
+
+  /* Pages of text are read, not glanced at: a step up from the app's sizes. */
+  --text-s: 13.5px;
+  --text-m: 16px;
+  --text-l: 20px;
+  --text-title: clamp(34px, 5vw, 48px);
+  --track-title: -0.03em;
+  --display: 560;
+
+  /* The landing page and the deck's cover share one drawing, 1920 by 1080: --u is a hundredth of its
+     width at this window's size, held back on a short window so everything still fits. */
+  --u: min(1vw, 1.75svh);
+  --text-mark: clamp(88px, calc(var(--u) * 10.6), 320px);
+  --text-name: clamp(72px, calc(var(--u) * 10), 300px);
+  --text-tag: clamp(20px, calc(var(--u) * 1.7), 44px);
+  --text-body: clamp(15px, calc(var(--u) * 1.12), 26px);
+  --text-code: clamp(12.5px, calc(var(--u) * 0.92), 21px);
+  --track-name: -0.05em;
+  --margin: clamp(24px, 7.3vw, 200px);
+  --foot: clamp(20px, 2.9vw, 76px);
+  /* How much of an upright screen the rings take, above the links. */
+  --rings: 80vw;
+  --column: calc(var(--text-body) * 31);
+}

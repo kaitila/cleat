@@ -1,6 +1,6 @@
 /* The privacy policy and the terms (privacy.html, terms.html): plain pages of text that scroll, unlike the
-   landing page's one screen. Every colour, length and font is a token of the app's base.css, which the
-   build puts beside this file. Light only, as the landing page. */
+   landing page's one screen. Every colour, length and font is a token of the site's
+   tokens.css or the app's base.css, which the build puts beside this file. Light only, as the landing page. */
 
 .doc {
   max-width: var(--measure);
@@ -14,12 +14,13 @@
 
 .home { display: inline-flex; align-items: center; gap: var(--space-2); color: var(--text); font-weight: var(--medium); }
 .home:hover { text-decoration: none; }
+.doc p a, .doc li a { text-decoration: underline; text-decoration-thickness: var(--hairline); text-underline-offset: var(--bar); }
 .home .mark { width: calc(var(--text-l) * 1.25); height: calc(var(--text-l) * 1.25); flex: none; }
 
-.doc h1 { margin: var(--space-6) 0 var(--space-2); font-size: calc(var(--text-l) * 1.5); font-weight: var(--medium); line-height: var(--leading-tight); letter-spacing: var(--track-l); }
+.doc h1 { margin: var(--space-6) 0 var(--space-2); font-size: var(--text-title); font-weight: var(--display); line-height: var(--leading-tight); letter-spacing: var(--track-title); }
 .doc h2 { margin: var(--space-6) 0 var(--space-3); font-size: var(--text-l); font-weight: var(--medium); line-height: var(--leading-tight); }
 .doc .dated { margin-bottom: var(--space-5); }
-.doc .short { padding: var(--space-4); border: var(--hairline) solid var(--line); border-radius: var(--radius-m); }
+.doc .short { padding-block: var(--space-4); border-block: var(--hairline) solid var(--line); }
 .doc .short p:last-child, .doc .short ul:last-child { margin-bottom: 0; }
 
 .doc-foot { display: flex; gap: var(--space-4); margin-top: var(--space-6); padding-top: var(--space-4); border-top: var(--hairline) solid var(--line); }

@@ -1,13 +1,15 @@
 /* The error page (error/index.html, built once per code): a page of text like the privacy policy, on
    legal.css. Every colour, length and font is a token of the app's base.css. */
 
-.code-label { margin: var(--space-6) 0 0; }
-.doc .code-label + h1 { margin-top: var(--space-2); }
+.doc .code-label { margin: 0 0 var(--space-4); }
 .message { margin: 0 0 var(--space-5); font-size: var(--text-l); color: var(--muted); overflow-wrap: anywhere; }
 
 .doc .fix-head { margin: var(--space-4) 0 var(--space-2); font-size: var(--text-m); }
 .fixes { margin: 0; padding-left: var(--space-5); }
 .fixes li + li { margin-top: var(--space-1); }
+
+/* The explanation above it ends on a hairline of its own. */
+.doc-foot { margin-top: var(--space-4); padding-top: 0; border-top: none; }
 
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin: var(--space-5) 0 var(--space-2); }
 .note { margin-bottom: var(--space-5); }
