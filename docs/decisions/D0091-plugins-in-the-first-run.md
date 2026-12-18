@@ -1,6 +1,6 @@
 # D0091: Plugins are offered in the first run, and in `cleat setup`
 
-Date: 2026-12-18. Status: active. Builds on D0085 (the first run in the island), D0081 and D0082 (one Google consent under Accounts), D0057 (plugins), D0030 and D0079 (`cleat setup`). Amends D0085's "Dock tabs are no step".
+Date: 2026-12-18. Status: active. Builds on D0085 (the first run in the island), D0081 and D0082 (one Google consent under Accounts), D0057 (plugins), D0030 and D0079 (`cleat setup`). Amends D0085's "Dock tabs are no step". Amended by [D0094](D0094-seamless-install.md): the Plugins question in `cleat setup`, now behind "Change".
 
 ## Context
 The built-in plugins (Calendar, Codes) are off by default, and the first run showed Accounts only when a plugin that is on uses one. So a new person never saw Accounts, was never told plugins exist, and the setup's last line promised "accounts" that never came. A UX pass over the first ten minutes (install line → first run → Settings → linking an account) found, besides that: Settings → Plugins described an off built-in only as "Built in"; Done said "You're set." after Sign in → Later, while sessions would fail; Workspaces' Continue with none on led to a pop-up that says to add one; `cleat setup` on a terminal clears the first-run mark, so a person who set up there never saw a plugin at all.

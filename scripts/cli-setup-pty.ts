@@ -1,15 +1,19 @@
 #!/usr/bin/env bun
 // `cleat setup` for real, in a pseudo-terminal: bun's own (Bun.spawn's terminal) gives it a TTY, this script types the
-// keystrokes, and a small screen emulator renders what the person would see, at 80 and at 120 columns.
+// keystrokes, and a small screen emulator renders what the person would see, at 60, 80 and 120 columns.
 // Everything runs in a temp HOME, config and data folder, with a fake `claude` on the PATH (logged in), no
 // display (so no Electron is downloaded or started) and the fake agent. The runner it starts is stopped at the end.
 // It checks: the whole flow with every kind of prompt (and a refused hotkey), then Esc and Ctrl+C cancelling
-// with exit 130 and no config written.
+// with exit 130 and no config written. Then --yes, as the install line runs it: without an app, failing, and, with the
+// machine's steps faked (`--app <who is signed in>` runs this file as that setup), with one, its downloads and its waits.
 //   env -u CI bun scripts/cli-setup-pty.ts            (the rendered screens go to stdout)
 //   PTY_OUT=<folder> keeps them as files too. Skipped when CI is set, or on Windows itself.
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DEFAULTS, setup, commandNote } from "../src/cli/setup";
+import { makeUi } from "../src/cli/ui";
+import { platformFor } from "../src/shell/platform";
 
 const REPO = join(import.meta.dir, "..");
 const CLI = join(REPO, "src", "cli.ts");
@@ -22,6 +26,40 @@ if (process.platform === "win32") {
   console.log("skipped: needs a POSIX pseudo-terminal (macOS or Linux)");
   process.exit(0);
 }
+
+/**
+ * Setup --yes on a Mac with an app, its steps faked: nothing is installed or started, only said. `signedIn`: neither,
+ * claude, codex or both. `broken`: the app's download fails.
+ */
+async function fakeApp(signedIn: string, broken: boolean): Promise<number> {
+  const say = (cmd: string[]) => {
+    const words = cmd.slice(1).join(" ");
+    if (words === "--version") return cmd[0] === "codex" ? "codex-cli 0.169.0" : "2.1.322 (Claude Code)";
+    if (cmd[0] === "claude") return `{ "loggedIn": ${signedIn === "claude" || signedIn === "both"} }`;
+    return signedIn === "codex" || signedIn === "both" ? "Logged in using ChatGPT" : null;
+  };
+  return setup(
+    { yes: true },
+    { ...platformFor("linux"), unavailable: () => null },
+    {
+      link: () => 0,
+      installShell: async (log) => {
+        for (let mb = 0; mb <= 110; mb += 10) {
+          log(`downloading electron.zip: ${mb} of 110 MB`);
+          await Bun.sleep(40);
+          if (broken && mb === 50) throw new Error("the download stopped part-way");
+        }
+      },
+      startRunner: async () => (await Bun.sleep(300), 0),
+      runnerUrl: async () => "http://127.0.0.1:4777",
+      startShell: () => Bun.sleep(900),
+      login: async (on) => on,
+    },
+    DEFAULTS,
+    { probes: { output: say, codex: () => "codex" }, ui: makeUi({ margin: true }), command: () => commandNote(process.env, process.env.HOME!, () => null) },
+  );
+}
+if (process.argv[2] === "--app") process.exit(await fakeApp(process.argv[3] ?? "neither", process.argv[4] === "broken"));
 
 const KEY = { up: "\x1b[A", down: "\x1b[B", enter: "\r", space: " ", esc: "\x1b", ctrlC: "\x03", backspace: "\x7f" };
 
@@ -111,12 +149,12 @@ function sandbox() {
   return { dir, home, env, linkDir };
 }
 
-/** Runs setup in a pseudo-terminal (bun's own) at a width, with a driver that waits for text on the screen and types. */
-function session(cols: number, box: ReturnType<typeof sandbox>, words: string[] = []) {
+/** Runs setup (or `cmd`) in a pseudo-terminal (bun's own) at a width, with a driver that waits for text on the screen and types. */
+function session(cols: number, box: ReturnType<typeof sandbox>, words: string[] = [], cmd = [process.execPath, CLI, "setup", "--link-dir", box.linkDir]) {
   let raw = "";
   let seen = 0;
   const decoder = new TextDecoder();
-  const p = Bun.spawn([process.execPath, CLI, "setup", "--link-dir", box.linkDir, ...words], {
+  const p = Bun.spawn([...cmd, ...words], {
     env: box.env,
     terminal: { cols, rows: 60, name: "xterm-256color", data: (_t, chunk) => void (raw += decoder.decode(chunk, { stream: true })) },
   });
@@ -154,7 +192,7 @@ function session(cols: number, box: ReturnType<typeof sandbox>, words: string[] 
  * and the script says no.
  */
 async function pastLogin(s: ReturnType<typeof session>) {
-  await s.until("Sign in to Claude Code now?");
+  await s.until("Sign in to Claude Code");
   await s.type(KEY.down, KEY.enter);
 }
 
@@ -169,8 +207,14 @@ async function stopRunner(env: Record<string, string>) {
 
 const out = process.env.PTY_OUT;
 if (out) mkdirSync(out, { recursive: true });
+/** Keeps a session in PTY_OUT: the screen as text, and what was written, colours and all. */
+function keep(name: string, r: { raw: string; screen: string }) {
+  if (!out) return;
+  writeFileSync(join(out, `${name}.txt`), r.screen);
+  writeFileSync(join(out, `${name}.ansi`), r.raw);
+}
 
-for (const cols of [80, 120]) {
+for (const cols of [60, 80, 120]) {
   // The whole flow.
   const box = sandbox();
   const s = session(cols, box);
@@ -179,32 +223,34 @@ for (const cols of [80, 120]) {
     await s.until("Which folders");
     // ~/code/web (newest), ~/notes, then Add a folder…: tick all three.
     await s.type(KEY.space, KEY.down, KEY.space, KEY.down, KEY.space, KEY.enter);
-    await s.until("Folder path");
+    await s.until("The folder's path");
     await s.type(join(box.home, "nowhere"), KEY.enter);
     await s.until("no folder at");
     await s.type(...Array(join(box.home, "nowhere").length).fill(KEY.backspace), "~/elsewhere/site", KEY.enter);
-    await s.until("Name for");
+    await s.until("What to call");
     await s.type(KEY.enter);
     await s.until("Add another folder?");
     await s.type(KEY.enter);
+    await s.until("ask for permission?");
+    await s.type(KEY.enter);
+    await s.until("Keep these?");
+    await s.type(KEY.down, KEY.enter);
     await s.until("pick first?");
     await s.type(KEY.down, KEY.enter);
-    await s.until("Keep these hotkeys?");
-    await s.type(KEY.down, KEY.enter);
-    await s.until("New task hotkey");
+    await s.until("keys for a new task");
     await s.type(...Array(20).fill(KEY.backspace), "Space", KEY.enter);
     await s.until("add a modifier");
     await s.type(...Array(10).fill(KEY.backspace), "Control+Shift+K", KEY.enter);
-    await s.until("Snip hotkey");
+    await s.until("keys to snip");
     await s.type(KEY.enter);
-    await s.until("Chat hotkey");
-    await s.type(KEY.enter);
-    await s.until("ask for permission?");
+    await s.until("keys for the chat");
     await s.type(KEY.enter);
     await s.until("log in?");
     await s.type(KEY.enter);
+    await s.until("Which plugins");
+    await s.type(KEY.enter);
     const r = await s.exited();
-    if (out) writeFileSync(join(out, `setup-${cols}.txt`), r.screen);
+    keep(`setup-${cols}`, r);
     console.log(`\n===== cleat setup, ${cols} columns =====\n${r.screen}`);
     check(r.code === 0, `${cols} columns: setup exits 0 (got ${r.code})`);
     const config = JSON.parse(readFileSync(box.env.CLEAT_CONFIG!, "utf8"));
@@ -221,7 +267,7 @@ for (const cols of [80, 120]) {
   }
 
   // Esc at the first question, and Ctrl+C at a later one: exit 130, nothing written.
-  for (const [key, at, name] of [[KEY.esc, "Which folders", "Esc"], [KEY.ctrlC, "Keep these hotkeys?", "Ctrl+C"]] as const) {
+  for (const [key, at, name] of [[KEY.esc, "Which folders", "Esc"], [KEY.ctrlC, "ask for permission?", "Ctrl+C"]] as const) {
     const b = sandbox();
     const c = session(cols, b);
     await pastLogin(c);
@@ -232,20 +278,51 @@ for (const cols of [80, 120]) {
     }
     await c.type(key);
     const r = await c.exited();
-    if (out) writeFileSync(join(out, `cancel-${name}-${cols}.txt`), r.screen);
+    keep(`cancel-${name}-${cols}`, r);
     check(r.code === 130, `${cols} columns: ${name} at "${at}" exits 130 (got ${r.code})`);
     check(!existsSync(b.env.CLEAT_CONFIG!), `${cols} columns: ${name} wrote no config`);
-    check(r.screen.includes("cancelled: nothing was written"), `${cols} columns: ${name} says nothing was written`);
+    check(r.screen.includes("Stopped. Nothing was written."), `${cols} columns: ${name} says nothing was written`);
     if (cols === 80 && name === "Ctrl+C") console.log(`\n===== Ctrl+C, ${cols} columns =====\n${r.screen}`);
   }
 }
 // The install line's run (--yes: nothing asked), and a forced failure: the config's folder is a file, so the
 // config can't be written. Each is shown at both widths.
-for (const cols of [80, 120]) {
+for (const cols of [60, 80, 120]) {
+  // Few questions when the defaults are kept: sign in, folders, permission, keep.
+  const few = sandbox();
+  const q = session(cols, few);
+  try {
+    await pastLogin(q);
+    await q.until("Which folders");
+    await q.type(KEY.space, KEY.enter);
+    await q.until("ask for permission?");
+    await q.type(KEY.enter);
+    await q.until("Keep these?");
+    await q.type(KEY.enter);
+    const r = await q.exited();
+    keep(`few-${cols}`, r);
+    if (cols === 80) console.log(`\n===== cleat setup, the defaults kept, ${cols} columns =====\n${r.screen}`);
+    check(r.code === 0, `${cols} columns: the defaults kept, setup exits 0 after four questions (got ${r.code})`);
+  } finally {
+    await stopRunner(few.env);
+  }
+
+  // As the install line runs it, on a machine with an app (faked), by who is signed in.
+  for (const [who, broken] of [["neither", ""], ["claude", ""], ["codex", ""], ["both", ""], ["neither", "broken"]] as const) {
+    const b = sandbox();
+    Object.assign(b.env, { CLEAT_INSTALLER: "1", CLEAT_USER_PATH: "/usr/bin:/bin", SHELL: "/bin/zsh" });
+    const r = await session(cols, b, ["--app", who, broken], [process.execPath, import.meta.path]).exited();
+    const name = `app-${who}${broken && `-${broken}`}-${cols}`;
+    keep(name, r);
+    if (cols === 80) console.log(`\n===== ${name} =====\n${r.screen}`);
+    check(r.code === (broken ? 1 : 0), `${name}: exits ${broken ? 1 : 0} (got ${r.code})`);
+    check(Math.max(...r.screen.split("\n").map((l) => Bun.stringWidth(l))) <= cols, `${name}: no line is wider than the terminal`);
+  }
+
   const box = sandbox();
   try {
     const yes = await session(cols, box, ["--yes"]).exited();
-    if (out) writeFileSync(join(out, `yes-${cols}.txt`), yes.screen);
+    keep(`yes-${cols}`, yes);
     console.log(`\n===== cleat setup --yes, ${cols} columns =====\n${yes.screen}`);
     check(yes.code === 0, `${cols} columns: setup --yes exits 0 (got ${yes.code})`);
     check(Math.max(...yes.screen.split("\n").map((l) => Bun.stringWidth(l))) <= cols, `${cols} columns: --yes: no line is wider than the terminal`);
@@ -256,7 +333,7 @@ for (const cols of [80, 120]) {
   writeFileSync(join(bad.dir, "not-a-folder"), "");
   bad.env.CLEAT_CONFIG = join(bad.dir, "not-a-folder", "config.json");
   const failed = await session(cols, bad, ["--yes"]).exited();
-  if (out) writeFileSync(join(out, `fail-${cols}.txt`), failed.screen);
+  keep(`fail-${cols}`, failed);
   console.log(`\n===== cleat setup --yes, failing, ${cols} columns =====\n${failed.screen}`);
   check(failed.code === 1, `${cols} columns: a failed step exits 1 (got ${failed.code})`);
   check(Math.max(...failed.screen.split("\n").map((l) => Bun.stringWidth(l))) <= cols, `${cols} columns: the failure: no line is wider than the terminal`);

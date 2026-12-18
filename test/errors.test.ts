@@ -89,7 +89,7 @@ describe("what the terminal shows", () => {
     const ui = makeUi({ term: { interactive: false, color: false, unicode: true, columns: 80 }, write: (t) => void (out += t) });
     const e = new Error("boom");
     const { url, log } = explain(ui, [{ code: "runner-start", message: "the runner exited with code 1", step: "start", details: e.stack }], { dataDir: join(dir, "data"), home: "/nowhere" });
-    expect(out).toStartWith("✗ The runner couldn't start\n  the runner exited with code 1\n  Try: run cleat start again; cleat logs shows what it said\n\nWhat went wrong, and how to fix it:\nhttps://cleat.kaitila.dev/error/runner-start#1.");
+    expect(out).toStartWith("✗ Couldn't start Cleat's runner\n  The runner exited with code 1\n  The log below has what it said. Then run cleat start\n\nWhy, and what else to try:\nhttps://cleat.kaitila.dev/error/runner-start#1.");
     expect(out).toContain(`${url}\n`);
     expect(out).not.toContain("    at ");
     expect(log).toStartWith(join(dir, "data", "logs", "error-"));
@@ -104,6 +104,23 @@ describe("what the terminal shows", () => {
     expect(out).toContain(`\x1b]8;;${url}\x07cleat.kaitila.dev/error/shell-start\x1b]8;;\x07`);
     // The URL itself is never printed bare, so nothing long wraps.
     expect(out.replace(/\x1b\]8;;[^\x07]*\x07/g, "")).not.toContain("#1.");
+  });
+
+  test("a terminal that doesn't draw links gets the short address alone, with the whole one in the log", () => {
+    let out = "";
+    const ui = makeUi({ term: { interactive: false, live: true, color: false, unicode: true, columns: 80 }, write: (t) => void (out += t), margin: true });
+    const { url, log } = explain(ui, [{ code: "shell-start", message: "no display" }], { said: true, dataDir: join(dir, "data"), home: "/nowhere" });
+    expect(out).toStartWith("  Why, and what else to try: cleat.kaitila.dev/error/shell-start\n  The details:");
+    expect(out).not.toContain("#1.");
+    expect(readFileSync(log!, "utf8")).toContain(`page:    ${url}`);
+  });
+
+  test("a command that fixes it is printed whole, at the line's start, so it can be copied", () => {
+    let out = "";
+    const ui = makeUi({ term: { interactive: false, live: true, color: false, unicode: true, columns: 40 }, write: (t) => void (out += t), margin: true });
+    const run = `sudo chmod 4755 "/a/very/long/path/that/is/wider/than/the/terminal"`;
+    explain(ui, [{ code: "shell-start", message: "x", run }], { said: true, dataDir: join(dir, "data"), home: "/nowhere" });
+    expect(out).toContain(`\n${run}\n`);
   });
 
   test("Node's error codes in plain words", () => {

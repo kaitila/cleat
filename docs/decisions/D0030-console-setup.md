@@ -1,6 +1,6 @@
 # D0030: setup as a guided console flow on @clack/prompts; one ui module for every command's output
 
-Date: 2026-11-16. Status: active. Task: T-0055. Supersedes parts of [D0026](D0026-setup-command.md) (how setup asks, and what it does about the Claude Code login).
+Date: 2026-11-16. Status: active. Task: T-0055. Supersedes parts of [D0026](D0026-setup-command.md) (how setup asks, and what it does about the Claude Code login). Amended by [D0094](D0094-seamless-install.md): its questions.
 
 ## Context
 The owner asked for a setup that feels like create-astro, gh auth login or vercel: a guided flow that feels fast and calm, and the same look across the rest of the command line. Setup used to read typed answers line by line (numbers for the workspaces, y/n), and each command printed its own kind of line (`ok`, `MISS`, `--`).

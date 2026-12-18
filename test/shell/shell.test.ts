@@ -284,7 +284,7 @@ describe("bundle", () => {
     // up runs it under a spinner: shellInstall is installCurrentShell(platform, log).
     expect(cli).toContain("(log) => installCurrentShell(platform, log)");
     expect(up.indexOf("await shellInstall(platform)")).toBeGreaterThan(-1);
-    expect(up.indexOf("await shellInstall(platform)")).toBeLessThan(up.indexOf("startShell();"));
+    expect(up.indexOf("await shellInstall(platform)")).toBeLessThan(up.indexOf("await startShell()"));
     // The shell writes its pid beside its settings, and removes it as it quits.
     expect(pidFile(join("/x", SETTINGS_FILE))).toBe(join("/x", PID_FILE));
     const main = readFileSync(join(REPO, "shell", "src", "main.ts"), "utf8");

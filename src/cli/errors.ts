@@ -17,21 +17,21 @@ import type { Ui } from "./ui";
 export const ERROR_PAGE = "https://cleat.kaitila.dev/error/";
 
 /**
- * Every code the TypeScript side prints, with its headline and what to try, in the terminal's words. The page's
- * catalogue (site/error/codes.js) has an entry for each, with the longer explanation; a test keeps them in step.
+ * Every code the TypeScript side prints: its headline, what to look at, and the command that tries again (setup says
+ * its own: the whole of it is run again). The page's catalogue (site/error/codes.js) has an entry for each, with the
+ * longer explanation; a test keeps them in step.
  */
 export const CODES = {
-  "claude-missing": { title: "Claude Code isn't installed", hint: "run cleat update: it installs Claude Code again with the app" },
-  "config-read": { title: "Your settings file can't be read", hint: "fix the file or move it away, then run cleat setup again" },
-  "config-write": { title: "Your settings couldn't be saved", hint: "make sure the settings folder can be written, then run cleat setup again" },
-  "link-failed": { title: "The cleat command couldn't be linked", hint: "run cleat link <folder> with a folder on your PATH" },
-  "shell-install": { title: "The app couldn't be installed", hint: "check your connection, then run cleat shell install" },
-  "shell-start": { title: "The app couldn't be started", hint: "run cleat shell start" },
-  "login-item": { title: "Start at login couldn't be set", hint: "run cleat shell login on (or off)" },
-  "runner-start": { title: "The runner couldn't start", hint: "run cleat start again; cleat logs shows what it said" },
-  "doctor-failed": { title: "Something Cleat needs is missing", hint: "follow the fix beside each ✗ above" },
-  unexpected: { title: "Something unexpected went wrong", hint: "run the command again; if it happens again, open the link" },
-} as const satisfies Record<string, { title: string; hint: string }>;
+  "claude-missing": { title: "Claude Code is missing", hint: "It comes with Cleat: the download may have been cut short.", again: "cleat update" },
+  "config-read": { title: "Couldn't read your settings", hint: "Fix the file, or move it away.", again: "cleat setup" },
+  "config-write": { title: "Couldn't save your settings", hint: "Make sure the settings folder can be written.", again: "cleat setup" },
+  "link-failed": { title: "Couldn't link the cleat command", hint: "Move what is there away, or pick another folder on your PATH.", again: "cleat link <folder>" },
+  "shell-install": { title: "Couldn't install the app", hint: "Check your connection, and that the disk has room.", again: "cleat shell install" },
+  "shell-start": { title: "Couldn't start the app", hint: "The page below has the usual reasons.", again: "cleat shell start" },
+  "runner-start": { title: "Couldn't start Cleat's runner", hint: "The log below has what it said.", again: "cleat start" },
+  "doctor-failed": { title: "Something Cleat needs is missing", hint: "Follow the fix beside each ✗ above.", again: "cleat doctor" },
+  unexpected: { title: "Cleat hit an error it didn't expect", hint: "If it happens again, open the page below.", again: null },
+} as const satisfies Record<string, { title: string; hint: string; again: string | null }>;
 
 export type ErrorCode = keyof typeof CODES;
 
@@ -42,6 +42,10 @@ export interface Failure {
   message: string;
   /** The command and step it happened in, such as "setup: starting the runner". */
   step?: string;
+  /** What to do about it, when the code's own hint isn't the one. */
+  hint?: string;
+  /** A command that fixes it, printed whole on a line of its own, so it can be copied. */
+  run?: string;
   /** What there is to read: a command's output, a log's end, a stack. Kept whole in the local log, trimmed in the link. */
   details?: string;
 }
@@ -232,6 +236,10 @@ export class CleatError extends Error {
     readonly code: ErrorCode,
     message: string,
     readonly details?: string,
+    /** What to do, when the code's own hint isn't the one. */
+    readonly hint?: string,
+    /** A command that fixes it. */
+    readonly run?: string,
   ) {
     super(message);
   }
@@ -272,7 +280,27 @@ export function detailsOf(e: unknown): string {
   return e instanceof Error ? (e.stack ?? e.message) : String(e);
 }
 
+/** A sentence's first letter in upper case; a path, an address or a command's name is left as it is. */
+function sentence(text: string): string {
+  return /^[a-z]+('[a-z]+)?[ :,]/.test(text) ? text[0]!.toUpperCase() + text.slice(1) : text;
+}
+
+/**
+ * A failure as a step's end says it: the headline, what happened, what to do. `again`: the command that tries it
+ * again is said too (setup leaves it out, as it says once how to go on).
+ */
+export function failureLines(f: Failure, options: { home?: string; again?: boolean } = {}): { text: string; more: string[] } {
+  const { title, hint, again } = CODES[f.code];
+  const what = f.hint ?? hint;
+  return {
+    text: title,
+    more: [...(f.message ? [sentence(f.message.split(options.home ?? homedir()).join("~"))] : []), options.again && again ? `${what} Then run ${again}` : what],
+  };
+}
+
 export interface ExplainOptions {
+  /** The failures are on the screen already, each as its step's end (failureLines): only the page and the log are said. */
+  said?: boolean;
   /** The layout (macos, linux, windows-wsl), for the report. */
   layout?: string;
   /** The data folder: the log goes into its logs/. */
@@ -282,24 +310,27 @@ export interface ExplainOptions {
 }
 
 /**
- * Prints failures the calm way: for each, its headline, what happened and what to try; then one link to the
- * page for the first one's code (carrying every failure's details) and the local log's path. Returns both.
+ * Prints failures the calm way: for each, its headline, what happened and what to do (unless `said`); then one link
+ * to the page for the first one's code (carrying every failure's details) and the local log's path. Returns both.
  */
-export function explain(ui: Pick<Ui, "line" | "link" | "mark" | "c">, failures: Failure[], options: ExplainOptions = {}): { url: string; log: string | null } {
+export function explain(ui: Pick<Ui, "line" | "link" | "command" | "mark" | "c">, failures: Failure[], options: ExplainOptions = {}): { url: string; log: string | null } {
   const home = options.home ?? homedir();
   const { c } = ui;
-  for (const f of failures) {
-    ui.line(`${ui.mark("fail")} ${c.bold(CODES[f.code].title)}`);
-    if (f.message) ui.line(`  ${f.message.split(home).join("~")}`);
-    ui.line(`  ${c.dim("Try:")} ${CODES[f.code].hint}`);
+  if (!options.said) {
+    for (const f of failures) {
+      const { text, more } = failureLines(f, { home, again: true });
+      ui.line(`${ui.mark("fail")} ${text}`);
+      for (const l of more) ui.line(`  ${c.dim(l)}`);
+    }
+    ui.line();
   }
+  for (const f of failures) if (f.run) ui.command("Run this:", f.run);
   const first = failures[0]!;
   const details = failures.map((f) => [`${f.code}${f.step ? ` (${f.step})` : ""}: ${f.message}`, f.details ?? ""].filter(Boolean).join("\n")).join("\n\n");
   const report = reportOf({ code: first.code, message: first.message, step: first.step, details }, options.layout, options.now);
   const url = errorUrl(report);
   const log = writeErrorLog(report, url, options.dataDir);
-  ui.line();
-  ui.link("What went wrong, and how to fix it", url, `${ERROR_PAGE.replace(/^https:\/\//, "")}${first.code}`);
-  if (log) ui.line(`${c.dim("The full log:")} ${log.split(home).join("~")}`);
+  ui.link("Why, and what else to try", url, `${ERROR_PAGE.replace(/^https:\/\//, "")}${first.code}`);
+  if (log) ui.line(`${c.dim("The details:")} ${log.split(home).join("~")}`);
   return { url, log };
 }
