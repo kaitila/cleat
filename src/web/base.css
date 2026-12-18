@@ -143,6 +143,13 @@
   /* The living mark (ledge.js): beside a line of text, and the small one in a row's mark or a meta line. */
   --ledge: 18px;
   --ledge-s: 13px;
+  /* The pop-up (shell/src/popup.ts has the same numbers): its sheet's width, the most it grows to,
+     and the clear room its window keeps around it for the shadow. */
+  --popup: 640px;
+  --popup-max: 520px;
+  --float-top: 32px;
+  --float-side: 52px;
+  --float-bottom: 72px;
   /* A changed file's row, and the gap between a sheet's parts. */
   --file-row: 32px;
   --part: 20px;
@@ -175,6 +182,14 @@
   /* Fades, not springs: a fade in (a dim, a page's contents) and the quick soft way out. */
   --dur-fade: 120ms;
   --dur-out: 110ms;
+  /* A task handed over (D0093): the pop-up's sheet, or the snip's box, draws together to this much of
+     its size and is gone towards the notch. It starts slowly and leaves fast: nothing waits for it. */
+  --dur-let-go: 320ms;
+  --ease-let-go: cubic-bezier(0.5, 0, 0.85, 0.5);
+  --let-go: 0.2;
+  /* Where it goes from its place: the snip sets both; the pop-up's window moves instead. */
+  --go-x: 0px;
+  --go-y: 0px;
   /* The living mark (ledge.js): one dive, its long rest included; the moves made once; a tool icon's one move. */
   --dur-dives: 5200ms;
   --dur-drop-in: 1560ms;
@@ -399,6 +414,7 @@
     --dur-soft: var(--dur-fade);
     --dur-snappy: var(--dur-fade);
     --dur-drop: var(--dur-fade);
+    --dur-let-go: var(--dur-fade);
   }
 }
 
@@ -610,6 +626,37 @@ button:disabled, .button[aria-disabled="true"] { opacity: 0.5; cursor: default; 
   .select option:checked { font-weight: var(--medium); }
   .select option:disabled { color: var(--muted); cursor: default; }
 }
+
+/* ---------- aim: where a task goes, in words, under the pop-up's and the snip's field ----------
+   "cleat · Claude Code": each a button that reads as text, then the keys at the line's end. A long
+   name is cut short; the keys never are. */
+.aim { display: flex; align-items: center; min-width: 0; box-sizing: content-box; min-height: var(--control-s); color: var(--muted); }
+button.aim-word {
+  flex: 0 1 auto;
+  display: block;
+  min-width: 0;
+  height: var(--control-s);
+  padding: 0;
+  border: 0;
+  border-radius: calc(var(--radius-xs) / 2);
+  background: transparent;
+  color: var(--muted);
+  line-height: var(--control-s);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+button.aim-word:hover, button.aim-word[aria-expanded="true"] { background: transparent; color: var(--text); }
+button.aim-word:focus-visible { color: var(--text); outline-offset: var(--ring); }
+button.aim-word[hidden] { display: none; }
+/* The agent's name is short, and the last to give way. */
+.aim-word:not([hidden]) + button.aim-word { flex: none; }
+.aim-word:not([hidden]) + .aim-word:not([hidden])::before { content: "\00b7"; margin: 0 var(--space-1); color: var(--muted); }
+.keys { flex: none; display: flex; align-items: center; gap: var(--space-1); margin-left: auto; padding-left: var(--space-3); white-space: nowrap; font-size: var(--text-xs); }
+/* The caps are plain here: a box round each would be louder than the line. */
+.keys kbd, .place kbd { min-width: 0; height: auto; padding: 0; border: 0; background: transparent; }
+.keys span:not(:last-child) { margin-right: var(--space-2); }
+@keyframes let-go { to { transform: translate(var(--go-x), var(--go-y)) scale(var(--let-go)); } }
+@keyframes let-go-fade { 72% { opacity: 1; } to { opacity: 0; } }
 
 /* ---------- chip: a picture's thumbnail and its number, or a long paste's page and its size ----------
    In the pop-up's text (composer.js) and in the reply box's tray (reply-box.js). It sits on the line like a word and goes as one piece. */

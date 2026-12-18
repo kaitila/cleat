@@ -60,12 +60,12 @@ body[data-ready] .shade { animation: dim-in var(--dur-fade) var(--ease) backward
 /* A selection too small for its marks shows its edge alone. */
 .selection[data-small] .corner { display: none; }
 
-/* Its size in device pixels, small, at its top left corner: the same neutral light on a
-   light ground, in the mono face (.mono in the markup). */
+/* Its size in device pixels, small, at its top left corner: the same neutral light, quiet, in the
+   mono face (.mono in the markup). */
 .size {
   position: fixed;
   padding: 0 var(--space-2);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-xs);
   background: var(--snip-label);
   color: var(--snip-mark);
   font-size: var(--text-xs);
@@ -85,8 +85,8 @@ body[data-ready] .shade { animation: dim-in var(--dur-fade) var(--ease) backward
   align-items: center;
   gap: var(--space-2);
   padding: var(--space-1) var(--space-3);
-  border: var(--hairline) solid var(--line-strong);
-  border-radius: var(--radius-pill);
+  border: var(--hairline) solid transparent;
+  border-radius: var(--radius-m);
   background: var(--glass-float);
   box-shadow: var(--shadow);
   color: var(--text);
@@ -96,8 +96,8 @@ body[data-ready] .shade { animation: dim-in var(--dur-fade) var(--ease) backward
 .hint[data-kind="error"] { border-color: var(--danger); }
 
 /* The prompt box: a floating sheet (.glass-float). snip.js
-   places it, centred on the selection, and sets data-in when it appears: it springs up from a
-   little smaller and lower, past its place and back, while the focus is already in its task box. */
+   places it, centred on the selection, and sets data-in when it appears: it rises a little into its
+   place and comes to rest, while the focus is already in its task box. */
 .box {
   position: fixed;
   display: flex;
@@ -115,67 +115,46 @@ body[data-ready] .shade { animation: dim-in var(--dur-fade) var(--ease) backward
 .task {
   display: block;
   width: 100%;
-  min-height: calc(var(--text-m) * var(--leading) + var(--space-3) * 2);
-  max-height: calc(var(--text-m) * var(--leading) * 5 + var(--space-3) * 2);
-  padding: var(--space-3) var(--space-4) var(--space-1);
+  min-height: calc(var(--text-l) * var(--leading) + var(--space-3) + var(--space-2));
+  max-height: calc(var(--text-l) * var(--leading) * 5 + var(--space-3) + var(--space-2));
+  padding: var(--space-3) var(--space-4) var(--space-2);
+  font-size: var(--text-l);
+  letter-spacing: var(--track-l);
   border: 0;
   background: transparent;
   resize: none;
   overflow-y: auto;
   line-height: var(--leading);
-  caret-color: var(--accent);
+  caret-color: var(--text);
 }
 .task::placeholder { color: var(--muted); }
 .task:focus-visible { outline: none; }
 
-.foot {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  min-height: calc(var(--control-s) + var(--space-2) * 2);
-  padding: var(--space-1) var(--space-3) var(--space-2) var(--space-2);
-}
-/* The workspace: one inverse pill. Tab and ⌘1..9 (Ctrl+1..9 off a Mac) switch it; so does a click. */
-button.chip {
-  flex: none;
-  max-width: 50%;
-  gap: var(--space-2);
-  padding: 0 var(--space-1) 0 var(--space-3);
-  background: var(--ink);
-  color: var(--ink-text);
-}
-button.chip:hover { background: var(--ink); color: var(--ink-text); }
-.chip kbd { border-color: var(--ink-text); color: var(--ink-text); }
-.chip span { overflow: hidden; text-overflow: ellipsis; }
-/* A reply's chip names a session, whose title may be long: it gives way to the hint line, cut short. */
-button.chip[data-target="reply"] { flex: 0 1 auto; min-width: 0; max-width: 40%; padding-right: var(--space-3); }
-.chip span { white-space: nowrap; }
-.chip kbd { height: calc(var(--control-s) - var(--space-1)); }
-/* The agent switch, beside the workspace: quiet, the agent's glyph and name. Alt+A or a click turns it. */
-.agent-switch { flex: none; display: inline-flex; align-items: center; gap: var(--space-1); }
-button.agent-switch { border-color: var(--line); border-radius: var(--radius-pill); }
-.agent-switch[data-in] .agent-glyph { animation: turn-in var(--dur-bouncy) var(--ease-bouncy) backwards; }
-/* A reply's chip: the session's agent glyph before its title (D0072). */
+.foot { flex: none; padding: 0 var(--space-4) var(--space-3); }
+/* The target is a word (base.css, .aim): a workspace, or the session it replies to, led by an arrow and its agent's glyph (D0072). */
+button.target-word { display: inline-flex; align-items: center; justify-content: flex-start; gap: var(--space-1); }
+.target-word[data-target="reply"]::before { content: "\21b3"; flex: none; }
+#workspace-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .target-agent { display: inline-flex; flex: none; }
+.target-agent[hidden] { display: none; }
 
 /* The picker of the session to reply to, over the task: a find and the rows, the offered one first.
    It scrolls past a few rows, so the box stays small. */
 .picker {
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
   padding: var(--space-2) var(--space-2) 0;
 }
 .find {
   width: 100%;
-  height: var(--control-s);
+  height: var(--control);
   padding: 0 var(--space-2);
-  border: var(--hairline) solid var(--line);
-  border-radius: var(--radius-s);
+  border: 0;
   background: transparent;
 }
 .find::placeholder { color: var(--muted); }
-.find:focus-visible { outline: none; border-color: var(--accent); }
+/* It holds the focus while the picker is open, and its caret says so. */
+.find:focus-visible { outline: none; }
 .targets {
   display: flex;
   flex-direction: column;
@@ -196,32 +175,24 @@ button.target:hover { transform: none; }
 .target-title { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .targets .none { padding: var(--space-1) var(--space-2); }
 
-.status {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  color: var(--muted);
-}
+.status { padding: 0 var(--space-4) var(--space-2); color: var(--muted); overflow-wrap: anywhere; }
+.status:empty { display: none; }
 .status[data-kind="error"] { color: var(--danger); }
-/* An error has the line to itself: the hint line steps aside. */
-.status[data-kind="error"] ~ .keys { display: none; }
-/* Refused as open in a terminal: the words give way, Send anyway never does. */
-.status:has(.send-anyway) { display: flex; align-items: center; gap: var(--space-1); }
-.status .why { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.status .send-anyway { flex: none; color: var(--text); }
-.keys { flex: none; display: flex; align-items: center; gap: var(--space-1); white-space: nowrap; font-size: var(--text-xs); }
-.keys span { margin-right: var(--space-1); }
+/* Refused as open in a terminal: why, and the way to send it all the same. */
+.status:has(.send-anyway) { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-2); }
+.status .why { min-width: 0; }
+button.send-anyway { flex: none; padding: 0; color: var(--text); text-decoration: underline; text-decoration-thickness: var(--hairline); text-underline-offset: calc(var(--space-1) * 0.75); }
+button.send-anyway:hover { background: transparent; }
 
 /* Closing: the marks fade back to the frozen screen, quickly, before the window goes. */
 body[data-closing] :is(.shade, .selection, .size, .hint, .box) { animation: fade-out var(--dur-out) var(--ease) forwards; }
+/* Sent, the box lets go as the pop-up's sheet does: its words fade, and it draws together up to the notch. */
+body[data-closing] .box[data-leaving] { transform-origin: 50% 0; animation: let-go var(--dur-let-go) var(--ease-let-go) forwards, let-go-fade var(--dur-let-go) linear forwards; }
+.box[data-leaving] > * { animation: fade-out var(--dur-out) var(--ease) forwards; }
 
 @keyframes dim-in { from { opacity: 0; } }
-/* The fade in clears a blur as it goes. */
-@keyframes fade-in { from { opacity: 0; filter: var(--blur-in); } }
+@keyframes fade-in { from { opacity: 0; } }
 @keyframes fade-out { to { opacity: 0; } }
-@keyframes turn-in { from { transform: rotate(-60deg) scale(var(--pop)); } }
 @keyframes box-pop { from { transform: translateY(var(--rise)) scale(var(--pop)); } }
 /* Each corner mark comes in from a few pixels out along its diagonal. */
 @keyframes corner-tl { from { transform: translate(calc(var(--space-1) * -1), calc(var(--space-1) * -1)); } }
@@ -233,6 +204,6 @@ body[data-closing] :is(.shade, .selection, .size, .hint, .box) { animation: fade
    the rise and the pop out of the tokens). Nothing moves. */
 @media (prefers-reduced-motion: reduce) {
   body[data-ready] .shade { animation: dim-in var(--dur-fade) linear backwards !important; }
-  .box[data-in], .agent-switch[data-in] .agent-glyph { animation: fade-in var(--dur-fade) linear backwards !important; }
-  body[data-closing] :is(.shade, .selection, .size, .hint, .box) { animation: fade-out var(--dur-out) linear forwards !important; }
+  .box[data-in] { animation: fade-in var(--dur-fade) linear backwards !important; }
+  body[data-closing] :is(.shade, .selection, .size, .hint, .box, .box[data-leaving]) { animation: fade-out var(--dur-out) linear forwards !important; }
 }

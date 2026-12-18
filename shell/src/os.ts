@@ -258,28 +258,14 @@ export type WindowMaterial = "acrylic" | "vibrancy" | "none";
 /** The windows the shell makes that a material could go on. */
 export type MaterialWindow = "popup" | "dock" | "snip";
 
-/** Windows 11 22H2: the first build where Electron's backgroundMaterial takes effect. */
-export const ACRYLIC_BUILD = 22621;
-
-/** The build number of a Windows release as os.release() gives it ("10.0.22631"), or null when it is not one. */
-export function windowsBuild(release: string): number | null {
-  const m = /^\d+\.\d+\.(\d+)/.exec(release.trim());
-  return m ? Number(m[1]) : null;
-}
-
 /**
- * The material a window gets. Only the pop-up on Windows 11 has one: its page fills the whole window,
- * which the OS rounds, so the material is exactly the pop-up's shape. Not on macOS (D0084): its
- * vibrancy is drawn as a lighter rounded rectangle of its own behind the page, a second frame that
- * shows around the card. The dock never does: its window is a fixed
- * rectangle bigger than the island, and neither acrylic nor vibrancy can be clipped to the island's
- * rounded shape (setShape takes rectangles only, and not on macOS), so a material would be a blurred
- * rectangle across the top of the screen. The snip's overlay covers a display. Settings is in the dock's island (D0088).
- * `transparent`: whether a transparent window shows what is under it here (dockTransparent).
+ * The material a window gets: none, on any OS. The pages are opaque sheets (D0093), so a material
+ * would only show where it should not: as a rectangle around the pop-up's sheet, whose window keeps
+ * clear room for its shadow, or around the dock's island, which no material can be clipped to
+ * (setShape takes rectangles only, and not on macOS). macOS's vibrancy was a second frame behind the
+ * pop-up before that (D0084). The snip's overlay covers a display.
  */
-export function windowMaterial(which: MaterialWindow, os: ShellOs, release: string, transparent: boolean): WindowMaterial {
-  if (which !== "popup" || !transparent) return "none";
-  if (os === "windows") return (windowsBuild(release) ?? 0) >= ACRYLIC_BUILD ? "acrylic" : "none";
+export function windowMaterial(_which: MaterialWindow, _os: ShellOs, _release: string, _transparent: boolean): WindowMaterial {
   return "none";
 }
 

@@ -25,11 +25,9 @@ import { acceptedRect, acceptedSender, captureSize, cropPlan, matchSources, SNIP
 import { dockArea, dockNotchOf, dockTransparent, materialOptions, NOTCH_PROBE, parseNotch, windowMaterial, isGnome, linuxNotices, linuxOzone, opaqueDockBounds, parseLoginSession, runnerDownHint, runnerFromOtherLogin, runnerSpawn, SCREEN_RECORDING_NOTICE, SCREEN_RECORDING_PANE, screenAllowed, shellOs } from "./os";
 import { RUNNER_START_MS } from "./wsl";
 import { type PluginKey, pluginKeys, pluginsMessage, PLUGINS_PATH } from "./plugin-keys";
-import { acceptedFit, fittedHeight, POPUP_FIT, POPUP_MAX_HEIGHT, POPUP_MIN_HEIGHT, POPUP_PRELOAD, POPUP_WIDTH } from "./popup";
+import { acceptedFit, fittedHeight, GONE_MS, LET_GO_MS, letGoY, POPUP_ESCAPE, POPUP_FIT, POPUP_LEAVE, POPUP_MAX_HEIGHT, POPUP_MIN_HEIGHT, POPUP_PRELOAD, POPUP_WIDTH, popupBounds } from "./popup";
 import { acceptedPick, PICK_FOLDER, runnerPath } from "./folder";
 
-/** The pop-up as it opens (D0056): small, growing with its task up to POPUP_MAX_HEIGHT (popup.ts). */
-const POPUP = { width: POPUP_WIDTH, height: POPUP_MIN_HEIGHT };
 const ICON_SIZE = 32;
 /** The tray icon's size in points: the Ledge alone in a Mac's menu bar, its tile in a taskbar or panel. */
 const TRAY_POINTS = { mac: 18, other: 16 } as const;
@@ -63,6 +61,8 @@ let remote: RunnerSettings | null = null;
 let tray: Tray | null = null;
 let popup: BrowserWindow | null = null;
 let popupOpening = false;
+/** Esc is the pop-up page's own for now: it has a list open, which Esc closes before the pop-up. */
+let popupOwnsEscape = false;
 let dock: BrowserWindow | null = null;
 
 type Clip = { kind: "image"; png: Buffer } | { kind: "text"; text: string } | { kind: "empty" };
@@ -360,7 +360,7 @@ async function openPopup(inactive = false): Promise<BrowserWindow | null> {
     }
     if (!popup) {
       const win = new BrowserWindow({
-        ...POPUP,
+        ...popupBounds({ x: 0, y: 0 }, POPUP_MIN_HEIGHT, DOCK_TRANSPARENT),
         ...materialOptions(POPUP_MATERIAL, DOCK_TRANSPARENT, OPAQUE_BACKGROUND),
         show: false,
         frame: false,
@@ -383,9 +383,10 @@ async function openPopup(inactive = false): Promise<BrowserWindow | null> {
       // scaled to 200%) a frameless window made that way grew a pixel taller every time it was moved.
       win.on("will-resize", (event) => event.preventDefault());
       // The self-test shows the pop-up without focus, so a blur there means nothing.
-      if (!args.selfTest) win.on("blur", () => win.hide());
+      // Nor does it once the sheet is letting go: that window takes itself away (onPopupLeave).
+      if (!args.selfTest) win.on("blur", () => popup === win && win.hide());
       win.webContents.on("before-input-event", (event, input) => {
-        if (input.type === "keyDown" && input.key === "Escape") {
+        if (input.type === "keyDown" && input.key === "Escape" && popup === win && !popupOwnsEscape) {
           event.preventDefault();
           win.hide();
         }
@@ -396,14 +397,15 @@ async function openPopup(inactive = false): Promise<BrowserWindow | null> {
     const area = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
     // Its top where a fully grown pop-up's would be, centred (D0056): it opens a little above the
     // middle and grows down from there without leaving the display.
-    const bounds = { ...centred(area, POPUP.width, POPUP_MAX_HEIGHT), ...POPUP };
+    const bounds = popupBounds(centred(area, POPUP_WIDTH, POPUP_MAX_HEIGHT), POPUP_MIN_HEIGHT, DOCK_TRANSPARENT);
     win.setBounds(bounds);
     // A window moved onto a display with another scale comes out sized by the scale it left: placed
     // again from there, it is right (seen on this machine with a display at 200% beside two at 100%).
     // Its content, not its outer bounds: at 200% those read a pixel taller than what was set.
     if (!sameArea(win.getContentBounds(), bounds)) win.setBounds(bounds);
     // Loaded afresh each time, so the page starts empty (and small again: it asks to fit as it draws).
-    await win.loadURL(promptUrl(settings.runnerUrl));
+    popupOwnsEscape = false;
+    await win.loadURL(promptUrl(settings.runnerUrl, DOCK_TRANSPARENT));
     if (win.isDestroyed()) return null;
     if (inactive) win.showInactive();
     else {
@@ -431,21 +433,60 @@ function newTask(): void {
   void openPopup();
 }
 
-/**
- * The page's fit(height), through the pop-up's preload (D0056): the window takes that height, within
- * its range, keeping its top edge and width. Taken only from the pop-up's own main frame on the
- * runner's origin. A Mac animates the change.
- */
-function onPopupFit(event: Electron.IpcMainEvent, value: unknown): void {
+/** The pop-up's window when a message is from its own page: its main frame, on the runner's origin. Null otherwise. */
+function fromPopup(event: Electron.IpcMainEvent): BrowserWindow | null {
   const win = popup;
   const frame = event.senderFrame;
-  const fromPopup = win !== null && !win.isDestroyed() && event.sender === win.webContents;
-  if (!acceptedFit({ fromPopup, mainFrame: frame !== null && frame.parent === null, url: frame?.url ?? null }, settings.runnerUrl)) return;
-  const height = fittedHeight(value);
-  if (win === null || height === null) return;
+  const own = win !== null && !win.isDestroyed() && event.sender === win.webContents;
+  return acceptedFit({ fromPopup: own, mainFrame: frame !== null && frame.parent === null, url: frame?.url ?? null }, settings.runnerUrl) ? win : null;
+}
+
+/**
+ * The page's fit(height), through the pop-up's preload (D0056): the window takes a sheet of that
+ * height, within its range, keeping its top edge and width. At once: the sheet is already drawn at
+ * its new size, and waits for nothing but the room.
+ */
+function onPopupFit(event: Electron.IpcMainEvent, value: unknown): void {
+  const win = fromPopup(event);
+  const fitted = fittedHeight(value);
+  if (win === null || fitted === null) return;
   const now = win.getContentBounds();
+  const { width, height } = popupBounds(now, fitted, DOCK_TRANSPARENT);
   if (now.height === height) return;
-  win.setContentBounds({ x: now.x, y: now.y, width: POPUP_WIDTH, height }, OS === "macos");
+  win.setContentBounds({ x: now.x, y: now.y, width, height });
+}
+
+/**
+ * The page's leave(moves): its task has started and its sheet is letting go (D0093). The window is no
+ * longer the pop-up, so the hotkey opens a new one at once; clicks go through it, and it is carried up
+ * until the sheet is at the top of the screen, where the notch is. The page closes it when the sheet
+ * is gone. `moves` false (reduced motion): it stays where it is and fades.
+ */
+function onPopupLeave(event: Electron.IpcMainEvent, moves: unknown): void {
+  const win = fromPopup(event);
+  if (win === null) return;
+  popup = null;
+  win.setIgnoreMouseEvents(true);
+  setTimeout(() => {
+    if (!win.isDestroyed()) win.destroy();
+  }, GONE_MS);
+  if (moves !== true || !DOCK_TRANSPARENT) return;
+  const from = win.getContentBounds();
+  const to = popupBounds(screen.getDisplayMatching(from).workArea, 0, true).y;
+  const start = Date.now();
+  const step = (): void => {
+    if (win.isDestroyed()) return;
+    const ms = Date.now() - start;
+    // Its whole bounds, not its position: at 125% and 150% a window only moved can change size (as openPopup).
+    win.setContentBounds({ ...from, y: letGoY(from.y, to, ms) });
+    if (ms < LET_GO_MS) setTimeout(step, 8);
+  };
+  step();
+}
+
+/** The page's ownEscape(on): a list is open in it, and Esc is for that. */
+function onPopupEscape(event: Electron.IpcMainEvent, on: unknown): void {
+  if (fromPopup(event)) popupOwnsEscape = on === true;
 }
 
 /** The sessions the self-test saw the shell hand the dock to grow into the chat with ("" for the page's own pick). */
@@ -866,6 +907,8 @@ function onSnipClose(event: Electron.IpcMainEvent): void {
 function snipEvents(): void {
   // The pop-up's one ask (D0056), registered here with the other windows' bridges.
   ipcMain.on(POPUP_FIT, onPopupFit);
+  ipcMain.on(POPUP_LEAVE, onPopupLeave);
+  ipcMain.on(POPUP_ESCAPE, onPopupEscape);
   ipcMain.handle(SNIP_CAPTURE, onSnipCapture);
   ipcMain.handle(SNIP_CROP, onSnipCrop);
   ipcMain.on(SNIP_CLOSE, onSnipClose);
@@ -1778,7 +1821,7 @@ async function selfTest(): Promise<SelfTestResult> {
     r.popupVisible = win.isVisible();
     const area = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
     // Placed as a fully grown pop-up would be centred (D0056): across the middle, its top that one's.
-    const middle = centred(area, bounds.width, POPUP_MAX_HEIGHT);
+    const middle = popupBounds(centred(area, POPUP_WIDTH, POPUP_MAX_HEIGHT), POPUP_MIN_HEIGHT, DOCK_TRANSPARENT);
     r.popupCentred = Math.abs(bounds.x - middle.x) <= 1 && Math.abs(bounds.y - middle.y) <= 1;
 
     // localhost is the same stub runner under another origin: it would load if the guard let it.

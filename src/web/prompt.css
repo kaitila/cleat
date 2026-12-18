@@ -1,146 +1,101 @@
-/* The pop-up prompt: a window 520 wide that opens small and grows with its task (D0056). One
-   floating sheet (D0093): a row of workspace pills, the task box, one quiet line. Layout only:
-   every colour, size, radius and border is a token or a component of base.css (docs/design.md). The
-   page itself is clear: the shell makes the window see-through and the card floats over the desktop. */
+/* The pop-up (D0056, D0093): one quiet sheet over the desktop. The task is the sheet: one field,
+   and under it one line in fog, the workspace and the agent in words. Layout only: every colour,
+   size, radius and border is a token or a component of base.css.
+   The page is clear and the shell's window a little larger than the sheet (--float-*, the same as
+   shell/src/popup.ts), so the sheet's shadow has room. prompt.js names the three places it is shown
+   in: data-in="float" that window; "flush" a window the sheet's own size (Linux without a
+   compositor); "tab" a browser. */
 html, body { background: transparent; }
 body { overflow: hidden; }
-/* The window's contents grow into place on the gentle spring as it opens, coming into focus as they
-   fade in: half the pop, from the middle, so nothing passes the window's edge (a rise would, and
-   the page would scroll; a bouncy overshoot would be cut off by it). */
+body[data-in="float"], body[data-in="tab"] { padding: var(--float-top) var(--float-side) var(--float-bottom); }
+body[data-in="tab"] { background: var(--paper); overflow: auto; }
+
+/* Its spacing is its parts' own, so their heights are the sheet's (prompt.js asks the shell for it). */
 .prompt {
-  height: 100%;
   display: flex;
   flex-direction: column;
+  width: 100%;
+  max-width: var(--popup);
+  max-height: var(--popup-max);
+  margin: 0 auto;
   border-radius: var(--radius-l);
-  overflow: hidden;
-  animation: page-in var(--dur-gentle) var(--ease-gentle) backwards, fade-in calc(var(--dur-fade) * 2) var(--ease) backwards;
+  transform-origin: 50% 0;
+  animation: page-in var(--dur-gentle) var(--ease-gentle) backwards, fade-in var(--dur-fade) var(--ease) backwards;
 }
+body[data-in="flush"] .prompt { height: 100%; overflow: hidden; }
 
-/* The top row: the workspace chips, and at its end the agent switch. */
-.pick { flex: none; display: flex; align-items: flex-start; min-width: 0; }
-
-/* Workspaces: real radio buttons (Tab and the arrow keys work), drawn as chips with their key. */
-.workspaces {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1);
-  min-height: calc(var(--control) + var(--space-3) * 2);
-  padding: var(--space-3) var(--space-3) var(--space-1);
-  position: relative;
-}
-.workspace { position: relative; z-index: 1; display: inline-flex; }
-/* The chosen workspace's background: one inverse pill behind the chips that prompt.js moves to the
-   chip chosen, with a transform only, on the bouncy spring, so the choice slides across. */
-.workspace-mark {
-  position: absolute;
-  top: 0;
-  left: 0;
-  height: var(--control);
-  border-radius: var(--radius-pill);
-  background: var(--ink);
-  transform-origin: 0 0;
-  pointer-events: none;
-}
-.workspace-mark[data-moving] { transition: transform var(--dur-bouncy) var(--ease-bouncy); }
-.workspace input {
-  position: absolute;
-  inset: 0;
-  margin: 0;
-  opacity: 0;
-  cursor: pointer;
-}
-.workspace span {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  height: var(--control);
-  padding: 0 var(--space-3) 0 var(--space-1);
-  border: var(--hairline) solid transparent;
-  border-radius: var(--radius-pill);
-  background: var(--surface);
-  color: var(--muted);
-  font-weight: var(--medium);
-  transition: background-color var(--motion) var(--ease), color var(--motion) var(--ease);
-}
-.workspace input:hover:not(:disabled) + span { background: var(--hover); color: var(--text); }
-.workspace input:checked + span, .workspace input:checked:hover + span { background: transparent; color: var(--ink-text); }
-/* Until the mark is placed (or without script) the chip carries the background itself. */
-.workspaces:not([data-mark]) .workspace input:checked + span { background: var(--ink); }
-.workspace input:checked + span kbd { border-color: var(--ink-text); color: var(--ink-text); }
-.workspace input:focus-visible + span { outline: var(--ring) solid var(--accent); outline-offset: var(--hairline); }
-.workspace input:disabled { cursor: default; }
-.workspace input:disabled + span { opacity: 0.5; text-decoration: line-through; }
-
-/* The agent switch: a quiet pill the chips' height, the agent's glyph and name. A click or Alt+A
-   turns it to the other agent, with the little spring of a choice made. */
-.agent-switch {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  margin: var(--space-3) var(--space-3) 0 0;
-}
-button.agent-switch.small { height: var(--control); padding: 0 var(--space-3) 0 var(--space-2); border-color: var(--line); border-radius: var(--radius-pill); }
-.agent-switch[data-in] .agent-glyph { animation: turn-in var(--dur-bouncy) var(--ease-bouncy) backwards; }
-
-/* The task box is the window: no border, no ring (it holds the focus from the start, and its
-   caret says so). As tall as what it holds, two lines at least; the window grows with it (prompt.js
-   asks the shell), and past the window's largest the box scrolls. */
+/* The field holds the focus from the start, and its caret says so: no border, no ring. As tall as
+   what it holds; past the sheet's largest it scrolls. */
 .task {
   flex: 0 1 auto;
-  min-height: calc(var(--text-l) * var(--leading) * 2 + var(--space-4) * 2);
+  min-height: calc(var(--text-l) * var(--leading) + var(--space-4) + var(--space-3));
   overflow-y: auto;
-  width: 100%;
-  padding: var(--space-4);
+  padding: var(--space-4) var(--space-5) var(--space-3);
   font-size: var(--text-l);
   line-height: var(--leading);
   letter-spacing: var(--track-l);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  caret-color: var(--accent);
+  caret-color: var(--text);
   cursor: text;
 }
 .task:focus-visible { outline: none; }
-/* Its placeholder, while it holds nothing (prompt.js keeps an emptied box truly empty). */
+/* Its placeholder, while it holds nothing (composer.js keeps an emptied box truly empty). */
 .task.empty::before { content: attr(data-placeholder); float: left; height: 0; color: var(--muted); pointer-events: none; }
 
-/* The chips themselves (a picture, a long paste) and the slash commands' list are base.css's: the
-   reply box has them too. The names start on the task's own left edge. */
-.prompt .slash { padding: 0 var(--space-2) var(--space-2); }
-
-/* A picture dragged over the card: its edge lights up, and it goes where it is let go. */
-.prompt[data-drop] { outline: var(--ring) dashed var(--accent); outline-offset: calc(var(--ring) * -2); }
-
-.foot {
-  flex: none;
-  margin-top: auto;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-  min-height: calc(var(--control-s) + var(--space-2) * 2);
-  padding: var(--space-1) var(--space-4) var(--space-3);
+/* A picture stands in the text as itself: a small plain thumbnail, its number said on hover and to a screen reader. */
+.prompt .chip[data-kind="image"] {
+  position: relative;
+  height: auto;
+  margin: var(--space-1) calc(var(--space-1) / 2);
+  padding: 0;
+  background: transparent;
+  vertical-align: middle;
 }
-.status {
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  color: var(--muted);
-}
+.prompt .chip[data-kind="image"] .chip-thumb { height: var(--space-6); max-width: calc(var(--space-6) * 2); outline: var(--hairline) solid var(--line); outline-offset: calc(var(--hairline) * -1); }
+.prompt .chip[data-kind="image"]:not([data-state="failed"]) .chip-label { display: none; }
+.prompt .chip[data-state="failed"] .chip-label { margin: 0 var(--space-1); }
+.prompt .chip[data-kind="image"] .chip-remove { position: absolute; top: calc(var(--space-1) / 2); right: calc(var(--space-1) / 2); margin: 0; background: var(--bg); color: var(--text); }
+/* A picture dragged over the sheet: its edge says it can be let go here. */
+.prompt[data-drop] { outline: var(--ring) solid var(--accent-soft); }
+
+/* The slash commands, between the field and its line; their names start on the task's own left edge. */
+.prompt .slash { padding: 0 var(--space-4) var(--space-2); }
+
+.status { flex: none; padding: 0 var(--space-5) var(--space-2); color: var(--muted); overflow-wrap: anywhere; }
+.status:empty { display: none; }
 .status[data-kind="error"] { color: var(--danger); }
-.keys { flex: none; display: flex; align-items: center; gap: var(--space-1); white-space: nowrap; font-size: var(--text-xs); }
-.keys span { margin-right: var(--space-2); }
-.keys span:last-child { margin-right: 0; }
+.status[data-kind="needs"] { color: var(--sand); }
 
-@keyframes page-in { from { transform: scale(calc((1 + var(--pop)) / 2)); } }
-@keyframes turn-in { from { transform: rotate(-60deg) scale(var(--pop)); } }
-/* The fade in clears a blur as it goes. */
-@keyframes fade-in { from { opacity: 0; filter: var(--blur-in); } }
+.prompt .aim { flex: none; padding: 0 var(--space-5) var(--space-4); }
+/* The keys are there before the first letter, and while a list of commands is open. Then only the task is. */
+.prompt .keys { transition: opacity var(--motion) var(--ease); }
+.prompt .task:not(.empty) ~ .aim .keys { opacity: 0; }
+.prompt .task ~ .slash:not([hidden]) ~ .aim .keys { opacity: 1; }
 
-/* Reduced motion: base.css stops every animation; the fades come back, plain. The mark jumps. */
+/* The workspaces, under their word: real radio buttons (the arrow keys work), a quiet row each.
+   The chosen one is the one with the focus, and its ground says both. */
+.places { flex: 0 1 auto; min-height: 0; max-height: calc(var(--control) * 7.5); overflow-y: auto; padding: 0 var(--space-4) var(--space-3); animation: places-in var(--dur-snappy) var(--ease-snappy) backwards, fade-in var(--dur-fade) var(--ease) backwards; }
+.place { position: relative; min-width: 0; min-height: var(--control); cursor: pointer; }
+.place input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: inherit; }
+.place:has(input:checked) { background: var(--selected); }
+.place:has(input:disabled) { cursor: default; background: transparent; }
+.place:has(input:disabled) .place-name { color: var(--muted); }
+.place-name { flex: 0 1 auto; max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.place-path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Sent, the sheet lets go: its words fade, and it draws together upwards, towards the notch. The
+   shell carries its window the rest of the way (popup.ts). */
+.prompt[data-leaving] { animation: let-go var(--dur-let-go) var(--ease-let-go) forwards, let-go-fade var(--dur-let-go) linear forwards; pointer-events: none; }
+.prompt[data-leaving] > * { animation: fade-out var(--dur-out) var(--ease) forwards; }
+
+@keyframes page-in { from { transform: translateY(var(--rise)) scale(var(--pop)); } }
+@keyframes places-in { from { transform: translateY(calc(var(--rise) * -1)); } }
+@keyframes fade-in { from { opacity: 0; } }
+@keyframes fade-out { to { opacity: 0; } }
+
+/* Reduced motion: base.css stops every animation; the fades come back, plain. */
 @media (prefers-reduced-motion: reduce) {
-  .prompt, .chip, .agent-switch[data-in] .agent-glyph { animation: fade-in var(--dur-fade) linear backwards !important; }
+  .prompt, .chip, .places { animation: fade-in var(--dur-fade) linear backwards !important; }
+  .prompt[data-leaving] { animation: fade-out var(--dur-let-go) linear forwards !important; }
 }

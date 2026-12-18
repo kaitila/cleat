@@ -200,9 +200,9 @@ describe("the workspace chip and the keys", () => {
     expect(sessionBody("alpha", "what is this", "/tmp/s.png", "gpt")).toEqual({ workspace: "alpha", prompt: "what is this", imagePath: "/tmp/s.png" });
   });
 
-  test("the box has the agent switch beside the workspace, and the hint line under the task", () => {
+  test("the box says the workspace and the agent in words, and the hint line under the task", () => {
     const html = source("snip.html");
-    expect(html).toMatch(/id="workspace"[\s\S]*<button id="agent" class="agent-switch[^"]*" type="button" aria-keyshortcuts="Alt\+A">/);
+    expect(html).toMatch(/id="workspace"[\s\S]*<button id="agent" class="aim-word" type="button" aria-keyshortcuts="Alt\+A">/);
     expect(html).toContain('<span id="keys" class="keys muted" aria-hidden="true"></span>');
     // The hint line is the new task's, or a reply's while the snip replies to a session (D0072).
     expect(source("snip.js")).toContain('renderHint(document, keys, hintLine(reply ? "snip-reply" : "snip", MAC));');

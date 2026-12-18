@@ -165,7 +165,7 @@ async function open(colorScheme: "light" | "dark", bridge = true, reducedMotion:
   }
   await page.goto(`${runner.url}/assets/snip.html`);
   if (bridge) await page.waitForFunction(() => (window as unknown as { snipReady?: Promise<boolean> }).snipReady?.then((ok) => ok));
-  await page.waitForFunction(() => document.querySelector("#workspace-name")?.textContent !== "no workspace", undefined, { timeout: 3000 }).catch(() => {});
+  await page.waitForFunction(() => !["", "No workspace"].includes(document.querySelector("#workspace-name")?.textContent ?? ""), undefined, { timeout: 3000 }).catch(() => {});
   return { page, seen };
 }
 /** An empty page to lay a frame strip out on. */
@@ -336,7 +336,7 @@ try {
   await page.keyboard.press("Enter");
   await page.waitForFunction(() => document.querySelector<HTMLElement>("#status")!.dataset.kind === "error", undefined, { timeout: 3000 }).catch(() => {});
   s = await page.evaluate(state);
-  check("an unreachable runner shows in the box, the text is kept and nothing closes", s.status === "the runner is not reachable" && s.task.startsWith("What is in this area?") && seen.closes === 0, JSON.stringify({ status: s.status, closes: seen.closes }));
+  check("an unreachable runner shows in the box, the text is kept and nothing closes", s.status === "Couldn't start: the runner is not reachable" && s.task.startsWith("What is in this area?") && seen.closes === 0, JSON.stringify({ status: s.status, closes: seen.closes }));
   await shot(page, "light-error");
   await page.unroute("**/api/sessions");
 
@@ -453,7 +453,7 @@ try {
   await rp.keyboard.press("Enter");
   await rp.waitForFunction(() => document.querySelector<HTMLElement>("#status")!.dataset.kind === "error", undefined, { timeout: 3000 }).catch(() => {});
   r = await rp.evaluate(reply);
-  check("a 409 while a turn runs says so in the runner's words, the task kept, nothing closed", r.status === "a turn is running: wait for it to finish" && !r.anyway && r.task === "This button is misaligned" && answer.seen.closes === 0, JSON.stringify(r));
+  check("a 409 while a turn runs says so in the runner's words, the task kept, nothing closed", r.status === "Couldn't send: a turn is running: wait for it to finish" && !r.anyway && r.task === "This button is misaligned" && answer.seen.closes === 0, JSON.stringify(r));
   await rp.evaluate(() => {
     document.querySelector<HTMLElement>("#status")!.dataset.kind = "";
   });
@@ -514,6 +514,63 @@ try {
   check("then closes, within a quarter second", soft.seen.closes === 1 && Date.now() - t0 < 250 + 100, `${Date.now() - t0}ms`);
   await soft.page.close();
 
+  // The line under the task holds whatever the names are: the longest agent, a workspace's name that goes on and on.
+  const long = await open("light");
+  await drag(long.page, { x: 300, y: 200 }, { x: 700, y: 450 });
+  await long.page.keyboard.press("ControlOrMeta+2");
+  const fits = () => {
+    const foot = document.querySelector(".foot")!.getBoundingClientRect();
+    const keys = document.querySelector("#keys")!.getBoundingClientRect();
+    const agent = document.querySelector("#agent")!.getBoundingClientRect();
+    return document.querySelector(".foot")!.scrollWidth <= document.querySelector(".foot")!.clientWidth && agent.right <= keys.left && keys.right <= foot.right;
+  };
+  check("the foot holds Claude Code and its keys", (await long.page.evaluate(state)).agent === "claude" && (await long.page.evaluate(fits)));
+  await long.page.evaluate(() => {
+    document.querySelector("#workspace-name")!.textContent = "a-workspace-with-a-name-that-goes-on-and-on-well-past-the-box";
+  });
+  check("and a very long name is cut short, never the keys", await long.page.evaluate(fits));
+  await shot(long.page, "light-long-name");
+
+  // Sent, the box lets go: it draws together up to the middle of the screen's top, where the notch is.
+  await long.page.keyboard.type("Let go");
+  await long.page.evaluate(() => {
+    const w = window as unknown as { __frames: { x: number; y: number; width: number; opacity: number }[] };
+    w.__frames = [];
+    const box = document.querySelector<HTMLElement>("#box")!;
+    const look = () => {
+      if (box.dataset.leaving !== undefined) {
+        const r = box.getBoundingClientRect();
+        w.__frames.push({ x: r.x + r.width / 2, y: r.y, width: r.width, opacity: Number(getComputedStyle(box).opacity) });
+      }
+      requestAnimationFrame(look);
+    };
+    look();
+  });
+  const pressed = Date.now();
+  await long.page.keyboard.press("Enter");
+  await closed(long.seen);
+  const took = Date.now() - pressed;
+  const path = await long.page.evaluate(() => (window as unknown as { __frames: { x: number; y: number; width: number; opacity: number }[] }).__frames);
+  const end = path.at(-1);
+  check("sent, the box draws together and goes up to the middle of the top, then the overlays close", long.seen.closes === 1 && path.length > 5 && end !== undefined && Math.abs(end.x - SIZE.width / 2) < 40 && end.y < 80 && end.width < 160 && path.every((f, i) => i === 0 || f.y <= path[i - 1]!.y + 0.5), JSON.stringify({ n: path.length, first: path[0], end }));
+  check(`and nothing waits for it (${took} ms from Enter)`, took < 900, `${took}ms`);
+  const strip: string[] = [];
+  for (const t of [0, 80, 160, 220, 260, 300]) {
+    await (long.page as unknown as FramePage).evaluate((at) => {
+      for (const a of document.getAnimations()) {
+        a.pause();
+        a.currentTime = at;
+      }
+    }, t);
+    strip.push(Buffer.from(await long.page.screenshot({})).toString("base64"));
+  }
+  const laid = await blank();
+  await laid.setContent(`<body style="margin:0;background:#777;display:grid;grid-template-columns:repeat(2,590px);gap:8px">${strip.map((f) => `<img style="width:590px" src="data:image/png;base64,${f}">`).join("")}</body>`);
+  await laid.screenshot({ path: join(shots, "strip-let-go.png"), fullPage: true });
+  console.log(`screenshot: ${join(shots, "strip-let-go.png")}`);
+  await laid.close();
+  await long.page.close();
+
   // Reduced motion: the box only fades in; nothing grows, rises or bounces.
   const still = await open("dark", true, "reduce");
   await drag(still.page, { x: 300, y: 200 }, { x: 700, y: 450 });
@@ -526,7 +583,7 @@ try {
   // No bridge (a plain browser): the page says it opens from the shell, and does nothing.
   const plain = await open("light", false);
   s = await plain.page.evaluate(state);
-  check("without the shell's bridge the page says where it opens from", (s.hint ?? "").includes("snip hotkey"), String(s.hint));
+  check("without the shell's bridge the page says where it opens from", (s.hint ?? "").includes("its own hotkey"), String(s.hint));
   await plain.page.close();
 
   const elsewhere = requested.filter((u) => !/^(?:data|blob|about):/.test(u) && new URL(u).hostname !== "127.0.0.1");

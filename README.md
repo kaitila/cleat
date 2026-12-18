@@ -11,7 +11,7 @@ There is also a snip key: the screen freezes, you drag a box around something, a
 Plugins add tabs to the dock, each with a hotkey if you want one: your calendar for today, a search of your CRM, anything that is a list of rows. A plugin is one TypeScript file; `cleat plugin new <name>` writes one to start from. See [plugins](docs/plugins.md).
 
 <!-- Screenshot to come: docs/images/ will hold one from the browser checks. -->
-*What it looks like:* the pop-up is a plain, frameless box, 520 wide, that opens small and grows as you type or paste: the workspace picker on top, a text field where pasted text and pictures go in at the cursor (a long paste or a picture as a chip). The chat view is a two-pane window: sessions on the left, the conversation on the right, with tool calls folded into one-line rows and approval cards in the stream.
+*What it looks like:* the pop-up is one quiet sheet that opens small and grows as you type or paste: a text field where pasted text and pictures go in at the cursor, and under it a line with the workspace and the agent. Press Enter and it drops into the notch. The chat view is a two-pane window: sessions on the left, the conversation on the right, with tool calls folded into one-line rows and approval cards in the stream.
 
 Cleat runs the agents with the [Claude Code](https://docs.claude.com/en/docs/claude-code/overview) you already have, logged in as you, with your own settings and permissions. It is not a hosted service: nothing leaves your machine except what Claude Code itself sends.
 
