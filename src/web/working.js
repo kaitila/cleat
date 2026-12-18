@@ -13,6 +13,9 @@ export const WORD_MS = 9000;
 /** How often the time and the word are looked at. */
 const TICK_MS = 1000;
 
+/** How long the dot's fall keeps the mark before it dives (--dur-drop-in, 1560ms, and a short rest). */
+const DROP_MS = 1800;
+
 /** Plays a one-off animation class again from its start. */
 function replay(node, name) {
   node.classList.remove(name);
@@ -21,18 +24,25 @@ function replay(node, name) {
 }
 
 /**
- * A new working line: { el, update({ step, input, since, waiting }), leave() }. `step` and `input`: the
- * call under way, or null; `since`: when the turn began (ms), or null for no time; `waiting`: it waits
- * for the person, so the mark is the buoy and the words say so. `leave` fades it out and removes it.
+ * A new working line: { el, update({ step, input, since, waiting, word }), leave(), stop() }. `step` and `input`: the
+ * call under way, or null; `word`: the sea word to keep to (the one the session's row says), else they take turns; `since`: when the turn began (ms), or null for no time; `waiting`: it waits
+ * for the person, so the mark is the buoy and the words say so. `leave` fades it out and removes it;
+ * `stop` only stops its clock, for a page that takes it away itself. `drop`: the task was handed over
+ * just now, so the dot falls and settles once before it begins to dive.
  */
-export function workingIndicator(doc) {
+export function workingIndicator(doc, { drop = false } = {}) {
   const el = doc.getElementById("working-template").content.firstElementChild.cloneNode(true);
   const icon = el.querySelector(".working-step");
   const label = el.querySelector(".working-word");
   const time = el.querySelector(".working-time");
-  const mark = ledge(doc, "dives");
+  const mark = ledge(doc, drop ? "drop" : "dives");
+  let dropping = drop;
+  if (drop) setTimeout(() => {
+    dropping = false;
+    if (!now.waiting) setMove(mark, "dives");
+  }, DROP_MS);
   el.querySelector(".working-mark").append(mark);
-  let now = { step: null, input: undefined, since: null, waiting: false };
+  let now = { step: null, input: undefined, since: null, waiting: false, word: "" };
   let word = workingWord();
   let wordAt = Date.now();
   let shown = "";
@@ -44,7 +54,7 @@ export function workingIndicator(doc) {
       word = workingWord(Math.random(), word);
       wordAt = at;
     }
-    const text = now.waiting ? "Waiting for you" : now.step ? stepText(now.step, now.input) : word;
+    const text = now.waiting ? "Waiting for you" : now.step ? stepText(now.step, now.input) : now.word || word;
     if (text !== shown) {
       shown = text;
       label.textContent = text;
@@ -69,11 +79,12 @@ export function workingIndicator(doc) {
     update(next) {
       // Back between steps: the sea word starts its own few seconds again.
       if (now.step && !next.step) wordAt = Date.now();
-      now = { step: next.step ?? null, input: next.input, since: Number.isFinite(next.since) ? next.since : null, waiting: next.waiting === true };
+      now = { step: next.step ?? null, input: next.input, since: Number.isFinite(next.since) ? next.since : null, waiting: next.waiting === true, word: next.word ?? "" };
       el.toggleAttribute("data-asking", now.waiting);
-      setMove(mark, now.waiting ? "buoy" : "dives");
+      if (!dropping || now.waiting) setMove(mark, now.waiting ? "buoy" : "dives");
       draw();
     },
+    stop: () => clearInterval(timer),
     leave() {
       clearInterval(timer);
       if (!el.isConnected) return;

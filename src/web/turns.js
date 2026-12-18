@@ -39,6 +39,8 @@ function turnOf(events, live) {
   const failed = end?.kind === "error" || (end?.kind === "result" && !end.ok);
   const startedAt = time(user);
   const endedAt = time(end);
+  // Worked out when it is first read, then kept: a live page folds the events again at every one of them.
+  let changes = null;
   return {
     user,
     events,
@@ -50,7 +52,9 @@ function turnOf(events, live) {
     startedAt,
     endedAt,
     durationMs: typeof end?.durationMs === "number" ? end.durationMs : startedAt !== null && endedAt !== null ? endedAt - startedAt : null,
-    changes: changesOf(events),
+    get changes() {
+      return (changes ??= changesOf(events));
+    },
   };
 }
 

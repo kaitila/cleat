@@ -1,6 +1,6 @@
 # D0033: The chat view's sidebar groups sessions under foldable workspace headings
 
-Date: 2026-11-16. Status: active. Task: T-0048. Builds on [D0020](D0020-session-management.md) and [D0027](D0027-custom-select.md).
+Date: 2026-11-16. Status: superseded by [D0093](D0093-still-water-in-the-app.md) (groups by day; the workspace filter stays). Task: T-0048. Builds on [D0020](D0020-session-management.md) and [D0027](D0027-custom-select.md).
 
 ## Context
 Every session row in the sidebar was two lines, and the second repeated its workspace ("work", ">_ work") on every row, so a list from one workspace was a tall column of the same word. Nothing grouped or folded. The owner asked for the workspaces to "fold and stack nicer".

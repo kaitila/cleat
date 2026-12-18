@@ -100,7 +100,8 @@ export function replyBox({ form, text, session, changed = () => {}, sent = () =>
   queueEl.setAttribute("aria-label", "Queued replies");
   const tray = h("div", "reply-pictures");
   tray.hidden = true;
-  text.before(queueEl, tray);
+  // Above the box, or above the sheet's answer field (.tell) it is in.
+  (text.closest(".tell") ?? text).before(queueEl, tray);
 
   /** The slash commands of the session shown. Here, before the page's own keydown on the box: it takes its keys first. */
   const slash = slashList({

@@ -112,7 +112,7 @@ export function askRow(doc, ask, { reason = "", from = "" } = {}) {
   el.setAttribute("role", "group");
   el.setAttribute("aria-label", from ? `${from} asks: ${ask.question}` : ask.question);
   const words = h(doc, "p", "ask-words");
-  if (from) words.append(`${from} asks: `);
+  if (from) words.append(h(doc, "span", "ask-from", from), " asks: ");
   // For another session the command alone is the question, when the question is nothing more.
   const command = from && ask.verbatim && ask.parts.find((p) => p.mono);
   for (const part of command ? [command] : ask.parts) words.append(part.mono ? h(doc, "code", "", part.text) : part.text);

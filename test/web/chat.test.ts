@@ -66,9 +66,9 @@ describe("served by the runner", () => {
 
   test("every module chat.js imports is one the runner serves", async () => {
     const imports = [...source("chat.js").matchAll(/from "\.\/([^"]+)"/g)].map((m) => m[1]!);
-    expect(imports).toEqual(["chat-format.js", "chat-manage.js", "chat-resume.js", "agent.js", "markdown.js", "reply-box.js", "pictures.js", "questions.js", "keys.js", "shortcuts.js", "shortcuts-sheet.js", "tool-icons.js", "working.js"]);
+    expect(imports).toEqual(["chat-format.js", "chat-manage.js", "agent.js", "ask-place.js", "glances.js", "ledge.js", "pieces.js", "reply-box.js", "states.js", "turn-sheet.js", "turns.js", "keys.js", "shortcuts.js", "shortcuts-sheet.js"]);
     expect([...source("working.js").matchAll(/from "\.\/([^"]+)"/g)].map((m) => m[1]!)).toEqual(["chat-format.js", "ledge.js", "states.js", "tool-icons.js"]);
-    for (const file of ["ledge.js", "states.js", "ask.js", "changes.js", "turns.js", "glances.js", "pieces.js"]) expect((await runner.get(`/assets/${file}`)).status).toBe(200);
+    for (const file of ["ledge.js", "states.js", "ask.js", "changes.js", "turns.js", "glances.js", "pieces.js", "chat-resume.js", "markdown.js", "pictures.js", "questions.js", "tool-icons.js", "working.js"]) expect((await runner.get(`/assets/${file}`)).status).toBe(200);
     expect([...source("tool-icons.js").matchAll(/from "\.\/([^"]+)"/g)]).toEqual([]);
     expect([...source("chat-manage.js").matchAll(/from "\.\/([^"]+)"/g)].map((m) => m[1]!)).toEqual(["chat-format.js"]);
     expect([...source("chat-resume.js").matchAll(/from "\.\/([^"]+)"/g)].map((m) => m[1]!)).toEqual(["chat-format.js"]);
@@ -122,13 +122,13 @@ describe("the working line (D0051, D0053, D0093)", () => {
   });
 
   test("the chat and the dock both draw it from one template: the living mark's place, the step's icon, the word, the time", () => {
-    for (const [page, script] of [["chat.html", "chat.js"], ["dock.html", "dock.js"]] as const) {
+    for (const [page, script] of [["chat.html", "turn-sheet.js"], ["dock.html", "dock.js"]] as const) {
       expect(source(page)).toMatch(/<template id="working-template"><div class="working" role="status" aria-label="Working"><span class="working-mark"><\/span><span class="working-step" hidden><\/span><span class="working-word"><\/span><span class="working-time" hidden><\/span><\/div><\/template>/);
-      expect(source(script)).toContain('session?.status !== "running"');
-      expect(source(script)).toContain("workingIndicator(document)");
-      // A turn that ends lets it fade away rather than vanish.
-      expect(source(script)).toContain("working?.leave()");
+      expect(source(script)).toMatch(/workingIndicator\(doc/);
     }
+    // A turn that ends lets it fade away rather than vanish: the dock's leaves, the sheet's is a still copy out of the flow.
+    expect(source("dock.js")).toContain("working?.leave()");
+    expect(source("turn-sheet.js")).toContain('ghost.className = "turn-ghost"');
     const working = source("working.js");
     expect(working).toContain('getElementById("working-template")');
     expect(working).not.toMatch(/innerHTML|outerHTML|insertAdjacentHTML/);
