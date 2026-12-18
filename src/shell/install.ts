@@ -1,9 +1,10 @@
 // Installing, starting and stopping the shell: the Windows shell from WSL, or the shell on this machine (macOS, Linux).
 // What differs per layout comes from ./platform.
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { DOCK_PRELOAD } from "../../shell/src/dock";
+import { CleatError } from "../cli/errors";
 import { fetchElectron } from "./electron-fetch";
 import type { LoginResult } from "../../shell/src/login";
 import { POPUP_PRELOAD } from "../../shell/src/popup";
@@ -169,20 +170,64 @@ export function writeRunnerLocation(file?: string, location?: WslSettings | Runn
   return true;
 }
 
+const electronCmd = (paths: ShellPaths, args: string[], platform: Platform) => [paths.electronExe, ...platform.electronFlags(), platform.appArg(paths.app), ...args];
+
 /** The installed Electron on the app folder with extra arguments, run from the app folder (for windows-wsl, a Windows folder). */
 export function electron(paths: ShellPaths, args: string[], detached = false, platform: Platform = currentPlatform()) {
   needInstalled(paths, platform);
-  return Bun.spawn([paths.electronExe, ...platform.electronFlags(), platform.appArg(paths.app), ...args], { cwd: paths.app, stdin: "ignore", stdout: "ignore", stderr: "ignore", detached });
+  return Bun.spawn(electronCmd(paths, args, platform), { cwd: paths.app, stdin: "ignore", stdout: "ignore", stderr: "ignore", detached });
 }
 
-/** Starts the shell and leaves it running. A second start only brings up the first one's chat window. */
-export function start(paths?: ShellPaths, platform: Platform = currentPlatform()): void {
-  electron(paths ?? platform.shellPaths(), [], true, platform).unref();
+/** How long `startAndWait` waits for the shell to say it is up, or to end. */
+const UP_MS = 20_000;
+
+/**
+ * Starts the shell, with the pop-up or without, and waits until it is up (its pid file), so that "started" is true.
+ * Without the pop-up, one that runs already is left alone: a second start would open its chat. Throws a CleatError with
+ * why when the new one ends at once. One that says nothing in time is taken to be on its way.
+ */
+export async function startAndWait(open: boolean, platform: Platform = currentPlatform(), ms = UP_MS): Promise<void> {
+  const paths = platform.shellPaths();
+  const file = pidFile(platform.settingsFile());
+  const up = () => {
+    const pid = existsSync(file) ? Number(readFileSync(file, "utf8").trim()) : NaN;
+    return Number.isSafeInteger(pid) && pid > 0 && platform.pidAlive(pid);
+  };
+  if (!open && up()) return;
+  const args = open ? ["--prompt"] : [];
+  const p = electron(paths, args, true, platform);
+  p.unref();
+  // Ended well: it handed the pop-up to the shell that runs already.
+  const ended = () => p.exitCode !== null || p.signalCode !== null;
+  for (const end = Date.now() + ms; Date.now() < end; await Bun.sleep(150)) {
+    if (p.exitCode === 0) return;
+    if (ended()) throw await whyEnded(paths, platform, p.exitCode ?? p.signalCode);
+    if (up()) return;
+  }
 }
 
-/** Opens the pop-up: a shell that runs is handed --prompt, else the shell starts with it and opens the pop-up once the runner answers. */
-export function prompt(paths?: ShellPaths, platform: Platform = currentPlatform()): void {
-  electron(paths ?? platform.shellPaths(), ["--prompt"], true, platform).unref();
+/** Runs a shell that ended at once again, to read what it says: nothing listened the first time. */
+async function whyEnded(paths: ShellPaths, platform: Platform, code: number | string | null): Promise<CleatError> {
+  const p = Bun.spawn(electronCmd(paths, [], platform), { cwd: paths.app, stdin: "ignore", stdout: "ignore", stderr: "pipe", timeout: 8_000 });
+  const said = await new Response(p.stderr).text().catch(() => "");
+  return new CleatError("shell-start", ...startProblem(said, code, join(dirname(paths.electronExe), "chrome-sandbox")));
+}
+
+/** What Electron said when it ended at once, as [what happened, the details, what to do, a command that does it]. */
+export function startProblem(said: string, code: number | string | null, sandbox: string): [message: string, details: string, hint?: string, run?: string] {
+  const library = /error while loading shared libraries: ([^:\s]+)/.exec(said)?.[1];
+  if (library) return [`this machine has no ${library}, which the app needs`, said, "Install it with your package manager. The page below has the line for Ubuntu and Debian."];
+  if (/No usable sandbox|setuid sandbox|SUID sandbox/i.test(said)) {
+    const file = `"${sandbox.replace(new RegExp(`^${homedir()}/`), "$HOME/")}"`;
+    return [
+      "this Linux blocks the sandbox the app keeps its pages in",
+      said,
+      "The command below allows it for Cleat alone: it lets one file, chrome-sandbox, run as root. It asks for your password.",
+      `sudo chown root ${file} && sudo chmod 4755 ${file}`,
+    ];
+  }
+  if (/Missing X server|cannot open display|Failed to connect to Wayland|Unable to open X display/i.test(said)) return ["there is no display it can open on", said, "Run this in a terminal on the desktop itself."];
+  return [`it ended at once (${code})`, said];
 }
 
 /**

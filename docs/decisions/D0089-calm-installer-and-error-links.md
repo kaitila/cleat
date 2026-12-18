@@ -1,6 +1,6 @@
 # D0089: A calm installer, and errors with a code and a link
 
-Date: 2026-12-18. Status: active. No foreman task (asked for in a session by the owner). Amends the output of D0026, D0030 and D0047's script; keeps D0074 and D0079.
+Date: 2026-12-18. Status: active. No foreman task (asked for in a session by the owner). Amends the output of D0026, D0030 and D0047's script; keeps D0074 and D0079. Amended by [D0094](D0094-seamless-install.md): what the installer and setup print.
 
 ## Context
 The owner, on 2026-12-18: the terminal installer "looks too techy and messy. Make it super clean, inline, with actual good and clear errors if any are encountered. We could utilize custom links: cleat.kaitila.dev/error/ for the full error messages, which could be sent to me or sent to Claude as context for asking 'what's wrong'." Before, `curl … | sh` printed bun's installer and `bun install`'s logs whole, then setup's framed six numbered steps, a check per tool (with Codex's own warnings and temp paths), every path and the runner's log tail, and failures as raw messages (`EEXIST: file already exists, mkdir '…'`) with a retry command.

@@ -79,6 +79,27 @@ export function link(dir = defaultDir(), env: Env = process.env, log: Log = cons
   return 0;
 }
 
+/**
+ * setup's link: as `link`, but when it can't be made in the folder bun is in (a system's, another user's) and the PATH
+ * has this `cleat` already, which `bun install -g` links itself, there is nothing left to do.
+ */
+export function linkCommand(dir: string | undefined, env: Env = process.env, log: Log = console.log): number {
+  let code: number;
+  try {
+    code = link(dir, env, log);
+  } catch (e) {
+    if (dir !== undefined || !there(env)) throw e;
+    return 0;
+  }
+  return code !== 0 && dir === undefined && there(env) ? 0 : code;
+}
+
+/** Whether the first `cleat` on the PATH is this one. */
+function there(env: Env): boolean {
+  const found = Bun.which(LINK_NAME, { PATH: env.PATH ?? "" });
+  return found !== null && real(found) === real(CLI);
+}
+
 /** Removes the link in `dir` if it is ours. Returns the exit code: 1 when something else is in its place. */
 export function unlink(dir = defaultDir(), log: Log = console.log): number {
   dropOldLink(resolve(dir), log);

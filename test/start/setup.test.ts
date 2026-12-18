@@ -4,13 +4,13 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type Actions, type Ask, CANCEL, CANCELLED, DEFAULTS, firstRun, MAX_SUGGESTIONS, NO_TERMINAL, nameFor, parseSetupArgs, parseWorkspaceFlag, setup, type SetupOptions, shellOsOf, suggestWorkspaces, unanswered, workspacesFor } from "../../src/cli/setup";
-import { decodeReport } from "../../src/cli/errors";
+import { type Actions, type Ask, CANCEL, CANCELLED, commandNote, DEFAULTS, firstRun, MAX_SUGGESTIONS, NO_TERMINAL, nameFor, parseSetupArgs, parseWorkspaceFlag, runnerProblem, setup, type SetupOptions, shellOsOf, shellProgress, suggestWorkspaces, unanswered, workspacesFor } from "../../src/cli/setup";
+import { CleatError, decodeReport } from "../../src/cli/errors";
 import { makeUi } from "../../src/cli/ui";
 import { accountsLine, parsePluginsFlag, pluginOffers } from "../../src/cli/setup-plugins";
 import { FIRST_RUN_FILE } from "../../src/runner/welcome";
 import { parseUninstallArgs, uninstall, type UninstallActions } from "../../src/cli/uninstall";
-import { removeShell } from "../../src/shell/install";
+import { removeShell, startProblem } from "../../src/shell/install";
 import { platformFor, type Platform } from "../../src/shell/platform";
 
 const REPO = join(import.meta.dir, "..", "..");
@@ -237,20 +237,15 @@ describe("setup", () => {
       shell: { hotkey: "Control+Alt+Space", snipHotkey: "Control+Alt+S", dock: true, startOnLogin: true },
     });
     // One line per step, and none of what the steps logged.
-    for (const done of ["Claude Code 2.1.0", "Settings saved", "cleat command linked", "App installed", "Runner started", "App started", "Starts when you log in"]) expect(text).toContain(`✓ ${done}\n`);
+    expect(text).toBe("Set up Cleat  0.1.0\n\n✓ Claude Code 2.1.0, signed in\n✓ App installed\n✓ Cleat started · it also starts when you log in\n\nCleat is ready\nIt's open at the top of your screen. The rest is there: pick your folders, and hand it a task.\n");
     expect(text).not.toContain("installing Electron");
     expect(text).not.toContain("pid 1");
-    expect(text).toContain("Cleat is ready.");
-    expect(text).toContain("[Ctrl] [Alt] [Space]  a new task");
-    expect(text).toContain("Workspaces  alpha (default), n");
-    expect(text).toContain("cleat doctor");
   });
 
   test("--yes on a Mac takes the Command hotkeys, and without workspaces keeps none", async () => {
     const r = await run({ yes: true }, DEFAULTS, { platform: { ...platformFor("macos"), unavailable: () => null }, interactive: false });
     expect(r.code).toBe(0);
     expect(config(r.env)).toMatchObject({ workspaces: [], shell: { hotkey: "Command+Shift+Space", snipHotkey: "Command+Shift+S" } });
-    expect(r.text).not.toContain("Workspaces");
   });
 
   test("--yes on a new config marks the first run, and says the window finishes it; answered on a terminal, the mark goes (D0079)", async () => {
@@ -259,12 +254,12 @@ describe("setup", () => {
     const first = await run({ yes: true }, DEFAULTS, { f, interactive: false });
     expect(first.code).toBe(0);
     expect(existsSync(mark)).toBe(true);
-    expect(first.text).toContain("Cleat opened at the top of your screen: it walks you through");
+    expect(first.text).toContain("It's open at the top of your screen.");
     // --yes again over that config (the install line run again): the mark is left as it is.
     rmSync(mark);
     const again = await run({ yes: true }, DEFAULTS, { f, interactive: false });
     expect(existsSync(mark)).toBe(false);
-    expect(again.text).not.toContain("walks you through");
+    expect(again.text).toContain("Your settings are as they were. Ctrl+Alt+Space starts a task.");
     // Asked on a terminal: the person answered there, so no window is opened for it.
     writeFileSync(mark, "");
     const asked = await run({}, DEFAULTS, { f });
@@ -274,7 +269,7 @@ describe("setup", () => {
 
   test("--yes without a shell points to /welcome on the runner instead", async () => {
     const r = await run({ yes: true }, DEFAULTS, { platform: { ...linux, unavailable: () => "no display" }, interactive: false });
-    expect(r.text).toContain("Finish in your browser: http://127.0.0.1:4999/welcome");
+    expect(r.text).toContain("Open http://127.0.0.1:4999/welcome in a browser on this machine to finish.");
   });
 
   test("without a terminal and without --yes it asks nothing: it says to pass --yes or the flags, writes nothing, exit 2", async () => {
@@ -284,7 +279,7 @@ describe("setup", () => {
     expect(ask.asked).toEqual([]);
     expect(r.calls).toEqual([]);
     expect(existsSync(r.env.CLEAT_CONFIG)).toBe(false);
-    expect(r.text).toContain("pass --yes to take every default, or answer them with --workspace, --hotkey");
+    expect(r.text).toContain("Pass --yes to take every default, or answer with --workspace, --hotkey");
   });
 
   test("without a terminal, the flags for every question are enough", async () => {
@@ -307,19 +302,20 @@ describe("setup", () => {
       "alpha", // refused: taken
       "my-site",
       false, // no other folder
+      "default",
+      false, // change the rest
       "gamma", // the default
-      false, // change the hotkeys
       "Control+K", // new task
       "Control+K", // refused: the same as new task
       "Alt+Shift+S",
       "Alt+Shift+S", // refused: the same as snip
       "Alt+Shift+J",
-      "default",
-      false,
+      false, // start at login
+      ["codes"],
     ]);
     const r = await run({}, ask, { f });
     expect(r.code).toBe(0);
-    expect(ask.refused).toEqual([`no folder at ${join(f.home, "nowhere")}`, "that folder is already picked", "a name, as the pop-up shows it", "alpha is taken", "the new task hotkey is already this", "the snip hotkey is already this"]);
+    expect(ask.refused).toEqual([`no folder at ${join(f.home, "nowhere")}`, "that folder is already picked", "a name, as the pop-up shows it", "alpha is taken", "a new task has these keys already", "the snip has these keys already"]);
     expect(config(f.env)).toMatchObject({
       permissionMode: "default",
       workspaces: [
@@ -330,7 +326,19 @@ describe("setup", () => {
       shell: { hotkey: "Control+K", snipHotkey: "Alt+Shift+S", chatHotkey: "Alt+Shift+J", startOnLogin: false },
     });
     expect(r.calls).toEqual(["link default", "installShell", "startRunner", "startShell prompt", "login off"]);
-    expect(r.text).toContain("Workspaces  gamma (default), alpha, my-site");
+    expect(config(f.env).plugins).toEqual({ codes: { enabled: true } });
+  });
+
+  test("asked, with the defaults kept: three questions, the rest shown and kept in one, and the pop-up opens", async () => {
+    const f = folders();
+    const ask = scripted([[join(f.home, "alpha"), join(f.home, "notes")]]);
+    const r = await run({}, ask, { f });
+    expect(r.code).toBe(0);
+    expect(ask.asked).toEqual(["Which folders can sessions run in? Space picks, Enter goes on", "How should sessions ask for permission?", "Keep these?"]);
+    expect(r.text).toContain("Ctrl+Alt+Space  a new task, from anywhere\nCtrl+Alt+S      snip part of the screen\nCtrl+Alt+J      the chat in the notch\nCleat starts when you log in\n");
+    expect(config(f.env).workspaces.map((w: { name: string }) => w.name)).toEqual(["alpha", "notes"]);
+    expect(r.calls).toContain("startShell prompt");
+    expect(r.text).toEndWith("Cleat is ready\nThe pop-up is open: type a task and press Enter. Ctrl+Alt+Space opens it again, from anywhere.\n");
   });
 
   test("the folder list offers the config's workspaces first, ticked, then the suggestions, then Add a folder…", async () => {
@@ -360,20 +368,18 @@ describe("setup", () => {
   });
 
   test("Esc or Ctrl+C at any question cancels: nothing written, nothing done, exit 130", async () => {
-    // Each question in turn: the workspaces, the default, keep the hotkeys, permissions, start at login.
-    const f0 = folders();
-    const before = [[join(f0.home, "alpha"), join(f0.home, "notes")], "alpha", true, "auto"];
-    for (let at = 0; at <= before.length; at++) {
+    // Each question in turn: the workspaces, permissions, keep these, then Change's: the default, the keys, start at login, plugins.
+    for (let at = 0; at <= 8; at++) {
       const f = folders();
-      const answers = [[join(f.home, "alpha"), join(f.home, "notes")], "alpha", true, "auto"].slice(0, at);
+      const answers = [[join(f.home, "alpha"), join(f.home, "notes")], "auto", false, "alpha", "Control+K", "Control+L", "Control+M", true].slice(0, at);
       const r = await run({}, scripted([...answers, CANCEL]), { f });
       expect(`${at}: ${r.code}`).toBe(`${at}: ${CANCELLED}`);
       expect(r.calls).toEqual([]);
       expect(existsSync(f.env.CLEAT_CONFIG)).toBe(false);
-      expect(r.text).toContain("cancelled: nothing was written");
+      expect(r.text).toContain("Stopped. Nothing was written.");
     }
     // In the middle of adding a folder, and in the hotkey's text.
-    for (const answers of [["\0add"].map((x) => [x]), [[], false]] as Answer[][]) {
+    for (const answers of [["\0add"].map((x) => [x]), [[], "auto", false]] as Answer[][]) {
       const f = folders();
       const r = await run({}, scripted([...answers, CANCEL]), { f });
       expect(r.code).toBe(CANCELLED);
@@ -387,8 +393,8 @@ describe("setup", () => {
     expect(r.code).toBe(1);
     expect(r.calls).toEqual([]);
     expect(existsSync(f.env.CLEAT_CONFIG)).toBe(false);
-    expect(r.text).toContain("✗ Claude Code isn't installed");
-    expect(r.text).toContain("Try: run cleat update");
+    expect(r.text).toContain("✗ Claude Code is missing");
+    expect(r.text).toContain("Then run cleat update");
     expect(r.text).toContain("https://cleat.kaitila.dev/error/claude-missing#1.");
 
     // Asked: fixed in another terminal, then Check again goes on.
@@ -398,7 +404,7 @@ describe("setup", () => {
     const again: Ask = { ...ask, select: async (o) => (o.message === "Once it is fixed" ? ((claude = "2.1.0 (Claude Code)"), true) : o.initial) as never };
     const fixed = await run({}, again, { probes: p });
     expect(fixed.code).toBe(0);
-    expect(fixed.text).toContain("✓ Claude Code 2.1.0");
+    expect(fixed.text).toContain("✓ Claude Code 2.1.0, signed in\n");
 
     const quit = await run({}, { ...ask, select: async (o) => (o.message === "Once it is fixed" ? false : o.initial) as never }, { probes: probes({ "claude --version": null }) });
     expect(quit.code).toBe(1);
@@ -418,14 +424,13 @@ describe("setup", () => {
     const p = probes({ "/sdk/claude --version": "2.1.322 (Claude Code)", "/sdk/claude auth status": '{ "loggedIn": true }', "claude --version": null });
     const r = await run({ yes: true }, DEFAULTS, { probes: { ...p, claude: () => "/sdk/claude" }, interactive: false });
     expect(r.code).toBe(0);
-    expect(r.text).toContain("✓ Claude Code 2.1.322\n");
-    expect(r.text).not.toContain("signed in");
+    expect(r.text).toContain("✓ Claude Code 2.1.322, signed in\n");
   });
 
-  test("not logged in to Claude Code: --yes never logs in for you; it warns with the command and goes on", async () => {
+  test("not logged in to Claude Code: --yes never logs in for you; it says where you will, and goes on", async () => {
     const r = await run({ yes: true }, DEFAULTS, { probes: probes({ "claude auth status": '{ "loggedIn": false }' }), interactive: false });
     expect(r.code).toBe(0);
-    expect(r.text).toContain("▲ Not signed in to Claude Code yet  you'll sign in from the notch");
+    expect(r.text).toContain("✓ Claude Code 2.1.0 · you sign in from the notch\n");
   });
 
   test("not logged in, on a terminal: it asks, and a yes runs the agent's login, then checks again", async () => {
@@ -435,7 +440,7 @@ describe("setup", () => {
     const { a } = actions({ agentLogin: async (agent) => (logins.push(agent), (loggedIn = true), 0) });
     const ask = scripted([]);
     const r = await run({}, ask, { probes: p, actions: a });
-    expect(ask.asked).toContain("Sign in to Claude Code now? (it opens a page in your browser)");
+    expect(ask.asked).toContain("Sign in to Claude Code now? It opens a page in your browser");
     expect(logins).toEqual(["claude"]);
     expect(r.text).toContain("✓ Signed in to Claude Code");
 
@@ -444,10 +449,84 @@ describe("setup", () => {
     loggedIn = false;
     const no = await run({}, { ...scripted([]), confirm: async (o) => (o.message.startsWith("Sign in") ? false : o.initial) as never }, { probes: p, actions: a });
     expect(logins).toEqual([]);
-    expect(no.text).toContain("▲ Not signed in to Claude Code yet  run cleat login when you're ready");
+    expect(no.text).toContain("▲ Not signed in yet · cleat login does it later");
   });
 
-  test("Codex is optional and not setup's to check: it isn't run or mentioned (cleat doctor shows it)", async () => {
+  test("signed in to Codex alone: a new config takes Codex, and nobody is asked to sign in to Claude Code; a config that is there keeps its agent", async () => {
+    const p = { ...probes({ "claude auth status": '{ "loggedIn": false }', "/x/codex --version": "codex-cli 0.169.0", "/x/codex login status": "Logged in using ChatGPT" }), codex: () => "/x/codex" };
+    const ask = scripted([]);
+    const r = await run({}, ask, { probes: p });
+    expect(r.text).toContain("✓ Codex 0.169.0, signed in\n");
+    expect(config(r.env).agent).toBe("codex");
+    expect(ask.asked.some((q) => q.startsWith("Sign in"))).toBe(false);
+
+    const f = folders();
+    mkdirSync(join(f.env.CLEAT_CONFIG, ".."), { recursive: true });
+    writeFileSync(f.env.CLEAT_CONFIG, JSON.stringify({ workspaces: [], agent: "claude" }));
+    const kept = await run({ yes: true }, DEFAULTS, { f, probes: p, interactive: false });
+    expect(config(f.env).agent).toBe("claude");
+    expect(kept.text).toContain("✓ Claude Code 2.1.0 · you sign in from the notch\n");
+
+    // Signed in to neither: Claude Code, the default.
+    const neither = await run({ yes: true }, DEFAULTS, { probes: { ...probes({ "claude auth status": '{ "loggedIn": false }', "/x/codex --version": "codex-cli 0.169.0" }), codex: () => "/x/codex" }, interactive: false });
+    expect(config(neither.env).agent).toBe("claude");
+    expect(neither.text).not.toContain("Codex");
+  });
+
+  test("the install line again: it changes none of the person's settings, and a first run cut short is still one (D0094)", async () => {
+    const f = folders();
+    mkdirSync(join(f.env.CLEAT_CONFIG, ".."), { recursive: true });
+    const theirs = { workspaces: [{ name: "disk", path: "/away/work" }], permissionMode: "default", theme: "dark", shell: { hotkey: "Alt+F2", snipHotkey: "Alt+F3", chatHotkey: "Alt+F4", dock: false, startOnLogin: false } };
+    writeFileSync(f.env.CLEAT_CONFIG, JSON.stringify(theirs));
+    const r = await run({ yes: true }, DEFAULTS, { f, interactive: false });
+    expect(r.code).toBe(0);
+    expect(config(f.env)).toMatchObject(theirs);
+    expect(r.calls).toContain("login off");
+    expect(r.text).toContain("✓ Cleat started\n");
+
+    // Stopped after the config was written: the mark is there, so the first run still opens.
+    writeFileSync(join(f.env.CLEAT_DATA_DIR, FIRST_RUN_FILE), "");
+    expect((await run({ yes: true }, DEFAULTS, { f, interactive: false })).text).toContain("It's open at the top of your screen.");
+  });
+
+  test("how to get the cleat command: nothing when the terminal has it, a new terminal when a profile names bun's folder, else the line to add", () => {
+    const { home } = folders();
+    const env = { CLEAT_USER_PATH: "/usr/bin", SHELL: "/bin/zsh" };
+    expect(commandNote({}, home, () => null)).toEqual([]);
+    expect(commandNote(env, home, () => "/usr/bin/cleat")).toEqual([]);
+    expect(commandNote(env, home, () => null)).toEqual(["The app doesn't need it, but to type cleat in a terminal, add this to ~/.zshrc:", '  export PATH="$HOME/.bun/bin:$PATH"']);
+    expect(commandNote({ ...env, SHELL: "/usr/bin/fish" }, home, () => null)[1]).toBe('  fish_add_path "$HOME/.bun/bin"');
+    writeFileSync(join(home, ".zshrc"), 'export BUN_INSTALL="$HOME/.bun"\n');
+    expect(commandNote(env, home, () => null)).toEqual(["In a new terminal, cleat doctor checks everything."]);
+  });
+
+  test("on a server, over ssh, the way to finish is a tunnel: there is no browser there", async () => {
+    const f = folders();
+    Object.assign(f.env, { SSH_CONNECTION: "10.0.0.2 50000 10.0.0.9 22", USER: "ada" });
+    const { text } = await run({ yes: true }, DEFAULTS, { f, interactive: false, platform: { ...platformFor("linux"), unavailable: () => "no display" } });
+    expect(text).toContain("open http://127.0.0.1:4999/welcome in its browser:\n  ssh -L 4999:127.0.0.1:4999 ada@10.0.0.9\n");
+  });
+
+  test("a port that is taken, and how far the app's download is, in plain words", () => {
+    expect(runnerProblem(["the runner exited with code 1. The end of /x/runner.log:", "error: Failed to start server. Is port 4777 in use?"], 1, "~/c.json")).toEqual({ message: "another program is using port 4777", hint: 'Quit that program, or set another "port" in ~/c.json.' });
+    expect(runnerProblem(["the runner exited with code 1. The end of /x/runner.log:", "boom"], 1, "~/c.json")).toEqual({ message: "the runner exited with code 1" });
+    expect(shellProgress("downloading electron-v1-linux-x64.zip: 48 of 110 MB")).toBe("48 of 110 MB");
+    expect(shellProgress("bundle: /x/main.cjs")).toBe("");
+  });
+
+  test("an app that ends as it starts is a failure, with why and the line that fixes it; start at login that won't take isn't", async () => {
+    const said = "FATAL: The SUID sandbox helper binary was found, but is not configured correctly.";
+    const [message, details, hint, fix] = startProblem(said, "SIGTRAP", "/x/chrome-sandbox");
+    const { a } = actions({ startShell: async () => Promise.reject(new CleatError("shell-start", message, details, hint, fix)) });
+    const r = await run({ yes: true }, DEFAULTS, { actions: a, interactive: false });
+    expect(r.code).toBe(1);
+    expect(r.text).toContain("✗ Couldn't start the app\n  This Linux blocks the sandbox the app keeps its pages in\n");
+    expect(r.text).toContain('\nsudo chown root "/x/chrome-sandbox" && sudo chmod 4755 "/x/chrome-sandbox"\n');
+    expect(startProblem("electron: error while loading shared libraries: libnss3.so: cannot open shared object file", 127, "/x")[0]).toBe("this machine has no libnss3.so, which the app needs");
+    expect(startProblem("", 1, "/x")[0]).toBe("it ended at once (1)");
+  });
+
+  test("Codex isn't run or mentioned while Claude Code is signed in (cleat doctor shows it)", async () => {
     const asked: string[] = [];
     const p = { ...probes(), codex: () => "/x/codex" };
     const r = await run({ yes: true }, DEFAULTS, { probes: { ...p, output: (cmd: string[]) => (asked.push(cmd.join(" ")), p.output(cmd)) }, interactive: false });
@@ -460,7 +539,7 @@ describe("setup", () => {
     const r = await run({ yes: true }, DEFAULTS, { platform: { ...platformFor("linux"), unavailable: () => "no display" }, interactive: false });
     expect(r.code).toBe(0);
     expect(r.calls).toEqual(["link default", "startRunner"]);
-    expect(r.text).toContain("– App skipped  (no display)");
+    expect(r.text).toContain("✓ Cleat started, without its app · there is no display here");
   });
 
   test("each failing step says what went wrong and the command to retry it; the rest still run, exit 1", async () => {
@@ -474,28 +553,27 @@ describe("setup", () => {
     const r = await run({ yes: true }, DEFAULTS, { actions: a, interactive: false });
     expect(r.code).toBe(1);
     // Each step's line, then each failure in words with what to try, one link and the log.
-    expect(r.text).toContain("✗ cleat command not linked\n✗ App not installed\n✗ Runner not started\n");
-    expect(r.text).toContain("✗ The app couldn't be installed\n  npm failed\n  Try: check your connection, then run cleat shell install\n");
-    expect(r.text).toContain("✗ The runner couldn't start\n  the runner exited with code 1\n  Try: run cleat start again");
-    expect(r.text).toContain("✗ The cleat command couldn't be linked\n  /bin/cleat is a folder: not replaced\n");
+    expect(r.text).toContain("✗ Couldn't link the cleat command\n  /bin/cleat is a folder: not replaced\n");
+    expect(r.text).toContain("✗ Couldn't install the app\n  Npm failed\n  Check your connection, and that the disk has room.\n");
+    expect(r.text).toContain("✗ Couldn't start Cleat's runner\n  The runner exited with code 1\n");
     // No stack on the screen: it is in the link and the log.
     expect(r.text).not.toContain("    at ");
     const url = /https:\/\/cleat\.kaitila\.dev\/error\/link-failed#(\S+)/.exec(r.text)?.[1];
     expect(decodeReport(url!)).toMatchObject({ code: "link-failed", step: "setup: linking the command" });
     expect(decodeReport(url!)!.details).toContain("npm failed");
-    const log = /The full log: (\S+)/.exec(r.text)?.[1];
+    const log = /The details: (\S+)/.exec(r.text)?.[1];
     expect(log).toStartWith(join(r.env.CLEAT_DATA_DIR, "logs"));
     expect(readFileSync(log!, "utf8")).toContain("Error: npm failed\n    at ");
-    expect(r.text).toContain("Setup didn't finish.");
+    expect(r.text).toContain("Setup didn't finish. Once that's fixed, run cleat setup again: it goes on from here.");
     expect(calls).not.toContain("startShell quiet");
   });
 
-  test("a runner kept (3) goes on with a warning and exit 3; a login item that fails says how to retry", async () => {
+  test("a runner kept (3) goes on with a warning and exit 3; a login item that fails is said, and Cleat works without it", async () => {
     const kept = actions({ startRunner: async () => 3 });
     const r = await run({ yes: true }, DEFAULTS, { actions: kept.a, interactive: false });
     expect(r.code).toBe(3);
     expect(kept.calls).toContain("startShell quiet");
-    expect(r.text).toContain("▲ Runner kept");
+    expect(r.text).toContain("▲ Cleat runs, on the version from before · a session is busy");
 
     const broken = actions({
       login: async () => {
@@ -503,8 +581,8 @@ describe("setup", () => {
       },
     });
     const b = await run({ yes: true, login: false }, DEFAULTS, { actions: broken.a, interactive: false });
-    expect(b.code).toBe(1);
-    expect(b.text).toContain("✗ Start at login couldn't be set\n  no login items\n  Try: run cleat shell login on (or off)");
+    expect(b.code).toBe(0);
+    expect(b.text).toContain("▲ Cleat started · it still starts when you log in: Settings changes that\n");
   });
 
   test("a config it cannot write ends it at once: nothing else is done", async () => {
@@ -514,8 +592,7 @@ describe("setup", () => {
     const r = await run({ yes: true }, DEFAULTS, { f, interactive: false });
     expect(r.code).toBe(1);
     expect(r.calls).toEqual([]);
-    expect(r.text).toContain("✗ Settings not saved\n");
-    expect(r.text).toContain("✗ Your settings couldn't be saved\n");
+    expect(r.text).toContain("✗ Couldn't save your settings\n");
     expect(r.text).toContain("https://cleat.kaitila.dev/error/config-write#1.");
   });
 
@@ -523,7 +600,7 @@ describe("setup", () => {
     const f = folders();
     const out = plain();
     await setup({ yes: true }, linux, actions().a, DEFAULTS, { env: { ...f.env, CLEAT_INSTALLER: "1" }, home: f.home, probes: probes(), ui: out.ui, version: "0.1.0", interactive: false });
-    expect(out.text().split("\n")[0]).toBe("✓ Claude Code 2.1.0");
+    expect(out.text().split("\n")[0]).toBe("✓ Claude Code 2.1.0, signed in");
   });
 
   test("the plain text has no colour codes and no cursor movement", async () => {
@@ -531,8 +608,7 @@ describe("setup", () => {
     const r = await run({ yes: true, workspaces: [{ path: join(f.home, "alpha") }] }, DEFAULTS, { f, interactive: false });
     expect(r.text).not.toContain("\x1b");
     expect(r.text).not.toContain("\r");
-    expect(r.text.split("\n")[0]).toBe("Cleat  0.1.0");
-    expect(r.text).toContain("✓ Claude Code 2.1.0\n✓ Settings saved\n");
+    expect(r.text.split("\n")[0]).toBe("Set up Cleat  0.1.0");
   });
 });
 
@@ -640,12 +716,12 @@ describe("setup's Plugins step (D0091)", () => {
   test("asked on a terminal: the picked ones are written on, and the outro says where to link their account", async () => {
     const f = folders();
     const ask = scripted([]);
-    const spy: Ask = { ...ask, multiselect: async (o) => (o.message.startsWith("Which plugins") ? (["calendar"] as never) : o.initial) };
+    const spy: Ask = { ...ask, select: async (o) => (o.message === "Keep these?" ? (false as never) : o.initial), multiselect: async (o) => (o.message.startsWith("Which plugins") ? (["calendar"] as never) : o.initial) };
     const r = await run({}, spy, { f });
     expect(r.code).toBe(0);
     const config = JSON.parse(readFileSync(f.env.CLEAT_CONFIG, "utf8"));
     expect(config.plugins).toEqual({ calendar: { enabled: true } });
-    expect(r.text).toContain("Accounts  Calendar needs an account: link it in Settings → Accounts");
+    expect(r.text).toContain("Calendar needs an account: link it in Settings → Accounts");
   });
 
   test("--yes changes nothing (the first run in the island offers them); --plugins sets them for a script", async () => {

@@ -65,15 +65,40 @@ export interface FetchOptions {
   pinned?: Record<string, string>;
 }
 
-async function get(fetcher: (url: string) => Promise<Response>, url: string): Promise<Response> {
+/** A download that sends nothing for this long has stopped. */
+const STALL_MS = 60_000;
+
+/** The message is for a person; the whole address and the network's own words go to the log. */
+async function get(fetcher: (url: string) => Promise<Response>, url: string, log: Log): Promise<Response> {
   let res: Response;
   try {
     res = await fetcher(url);
   } catch (e) {
-    throw new Error(`could not download ${url}: ${e instanceof Error ? e.message : String(e)}`);
+    log(`could not download ${url}: ${e instanceof Error ? e.message : String(e)}`);
+    throw new Error(`couldn't reach ${new URL(url).host}`);
   }
-  if (!res.ok || !res.body) throw new Error(`could not download ${url}: HTTP ${res.status}`);
+  if (!res.ok || !res.body) {
+    log(`could not download ${url}: HTTP ${res.status}`);
+    throw new Error(`${new URL(url).host} answered ${res.status} for ${url.split("/").at(-1)}`);
+  }
   return res;
+}
+
+/** The next piece of a download; throws when it breaks off, or nothing comes for STALL_MS. */
+async function piece(reader: ReadableStreamDefaultReader<Uint8Array>, asset: string, log: Log) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const stalled = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`nothing came for ${STALL_MS / 1000} seconds`)), STALL_MS);
+  });
+  try {
+    return await Promise.race([reader.read(), stalled]);
+  } catch (e) {
+    log(`downloading ${asset} stopped: ${e instanceof Error ? e.message : String(e)}`);
+    void reader.cancel().catch(() => {});
+    throw new Error("the download stopped part-way");
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /**
@@ -89,7 +114,7 @@ export async function fetchElectron(version: string, target: ElectronTarget, app
   const asset = electronAsset(version, target);
   const base = releaseUrl(version, env);
 
-  const shasums = await (await get(fetcher, `${base}SHASUMS256.txt`)).text();
+  const shasums = await (await get(fetcher, `${base}SHASUMS256.txt`, log)).text();
   const listed = shaFor(shasums, asset);
   if (!listed) throw new Error(`${base}SHASUMS256.txt names no ${asset}`);
   const pin = (options.pinned ?? PINNED)[asset];
@@ -102,22 +127,23 @@ export async function fetchElectron(version: string, target: ElectronTarget, app
   mkdirSync(electronDir, { recursive: true });
   const work = mkdtempSync(join(electronDir, ".download-"));
   try {
-    const res = await get(fetcher, `${base}${asset}`);
+    const res = await get(fetcher, `${base}${asset}`, log);
     const total = Number(res.headers.get("content-length")) || 0;
     const hasher = new Bun.CryptoHasher("sha256");
     const chunks: Uint8Array[] = [];
     let got = 0;
-    let shownTenth = -1;
+    let shown = -1;
     const reader = res.body!.getReader();
     for (;;) {
-      const { done, value } = await reader.read();
+      const { done, value } = await piece(reader, asset, log);
       if (done) break;
       hasher.update(value);
       chunks.push(value);
       got += value.length;
-      const tenth = total ? Math.floor((got / total) * 10) : -1;
-      if (tenth > shownTenth) {
-        shownTenth = tenth;
+      // Every fiftieth: the line a person watches moves about once a second.
+      const step = total ? Math.floor((got / total) * 50) : -1;
+      if (step > shown) {
+        shown = step;
         log(`downloading ${asset}: ${Math.round(got / 1e6)} of ${Math.round(total / 1e6)} MB`);
       }
     }

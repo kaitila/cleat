@@ -187,8 +187,19 @@ describe("fetchElectron", () => {
     // A mirror whose SHASUMS256.txt matches its own zip, but not the sum pinned in the repo, is refused.
     await expect(fetchElectron("45.3.1", target, app, { env: { ELECTRON_MIRROR: "https://evil.example/" }, fetch: async (u) => (u.endsWith("SHASUMS256.txt") ? new Response(`${sha} *${asset}\n`) : new Response(new Blob([zip as Uint8Array<ArrayBuffer>]))), pinned: { [asset]: "b".repeat(64) }, log: () => {} })).rejects.toThrow(/pinned/);
     await expect(fetchElectron("45.3.1", target, app, { env: {}, fetch: server("").fetch, log: () => {} })).rejects.toThrow(/names no/);
+    // The message is for a person; the address and the network's words are logged.
+    const lines: string[] = [];
+    const log = (l: string) => void lines.push(l);
     const notFound = async () => new Response("gone", { status: 404 });
-    await expect(fetchElectron("45.3.1", target, app, { env: {}, fetch: notFound, log: () => {} })).rejects.toThrow(/HTTP 404/);
+    await expect(fetchElectron("45.3.1", target, app, { env: {}, fetch: notFound, log })).rejects.toThrow("github.com answered 404 for SHASUMS256.txt");
+    const offline = async () => {
+      throw new Error("ConnectionRefused");
+    };
+    await expect(fetchElectron("45.3.1", target, app, { env: {}, fetch: offline, log })).rejects.toThrow("couldn't reach github.com");
+    expect(lines.join("\n")).toMatch(/could not download https:\S+SHASUMS256.txt: HTTP 404\n.*ConnectionRefused/);
+    const breaks = async (u: string) =>
+      new Response(u.endsWith("SHASUMS256.txt") ? `${sha} *${asset}\n` : new ReadableStream({ start: (c) => c.enqueue(new Uint8Array(8)), pull: (c) => c.error(new Error("reset")) }));
+    await expect(fetchElectron("45.3.1", target, app, { env: {}, fetch: breaks, pinned, log })).rejects.toThrow("the download stopped part-way");
     expect(readFileSync(join(distDir(app), "version"), "utf8")).toBe("44.0.0");
   });
 });

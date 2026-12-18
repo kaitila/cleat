@@ -33,13 +33,14 @@ That is the whole of it. The [script](site/install.sh) installs [bun](https://bu
 To work on cleat itself, clone it instead: `git clone https://github.com/kaitila/cleat && cd cleat && bun install && bun run setup`.
 
 `setup` walks you through it, then takes a fresh install to a running app:
-1. **Requirements**: checks Claude Code and its sign-in (offering to sign in); `cleat doctor` checks the optional ones (Codex, git);
-2. **Workspaces**: tick the folders sessions may run in (space to toggle, enter to confirm), from the git repositories and `CLAUDE.md` folders in your home, newest first, or add one by its path; then pick the one the pop-up offers first;
-3. **Hotkeys**: keep the platform's defaults (Ctrl+Alt+Space for a new task, Ctrl+Alt+S for the snip and Ctrl+Alt+J for the chat on Windows and Linux; Cmd+Shift+Space, Cmd+Shift+S and Cmd+Shift+J on a Mac) or type others;
-4. **Permissions**: auto (recommended: routine tool calls run, the rest ask you) or ask for everything;
-5. **Start at login**: yes by default;
-6. **Plugins**: the built-in tabs for the notch (Calendar, Codes), off unless you tick them; their accounts are linked in the app, under Settings → Accounts (D0091);
-7. then writes the config, puts the `cleat` command on your PATH, installs the tray app (the first time, a download of Electron of about 110 MB, from its own release), starts the runner and the tray app, and opens the pop-up, so you can send a first task. One line per step; a step that fails says what happened and what to try, with a link to its page at `cleat.kaitila.dev/error/<code>` (the details ride in the link's `#fragment`, never sent to a server) and a full log in the data folder (D0089).
+1. **Sign in**, only when no agent is signed in (Claude Code, or Codex if that is the one you use);
+2. **Folders** sessions may run in, from the git repositories and `CLAUDE.md` folders in your home, newest first, or one by its path;
+3. **Permission**: auto (recommended: routine tool calls run, the rest ask you) or ask for everything;
+4. **Keep these?**: the hotkeys (Ctrl+Alt+Space for a new task, Ctrl+Alt+S for the snip and Ctrl+Alt+J for the chat on Windows and Linux; Cmd+Shift+Space, Cmd+Shift+S and Cmd+Shift+J on a Mac), start at login (on) and plugins (off). **Change** asks for each, and for the workspace the pop-up offers first.
+
+Then it installs the app (the first time, a download of Electron of about 110 MB, from its own release), starts Cleat and opens the pop-up, so you can send a first task. A step that fails says what happened and what to do, with a link to its page at `cleat.kaitila.dev/error/<code>` (the details ride in the link's `#fragment`, never sent to a server) and a full log in the data folder. Running it again goes on from there, and the install line again changes none of your settings ([D0094](docs/decisions/D0094-seamless-install.md)).
+
+On Ubuntu 23.10 and later the app's sandbox is blocked until you allow it: setup says so and prints the one `sudo` line that does.
 
 Esc or Ctrl+C at any question stops it with nothing written. For scripts: `bun run setup --yes` takes every default, and `--workspace [name=]<folder>` (repeatable), `--hotkey`, `--snip-hotkey`, `--chat-hotkey` (optional), `--permission-mode auto|default`, `--no-login` and `--plugins calendar,codes` (optional; empty for none) give the answers; without a terminal, setup needs `--yes` or all of them. Running `setup` again changes the answers; running plain `cleat` before there is any configuration starts it too. `cleat help` lists every command, and `cleat doctor --json` is the check for scripts.
 

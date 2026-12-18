@@ -119,7 +119,8 @@ async function show() {
   }
   if (!report) {
     if (location.hash.length > 1) $("message").textContent = "The details in this link couldn't be read: it may have been cut short when it was copied.";
-    $("message").hidden = location.hash.length <= 1;
+    else if (code) $("message").textContent = "The log your terminal named has more: the address after \"page:\" in it opens this page with the details.";
+    $("message").hidden = location.hash.length <= 1 && !code;
     return;
   }
   if (report.message) {
