@@ -1,0 +1,62 @@
+/* The brand page around its slides (D0092): the scale, and the rail at the top right.
+   The slides are deck.css; every colour is ../tokens.css's. --k is the slides' scale (fit.js). */
+html { background: var(--night); }
+body { margin: 0; font-family: "Geist Variable", system-ui, sans-serif; -webkit-font-smoothing: antialiased; -webkit-text-size-adjust: 100%; }
+.defs { position: absolute; }
+.roll { display: block; }
+/* A slide is exactly the window: its drawing fits whole in the middle, and its ground fills the rest. */
+.page { display: grid; place-content: center; height: 100svh; overflow: hidden; }
+.page > .s { zoom: var(--k, 1); }
+/* A slide off screen holds still. */
+.page.off :is(*, *::before, *::after) { animation-play-state: paused !important; }
+:focus-visible { outline: 2px solid currentColor; outline-offset: 4px; border-radius: 2px; }
+
+/* The rail: the mark goes home, and a line hangs from it with a lead that sinks as you go down.
+   Drawn as a difference with what is under it, it reads on paper and on water alike. */
+.rail {
+  position: fixed;
+  z-index: 1;
+  top: calc(var(--k) * 84px);
+  right: calc(var(--k) * 48px);
+  width: calc(var(--k) * 32px);
+  color: var(--ice);
+  mix-blend-mode: difference;
+}
+.rail .home { display: block; color: inherit; }
+.rail .home svg { display: block; width: 100%; height: auto; }
+.rail .line { position: relative; height: calc(var(--k) * 170px); margin: calc(var(--k) * 18px) 0 0; padding: 0; list-style: none; }
+.rail .line::before { content: ""; position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; background: currentColor; opacity: 0.35; }
+.rail .line::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: calc(var(--depth, 0) * 100%);
+  width: calc(var(--k) * 11px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: currentColor;
+  translate: -50% -50%;
+}
+/* Sixteen names along it, each centred where the lead is when its slide is in view. */
+.rail .line li { height: calc(100% / 15); translate: 0 -50%; }
+.rail .line a { display: flex; position: relative; align-items: center; justify-content: flex-end; height: 100%; color: inherit; text-decoration: none; }
+/* A slide's name, left of the line, while it is pointed at or focused. */
+.rail .line span { position: absolute; right: calc(100% + var(--k) * 6px); font-size: calc(var(--k) * 17px); white-space: nowrap; opacity: 0; transition: opacity 0.15s; pointer-events: none; }
+.rail .line a:is(:hover, :focus-visible) span { opacity: 1; }
+
+
+/* A phone: the home mark alone, on the cover, and it scrolls away with it. */
+@media (max-width: 600px), (max-width: 900px) and (orientation: portrait) {
+  .rail { position: absolute; top: 28px; right: 24px; width: 24px; }
+  .rail .line { display: none; }
+  .page { display: block; height: auto; }
+}
+/* A large touch screen scrolls itself and stops on whole slides. */
+@media ((hover: none) or (pointer: coarse)) and (min-width: 601px) and (orientation: landscape), (pointer: coarse) and (min-width: 901px) {
+  html { scroll-snap-type: y mandatory; }
+  .page { scroll-snap-align: start; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  /* From the landing page to the deck's cover is the same picture: the words change and it stays. */
+  @view-transition { navigation: auto; }
+}

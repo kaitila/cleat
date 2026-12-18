@@ -1,12 +1,12 @@
 // The landing page (site/, built by scripts/build-site.ts): it loads nothing from another host, its
-// links work from any folder, every colour, length, font and spring is a token of the app's base.css,
-// and it is one screen around a live notch, with no images and no glass (D0041). Beside it, the privacy
-// policy and the terms: pages of text that scroll (D0080).
+// links work from any folder, every colour, length, font and spring is a token (site/tokens.css, then the
+// app's base.css), and it is one picture, the living mark and the install line (D0092). Beside it, the brand
+// page (site/brand/: the sixteen live slides), and the privacy policy and the terms, pages of text (D0080).
 import { afterAll, describe, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, normalize } from "node:path";
-import { buildSite, SITE, WEB } from "../scripts/build-site";
+import { buildSite, placeholders, SITE, WEB } from "../scripts/build-site";
 import { SCOPE as CALENDAR_SCOPE } from "../plugins/calendar/google";
 import { GMAIL_SCOPE } from "../plugins/codes/gmail";
 
@@ -17,6 +17,9 @@ const read = (file: string) => readFileSync(join(out, file), "utf8");
 const html = read("index.html");
 const css = read("site.css");
 const js = read("site.js");
+const tokens = read("tokens.css");
+const brand = read("brand/index.html");
+const deck = read("brand/deck.css");
 const base = readFileSync(join(WEB, "base.css"), "utf8");
 const noComments = (text: string) => text.replace(/\/\*[\s\S]*?\*\//g, "").replace(/<!--[\s\S]*?-->/g, "");
 
@@ -31,33 +34,51 @@ const SVG_NS = "http://www.w3.org/2000/svg";
 const LEGAL = ["privacy.html", "terms.html"];
 /** Pages the privacy policy links to (links, not loads): Google's policy it adheres to, and where a grant is revoked. */
 const GOOGLE_LINKS = ["https://developers.google.com/terms/api-services-user-data-policy", "https://myaccount.google.com/connections"];
-const pages = ["index.html", ...LEGAL, "error/index.html"];
+const pages = ["index.html", "brand/index.html", ...LEGAL, "error/index.html"];
 
 describe("the build", () => {
-  test("writes the page, its stylesheet and script, the app's base.css, fonts and mark, and no raster images", () => {
-    for (const file of ["index.html", "site.css", "site.js", "base.css", "mark.svg", "fonts/geist-latin.woff2", "fonts/geist-mono-latin.woff2", "fonts/geist-LICENSE.txt"]) expect(files).toContain(file);
-    expect(files.filter((f) => /\.(png|jpe?g|webp|gif)$/.test(f))).toEqual([]);
+  test("writes the page, its stylesheets and script, the app's base.css, fonts and mark, and the pictures", () => {
+    for (const file of ["index.html", "site.css", "site.js", "tokens.css", "mark.css", "base.css", "fonts.css", "mark.svg", "fonts/geist-latin.woff2", "fonts/geist-mono-latin.woff2", "fonts/geist-LICENSE.txt"]) expect(files).toContain(file);
+    for (const file of ["index.html", "brand.css", "brand.js", "fit.js", "glide.js", "deck.css", "phone.css"]) expect(files).toContain(`brand/${file}`);
+    expect(files.filter((f) => /\.(png|jpe?g|webp|gif|avif)$/.test(f))).toEqual(["ash", "glass", "porcelain", "rings-tall", "rings", "stone", "water"].map((n) => `img/${n}.jpg`));
   });
 
-  test("the mark is the app's own, its favicon, and beside the name in the text's colour, never a status dot (D0044)", () => {
+  test("the pictures are compressed, and every <img> has its size, so nothing moves as they load", () => {
+    for (const f of files.filter((f) => f.startsWith("img/"))) expect({ f, small: statSync(join(out, f)).size < 450_000 }).toEqual({ f, small: true });
+    for (const page of pages) for (const [img] of read(page).matchAll(/<img\b[^>]*>/g)) expect(img).toMatch(/ width="\d+" height="\d+".* alt="[^"]+"| alt="[^"]+".* width="\d+" height="\d+"/);
+  });
+
+  test("a placeholder picture is marked on the page and named by the build", () => {
+    // Empty once the finished renders are in (scripts/site-art.ts).
+    const marked = placeholders(out);
+    expect(marked.every((f) => files.includes(`img/${f}`))).toBe(true);
+    expect([...brand.matchAll(/data-placeholder/g)].length).toBe(marked.length);
+    expect(/preview render/.test(brand)).toBe(marked.length > 0);
+  });
+
+  test("the mark is the app's own as the favicon, and the living one, in the text's colour, over the name", () => {
     expect(read("mark.svg")).toBe(readFileSync(join(WEB, "mark.svg"), "utf8"));
     expect(existsSync(join(SITE, "mark.svg"))).toBe(false);
-    expect(html).toContain('<link rel="icon" href="mark.svg" type="image/svg+xml">');
-    expect(html).toMatch(/<h1 class="name"><svg class="mark" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle class="mark-dot" cx="16.5" cy="10" r="4.5"\/><rect x="2" y="16.5" width="20" height="4" rx="2"\/><\/svg>/);
+    for (const [page, href] of [[html, "mark.svg"], [brand, "../mark.svg"]]) expect(page).toContain(`<link rel="icon" href="${href}" type="image/svg+xml">`);
+    expect(html).toMatch(/<svg id="mark" class="lq" viewBox="0 0 120 120" fill="currentColor" aria-hidden="true">/);
+    expect(html).toContain('<h1 class="name">Cleat</h1>');
   });
 
-  test("the mark's dot hops now and then, and stays still under reduced motion (D0052)", () => {
-    const base = readFileSync(join(WEB, "base.css"), "utf8");
-    expect(base).toMatch(/@media \(prefers-reduced-motion: no-preference\) \{\s*\.mark-dot \{ animation: hop-now-and-then calc\(var\(--dur-hop\) \* 2\.5\)/);
-    // Its hop rises past the mark's box: the SVG must not clip it (the owner saw the top cut off).
-    expect(css).toMatch(/\.name \.mark \{[^}]*overflow: visible;/);
-    expect(base).toContain("@keyframes hop-now-and-then");
+  test("on the landing page the mark dives once and rests, and reduced motion keeps it still (D0092)", () => {
+    expect(css).toMatch(/\.lq \{ --lq-times: 1;/);
+    expect(read("mark.css")).toContain("linear var(--lq-times,infinite) both");
+    expect(read("mark.css")).toContain("@media (prefers-reduced-motion: reduce) { .lq .a { animation: none; } }");
   });
 
-  test("the page is one screen and never scrolls (D0052)", () => {
-    expect(css).toContain("html, body { height: 100%; overflow: hidden; }");
-    expect(css).toMatch(/\.screen \{[^}]*height: 100svh;/);
-    expect(css).not.toMatch(/min-height: 100svh/);
+  test("the page is one screen, and a window too short for it scrolls rather than cutting the words (D0092)", () => {
+    expect(css).toMatch(/\.cover \{[^}]*min-height: 100svh;/);
+    expect(css).not.toMatch(/(?:html|body)[^{]*\{[^}]*overflow: hidden/);
+  });
+
+  test("fonts.css is base.css's font faces and nothing else", () => {
+    const faces = read("fonts.css");
+    expect(faces.match(/@font-face/g)?.length).toBe(base.match(/@font-face/g)!.length);
+    expect(faces.replace(/@font-face\s*\{[^}]*\}/g, "").trim()).toBe("");
   });
 
   test("base.css is the app's own, unchanged: the tokens come from it at build time", () => {
@@ -107,7 +128,9 @@ describe("it loads nothing from outside its own folder", () => {
   });
 
   test("no import, fetch or module from elsewhere in the script", () => {
-    expect(/\bimport\s*\(|\bimport\s.+from\s|\bfetch\s*\(/.test(js)).toBe(false);
+    for (const script of [js, read("lean.js"), read("brand/brand.js"), read("brand/glide.js"), read("brand/fit.js")]) {
+      expect(/\bimport\s*\(|\bimport\s.+from\s+["'](?!\.\/[a-z]+\.js["'])|\bfetch\s*\(/.test(script)).toBe(false);
+    }
   });
 });
 
@@ -127,9 +150,9 @@ function rawValues(sheet: string): string[] {
     if (/\d(?:px|pt|rem|em|cm|mm|in|vw|vh)\b/.test(value)) why("a raw length: use a token");
     if (COLOUR_PROPERTY.test(property!) && !/^(?:var\(--[a-z0-9-]+\)|transparent|inherit|none)$/.test(value)) why("a colour that is not a token");
     if (/^(?:border|outline)(?:-(?:top|right|bottom|left|block|inline))?$/.test(property!) && !/^(?:0|none|var\(--[a-z0-9-]+\) (?:solid|dashed) (?:var\(--[a-z0-9-]+\)|transparent))$/.test(value)) why("a border that is not `width-token style colour-token`");
-    if (property === "font-size" && !/^(?:var\(--text-[a-z]+\)|calc\(var\(--text-[a-z]+\) \* [\d.]+\))$/.test(value)) why("a font size that is not a type token, or one scaled");
+    if (property === "font-size" && !/^(?:inherit|var\(--text-[a-z]+\)|calc\(var\(--text-[a-z]+\) \* [\d.]+\))$/.test(value)) why("a font size that is not a type token, or one scaled");
     if (property === "font" || property === "font-family") why("the page doesn't set fonts: base.css does");
-    if (property === "font-weight" && !/^var\(--(?:regular|medium|semibold)\)$/.test(value)) why("a weight that is not a token");
+    if (property === "font-weight" && !/^var\(--(?:regular|medium|semibold|display)\)$/.test(value)) why("a weight that is not a token");
     if (/^border(?:-[a-z]+)*-radius$/.test(property!) && !/^(?:0|50%|inherit|var\(--radius(?:-[a-z]+)?\)(?: var\(--radius(?:-[a-z]+)?\)){0,3})$/.test(value)) why("a radius that is not a token");
     if (property === "box-shadow" && !/^(?:none|var\(--(?:shadow|glass-edge)\))$/.test(value)) why("a shadow that is not a token");
     if (/^(?:-webkit-)?(?:backdrop-)?filter$/.test(property!) && !/^(?:none|var\(--[a-z0-9-]+\))$/.test(value)) why("a filter that is not a token");
@@ -139,8 +162,8 @@ function rawValues(sheet: string): string[] {
   return found;
 }
 
-describe("every colour, font and spring is a base.css token", () => {
-  const defined = new Set([...base.matchAll(/(--[a-z0-9-]+)\s*:/g)].map((m) => m[1]));
+describe("every colour, font and spring is a token", () => {
+  const defined = new Set([...(base + tokens).matchAll(/(--[a-z0-9-]+)\s*:/g)].map((m) => m[1]));
 
   test("the lint catches raw values", () => {
     expect(rawValues(".a { color: #fff; }").length).toBeGreaterThan(0);
@@ -159,38 +182,29 @@ describe("every colour, font and spring is a base.css token", () => {
     expect(rawValues(read("error/error.css"))).toEqual([]);
   });
 
-  test("error.css uses only tokens that base.css defines", () => {
+  test("error.css uses only tokens that tokens.css or base.css defines", () => {
     const used = [...noComments(read("error/error.css")).matchAll(/var\((--[a-z0-9-]+)/g)].map((m) => m[1]!);
     expect(used.length).toBeGreaterThan(10);
     expect(used.filter((token) => !defined.has(token))).toEqual([]);
   });
 
-  test("legal.css uses only tokens that base.css defines", () => {
+  test("legal.css uses only tokens that tokens.css or base.css defines", () => {
     const used = [...noComments(read("legal.css")).matchAll(/var\((--[a-z0-9-]+)/g)].map((m) => m[1]!);
     expect(used.length).toBeGreaterThan(10);
     expect(used.filter((token) => !defined.has(token))).toEqual([]);
   });
 
-  test("site.css uses only tokens that base.css defines (and the two the dock's clip registers)", () => {
-    const own = new Set([...noComments(css).matchAll(/@property\s+(--[a-z0-9-]+)/g)].map((m) => m[1]));
+  test("site.css uses only tokens that tokens.css or base.css defines (and mark.css's one)", () => {
     const used = [...noComments(css).matchAll(/var\((--[a-z0-9-]+)/g)].map((m) => m[1]!);
-    expect(used.length).toBeGreaterThan(50);
-    expect(used.filter((token) => !defined.has(token) && !own.has(token))).toEqual([]);
-    expect([...own].every((t) => defined.has(t))).toBe(true);
+    expect(used.length).toBeGreaterThan(25);
+    expect(used.filter((token) => !defined.has(token))).toEqual([]);
   });
 
-  test("the springs and their durations are the app's: bouncy, soft and gentle, each with its own", () => {
-    for (const spring of ["bouncy", "soft", "gentle"]) expect(css).toContain(`var(--dur-${spring}) var(--ease-${spring})`);
-  });
-
-  test("reduced motion leaves only fades: its rule names no keyframes but the fades", () => {
-    const block = css.slice(css.indexOf("@media (prefers-reduced-motion: reduce)"));
-    expect(block.length).toBeGreaterThan(40);
-    const named = [...block.matchAll(/animation:\s*([a-z-]+)/g)].map((m) => m[1]);
-    expect(named.length).toBeGreaterThan(0);
-    expect(named.every((n) => n === "layer-fade" || n === "layer-out")).toBe(true);
-    expect(css).toMatch(/@keyframes layer-fade \{ from \{ opacity: 0; filter: var\(--blur-in\); \} \}/);
-    expect(css).toMatch(/@keyframes layer-out \{ to \{ opacity: 0; \} \}/);
+  test("the palette is tokens.css's alone: the brand page's sheets name no colour but black and white", () => {
+    for (const file of ["brand/brand.css", "brand/deck.css", "brand/phone.css", "mark.css"]) {
+      const raw = [...noComments(read(file)).matchAll(/#[0-9a-f]{3,8}\b|\b(?:rgba?|hsla?|oklch|oklab)\(/gi)].map((m) => m[0]).filter((c) => !/^#(?:000|fff)$/i.test(c));
+      expect({ file, raw }).toEqual({ file, raw: [] });
+    }
   });
 
   test("the page styles nothing in its markup, and its script sets no colour or font", () => {
@@ -198,16 +212,49 @@ describe("every colour, font and spring is a base.css token", () => {
     expect(/["'`]#[0-9a-f]{3,8}["'`]|\b(?:rgba?|hsla?|oklch)\(|fontFamily|font-family/i.test(js)).toBe(false);
   });
 
-  test("the page is one screen around the notch: the plain ground, no glass, the notch's black and the dock's dark tokens", () => {
-    expect(html).toMatch(/<body>/);
-    expect(html).not.toMatch(/\bbackdrop\b|class="[^"]*\bglass\b/);
-    expect(html).toMatch(/<figure id="island" class="island dark"/);
-    expect(css).toContain("background: var(--notch)");
-    for (const layer of ["idle", "peek", "open", "chat"]) expect(html).toContain(`data-layer="${layer}"`);
-    // Light only, whatever the visitor's system says.
-    expect(html).toMatch(/<html lang="en" data-theme="light">/);
-    expect(html).toContain('<meta name="color-scheme" content="light">');
-    expect(html).toMatch(/<button[^>]*class="quiet small copy"/);
+  test("light only, whatever the visitor's system says, and no glass", () => {
+    for (const page of pages) {
+      expect(read(page)).toMatch(/<html lang="en" data-theme="light">/);
+      expect(read(page)).toContain('<meta name="color-scheme" content="light">');
+      expect(read(page)).not.toMatch(/\bbackdrop\b|class="[^"]*\bglass\b/);
+    }
+  });
+});
+
+describe("the brand page (D0092)", () => {
+  const ids = [...brand.matchAll(/<section id="([a-z-]+)" class="page"><div class="s s(\d\d)/g)].map((m) => ({ id: m[1]!, n: Number(m[2]) }));
+
+  test("has the sixteen slides in order, and the rail names each", () => {
+    expect(ids.map((s) => s.n)).toEqual(Array.from({ length: 16 }, (_, i) => i + 1));
+    expect([...brand.matchAll(/<li><a href="#([a-z-]+)"><span>[^<]+<\/span><\/a><\/li>/g)].map((m) => m[1]!)).toEqual(ids.map((s) => s.id));
+  });
+
+  test("leads back to the landing page from its top and its end, and the landing page leads to it", () => {
+    expect(html).toContain('<a href="brand/">Brand</a>');
+    expect(brand).toMatch(/<a class="home" href="\.\.\/" aria-label="Back to Cleat"/);
+    expect(brand).toMatch(/<footer class="folio"><a href="\.\.\/">Back to Cleat<\/a>/);
+  });
+
+  test("the small-screen query is the same in the page, its sheets and its script", () => {
+    const query = "(max-width: 600px), (max-width: 900px) and (orientation: portrait)";
+    expect(brand).toContain(`<link rel="stylesheet" href="phone.css" media="${query}">`);
+    expect(brand).toContain(`<source media="${query}"`);
+    expect(read("brand/brand.css")).toContain(`@media ${query} {`);
+    for (const file of ["brand.js", "fit.js"]) expect(read(`brand/${file}`)).toContain(`matchMedia("${query}")`);
+  });
+
+  test("a slide off screen holds still, and reduced motion gives every slide a resting state", () => {
+    expect(read("brand/brand.css")).toContain(".page.off :is(*, *::before, *::after) { animation-play-state: paused !important; }");
+    const rest = deck.slice(deck.lastIndexOf("@media (prefers-reduced-motion:reduce)"));
+    expect(rest).toContain(".s:not(.s10,.s11,.s13) *{animation:none!important}");
+    expect(rest).toContain(".s:is(.s10,.s11,.s13) :is(*,::after){animation-play-state:paused!important}");
+    expect(rest).toContain(".s03 .yes{opacity:1}");
+  });
+
+  test("no big title ends in a full stop", () => {
+    const titles = [...brand.matchAll(/<h[12][^>]*>([^<]+)<\/h[12]>/g)].map((m) => m[1]!);
+    expect(titles.length).toBeGreaterThan(12);
+    expect(titles.filter((t) => t.endsWith("."))).toEqual([]);
   });
 });
 
@@ -246,11 +293,6 @@ describe("the install script (D0047)", () => {
 });
 
 describe("what it says", () => {
-  test("the keys are the app's defaults, a Mac's in the markup and Ctrl+Alt for the others", () => {
-    expect([...html.matchAll(/<kbd data-other="([^"]+)">([^<]+)<\/kbd>/g)].map((m) => `${m[2]}/${m[1]}`)).toEqual(["Cmd/Ctrl", "Shift/Alt", "Cmd/Ctrl", "Shift/Alt", "Cmd/Ctrl", "Shift/Alt"]);
-    expect(js).toContain('querySelectorAll("kbd[data-other]")');
-  });
-
   test("the install line is the README's, and Copy copies it", () => {
     // The README's line: the first line of its first sh block, under "Install". It needs only bun's installer (D0045).
     const readme = readFileSync(join(SITE, "..", "README.md"), "utf8");
@@ -265,7 +307,7 @@ describe("what it says", () => {
 describe("the privacy policy and the terms", () => {
   test("are built, and the landing page's links lead to them", () => {
     for (const page of [...LEGAL, "legal.css"]) expect(files).toContain(page);
-    expect(html).toMatch(/<footer class="foot small muted">[\s\S]*<a href="privacy.html">Privacy<\/a>[\s\S]*<a href="terms.html">Terms<\/a>[\s\S]*<\/footer>/);
+    expect(html).toMatch(/<footer class="foot">[\s\S]*<a href="privacy.html">Privacy<\/a>[\s\S]*<a href="terms.html">Terms<\/a>[\s\S]*<\/footer>/);
   });
 
   test("are plain pages that scroll, in the landing page's light scheme, with no script and no style of their own", () => {
@@ -274,6 +316,7 @@ describe("the privacy policy and the terms", () => {
       const text = read(page);
       expect(text).toMatch(/<html lang="en" data-theme="light">/);
       expect(text).toContain('<link rel="stylesheet" href="base.css">');
+      expect(text).toContain('<link rel="stylesheet" href="tokens.css">');
       expect(text).toContain('<link rel="stylesheet" href="legal.css">');
       expect(text).not.toContain("site.css");
       expect(/<script|<style|\sstyle\s*=/i.test(text)).toBe(false);

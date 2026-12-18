@@ -4,113 +4,46 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Cleat</title>
-  <meta name="description" content="Claude Code and Codex agents from the notch. A key hands off a task, with whatever you paste into it or a snip of the screen; every session lives in the notch until it needs you.">
+  <meta name="description" content="Claude Code and Codex, from the notch. Hand off a task with a hotkey; every session waits up there until it needs you.">
   <meta name="color-scheme" content="light">
   <link rel="preload" href="fonts/geist-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="icon" href="mark.svg" type="image/svg+xml">
   <link rel="stylesheet" href="base.css">
+  <link rel="stylesheet" href="tokens.css">
+  <link rel="stylesheet" href="mark.css">
   <link rel="stylesheet" href="site.css">
   <script type="module" src="site.js"></script>
 </head>
 <body>
-  <!-- The page is the screen: the notch hangs from its top edge and does what the app's does, on
-       sample sessions (site.js): a session runs, it asks, the dock opens, Allow, it closes. -->
-  <main class="screen">
-  <div class="stage">
-    <figure id="island" class="island dark" data-state="idle" role="img" aria-label="The notch at the top of the screen: two sessions running in its wings, then a peek that one needs you, then the open dock with that session, its steps and an Allow for the command it waits on, then the same notch grown into the whole chat: the sessions by workspace beside the conversation.">
-      <div class="wings layer" data-layer="idle" aria-hidden="true">
-        <span class="dot" data-status="running"></span>
-        <span class="wing-text">2 running</span>
+  <!-- One picture and a few lines (D0092): the brand deck's cover, with the install line on it. -->
+  <main class="cover">
+    <picture>
+      <source media="(max-aspect-ratio: 1/1)" srcset="img/rings-tall.jpg" width="1200" height="2880">
+      <img class="art" src="img/rings.jpg" width="2400" height="1350" alt="Three heavy silver rings linked together on pale plaster" fetchpriority="high">
+    </picture>
+
+    <div class="words">
+      <!-- The living mark: it dives once as the page opens, then now and then (site.js). -->
+      <svg id="mark" class="lq" viewBox="0 0 120 120" fill="currentColor" aria-hidden="true"><filter id="lqgoo" filterUnits="userSpaceOnUse" x="-40" y="-40" width="200" height="200" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="4"></feGaussianBlur><feColorMatrix values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 30 -14"></feColorMatrix></filter><g filter="url(#lqgoo)"><rect class="a br" x="10" y="82.5" width="100" height="20" rx="10"></rect><ellipse class="nk" cx="82.5" cy="92" rx="15" ry="9"></ellipse><ellipse class="a z sw" cx="83" cy="93" rx="21" ry="13"></ellipse><ellipse class="a z l1" cx="82.5" cy="92.5" rx="13" ry="12"></ellipse><ellipse class="a z r1" cx="82.5" cy="92.5" rx="13" ry="12"></ellipse><ellipse class="a z l2" cx="82.5" cy="92.5" rx="13" ry="12"></ellipse><ellipse class="a z r2" cx="82.5" cy="92.5" rx="13" ry="12"></ellipse><circle class="a z bd" cx="82.5" cy="66" r="4"></circle><circle class="a dt" cx="82.5" cy="50" r="22.5"></circle></g></svg>
+      <h1 class="name">Cleat</h1>
+      <p class="tag">Claude Code and Codex, from the notch</p>
+      <p class="what">Hand off a task with a hotkey.<br>Every session waits up there until it needs you.</p>
+
+      <div class="install">
+        <code id="install-line" class="install-line">curl -fsSL https://cleat.kaitila.dev/install.sh | sh</code>
+        <button id="copy" class="copy" type="button" aria-describedby="install-line">Copy</button>
       </div>
-
-      <div class="peek layer" data-layer="peek" aria-hidden="true" hidden>
-        <span class="dot" data-status="waiting_approval"></span>
-        <span class="peek-title">Fix the invoice date test</span>
-        <span class="peek-body">Bash: bun test invoices</span>
-        <span class="peek-label">needs you</span>
-      </div>
-
-      <div class="panel layer" data-layer="open" aria-hidden="true" hidden>
-        <div class="head">
-          <span class="switch">
-            <span class="dot" data-status="waiting_approval"></span>
-            <svg class="glyph" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M8 2.25v11.5M2.25 8h11.5M3.93 3.93l8.14 8.14M12.07 3.93l-8.14 8.14"/></svg>
-            <span class="switch-title">Fix the invoice date test</span>
-            <svg class="chevron" viewBox="0 0 12 12"><path d="M3 4.5 6 7.5 9 4.5"/></svg>
-          </span>
-          <span class="chip"><span class="dot" data-status="running"></span><span class="chip-title">Changelog for 2.4</span></span>
-          <span class="head-end">New task</span>
-        </div>
-        <div class="stream">
-          <p class="you">The invoice test fails on the 31st. Why?</p>
-          <p>The fixture builds its dates in local time, so on the 31st they roll into the next month. Building them in UTC, then running the tests.</p>
-          <p class="step"><span>Read</span> src/invoices/dates.ts</p>
-          <p class="step"><span>Edit</span> test/fixtures.ts</p>
-          <div class="approval" data-state="open">
-            <div class="approval-head"><span class="approval-tool">Bash</span><span class="approval-state small">Needs your approval</span></div>
-            <code class="approval-path">bun test invoices</code>
-            <div class="approval-actions"><span class="button primary small" data-press>Allow</span><span class="button small">Deny</span></div>
-          </div>
-        </div>
-        <div class="reply">Reply</div>
-      </div>
-
-      <div class="chat layer" data-layer="chat" aria-hidden="true" hidden>
-        <aside class="side">
-          <p class="side-head">billing-api</p>
-          <p class="side-row" aria-current="true"><span class="dot" data-status="running"></span><span>Fix the invoice date test</span></p>
-          <p class="side-row"><span class="dot"></span><span>Retry failed webhooks</span></p>
-          <p class="side-head">website</p>
-          <p class="side-row"><span class="dot" data-status="running"></span><span>Changelog for 2.4</span></p>
-          <p class="side-row"><span class="dot"></span><span>Pricing page copy</span></p>
-          <p class="side-row"><span class="dot"></span><span>Dark mode tokens</span></p>
-        </aside>
-        <div class="conv">
-          <p class="conv-title"><svg class="glyph" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M8 2.25v11.5M2.25 8h11.5M3.93 3.93l8.14 8.14M12.07 3.93l-8.14 8.14"/></svg><span>Fix the invoice date test</span></p>
-          <p class="you">The invoice test fails on the 31st. Why?</p>
-          <p>The fixture builds its dates in local time, so on the 31st they roll into the next month. Building them in UTC, then running the tests.</p>
-          <p class="step"><span>Read</span> src/invoices/dates.ts</p>
-          <p class="step"><span>Edit</span> test/fixtures.ts</p>
-          <p class="step"><span>Bash</span> bun test invoices · 12 passed</p>
-          <p>Fixed: the fixture now builds every date in UTC, and the month-end case has a test of its own.</p>
-          <div class="reply">Reply</div>
-        </div>
-      </div>
-    </figure>
-  </div>
-
-  <div class="bottom">
-  <div class="page">
-    <!-- The Ledge, whose dot hops now and then (base.css, .mark-dot; D0052). -->
-    <h1 class="name"><svg class="mark" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle class="mark-dot" cx="16.5" cy="10" r="4.5"/><rect x="2" y="16.5" width="20" height="4" rx="2"/></svg>Cleat</h1>
-    <p class="line">Claude Code and Codex, from the notch. Hand off a task with one key; every session waits up there until it needs you.</p>
-
-    <div class="install">
-      <code id="install-line" class="install-line">curl -fsSL https://cleat.kaitila.dev/install.sh | sh</code>
-      <button id="copy" class="quiet small copy" type="button" aria-describedby="install-line">Copy</button>
+      <p class="runs">macOS, Linux, or Windows with WSL 2</p>
     </div>
-    <p class="fine small muted">macOS, Linux, or Windows with WSL 2. The line brings bun, the app and its agents; you log in to Claude Code or Codex. It runs on your machine: nothing leaves it but what the agent sends.</p>
-  </div>
 
-  <!-- Beside the words: the keys (a desktop app's, left out on a phone), the links under them. -->
-  <div class="side-col">
-    <dl class="keys">
-      <div><dt><kbd data-other="Ctrl">Cmd</kbd><kbd data-other="Alt">Shift</kbd><kbd>Space</kbd></dt><dd>A task: paste text or pictures straight in</dd></div>
-      <div><dt><kbd data-other="Ctrl">Cmd</kbd><kbd data-other="Alt">Shift</kbd><kbd>S</kbd></dt><dd>A task about part of the screen</dd></div>
-      <div><dt><kbd data-other="Ctrl">Cmd</kbd><kbd data-other="Alt">Shift</kbd><kbd>J</kbd></dt><dd>The whole chat, grown out of the notch</dd></div>
-      <div><dt><span class="hover">Hover</span></dt><dd>Every session at a glance: read, reply, allow</dd></div>
-      <div><dt><kbd>?</kbd></dt><dd>Every other key, inside the app</dd></div>
-    </dl>
-
-    <footer class="foot small muted">
+    <footer class="foot">
       <a href="https://github.com/kaitila/cleat">GitHub</a>
+      <a href="brand/">Brand</a>
       <a href="https://github.com/kaitila/cleat/blob/main/LICENSE">MIT licence</a>
       <a href="https://github.com/kaitila/cleat/blob/main/SECURITY.md">Security</a>
       <a href="privacy.html">Privacy</a>
       <a href="terms.html">Terms</a>
     </footer>
-  </div>
-  </div>
   </main>
 </body>
 </html>
