@@ -1,6 +1,6 @@
 // Reload plugins (T-0036): what a reload imports afresh is plugin.ts and the files it imports.
 import { afterAll, beforeEach, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { PluginInfo } from "../../src/shared/protocol";
@@ -21,9 +21,13 @@ beforeEach(() => {
   plugins = new Plugins({ builtInDir: join(dir, "none"), userDir: join(dir, "plugins"), settings: () => ({}), dataDir: join(dir, "data"), agent: fakePluginAgent(), send: () => {} });
 });
 
+/** Each write a second after the last, as an editor's saves are: a file rewritten at the same size within one mtime tick may be read from Bun's cache of its old source. */
+let tick = Math.floor(Date.now() / 1000);
 function write(path: string, source: string): void {
   mkdirSync(dirname(join(dir, path)), { recursive: true });
   writeFileSync(join(dir, path), source);
+  tick += 1;
+  utimesSync(join(dir, path), tick, tick);
 }
 
 async function reload(id = "mine"): Promise<PluginInfo> {
