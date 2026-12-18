@@ -31,7 +31,7 @@ const SVG_NS = "http://www.w3.org/2000/svg";
 const LEGAL = ["privacy.html", "terms.html"];
 /** Pages the privacy policy links to (links, not loads): Google's policy it adheres to, and where a grant is revoked. */
 const GOOGLE_LINKS = ["https://developers.google.com/terms/api-services-user-data-policy", "https://myaccount.google.com/connections"];
-const pages = ["index.html", ...LEGAL];
+const pages = ["index.html", ...LEGAL, "error/index.html"];
 
 describe("the build", () => {
   test("writes the page, its stylesheet and script, the app's base.css, fonts and mark, and no raster images", () => {
@@ -99,7 +99,9 @@ describe("it loads nothing from outside its own folder", () => {
     expect(local.length).toBeGreaterThanOrEqual(4);
     for (const [from, url] of local) {
       expect({ url, rooted: url.startsWith("/") }).toEqual({ url, rooted: false });
-      const path = url === "./" ? "index.html" : normalize(join(dirname(from), url.split(/[?#]/)[0]!));
+      // A folder ("./", "../") is its index.html.
+      const target = normalize(join(dirname(from), url.split(/[?#]/)[0]!));
+      const path = url.endsWith("/") ? normalize(join(target, "index.html")) : target;
       expect({ url, built: files.includes(path) }).toEqual({ url, built: true });
     }
   });
@@ -151,9 +153,16 @@ describe("every colour, font and spring is a base.css token", () => {
     expect(rawValues(".a { font-size: calc(var(--text-l) * 3); transition: --island-h var(--dur-bouncy) var(--ease-bouncy) calc(var(--lag) * 0.75); }")).toEqual([]);
   });
 
-  test("site.css and legal.css have no raw colour, length, font, weight, border, radius, shadow, filter, duration or curve", () => {
+  test("site.css, legal.css and the error page's error.css have no raw colour, length, font, weight, border, radius, shadow, filter, duration or curve", () => {
     expect(rawValues(css)).toEqual([]);
     expect(rawValues(read("legal.css"))).toEqual([]);
+    expect(rawValues(read("error/error.css"))).toEqual([]);
+  });
+
+  test("error.css uses only tokens that base.css defines", () => {
+    const used = [...noComments(read("error/error.css")).matchAll(/var\((--[a-z0-9-]+)/g)].map((m) => m[1]!);
+    expect(used.length).toBeGreaterThan(10);
+    expect(used.filter((token) => !defined.has(token))).toEqual([]);
   });
 
   test("legal.css uses only tokens that base.css defines", () => {
@@ -223,9 +232,16 @@ describe("the install script (D0047)", () => {
     expect(script).toContain("bun install -g github:kaitila/cleat");
     // Setup asks nothing on the terminal: the first run in the app does.
     expect([...script.matchAll(/^\s*cleat setup.*$/gm)].map((m) => m[0].trim())).toEqual(["cleat setup --yes"]);
-    // Nothing else is fetched or run: the one other URL in it is the line's own, in a comment.
+    // Nothing else is fetched or run: the other URLs in it are the line's own, in a comment, and the error page it prints (D0089).
     const urls = [...script.matchAll(/https?:\/\/[^\s"')]+/g)].map((m) => m[0]);
-    expect([...new Set(urls)].sort()).toEqual(["https://bun.sh/install", INSTALL_SCRIPT]);
+    expect([...new Set(urls)].sort()).toEqual(["https://bun.sh/install", "https://cleat.kaitila.dev/error/%s#0.%s\\n", INSTALL_SCRIPT]);
+  });
+
+  test("prints one line per step: what the installers say goes to a log, shown only through a failure's link (D0089)", () => {
+    expect(script).toContain("curl -fsSL https://bun.sh/install | bash >>\"$LOG\" 2>&1");
+    expect(script).toContain("bun install -g github:kaitila/cleat >>\"$LOG\" 2>&1 || fail install-cleat");
+    // setup's lines join the script's: it is told the header is said.
+    expect(script).toContain("CLEAT_INSTALLER=1");
   });
 });
 
