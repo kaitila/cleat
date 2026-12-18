@@ -124,7 +124,7 @@ async function newPage(colorScheme: "light" | "dark", from = browser, reducedMot
   // asks for (D0056), and what else it asks is kept.
   await page.exposeFunction("__resize", ((h: number) => page.setViewportSize({ width: SIZE.width, height: popupBounds({ x: 0, y: 0 }, Math.min(POPUP_MAX_HEIGHT, Math.max(POPUP_MIN_HEIGHT, Math.ceil(h))), true).height }).catch(() => {})) as never);
   await page.addInitScript(() => {
-    const w = window as unknown as { __fits: number[]; __asked: string[]; __resize(h: number): void; cleatPopup: unknown };
+    const w = window as unknown as { __fits: number[]; __asked: string[]; __kept: boolean; __resize(h: number): void; cleatPopup: unknown };
     w.__fits = [];
     w.__asked = [];
     w.cleatPopup = {
@@ -134,6 +134,8 @@ async function newPage(colorScheme: "light" | "dark", from = browser, reducedMot
       },
       leave: (moves: boolean) => w.__asked.push(`leave ${moves}`),
       ownEscape: (on: boolean) => w.__asked.push(`escape ${on}`),
+      keep: (on: boolean) => (w.__kept = on),
+      hide: () => w.__asked.push("hide"),
     };
   });
   return page;
@@ -480,10 +482,8 @@ try {
   await slashed.keyboard.press("Escape");
   check("Esc closes them first", !slashed.isClosed() && (await slashed.evaluate<boolean>("document.querySelector('.slash').hidden")));
   // A click beside the sheet, in the room for its shadow, is one beside the pop-up.
-  const beside = slashed.waitForEvent("close", { timeout: 1000 }).then(() => true, () => false);
-  await slashed.evaluate("window.close = () => { window.__closed = true; }");
   await slashed.evaluate("document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))");
-  check("a click beside the sheet closes it", (await slashed.evaluate<boolean>("window.__closed === true")) || (await beside));
+  check("a click beside the sheet puts it away, what is typed kept", (await slashed.evaluate<boolean>("window.__asked.at(-1) === 'hide' && window.__kept")) && !slashed.isClosed());
   await slashed.close();
 
   // In a browser tab there is no shell: the sheet on paper.
@@ -523,6 +523,59 @@ try {
   check("only a slow start says Starting…, and one that is refused says why, the task kept", early === "" && waiting === "Starting…" && s.status === 'Couldn\'t start: the folder of workspace "alpha" is missing: /code/alpha' && s.task === "Wait for it" && !(await slowly.evaluate<boolean>("document.querySelector('#prompt').hasAttribute('data-leaving')")), JSON.stringify([early, waiting, s.status, s.task]));
   await slowly.close();
 
+  // Put away with a task in it: the shell keeps the page as it is while `keep` is true (shell/src/main.ts), and shows it again.
+  // Hidden here as a hidden window's page is: visibilityState, its event, and nothing closed.
+  const hidden = (p: Page, on: boolean) =>
+    p.evaluate(`(() => { Object.defineProperty(document, "visibilityState", { configurable: true, get: () => ${on ? '"hidden"' : '"visible"'} }); if (${on}) document.activeElement.blur(); document.dispatchEvent(new Event("visibilitychange")); })()`);
+  const kept = (p: Page) => p.evaluate<boolean>("window.__kept === true");
+  const draft = await open("dark");
+  check("an empty pop-up is not kept: the next opening starts afresh", !(await kept(draft)));
+  await draft.keyboard.press("ControlOrMeta+2");
+  await draft.keyboard.press("Alt+A");
+  await draft.keyboard.type("Why does this fail ");
+  await pasteText(draft, LOG);
+  await pastePicture(draft);
+  await draft.waitForFunction(() => document.querySelector("#task .chip[data-kind=image]:not([data-state])") !== null, undefined, { timeout: 5000 }).catch(() => {});
+  check("with a task typed, it is", await kept(draft));
+  await draft.keyboard.press("Escape");
+  check("Esc puts it away and closes nothing", !draft.isClosed() && (await draft.evaluate<string[]>("window.__asked")).at(-1) === "hide");
+  const before = await draft.evaluate<string>("document.getElementById('task').innerHTML");
+  await hidden(draft, true);
+  await hidden(draft, false);
+  await Bun.sleep(150);
+  s = await draft.evaluate(state);
+  check("opened again: the text, the chips, the workspace, the agent and the caret are as they were", (await draft.evaluate<string>("document.getElementById('task').innerHTML")) === before && (await chips(draft)).length === 2 && s.word === "alpha" && s.agent === "codex" && s.focus === "task" && s.status === "", JSON.stringify(s));
+
+  // Enter, then away before the runner answers no.
+  await draft.route("**/api/sessions", (route) => void Bun.sleep(500).then(() => route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: "the disk is full" }) })));
+  await draft.keyboard.press("Enter");
+  await hidden(draft, true);
+  await Bun.sleep(800);
+  check("a start that failed while the pop-up was away is still kept", await kept(draft));
+  await hidden(draft, false);
+  await Bun.sleep(200);
+  s = await draft.evaluate(state);
+  check("and opened again it says why, with the text and both chips", s.status === "Couldn't start: the disk is full" && s.task.startsWith("Why does this fail") && (await chips(draft)).length === 2 && s.focus === "task", JSON.stringify(s));
+  await shot(draft, "dark-failed-while-away");
+  await draft.unroute("**/api/sessions");
+  const had = (await sessions()).length;
+  await draft.keyboard.press("Enter");
+  await Bun.sleep(150);
+  const newest = (await sessions()).find((x) => x.title?.startsWith("Why does this fail"));
+  const sent = newest ? (await userTexts(newest.id))[0] : undefined;
+  check("sent again it starts one session, the pasted text and the picture in it", (await sessions()).length === had + 1 && !!sent?.text.includes("10:29 INFO step 29") && sent.images?.length === 1, JSON.stringify(sent)?.slice(0, 200));
+  if (!draft.isClosed()) {
+    await draft.waitForFunction(() => document.querySelector("#status a") !== null, undefined, { timeout: 3000 }).catch(() => {});
+    check("and nothing is kept of it", !(await kept(draft)) && (await draft.evaluate(state)).task === "");
+    await draft.close();
+  }
+  const emptied = await open("light");
+  await emptied.keyboard.type("No");
+  await emptied.keyboard.press("Backspace");
+  await emptied.keyboard.press("Backspace");
+  check("a task deleted again is not kept", !(await kept(emptied)));
+  await emptied.close();
+
   // Letting go, as the shell shows it: the sheet's own motion, its window carried up meanwhile (popup.ts, letGoY).
   for (const scheme of ["light", "dark"] as const) {
     const go = await (await browser.newContext({ viewport: { width: 1000, height: 420 }, colorScheme: scheme })).newPage();
@@ -537,7 +590,7 @@ try {
     const TOP = 190;
     for (const t of [-1, 0, 60, 120, 160, 200, 240, 270, 300, 320]) {
       await go.evaluate(`(() => {
-        document.documentElement.style.background = "var(--second)";
+        document.documentElement.style.background = "var(--paper)";
         const form = document.getElementById("prompt");
         document.body.style.paddingTop = ${t < 0 ? TOP : letGoY(TOP, 0, t)} + "px";
         if (${t} >= 0) { form.dataset.leaving = ""; void form.offsetWidth; for (const a of document.getAnimations()) { a.pause(); a.currentTime = ${Math.max(0, t)}; } }

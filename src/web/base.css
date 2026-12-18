@@ -57,6 +57,8 @@
      pop-up, the snip's box, menus, the dock): opaque sheets, the names older than the look. */
   --glass: #faf9f7;
   --glass-float: #faf9f7;
+  /* A sheet letting go: lighter than the dark sheet, or a dark desktop would hide it. */
+  --going: #faf9f7;
   /* The rim of the dock's island, where an edge is drawn as a ring. */
   --glass-rim: rgb(18 21 23 / 0.12);
   /* A Mac's notch, the same black in every scheme: the dock grows out of it as one object (D0035). */
@@ -240,6 +242,7 @@
     --second: #1b1f22;
     --glass: #15181a;
     --glass-float: #15181a;
+    --going: #2e353a;
     --glass-rim: rgb(217 222 224 / 0.12);
     --notch: rgb(0 0 0);
     --sunken: rgb(217 222 224 / 0.04);
@@ -277,6 +280,7 @@
   --second: #1b1f22;
   --glass: #15181a;
   --glass-float: #15181a;
+  --going: #2e353a;
   --glass-rim: rgb(217 222 224 / 0.12);
   --notch: rgb(0 0 0);
   --sunken: rgb(217 222 224 / 0.04);
@@ -317,6 +321,7 @@
   --second: #e9e8e3;
   --glass: #faf9f7;
   --glass-float: #faf9f7;
+  --going: #faf9f7;
   --glass-rim: rgb(18 21 23 / 0.12);
   --notch: rgb(0 0 0);
   --sunken: rgb(18 21 23 / 0.03);
@@ -351,6 +356,7 @@
   --second: #1b1f22;
   --glass: #15181a;
   --glass-float: #15181a;
+  --going: #2e353a;
   --glass-rim: rgb(217 222 224 / 0.12);
   --notch: rgb(0 0 0);
   --sunken: rgb(217 222 224 / 0.04);

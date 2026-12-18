@@ -25,7 +25,7 @@ import { acceptedRect, acceptedSender, captureSize, cropPlan, matchSources, SNIP
 import { dockArea, dockNotchOf, dockTransparent, materialOptions, NOTCH_PROBE, parseNotch, windowMaterial, isGnome, linuxNotices, linuxOzone, opaqueDockBounds, parseLoginSession, runnerDownHint, runnerFromOtherLogin, runnerSpawn, SCREEN_RECORDING_NOTICE, SCREEN_RECORDING_PANE, screenAllowed, shellOs } from "./os";
 import { RUNNER_START_MS } from "./wsl";
 import { type PluginKey, pluginKeys, pluginsMessage, PLUGINS_PATH } from "./plugin-keys";
-import { acceptedFit, fittedHeight, GONE_MS, LET_GO_MS, letGoY, POPUP_ESCAPE, POPUP_FIT, POPUP_LEAVE, POPUP_MAX_HEIGHT, POPUP_MIN_HEIGHT, POPUP_PRELOAD, POPUP_WIDTH, popupBounds } from "./popup";
+import { acceptedFit, fittedHeight, GONE_MS, LET_GO_MS, letGoY, POPUP_ESCAPE, POPUP_FIT, POPUP_HIDE, POPUP_KEEP, POPUP_LEAVE, POPUP_MAX_HEIGHT, POPUP_MIN_HEIGHT, POPUP_PRELOAD, POPUP_WIDTH, popupBounds } from "./popup";
 import { acceptedPick, PICK_FOLDER, runnerPath } from "./folder";
 
 const ICON_SIZE = 32;
@@ -63,6 +63,10 @@ let popup: BrowserWindow | null = null;
 let popupOpening = false;
 /** Esc is the pop-up page's own for now: it has a list open, which Esc closes before the pop-up. */
 let popupOwnsEscape = false;
+/** The pop-up's page holds a task not yet started (typed, or on its way to the runner): it is kept as it is until the next opening (D0093). */
+let popupKeeps = false;
+/** The app is on its way out: a window that closes now is not kept. */
+let quitting = false;
 let dock: BrowserWindow | null = null;
 
 type Clip = { kind: "image"; png: Buffer } | { kind: "text"; text: string } | { kind: "empty" };
@@ -379,6 +383,16 @@ async function openPopup(inactive = false): Promise<BrowserWindow | null> {
       win.on("closed", () => {
         if (popup === win) popup = null;
       });
+      // Closed by the OS (Alt+F4) with a task in it, it is only put away.
+      win.on("close", (event) => {
+        if (popup !== win || !popupKeeps || quitting) return;
+        event.preventDefault();
+        win.hide();
+      });
+      // A page that died holds nothing: the next opening loads it again.
+      win.webContents.on("render-process-gone", () => {
+        if (popup === win) popupKeeps = false;
+      });
       // Fixed in size by refusing the drag, not with resizable: false: on this machine (Electron 45, a display
       // scaled to 200%) a frameless window made that way grew a pixel taller every time it was moved.
       win.on("will-resize", (event) => event.preventDefault());
@@ -392,21 +406,29 @@ async function openPopup(inactive = false): Promise<BrowserWindow | null> {
         }
       });
       popup = win;
+      popupKeeps = false;
     }
     const win = popup;
+    // A task not yet started is still in the page, in memory only: shown again as it was left, in the
+    // size it had, with what came of a start that failed meanwhile. Anything else begins empty.
+    const kept = popupKeeps;
+    const height = win.getContentBounds().height;
     const area = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
     // Its top where a fully grown pop-up's would be, centred (D0056): it opens a little above the
     // middle and grows down from there without leaving the display.
-    const bounds = popupBounds(centred(area, POPUP_WIDTH, POPUP_MAX_HEIGHT), POPUP_MIN_HEIGHT, DOCK_TRANSPARENT);
+    const small = popupBounds(centred(area, POPUP_WIDTH, POPUP_MAX_HEIGHT), POPUP_MIN_HEIGHT, DOCK_TRANSPARENT);
+    const bounds = kept ? { ...small, height } : small;
     win.setBounds(bounds);
     // A window moved onto a display with another scale comes out sized by the scale it left: placed
     // again from there, it is right (seen on this machine with a display at 200% beside two at 100%).
     // Its content, not its outer bounds: at 200% those read a pixel taller than what was set.
     if (!sameArea(win.getContentBounds(), bounds)) win.setBounds(bounds);
-    // Loaded afresh each time, so the page starts empty (and small again: it asks to fit as it draws).
-    popupOwnsEscape = false;
-    await win.loadURL(promptUrl(settings.runnerUrl, DOCK_TRANSPARENT));
-    if (win.isDestroyed()) return null;
+    // Loaded afresh, so the page starts empty (and small again: it asks to fit as it draws).
+    if (!kept) {
+      popupOwnsEscape = false;
+      await win.loadURL(promptUrl(settings.runnerUrl, DOCK_TRANSPARENT));
+      if (win.isDestroyed()) return null;
+    }
     if (inactive) win.showInactive();
     else {
       win.show();
@@ -426,7 +448,7 @@ async function openPopup(inactive = false): Promise<BrowserWindow | null> {
 }
 
 /**
- * The hotkey and "New task": the pop-up, empty. The clipboard is no longer captured for it (D0056):
+ * The hotkey and "New task": the pop-up, empty, or with the task it was put away with. The clipboard is no longer captured for it (D0056):
  * what is wanted is pasted into the task, at the caret.
  */
 function newTask(): void {
@@ -466,11 +488,13 @@ function onPopupLeave(event: Electron.IpcMainEvent, moves: unknown): void {
   const win = fromPopup(event);
   if (win === null) return;
   popup = null;
+  popupKeeps = false;
   win.setIgnoreMouseEvents(true);
   setTimeout(() => {
     if (!win.isDestroyed()) win.destroy();
   }, GONE_MS);
-  if (moves !== true || !DOCK_TRANSPARENT) return;
+  // Put away while it was starting: there is nothing to see go.
+  if (moves !== true || !DOCK_TRANSPARENT || !win.isVisible()) return;
   const from = win.getContentBounds();
   const to = popupBounds(screen.getDisplayMatching(from).workArea, 0, true).y;
   const start = Date.now();
@@ -487,6 +511,16 @@ function onPopupLeave(event: Electron.IpcMainEvent, moves: unknown): void {
 /** The page's ownEscape(on): a list is open in it, and Esc is for that. */
 function onPopupEscape(event: Electron.IpcMainEvent, on: unknown): void {
   if (fromPopup(event)) popupOwnsEscape = on === true;
+}
+
+/** The page's keep(on): it holds a task not yet started. */
+function onPopupKeep(event: Electron.IpcMainEvent, on: unknown): void {
+  if (fromPopup(event)) popupKeeps = on === true;
+}
+
+/** The page's hide(): a click beside the sheet. */
+function onPopupHide(event: Electron.IpcMainEvent): void {
+  fromPopup(event)?.hide();
 }
 
 /** The sessions the self-test saw the shell hand the dock to grow into the chat with ("" for the page's own pick). */
@@ -909,6 +943,8 @@ function snipEvents(): void {
   ipcMain.on(POPUP_FIT, onPopupFit);
   ipcMain.on(POPUP_LEAVE, onPopupLeave);
   ipcMain.on(POPUP_ESCAPE, onPopupEscape);
+  ipcMain.on(POPUP_KEEP, onPopupKeep);
+  ipcMain.on(POPUP_HIDE, onPopupHide);
   ipcMain.handle(SNIP_CAPTURE, onSnipCapture);
   ipcMain.handle(SNIP_CROP, onSnipCrop);
   ipcMain.on(SNIP_CLOSE, onSnipClose);
@@ -2247,7 +2283,10 @@ if (args.login) {
   // The shell stays in the tray when its windows close.
   app.on("window-all-closed", () => {});
   app.on("will-quit", () => globalShortcut.unregisterAll());
-  app.on("before-quit", () => tray?.destroy());
+  app.on("before-quit", () => {
+    quitting = true;
+    tray?.destroy();
+  });
   app.on("second-instance", (_event, argv) => {
     const second = parseArgs(argv);
     if (second.quit) app.quit();

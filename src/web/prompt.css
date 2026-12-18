@@ -87,6 +87,9 @@ body[data-in="flush"] .prompt { height: 100%; overflow: hidden; }
 /* Sent, the sheet lets go: its words fade, and it draws together upwards, towards the notch. The
    shell carries its window the rest of the way (popup.ts). */
 .prompt[data-leaving] { animation: let-go var(--dur-let-go) var(--ease-let-go) forwards, let-go-fade var(--dur-let-go) linear forwards; pointer-events: none; }
+/* Its ground goes lighter in the dark, where the sheet would vanish into the desktop. */
+.prompt[data-leaving] { position: relative; }
+.prompt[data-leaving]::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: var(--going); animation: fade-in var(--dur-out) var(--ease) backwards; }
 .prompt[data-leaving] > * { animation: fade-out var(--dur-out) var(--ease) forwards; }
 
 @keyframes page-in { from { transform: translateY(var(--rise)) scale(var(--pop)); } }
@@ -98,4 +101,5 @@ body[data-in="flush"] .prompt { height: 100%; overflow: hidden; }
 @media (prefers-reduced-motion: reduce) {
   .prompt, .chip, .places { animation: fade-in var(--dur-fade) linear backwards !important; }
   .prompt[data-leaving] { animation: fade-out var(--dur-let-go) linear forwards !important; }
+  .prompt[data-leaving]::after { display: none; }
 }
