@@ -13,7 +13,9 @@ import { clackAsk, DEFAULTS, firstRun, parseSetupArgs, setup } from "./cli/setup
 import { parseUninstallArgs, uninstall } from "./cli/uninstall";
 import { installCurrentShell } from "./cli/up";
 import { agentLogin, installKind, packageName, parseLoginAgent, update } from "./cli/update";
-import { errorText, makeUi, promptOutput, termOf, type State } from "./cli/ui";
+import { detailsOf, explain, plainError, type ErrorCode, type Failure } from "./cli/errors";
+import { errorText, makeUi, promptOutput, stripAnsi, termOf, type State } from "./cli/ui";
+import { dataDirOf } from "./runner/config";
 import { install, isInstalled, login, pidFile, prompt, removeShell, start, stop, stopAndWait, writeRunnerLocation } from "./shell/install";
 import { currentPlatform } from "./shell/platform";
 import { adoptLegacyEnv } from "./shared/legacy";
@@ -107,13 +109,20 @@ function usageError(why?: string): never {
 
 type Log = (line: string) => void;
 
+/** Explains failures (src/cli/errors.ts): what happened, what to try, the page's link and the local log. */
+function explainFailure(failures: Failure[]): void {
+  ui.line();
+  explain(ui, failures, { layout: currentPlatform().layout, dataDir: dataDirOf() });
+}
+
 /**
  * Runs a command under a spinner on a terminal: what it logs is the spinner's progress line. When it ends,
  * the last thing it logged (or `text`) gets the mark for its exit code (0 a tick, KEPT a warning, else a
  * cross, unless `states` says otherwise), with the rest of that and what it logged before under it.
- * Without a terminal it prints the same lines, once, when it ends.
+ * Without a terminal it prints the same lines, once, when it ends. With an error `code`, a failure prints
+ * one line and is explained (explainFailure): what it logged goes into the link and the log, not the screen.
  */
-async function stepped(title: string, run: (log: Log) => Promise<number | void> | number | void, text?: (code: number) => string | undefined, states: Record<number, State> = {}): Promise<number> {
+async function stepped(title: string, run: (log: Log) => Promise<number | void> | number | void, text?: (code: number) => string | undefined, states: Record<number, State> = {}, error?: ErrorCode): Promise<number> {
   const calls: string[] = [];
   const s = ui.spin(title);
   const lines = (list: string[]) => list.flatMap((l) => l.split("\n"));
@@ -125,10 +134,19 @@ async function stepped(title: string, run: (log: Log) => Promise<number | void> 
         if (term.interactive) s.update(l);
       })) ?? 0;
   } catch (e) {
-    s.end("fail", `${title}: ${errorText(e)}`, lines(calls));
+    if (error) {
+      s.end("fail", `${title}: ${plainError(e)}`);
+      explainFailure([{ code: error, message: plainError(e), step: title, details: [...lines(calls), detailsOf(e)].join("\n") }]);
+    } else s.end("fail", `${title}: ${errorText(e)}`, lines(calls));
     return 1;
   }
   const state = states[code] ?? (code === 0 ? "ok" : code === runner.KEPT ? "warn" : "fail");
+  if (state === "fail" && error) {
+    const all = lines(calls);
+    s.end("fail", all[0] ?? `${title}: exit code ${code}`);
+    explainFailure([{ code: error, message: all[0] ?? `exit code ${code}`, step: title, details: all.join("\n") }]);
+    return code;
+  }
   const head = text?.(code);
   if (head !== undefined) s.end(state, head, lines(calls));
   else {
@@ -144,17 +162,17 @@ function startShell(): void {
 }
 
 const shellInstall = (platform = currentPlatform()) =>
-  stepped("Installing the shell", (log) => installCurrentShell(platform, log), (code) => (code === 0 ? "shell installed" : undefined));
+  stepped("Installing the shell", (log) => installCurrentShell(platform, log), (code) => (code === 0 ? "shell installed" : undefined), {}, "shell-install");
 
 /** Each command gets the words after its name and may return an exit code. */
 const commands: Record<string, (rest: string[]) => Promise<number | void> | number | void> = {
   start: (rest) => {
     if (rest.some((a) => a !== "--login-env")) usageError(`start takes --login-env, not ${rest.join(" ")}`);
-    return stepped("Starting the runner", (log) => runner.start(process.env, log, { loginEnv: rest.includes("--login-env") }));
+    return stepped("Starting the runner", (log) => runner.start(process.env, log, { loginEnv: rest.includes("--login-env") }), undefined, {}, "runner-start");
   },
   restart: (rest) => {
     if (rest.some((a) => a !== "--force")) usageError(`restart takes --force, not ${rest.join(" ")}`);
-    return stepped("Restarting the runner", (log) => runner.restart(process.env, log, { force: rest.includes("--force") }));
+    return stepped("Restarting the runner", (log) => runner.restart(process.env, log, { force: rest.includes("--force") }), undefined, {}, "runner-start");
   },
   stop: () => stepped("Stopping the runner", (log) => runner.stop(process.env, log)),
   status: () => stepped("Asking the runner", (log) => runner.status(process.env, log), undefined, { 1: "skip" }),
@@ -162,7 +180,7 @@ const commands: Record<string, (rest: string[]) => Promise<number | void> | numb
   resume: (rest) => resume(rest[0]),
   up: async () => {
     // A runner kept because sessions are in the way still serves: the shell is brought up to date, and the exit code says so.
-    const code = await stepped("Starting the runner", (log) => runner.start(process.env, log));
+    const code = await stepped("Starting the runner", (log) => runner.start(process.env, log), undefined, {}, "runner-start");
     if (code !== 0 && code !== runner.KEPT) return code;
     const platform = currentPlatform();
     const unavailable = platform.unavailable();
@@ -195,7 +213,7 @@ const commands: Record<string, (rest: string[]) => Promise<number | void> | numb
         agentLogin: (agent) => agentLogin(agent),
       },
       ask,
-      { ui: makeUi({ term, guide: true }), probes: machineProbes(platform), version },
+      { ui: makeUi({ term, ...(options.yes ? { margin: true } : { guide: true }) }), probes: machineProbes(platform), version },
     );
   },
   uninstall: (rest) => {
@@ -228,12 +246,19 @@ const commands: Record<string, (rest: string[]) => Promise<number | void> | numb
     stepped("Installing the shell", async (log) => {
       await install(undefined, log);
       writeRunnerLocation(undefined, undefined, log);
-    }, (code) => (code === 0 ? "shell installed" : undefined)),
+    }, (code) => (code === 0 ? "shell installed" : undefined), {}, "shell-install"),
   "shell start": startShell,
-  doctor: (rest) => {
+  doctor: async (rest) => {
     const options = parseDoctorArgs(rest);
     if (!options) usageError(`doctor takes --json, not ${rest.join(" ")}`);
-    return doctor(process.env, console.log, undefined, undefined, options, ui);
+    if (options.json) return doctor(process.env, console.log, undefined, undefined, options, ui);
+    const said: string[] = [];
+    const code = await doctor(process.env, (l) => (said.push(l), console.log(l)), undefined, undefined, options, ui);
+    if (code !== 0) {
+      const missing = said.map(stripAnsi).filter((l) => /^\s*[✗x] (?!missing)/.test(l)).map((l) => l.replace(/^\s*[✗x]\s+/, "").replace(/\s{2,}/g, ": "));
+      explainFailure([{ code: "doctor-failed", message: missing.join("; ") || "a check that Cleat needs failed (above)", step: "doctor", details: said.map(stripAnsi).join("\n") }]);
+    }
+    return code;
   },
   "shell stop": async () => {
     await stop();
@@ -315,6 +340,8 @@ try {
   const code = await commands[name]!(rest);
   if (typeof code === "number") process.exitCode = code;
 } catch (e) {
-  console.error(`${ui.mark("fail")} ${errorText(e)}`);
+  // Nothing expected this: said in plain words, with the stack in the link and the log rather than on the screen.
+  ui.line(`${ui.mark("fail")} ${plainError(e)}`);
+  explainFailure([{ code: "unexpected", message: plainError(e), step: `cleat ${name}`, details: detailsOf(e) }]);
   process.exit(1);
 }

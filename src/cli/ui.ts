@@ -14,6 +14,11 @@ export interface Term {
   unicode: boolean;
   /** The terminal's width, for spinner lines that must not wrap. */
   columns: number;
+  /**
+   * Clickable links (OSC 8): a short text that opens a long URL. Terminals known to draw them; FORCE_HYPERLINK=1
+   * or 0 decides. Without them a URL is printed whole, on a line of its own, so the terminal can still open it.
+   */
+  links?: boolean;
 }
 
 interface Tty {
@@ -32,7 +37,22 @@ export function termOf(env: Env = process.env, stdin: Tty = process.stdin, stdou
   else if (env.NO_COLOR !== undefined && env.NO_COLOR !== "") color = false;
   else color = tty && !dumb && !ci;
   const unicode = process.platform !== "win32" ? env.TERM !== "linux" : Boolean(env.WT_SESSION || env.TERM_PROGRAM);
-  return { interactive: stdin.isTTY === true && tty && !ci && !dumb, color, unicode, columns: stdout.columns || 80 };
+  const links = env.FORCE_HYPERLINK !== undefined ? env.FORCE_HYPERLINK !== "0" && env.FORCE_HYPERLINK !== "false" : tty && !ci && !dumb && hyperlinks(env);
+  return { interactive: stdin.isTTY === true && tty && !ci && !dumb, color, unicode, columns: stdout.columns || 80, links };
+}
+
+/** Terminals that draw OSC 8 links. Apple's Terminal and tmux are left out: they print the URL whole instead. */
+function hyperlinks(env: Env): boolean {
+  if (env.TMUX) return false;
+  if (["iTerm.app", "WezTerm", "vscode", "ghostty", "Hyper", "Tabby", "rio", "WarpTerminal"].includes(env.TERM_PROGRAM ?? "")) return true;
+  if (env.WT_SESSION || env.KITTY_WINDOW_ID || env.KONSOLE_VERSION) return true;
+  if (env.TERM === "xterm-kitty" || env.TERM === "xterm-ghostty") return true;
+  return Number(env.VTE_VERSION ?? 0) >= 5000;
+}
+
+/** A clickable link: `text` that opens `url` (OSC 8). */
+export function hyperlink(text: string, url: string): string {
+  return `\x1b]8;;${url}\x07${text}\x1b]8;;\x07`;
 }
 
 export interface Paint {
@@ -89,7 +109,7 @@ export function marks(unicode: boolean): Marks {
 }
 
 export interface Spinner {
-  /** A progress line beside the title: the newest line a step printed. Without a terminal it is printed on its own line. */
+  /** A progress line beside the title: the newest line a step printed. Without a terminal it is not printed. */
   update(line: string): void;
   /** Ends it: the mark for the state, then the text (the title when none), and under it the extra lines. */
   end(state: State, text?: string, more?: string[]): void;
@@ -113,6 +133,11 @@ export interface Ui {
   step(n: number, title: string): void;
   /** The frame's last line. */
   outro(text: string): void;
+  /**
+   * A link under a label: on a terminal that draws links, the label and `short` that opens `url`; elsewhere the
+   * label, then the URL whole on a line of its own (not wrapped or framed, so it stays one URL to click or copy).
+   */
+  link(label: string, url: string, short: string): void;
   /** Runs one step under a spinner; what it returns ends the spinner. A throw ends it as a failure with the error's message. */
   task<T>(title: string, run: (update: (line: string) => void) => Promise<T>, done: (value: T) => Outcome, failed?: (error: unknown) => Outcome): Promise<T | undefined>;
 }
@@ -129,6 +154,8 @@ export interface UiOptions {
   write?: (text: string) => void;
   /** Lines start with the guide bar (setup's frame) on a terminal. */
   guide?: boolean;
+  /** Without the guide, lines on a terminal start two spaces in: a calm left margin. */
+  margin?: boolean;
 }
 
 export function errorText(e: unknown): string {
@@ -162,7 +189,7 @@ export function wrap(text: string, max: number): string[] {
   const out: string[] = [];
   let current = "";
   for (const word of text.split(/(?<= )/)) {
-    if (current !== "" && width(current + word) > max) {
+    if (current.trim() !== "" && width(current + word) > max) {
       out.push(current.trimEnd());
       current = indent;
     }
@@ -194,7 +221,7 @@ export function makeUi(options: UiOptions = {}): Ui {
   const c = paint(term.color);
   const m = marks(term.unicode);
   const guide = options.guide === true && term.interactive;
-  const prefix = guide ? `${c.gray(m.bar)}  ` : "";
+  const prefix = guide ? `${c.gray(m.bar)}  ` : options.margin && term.interactive ? "  " : "";
   const mark = (state: State) => ({ ok: c.green(m.ok), fail: c.red(m.fail), skip: c.dim(m.skip), warn: c.yellow(m.warn) })[state];
   // On a terminal a long line is wrapped inside the frame, its continuation under the text after the mark.
   const wrapped = (l: string) => (term.interactive ? wrap(l, term.columns - width(prefix)) : [l]);
@@ -207,9 +234,8 @@ export function makeUi(options: UiOptions = {}): Ui {
   const spin = (title: string): Spinner => {
     if (!term.interactive) {
       return {
-        update: (l) => {
-          if (l.trim() !== "") line(`  ${l}`);
-        },
+        // Progress is for a terminal: in a pipe only the end is said (a failure carries what was logged).
+        update: () => {},
         end: (state, text, more) => finish(state, text ?? title, more),
         clear: () => {},
       };
@@ -264,14 +290,26 @@ export function makeUi(options: UiOptions = {}): Ui {
     line,
     mark,
     spin,
+    link: (label, url, short) => {
+      if (term.links) line(`${c.dim(label)}  ${hyperlink(c.cyan(short), url)}`);
+      else {
+        line(c.dim(`${label}:`));
+        write(`${url}\n`);
+      }
+    },
     intro: (title) => write(guide ? `${c.gray(m.start)}  ${c.bold(title)}\n${c.gray(m.bar)}\n` : `${title}\n\n`),
     step: (n, title) => {
       if (guide) write(`${c.gray(m.bar)}\n${c.cyan(m.step)}  ${c.bold(`${n}  ${title}`)}\n`);
       else write(`\n${n}. ${title}\n`);
     },
     outro: (text) => {
-      if (guide) write(`${c.gray(m.bar)}\n${c.gray(m.end)}  ${text.split("\n").join(`\n   `)}\n`);
-      else write(`\n${text}\n`);
+      // Wrapped to the terminal, each line under the first.
+      const lines = text.split("\n").flatMap((l) => (term.interactive ? wrap(l, term.columns - 3) : [l]));
+      if (guide) write(`${c.gray(m.bar)}\n${c.gray(m.end)}  ${lines.join(`\n   `)}\n`);
+      else {
+        line();
+        for (const l of lines) line(l);
+      }
     },
     task: async (title, run, done, failed) => {
       const s = spin(title);

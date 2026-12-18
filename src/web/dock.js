@@ -362,7 +362,7 @@ function storage() {
 
 /** What the island shows: "idle", "peek", "open", "chat", "first" or "settings". */
 let state = "idle";
-/** Aside for a sign-in in the browser (D0089, stepAside): { from: "first" | "settings", login }, else null. */
+/** Aside for a sign-in in the browser (D0090, stepAside): { from: "first" | "settings", login }, else null. */
 let aside = null;
 let asideTimer = 0;
 /** The sign-ins it already stepped aside for: brought back by hand, it doesn't go again for the same one. */
@@ -536,7 +536,7 @@ sized.observe(els.panel);
  * nudge.
  */
 function renderPill(quiet = false) {
-  // Aside for a sign-in in the browser (D0089): the pill says so, unless a session waits for the person.
+  // Aside for a sign-in in the browser (D0090): the pill says so, unless a session waits for the person.
   const sessionsPill = pillOf(shown());
   const pill = aside && sessionsPill.tone !== "needs" ? asidePill(aside.login, aside.ended) : sessionsPill;
   const news = !quiet && pill.tone === "needs" && els.pill.dataset.tone !== "needs" && state === "idle";
@@ -1500,7 +1500,7 @@ function track(e) {
  * The tab is shown after the opening, which starts on Sessions, as a plugin's hotkey does.
  */
 function openFromSide() {
-  // Aside for a sign-in in the browser (D0089): passing over the notch opens nothing (a click does);
+  // Aside for a sign-in in the browser (D0090): passing over the notch opens nothing (a click does);
   // once it ended, the notch opens on the step or section it was on.
   if (aside) return aside.ended ? comeBack(false) : undefined;
   // The first run was tucked away unfinished: the notch opens on it again.
@@ -1809,7 +1809,7 @@ try {
   // An older bridge: its shell still has a Settings window.
 }
 
-// ---------- a sign-in in the browser: the island steps aside (D0089) ----------
+// ---------- a sign-in in the browser: the island steps aside (D0090) ----------
 
 /**
  * While a sign-in started in the first run or Settings has its page open in the browser, the island
@@ -1974,7 +1974,7 @@ window.addEventListener("click", (e) => {
   const control = target?.closest("button, a, input, select, textarea, label, summary, .menu, [contenteditable]") != null;
   const head = target?.closest(".panel-head") != null;
   const action = clickAction(state, { y: e.clientY - els.island.getBoundingClientRect().top, head, control }, NOTCH);
-  // Aside for a sign-in (D0089): the click brings it back, unless the pill says a session needs the person.
+  // Aside for a sign-in (D0090): the click brings it back, unless the pill says a session needs the person.
   if (action === "chat" && aside && els.pill.dataset.tone !== "needs") comeBack(false);
   else if (action === "chat" && first.due) showFirst();
   else if (action === "chat") goChat(state === "peek" ? peeking?.sessionId ?? null : null);
@@ -2168,7 +2168,7 @@ function connect() {
     streamed.clear();
     renderStreamed();
     settings.offline();
-    // The runner went away with the sign-in: nothing will say it ended (D0089).
+    // The runner went away with the sign-in: nothing will say it ended (D0090).
     endAside();
     els.connection.hidden = false;
     setTimeout(connect, backoffMs(attempt));

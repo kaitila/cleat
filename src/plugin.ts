@@ -124,7 +124,7 @@ export interface PluginDefinition {
   title: string;
   /**
    * One line saying what the plugin gives, at most 80 characters ("Today's meetings, from your Google
-   * Calendar"): the first run offers it with this line (D0090), and Settings → Plugins shows it.
+   * Calendar"): the first run offers it with this line (D0091), and Settings → Plugins shows it.
    */
   about?: string;
   /** The tab's glyph. Default: "list". */

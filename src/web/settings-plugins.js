@@ -21,7 +21,7 @@ export function toolWords(tool) {
 /**
  * The line under a plugin's name in its row: why it can't load; for one that is on, what it still needs
  * (a Google account, its own sign-in) or that it reads the linked Google accounts; else its own line of
- * what it gives (`about`, D0090), else "Built in", and "" for the person's own (D0065).
+ * what it gives (`about`, D0091), else "Built in", and "" for the person's own (D0065).
  */
 export function pluginLine(p) {
   if (p.error) return `Can't be loaded: ${p.error}`;

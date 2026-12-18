@@ -1,4 +1,4 @@
-// `cleat setup`'s Plugins step (D0090): the built-in plugins (Calendar, Codes, ...) offered as a multiselect,
+// `cleat setup`'s Plugins step (D0091): the built-in plugins (Calendar, Codes, ...) offered as a multiselect,
 // each with its one line (`about`), off unless the config already turns it on. Only the switches are set
 // here: a plugin's account is linked in the app (Settings → Accounts, one Google consent for every plugin
 // that is on), or with `cleat plugin login <id>`, and the outro says so. Under --yes nothing is asked and

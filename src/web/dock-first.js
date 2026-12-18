@@ -309,7 +309,7 @@ export function firstRun(doc, layer, { show, hide, resized, shown, pick = null, 
     if (await addFolder(path)) input.value = "";
   });
 
-  // ---------- Plugins (D0090) ----------
+  // ---------- Plugins (D0091) ----------
 
   const pluginList = $("first-plugins");
   const pluginsError = $("first-plugins-error");
@@ -440,7 +440,7 @@ export function firstRun(doc, layer, { show, hide, resized, shown, pick = null, 
 
   // ---------- Shortcut and Done ----------
 
-  /** Done says what was left for later, and where plugins are found (D0090). */
+  /** Done says what was left for later, and where plugins are found (D0091). */
   function renderDone() {
     const words = doneWords(agents, agent(), plugins, google);
     $("first-done-title").textContent = words.title;

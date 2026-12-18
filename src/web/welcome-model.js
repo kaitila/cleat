@@ -97,7 +97,7 @@ export function hasAccounts(plugins) {
 }
 
 /**
- * The plugins the Plugins step offers (D0090): each that loaded and has a tab (a view or a search), in
+ * The plugins the Plugins step offers (D0091): each that loaded and has a tab (a view or a search), in
  * the runner's order (built-in first), with its one line (`about`, else nothing) and whether it is on.
  */
 export function pluginChoices(plugins) {
@@ -108,7 +108,7 @@ export function pluginChoices(plugins) {
 
 /**
  * The first run's steps, in order: Set up, Sign in, Workspaces, Plugins (when there is one to offer,
- * D0090), Accounts (only when a plugin that is on uses one: it comes after the switches, so one Google
+ * D0091), Accounts (only when a plugin that is on uses one: it comes after the switches, so one Google
  * consent covers every plugin turned on), Shortcut, Done. `again`: the config isn't new, only the agent
  * is signed out: Sign in alone.
  */
@@ -156,7 +156,7 @@ export function signInRow(agents, agent, login = null) {
 }
 
 /**
- * The Done step's words (D0090): "You're set." when nothing is left, else "Almost set."; and its muted
+ * The Done step's words (D0091): "You're set." when nothing is left, else "Almost set."; and its muted
  * line, which says what was left for later and where it is: the agent's sign-in, an account a plugin
  * that is on still needs, and where plugins are found later. `google`: the linked Google accounts.
  */

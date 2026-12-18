@@ -239,7 +239,7 @@ export function pillOf(sessions) {
   return { tone: "none", text: "Cleat", status: null, failed };
 }
 
-// ---------- a sign-in in the browser: the island steps aside (D0089) ----------
+// ---------- a sign-in in the browser: the island steps aside (D0090) ----------
 
 /** How long the row's "Finish in your browser" shows before the island steps aside: long enough to be read. */
 export const ASIDE_DELAY_MS = 700;

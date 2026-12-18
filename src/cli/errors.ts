@@ -1,0 +1,305 @@
+// Failures a person can act on (D0089): each has a code, a sentence of what happened, what to try, a local
+// log with everything, and a link to cleat.kaitila.dev/error/<code> that explains the code and carries the
+// details in the URL's fragment (after #), so they never reach a server's logs. The page decodes them in the
+// browser (site/error/error.js); nothing is sent anywhere unless the person chooses to.
+//
+// The fragment: "1." then base64url of the raw-deflated JSON of a Report. install.sh, which has no deflate,
+// writes "0." then base64url of plain text instead. Both are capped (MAX_FRAGMENT) and scrubbed first: the
+// home folder becomes ~, the user's name <user>, and anything that looks like a token, key, password or
+// email address [hidden].
+import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
+import { arch, homedir, platform, tmpdir, userInfo } from "node:os";
+import { join } from "node:path";
+import { deflateRawSync, inflateRawSync } from "node:zlib";
+import type { Ui } from "./ui";
+
+/** Where the codes are explained. The page for a code is this plus the code (site/error/, built per code). */
+export const ERROR_PAGE = "https://cleat.kaitila.dev/error/";
+
+/**
+ * Every code the TypeScript side prints, with its headline and what to try, in the terminal's words. The page's
+ * catalogue (site/error/codes.js) has an entry for each, with the longer explanation; a test keeps them in step.
+ */
+export const CODES = {
+  "claude-missing": { title: "Claude Code isn't installed", hint: "run cleat update: it installs Claude Code again with the app" },
+  "config-read": { title: "Your settings file can't be read", hint: "fix the file or move it away, then run cleat setup again" },
+  "config-write": { title: "Your settings couldn't be saved", hint: "make sure the settings folder can be written, then run cleat setup again" },
+  "link-failed": { title: "The cleat command couldn't be linked", hint: "run cleat link <folder> with a folder on your PATH" },
+  "shell-install": { title: "The app couldn't be installed", hint: "check your connection, then run cleat shell install" },
+  "shell-start": { title: "The app couldn't be started", hint: "run cleat shell start" },
+  "login-item": { title: "Start at login couldn't be set", hint: "run cleat shell login on (or off)" },
+  "runner-start": { title: "The runner couldn't start", hint: "run cleat start again; cleat logs shows what it said" },
+  "doctor-failed": { title: "Something Cleat needs is missing", hint: "follow the fix beside each ✗ above" },
+  unexpected: { title: "Something unexpected went wrong", hint: "run the command again; if it happens again, open the link" },
+} as const satisfies Record<string, { title: string; hint: string }>;
+
+export type ErrorCode = keyof typeof CODES;
+
+/** What failed, as the command knows it. */
+export interface Failure {
+  code: ErrorCode;
+  /** One sentence: what happened (the cause, in plain words where the command knows it). */
+  message: string;
+  /** The command and step it happened in, such as "setup: starting the runner". */
+  step?: string;
+  /** What there is to read: a command's output, a log's end, a stack. Kept whole in the local log, trimmed in the link. */
+  details?: string;
+}
+
+/** A failure with where it happened: what the page shows. */
+export interface Report {
+  code: string;
+  message: string;
+  step?: string;
+  /** OS and architecture, and the layout (macos, linux, windows-wsl). */
+  os: string;
+  bun: string;
+  cleat: string;
+  /** When, ISO. */
+  at: string;
+  details?: string;
+}
+
+/** The longest fragment a link carries: a few lines in a terminal, and well under every browser's limit. */
+export const MAX_FRAGMENT = 2000;
+/** The details are trimmed to their end before compressing: the last lines say the most. */
+const MAX_DETAILS = 8000;
+
+const SECRET_PATTERNS: RegExp[] = [
+  /\bsk-ant-[A-Za-z0-9_-]{8,}/g,
+  /\bsk-[A-Za-z0-9_-]{16,}/g,
+  /\bgh[pousr]_[A-Za-z0-9]{16,}/g,
+  /\bgithub_pat_[A-Za-z0-9_]{16,}/g,
+  /\bxox[abprs]-[A-Za-z0-9-]{8,}/g,
+  /\bAKIA[0-9A-Z]{16}\b/g,
+  /\bAIza[0-9A-Za-z_-]{30,}/g,
+  /\bya29\.[0-9A-Za-z_-]{16,}/g,
+  /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g,
+  /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g,
+];
+/** `token=…`, `"password": "…"`, `Authorization: Bearer …`: the name stays, its value goes. */
+const NAMED_SECRET = /\b((?:[A-Za-z_-]*(?:token|secret|password|passwd|api[_-]?key|apikey|authorization|cookie|credential)s?)["']?\s*[:=]\s*["']?)(?:Bearer\s+|Basic\s+)?[^\s"',;}]+/gi;
+
+/**
+ * Takes out what is the person's own: the home folder (written ~, and any other /Users/<name> or /home/<name>),
+ * their user name, and anything like a secret.
+ */
+export function scrub(text: string, home: string = homedir(), user: string = userName()): string {
+  let out = hideSecrets(text);
+  if (home && home !== "/") out = out.split(home).join("~");
+  out = out
+    .replace(/\/mnt\/([a-z])\/Users\/[^/\s'"():]+/g, "/mnt/$1/Users/<user>")
+    .replace(/\b([A-Za-z]):\\Users\\[^\\\s'"():]+/g, "$1:\\Users\\<user>")
+    .replace(/(?<![\w/~])\/(?:Users|home)\/[^/\s'"():]+/g, "~");
+  if (user.length >= 3 && !NOT_NAMES.has(user)) out = out.replace(new RegExp(`\\b${user.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "g"), "<user>");
+  return out;
+}
+
+/** User names that are words too: left alone, as taking them out would take out the word. */
+const NOT_NAMES = new Set(["unknown", "root", "user", "runner", "admin", "ubuntu", "nobody"]);
+
+/** Anything that looks like a token, key, password or email address, as [hidden]. */
+export function hideSecrets(text: string): string {
+  let out = text;
+  for (const p of SECRET_PATTERNS) out = out.replace(p, "[hidden]");
+  return out.replace(NAMED_SECRET, "$1[hidden]");
+}
+
+function userName(): string {
+  try {
+    return process.env.USER || process.env.LOGNAME || userInfo().username;
+  } catch {
+    return "";
+  }
+}
+
+const base64url = (bytes: Uint8Array) => Buffer.from(bytes).toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const fromBase64url = (text: string) => Buffer.from(text.replace(/-/g, "+").replace(/_/g, "/"), "base64");
+
+/** The last `max` characters of a text, from a line's start where it can, marked as cut. */
+export function tailOf(text: string, max: number): string {
+  if (text.length <= max) return text;
+  const cut = text.slice(text.length - max);
+  const nl = cut.indexOf("\n");
+  return `…\n${nl >= 0 && nl < max / 4 ? cut.slice(nl + 1) : cut}`;
+}
+
+/** The fragment for a report: scrubbed, its details trimmed (to their end) until the whole is at most `max` characters. */
+export function encodeReport(report: Report, max = MAX_FRAGMENT): string {
+  const attempt = (r: Report) => `1.${base64url(deflateRawSync(Buffer.from(JSON.stringify(r)), { level: 9 }))}`;
+  const clean: Report = { ...report, message: scrub(report.message), ...(report.step ? { step: scrub(report.step) } : {}), ...(report.details ? { details: scrub(report.details) } : {}) };
+  for (let budget = MAX_DETAILS; clean.details && budget >= 200; budget = Math.floor(budget * 0.7)) {
+    const fragment = attempt({ ...clean, details: tailOf(clean.details, budget) });
+    if (fragment.length <= max) return fragment;
+  }
+  // Too long even without details: the message is cut, then the step.
+  const bare: Report = { ...clean, details: undefined };
+  for (let fragment = attempt(bare); ; fragment = attempt(bare)) {
+    if (fragment.length <= max || (bare.message.length <= 40 && (bare.step?.length ?? 0) <= 40)) return fragment;
+    if (bare.message.length > 40) bare.message = `${bare.message.slice(0, Math.floor(bare.message.length / 2))}…`;
+    else bare.step = `${bare.step!.slice(0, Math.floor(bare.step!.length / 2))}…`;
+  }
+}
+
+/** A fragment back into a report (what the page does): "1." deflated JSON, or "0." the install script's text. */
+export function decodeReport(fragment: string): Report | null {
+  const text = fragment.replace(/^#/, "");
+  try {
+    if (text.startsWith("1.")) return JSON.parse(inflateRawSync(fromBase64url(text.slice(2))).toString("utf8")) as Report;
+    if (text.startsWith("0.")) {
+      const raw = fromBase64url(text.slice(2)).toString("utf8");
+      const [head = "", ...rest] = raw.split("\n\n");
+      const fields: Record<string, string> = {};
+      for (const line of head.split("\n")) {
+        const at = line.indexOf(":");
+        if (at > 0) fields[line.slice(0, at).trim()] = line.slice(at + 1).trim();
+      }
+      return { code: fields.code ?? "", message: fields.message ?? "", step: fields.step, os: fields.os ?? "", bun: fields.bun ?? "", cleat: fields.cleat ?? "", at: fields.at ?? "", details: rest.join("\n\n") };
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+/** The page's address for a report. */
+export function errorUrl(report: Report, max = MAX_FRAGMENT): string {
+  return `${ERROR_PAGE}${report.code}#${encodeReport(report, max)}`;
+}
+
+let version: string | undefined;
+/** package.json's version. */
+export function cleatVersion(): string {
+  if (version === undefined) {
+    try {
+      version = String((JSON.parse(readFileSync(join(import.meta.dir, "..", "..", "package.json"), "utf8")) as { version?: string }).version ?? "");
+    } catch {
+      version = "";
+    }
+  }
+  return version;
+}
+
+/** A failure with where it happened. */
+export function reportOf(failure: Failure, layout?: string, now = new Date()): Report {
+  return {
+    code: failure.code,
+    message: failure.message,
+    ...(failure.step ? { step: failure.step } : {}),
+    os: `${platform()} ${arch()}${layout ? ` (${layout})` : ""}`,
+    bun: Bun.version,
+    cleat: cleatVersion(),
+    at: now.toISOString(),
+    ...(failure.details ? { details: failure.details } : {}),
+  };
+}
+
+/**
+ * Writes the whole report (secrets hidden, nothing trimmed; the paths are kept, as the file stays here) to `<dataDir>/logs/`, or the temp folder when that
+ * can't be written. Returns the file's path, or null when neither could.
+ */
+export function writeErrorLog(report: Report, url: string, dataDir: string | undefined): string | null {
+  const name = `error-${report.at.replace(/[:.]/g, "-").replace(/Z$/, "")}-${report.code}.log`;
+  const text = [
+    `cleat ${report.cleat}: ${report.code}`,
+    `what:    ${report.message}`,
+    ...(report.step ? [`step:    ${report.step}`] : []),
+    `os:      ${report.os}`,
+    `bun:     ${report.bun}`,
+    `when:    ${report.at}`,
+    `page:    ${url}`,
+    "",
+    report.details ?? "",
+    "",
+  ].join("\n");
+  for (const dir of [dataDir ? join(dataDir, "logs") : null, join(tmpdir(), "cleat-logs")]) {
+    if (!dir) continue;
+    try {
+      mkdirSync(dir, { recursive: true });
+      const path = join(dir, name);
+      appendFileSync(path, hideSecrets(text), { mode: 0o600 });
+      return path;
+    } catch {
+      // The next place.
+    }
+  }
+  return null;
+}
+
+/** An error that carries its code, for a step to throw. */
+export class CleatError extends Error {
+  constructor(
+    readonly code: ErrorCode,
+    message: string,
+    readonly details?: string,
+  ) {
+    super(message);
+  }
+}
+
+/** Plain words for an error's message, where Node's are codes: ENOENT, EACCES and the like. */
+export function plainError(e: unknown, home: string = homedir()): string {
+  const err = e as NodeJS.ErrnoException;
+  const message = e instanceof Error ? e.message : String(e);
+  const path = typeof err?.path === "string" ? err.path.split(home).join("~") : undefined;
+  const at = path ? ` (${path})` : "";
+  switch (err?.code) {
+    case "EACCES":
+    case "EPERM":
+      return `permission denied${at}`;
+    case "ENOENT":
+      return `not found${at}`;
+    case "EEXIST":
+      return `something is in the way${at}`;
+    case "ENOTDIR":
+      return `a file is where a folder should be${at}`;
+    case "ENOSPC":
+      return "the disk is full";
+    case "EROFS":
+      return `the disk is read-only${at}`;
+    case "ECONNREFUSED":
+    case "ENOTFOUND":
+    case "ETIMEDOUT":
+    case "ECONNRESET":
+      return `no connection: ${message}`;
+    default:
+      return message.split(home).join("~");
+  }
+}
+
+/** An error's whole text for the details: its stack when it has one. */
+export function detailsOf(e: unknown): string {
+  return e instanceof Error ? (e.stack ?? e.message) : String(e);
+}
+
+export interface ExplainOptions {
+  /** The layout (macos, linux, windows-wsl), for the report. */
+  layout?: string;
+  /** The data folder: the log goes into its logs/. */
+  dataDir?: string;
+  home?: string;
+  now?: Date;
+}
+
+/**
+ * Prints failures the calm way: for each, its headline, what happened and what to try; then one link to the
+ * page for the first one's code (carrying every failure's details) and the local log's path. Returns both.
+ */
+export function explain(ui: Pick<Ui, "line" | "link" | "mark" | "c">, failures: Failure[], options: ExplainOptions = {}): { url: string; log: string | null } {
+  const home = options.home ?? homedir();
+  const { c } = ui;
+  for (const f of failures) {
+    ui.line(`${ui.mark("fail")} ${c.bold(CODES[f.code].title)}`);
+    if (f.message) ui.line(`  ${f.message.split(home).join("~")}`);
+    ui.line(`  ${c.dim("Try:")} ${CODES[f.code].hint}`);
+  }
+  const first = failures[0]!;
+  const details = failures.map((f) => [`${f.code}${f.step ? ` (${f.step})` : ""}: ${f.message}`, f.details ?? ""].filter(Boolean).join("\n")).join("\n\n");
+  const report = reportOf({ code: first.code, message: first.message, step: first.step, details }, options.layout, options.now);
+  const url = errorUrl(report);
+  const log = writeErrorLog(report, url, options.dataDir);
+  ui.line();
+  ui.link("What went wrong, and how to fix it", url, `${ERROR_PAGE.replace(/^https:\/\//, "")}${first.code}`);
+  if (log) ui.line(`${c.dim("The full log:")} ${log.split(home).join("~")}`);
+  return { url, log };
+}

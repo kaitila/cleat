@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>An error in Cleat</title>
+  <meta name="description" content="What a Cleat error means and how to fix it.">
+  <meta name="color-scheme" content="light">
+  <!-- The details are in the address's #fragment, which the browser never sends: nobody gets them unless you
+       copy or send them yourself (D0089). -->
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex">
+  <link rel="icon" href="../mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../base.css">
+  <link rel="stylesheet" href="../legal.css">
+  <link rel="stylesheet" href="error.css">
+  <script type="module" src="error.js"></script>
+</head>
+<body>
+  <main class="doc">
+    <a class="home" href="../"><svg class="mark" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="16.5" cy="10" r="4.5"/><rect x="2" y="16.5" width="20" height="4" rx="2"/></svg>Cleat</a>
+
+    <p class="label code-label" id="code">error</p>
+    <h1 id="title">Something went wrong</h1>
+    <p class="message" id="message" hidden></p>
+
+    <div class="short" id="explain">
+      <p id="what">This page explains an error Cleat printed. Open it from the link in your terminal: the link carries the details.</p>
+      <h2 class="fix-head" id="fix-head" hidden>How to fix it</h2>
+      <ol class="fixes" id="fixes" hidden></ol>
+    </div>
+
+    <div class="actions" id="actions" hidden>
+      <button type="button" class="primary" id="copy-claude">Copy for Claude</button>
+      <a class="button" id="send" href="https://github.com/kaitila/cleat/issues/new" target="_blank" rel="noopener noreferrer">Send to Arttu</a>
+      <span class="small muted" id="copied" role="status"></span>
+    </div>
+    <p class="small muted note" id="note" hidden>Nothing leaves this page on its own. <strong>Copy for Claude</strong> copies the details with a question, to paste into Claude. <strong>Send to Arttu</strong> opens a GitHub issue with the details filled in: it is public, so read it and take out anything you'd rather not share before you submit it.</p>
+
+    <details class="details" id="details" hidden>
+      <summary>The details</summary>
+      <dl class="facts" id="facts"></dl>
+      <pre class="output" id="output" hidden></pre>
+    </details>
+
+    <footer class="doc-foot small">
+      <a href="../">Cleat</a>
+      <a href="../privacy.html">Privacy</a>
+      <a href="https://github.com/kaitila/cleat">GitHub</a>
+    </footer>
+  </main>
+</body>
+</html>

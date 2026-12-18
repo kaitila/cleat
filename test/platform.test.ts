@@ -320,7 +320,12 @@ describe("cleat doctor", () => {
   test("the command: a layout line first, and a fix under every line that is not ok; a wrong CLEAT_PLATFORM is refused", () => {
     const env = { ...process.env, CLEAT_CONFIG: join(dir, "doctor", "config.json"), CLEAT_DATA_DIR: join(dir, "doctor", "data"), CLEAT_PORT: "0", XDG_DATA_HOME: join(dir, "doctor", "share"), XDG_CONFIG_HOME: join(dir, "doctor", "xdg") };
     const p = Bun.spawnSync([process.execPath, CLI, "doctor"], { cwd: REPO, env: { ...env, CLEAT_PLATFORM: "linux" }, stdin: "ignore", stdout: "pipe", stderr: "pipe" });
-    const lines = p.stdout.toString().trim().split("\n");
+    const all = p.stdout.toString().trim().split("\n");
+    // The report ends at its summary; after it, a failure is explained with its link (D0089).
+    const end = all.findIndex((l) => l.startsWith("✗ missing"));
+    const lines = end >= 0 ? all.slice(0, end + 1) : all;
+    if (end >= 0) expect(all.slice(end).join("\n")).toContain("✗ Something Cleat needs is missing\n");
+    if (end >= 0) expect(all.slice(end).join("\n")).toContain("https://cleat.kaitila.dev/error/doctor-failed#1.");
     expect(lines[0]).toBe("layout: linux (the runner and the shell on this machine)");
     expect(lines.some((l) => /^– shell installed +not in /.test(l))).toBe(true);
     lines.forEach((l, i) => {

@@ -3,49 +3,62 @@
 #   curl -fsSL https://cleat.kaitila.dev/install.sh | sh
 # The repo's one shell script (D0047): it only gets bun onto the machine; everything after that is
 # TypeScript (cleat setup). POSIX sh, so it runs under the sh of macOS, Linux and WSL alike.
+# One line per step; what the installers print goes to a log, shown only when a step fails, with a link to
+# the page that explains the failure (D0089). The link's #fragment is this log's end, never sent to a server.
 set -eu
 
-say() { printf '%s\n' "$*"; }
+LOG="$(mktemp "${TMPDIR:-/tmp}/cleat-install.XXXXXX")"
+ok() { printf '  \342\234\223 %s\n' "$*"; }
+# fail <code> <what happened> <what to try>: the sentence, the page for the code with the log's end, and the log.
 fail() {
-  printf 'cleat install: %s\n' "$*" >&2
+  printf '  \342\234\227 %s\n    %s\n\n    What went wrong, and how to fix it:\n' "$2" "$3" >&2
+  printf 'https://cleat.kaitila.dev/error/%s#0.%s\n' "$1" "$(report "$1" "$2")" >&2
+  printf '    The full log: %s\n' "$LOG" >&2
   exit 1
 }
+# The page's "0." form: base64url of a few header lines and the log's end, home and secrets taken out.
+report() {
+  { printf 'code: %s\nmessage: %s\nstep: install.sh\nos: %s %s\n\n' "$1" "$2" "$(uname -s)" "$(uname -m)"
+    tail -n 25 "$LOG" | cut -c1-160 | sed -e "s|$HOME|~|g" -E -e 's/(gh[pousr]_|github_pat_|sk-)[A-Za-z0-9_-]+/\1[hidden]/g'
+  } | base64 | tr '+/' '-_' | tr -d '=\n'
+}
 
+printf '\n  Installing Cleat\n\n'
 case "$(uname -s)" in
   Darwin | Linux) ;;
-  *) fail "run this on macOS or Linux, or on Windows in a WSL terminal (wsl --install)" ;;
+  *) fail install-os "This system isn't supported" "Run this on macOS or Linux, or on Windows in a WSL terminal (wsl --install)." ;;
 esac
-command -v curl >/dev/null 2>&1 || fail "curl is needed"
+command -v curl >/dev/null 2>&1 || fail install-curl "curl isn't installed" "Install curl, then run this again."
 
 # Where bun's installer puts bun; on the PATH for the rest of this script either way.
 BUN_INSTALL="${BUN_INSTALL:-$HOME/.bun}"
+case ":$PATH:" in *":$BUN_INSTALL/bin:"*) FRESH_PATH= ;; *) FRESH_PATH=1 ;; esac
 PATH="$BUN_INSTALL/bin:$PATH"
-export BUN_INSTALL PATH
-
-# Whether there is a terminal, for what asks the person something: this script's own input is the pipe from curl.
-tty_ok() { (exec </dev/tty) 2>/dev/null; }
+# setup's lines follow these as one list.
+CLEAT_INSTALLER=1
+export BUN_INSTALL PATH CLEAT_INSTALLER
 
 if ! command -v bun >/dev/null 2>&1; then
   if ! command -v unzip >/dev/null 2>&1; then
-    # bun's installer unpacks a zip. Debian and Ubuntu (WSL's default) can get unzip here.
-    if command -v apt-get >/dev/null 2>&1 && tty_ok; then
-      say "Installing unzip, which bun's installer needs (sudo may ask for your password)"
-      sudo apt-get install -y unzip </dev/tty || fail "unzip could not be installed: install it, then run this again"
-    else
-      fail "bun's installer needs unzip: install it, then run this again"
-    fi
+    # bun's installer unpacks a zip. Debian and Ubuntu (WSL's default) can get unzip here; sudo asks on the terminal.
+    command -v apt-get >/dev/null 2>&1 && (exec </dev/tty) 2>/dev/null || fail install-unzip "unzip isn't installed, and bun's installer needs it" "Install unzip, then run this again."
+    printf '  Installing unzip (sudo may ask for your password)\n'
+    sudo apt-get install -y unzip </dev/tty >>"$LOG" 2>&1 || fail install-unzip "unzip couldn't be installed" "Install unzip yourself, then run this again."
   fi
-  say "Installing bun"
-  curl -fsSL https://bun.sh/install | bash
+  curl -fsSL https://bun.sh/install | bash >>"$LOG" 2>&1 || true
+  command -v bun >/dev/null 2>&1 || fail install-bun "bun couldn't be installed" "Check your connection, or install bun from bun.sh, then run this again."
+  ok "bun $(bun --version) installed"
+else
+  ok "bun $(bun --version)"
 fi
 
-say "Installing cleat"
-bun install -g github:kaitila/cleat
+bun install -g github:kaitila/cleat >>"$LOG" 2>&1 || fail install-cleat "Cleat couldn't be downloaded" "Check your connection, then run this again."
+command -v cleat >/dev/null 2>&1 || fail install-cleat "Cleat was downloaded, but the cleat command isn't there" "Open a new terminal and run: cleat setup"
+ok "Cleat downloaded"
+rm -f "$LOG"
 
-# Setup with every default: it installs and starts the app, and the app's own window asks the rest
-# (logging in, workspaces, hotkeys, plugins: D0079). `cleat setup` in a terminal asks them there instead.
+# Setup with every default: it installs and starts the app, and the app asks the rest in the notch
+# (signing in, workspaces, hotkeys, plugins: D0079, D0085). `cleat setup` in a terminal asks them there instead.
 cleat setup --yes
 
-say ""
-say "Cleat is installed. The rest (logging in, workspaces, hotkeys) is in its window: the lines above say where."
-say "If this terminal doesn't know the cleat command yet, open a new one."
+if [ -n "$FRESH_PATH" ]; then printf '  Open a new terminal to use the cleat command.\n'; fi

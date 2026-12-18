@@ -1,0 +1,20 @@
+/* The error page (error/index.html, built once per code): a page of text like the privacy policy, on
+   legal.css. Every colour, length and font is a token of the app's base.css. */
+
+.code-label { margin: var(--space-6) 0 0; }
+.doc .code-label + h1 { margin-top: var(--space-2); }
+.message { margin: 0 0 var(--space-5); font-size: var(--text-l); color: var(--muted); overflow-wrap: anywhere; }
+
+.doc .fix-head { margin: var(--space-4) 0 var(--space-2); font-size: var(--text-m); }
+.fixes { margin: 0; padding-left: var(--space-5); }
+.fixes li + li { margin-top: var(--space-1); }
+
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin: var(--space-5) 0 var(--space-2); }
+.note { margin-bottom: var(--space-5); }
+
+.details { margin-top: var(--space-5); border-top: var(--hairline) solid var(--line); padding-top: var(--space-3); }
+.details summary { cursor: pointer; font-weight: var(--medium); }
+.facts { display: grid; grid-template-columns: max-content 1fr; gap: var(--space-1) var(--space-4); margin: var(--space-3) 0; }
+.facts dt { color: var(--muted); }
+.facts dd { margin: 0; overflow-wrap: anywhere; }
+.output { padding: var(--space-3); border: var(--hairline) solid var(--line); border-radius: var(--radius-m); background: var(--sunken); max-height: calc(var(--control) * 14); overflow: auto; }

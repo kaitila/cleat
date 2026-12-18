@@ -140,7 +140,7 @@ async function open(o: Options = {}) {
 }
 
 /**
- * The island steps aside while the sign-in's page is in the browser (D0089): it gathers into the notch,
+ * The island steps aside while the sign-in's page is in the browser (D0090): it gathers into the notch,
  * the pill says `pill`, passing over the notch brings nothing back, and a click on the pill brings back
  * the step, with the keyboard in its code box.
  */
@@ -242,7 +242,7 @@ async function whole(scheme: "dark" | "light") {
   await p.shot(`${scheme}-3-workspaces`);
   await page.click("#first-continue");
 
-  // Plugins (D0090): each with its line and its switch; Codes turned on here is stored.
+  // Plugins (D0091): each with its line and its switch; Codes turned on here is stored.
   await fits(p, "plugins", [2, 5]);
   const offered = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>("#first-plugins > li")].map((e) => e.dataset.plugin));
   check("plugins: every plugin with a tab", JSON.stringify(offered) === JSON.stringify(["calendar", "codes", "mail"]), offered);

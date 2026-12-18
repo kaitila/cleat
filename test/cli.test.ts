@@ -43,14 +43,14 @@ describe("the ui", () => {
   const plain: Term = { interactive: false, color: false, unicode: true, columns: 80 };
   const live: Term = { interactive: true, color: true, unicode: true, columns: 60 };
 
-  test("without a terminal a spinner prints nothing until it ends, then one line; progress lines are plain lines", async () => {
+  test("without a terminal a spinner prints nothing until it ends, then one line; progress lines are left out", async () => {
     let out = "";
     const ui = makeUi({ term: plain, write: (t) => void (out += t), guide: true });
     const s = ui.spin("Installing");
     expect(out).toBe("");
     s.update("downloading Electron");
     s.end("ok", "installed", ["more"]);
-    expect(out).toBe("  downloading Electron\n✓ installed\n  more\n");
+    expect(out).toBe("✓ installed\n  more\n");
     out = "";
     await ui.task("Step", async () => {
       throw new Error("broke");

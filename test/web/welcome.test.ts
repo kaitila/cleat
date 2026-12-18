@@ -75,7 +75,7 @@ describe("the first run's steps (D0085)", () => {
     expect(accountsFor(null)).toEqual({ google: false, own: [] });
   });
 
-  test("Plugins (D0090): every plugin with a tab, on or off, before Accounts so one consent covers them all", () => {
+  test("Plugins (D0091): every plugin with a tab, on or off, before Accounts so one consent covers them all", () => {
     const tabbed = { ...calendar, enabled: false, view: true, title: "Calendar", about: "Today's meetings" };
     const codes = plugin({ id: "codes", title: "Codes", search: true, enabled: false });
     expect(pluginChoices([tabbed, codes, plugin({ id: "nothing" }), { ...codes, id: "broken", error: "x" }])).toEqual([

@@ -580,7 +580,7 @@ export interface PluginInfo {
   /** Its folder's name: lowercase letters, digits and dashes. */
   id: string;
   title: string;
-  /** Its one line of what it gives (the definition's `about`, D0090); null when it has none. */
+  /** Its one line of what it gives (the definition's `about`, D0091); null when it has none. */
   about: string | null;
   icon: PluginIcon;
   /** Built in (the repo's plugins/ folder), or the person's own (plugins/ beside the config file). */
