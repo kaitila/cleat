@@ -583,8 +583,9 @@ button.plugin-row:is(:hover, :active) { background: var(--hover); transform: non
 .inline-link { justify-self: start; }
 .inline-error { color: var(--danger); }
 /* The lists scroll when a step would be taller than the island may be. */
-.first-folders, .first-accounts { overflow-x: hidden; overflow-y: auto; }
+.first-folders, .first-plugins, .first-accounts { overflow-x: hidden; overflow-y: auto; }
 .first-folder { display: flex; align-items: center; gap: var(--space-3); min-height: calc(var(--control) + var(--space-2)); cursor: pointer; }
+.first-plugin { display: flex; align-items: center; gap: var(--space-3); cursor: pointer; }
 .first-folder-path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .first-foot { flex: none; display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
 .first-foot:not(:has(> :not([hidden]))) { display: none; }

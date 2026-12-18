@@ -68,6 +68,7 @@ A plugin of yours, outside the repo, takes the types alone, as `cleat plugin new
 | Field | What it is |
 |---|---|
 | `title` | The tab's name, at most 40 characters. Required. |
+| `about` | One line of what it gives, at most 80 characters ("Today's meetings, from your Google Calendar"). The first run offers the plugin with it, and Settings → Plugins shows it under its name. |
 | `icon` | The tab's glyph: `calendar`, `search`, `people`, `mail`, `note`, `star`, `bolt`, `globe`, `chart`, `message`, `phone`, `link` or `list` (the default). |
 | `hotkey` | An Electron accelerator (`"CommandOrControl+Alt+C"`) that opens the dock on the tab. The config's `hotkey` replaces it. |
 | `tools` | The MCP tools `ctx.tool()` and `ctx.ask()` may call, by full name (`mcp__<server>__<tool>`), at most 50. Nothing else runs for the plugin. |

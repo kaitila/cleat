@@ -8,7 +8,7 @@ import { DOCK_SIZES, FIRST_WIDTHS } from "./dock-state.js";
 import { loginInline } from "./login-dialog.js";
 import { hotkeysOf } from "./shortcuts.js";
 import { keycaps, putBody } from "./settings-model.js";
-import { accountsFor, agentName, dotsOf, firstSteps, folderRows, nextStep, signInRow, typedPath, withFolder, withoutFolder } from "./welcome-model.js";
+import { accountsFor, agentName, doneWords, dotsOf, firstSteps, folderRows, nextStep, pluginChoices, signInRow, typedPath, withFolder, withoutFolder } from "./welcome-model.js";
 
 /** How long "Signed in" shows before the island moves on by itself, and "You're set." before it gathers back. */
 export const SIGNED_IN_MS = 900;
@@ -117,7 +117,9 @@ export function firstRun(doc, layer, { show, hide, resized, shown, pick = null, 
     for (const el of layer.querySelectorAll("[data-agent-short]")) el.textContent = name.split(" ")[0];
     if (step === "signin") renderSignIn();
     else if (step === "workspaces") renderFolders();
+    else if (step === "plugins") renderPlugins();
     else if (step === "accounts") renderAccounts();
+    else if (step === "done") renderDone();
     else if (step === "shortcut") renderKeys();
   }
 
@@ -254,6 +256,8 @@ export function firstRun(doc, layer, { show, hide, resized, shown, pick = null, 
       path.title = r.path;
       li.querySelector(".switch").checked = r.on;
     });
+    // On with none: the pop-up will ask for one, so the button says what it means.
+    $("first-continue").textContent = settings.workspaces.length ? "Continue" : "Continue without one";
   }
 
   /** Switches one folder on or off. Not stored, only that one goes back: another may have been switched meanwhile. */
@@ -304,6 +308,53 @@ export function firstRun(doc, layer, { show, hide, resized, shown, pick = null, 
     if (!path.startsWith("/")) return say(foldersError, "Type the folder's whole path, from / (or ~ for your home folder).");
     if (await addFolder(path)) input.value = "";
   });
+
+  // ---------- Plugins (D0091) ----------
+
+  const pluginList = $("first-plugins");
+  const pluginsError = $("first-plugins-error");
+  /** A switch flipped and not yet stored: the runner's next list doesn't flip it back meanwhile. */
+  const flipping = new Map();
+
+  function renderPlugins() {
+    const choices = pluginChoices(plugins);
+    while (pluginList.children.length > choices.length) pluginList.lastElementChild.remove();
+    while (pluginList.children.length < choices.length) {
+      const li = h("li", "first-row");
+      const label = h("label", "first-plugin");
+      const text = h("span", "first-text");
+      text.append(h("span", "strong first-row-name"), h("span", "first-row-line"));
+      const input = h("input", "switch");
+      input.type = "checkbox";
+      input.setAttribute("role", "switch");
+      label.append(text, input);
+      li.append(label);
+      pluginList.append(li);
+    }
+    choices.forEach((c, i) => {
+      const li = pluginList.children[i];
+      li.dataset.plugin = c.id;
+      li.querySelector(".first-row-name").textContent = c.title;
+      li.querySelector(".first-row-line").textContent = c.about;
+      const input = li.querySelector(".switch");
+      input.checked = flipping.has(c.id) ? flipping.get(c.id) : c.on;
+      input.setAttribute("aria-label", c.title);
+    });
+  }
+
+  /** Turns a plugin on or off (PUT /api/plugins/:id); the runner's answer is the new list, and with it the Accounts step. */
+  pluginList.addEventListener("change", async (e) => {
+    const id = e.target.closest("li")?.dataset.plugin;
+    if (!id) return;
+    const on = e.target.checked;
+    flipping.set(id, on);
+    const res = await send("PUT", `/api/plugins/${encodeURIComponent(id)}`, { enabled: on });
+    flipping.delete(id);
+    say(pluginsError, res.ok ? "" : `Not saved: ${why(res)}`);
+    if (res.ok && Array.isArray(res.body?.plugins)) setPlugins(res.body.plugins);
+    else renderPlugins();
+  });
+  $("first-plugged").addEventListener("click", forward);
 
   // ---------- Accounts ----------
 
@@ -389,6 +440,14 @@ export function firstRun(doc, layer, { show, hide, resized, shown, pick = null, 
 
   // ---------- Shortcut and Done ----------
 
+  /** Done says what was left for later, and where plugins are found (D0091). */
+  function renderDone() {
+    const words = doneWords(agents, agent(), plugins, google);
+    $("first-done-title").textContent = words.title;
+    $("first-done-line").textContent = words.line;
+    $("first-done-plugins").textContent = words.plugins;
+  }
+
   function renderKeys() {
     $("first-keys").replaceChildren(...keycaps(settings.shell?.hotkey, mac).map((k) => h("kbd", "", k)));
   }
@@ -410,7 +469,8 @@ export function firstRun(doc, layer, { show, hide, resized, shown, pick = null, 
     say($("first-done-error"), error ? `Not done: ${error}` : "");
     if (error || !due || step !== "shortcut") return;
     go("done");
-    timer = setTimeout(end, DONE_MS);
+    // Something left for later is read before the island gathers back.
+    timer = setTimeout(end, doneWords(agents, agent(), plugins, google).later ? 2 * DONE_MS : DONE_MS);
   });
 
   /** Over: the island gathers back into the notch. */

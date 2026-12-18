@@ -122,6 +122,11 @@ export interface PluginSearchHow {
 export interface PluginDefinition {
   /** The tab's name. */
   title: string;
+  /**
+   * One line saying what the plugin gives, at most 80 characters ("Today's meetings, from your Google
+   * Calendar"): the first run offers it with this line (D0091), and Settings → Plugins shows it.
+   */
+  about?: string;
   /** The tab's glyph. Default: "list". */
   icon?: PluginIcon;
   /**

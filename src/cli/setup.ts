@@ -1,5 +1,5 @@
 // `cleat setup`: from a fresh install (bun install -g, or a clone) to a running app, as a guided flow (docs/decisions/D0030).
-// 1. Requirements: a spinner per check. 2. Workspaces. 3. Hotkeys. 4. Permissions. 5. Start at login.
+// 1. Requirements: a spinner per check. 2. Workspaces. 3. Hotkeys. 4. Permissions. 5. Start at login. 6. Plugins (setup-plugins.ts).
 // Then the work, a spinner per step and a checklist, and an outro with what to do next.
 // Every answer is asked before anything is written; the config is written once, atomically, at the start of the work.
 // What it does to the machine (Actions) and how it asks (Ask) are passed in, so tests run the whole flow.
@@ -17,6 +17,7 @@ import type { Platform } from "../shell/platform";
 import { claudeCommand, commandsFor, firstLine, prerequisites, type Check, type Probes } from "./doctor";
 import { detailsOf, explain, plainError, type Failure } from "./errors";
 import { acceleratorError, keycaps, makeUi, stripAnsi, type Ui } from "./ui";
+import { accountsLine, parsePluginsFlag, pluginChoices, pluginOffers, unknownPlugins, writePlugins } from "./setup-plugins";
 
 type Env = Record<string, string | undefined>;
 type Workspace = StoredSettings["workspaces"][number];
@@ -148,9 +149,11 @@ export interface SetupOptions {
   snipHotkey?: string;
   /** Not one of the flags a script must give: left out, the chat's hotkey is its default (D0046). */
   chatHotkey?: string;
+  /** --plugins: the built-in plugins to turn on, the others off (D0091). Left out: asked, or (--yes, a script) left as they are. */
+  plugins?: string[];
 }
 
-const VALUED = ["--workspace", "--link-dir", "--permission-mode", "--hotkey", "--snip-hotkey", "--chat-hotkey"];
+const VALUED = ["--workspace", "--link-dir", "--permission-mode", "--hotkey", "--snip-hotkey", "--chat-hotkey", "--plugins"];
 
 /**
  * The words after `setup`. Each valued flag takes the next word or `--flag=value`. An error says which
@@ -172,6 +175,11 @@ export function parseSetupArgs(words: string[], cwd = process.cwd()): { ok: true
         if (!w.ok) return w;
         (options.workspaces ??= []).push(w.entry);
       } else if (flag === "--link-dir") options.linkDir = value;
+      else if (flag === "--plugins") {
+        const p = parsePluginsFlag(value);
+        if (!p.ok) return p;
+        options.plugins = p.ids;
+      }
       else if (flag === "--permission-mode") {
         const mode = ({ auto: "auto", default: "default", ask: "default" } as const)[value as "auto"];
         if (!mode) return { ok: false, error: `--permission-mode ${value}: use auto, or default (ask for everything)` };
@@ -403,6 +411,16 @@ export async function setup(options: SetupOptions, platform: Platform, actions: 
     startOnLogin = on;
   }
 
+  // Plugins (D0091): tabs for the notch. Under --yes the first run in the island offers them.
+  const offers = await pluginOffers(existsSync(path) ? loadConfig(env).plugins : {});
+  let pluginsOn = options.plugins ?? offers.filter((o) => o.on).map((o) => o.id);
+  if (options.plugins) for (const id of unknownPlugins(offers, options.plugins)) ui.line(`${ui.mark("warn")} No built-in plugin is called ${id}`);
+  else if (asking && interactive && offers.length) {
+    const picked = await ask.multiselect<string>({ message: "Which plugins get a tab in the notch? (space to toggle, enter to confirm; Settings → Plugins changes them later)", options: pluginChoices(offers), initial: pluginsOn });
+    if (picked === CANCEL) return cancelled();
+    pluginsOn = picked;
+  }
+
   // The work: every answer is in, so the config is written first, at once. One line per step.
   if (asking) ui.line();
   let kept = false;
@@ -416,6 +434,7 @@ export async function setup(options: SetupOptions, platform: Platform, actions: 
     async () => {
       mkdirSync(dirname(path), { recursive: true });
       writeSettings(path, settings);
+      writePlugins(path, offers, pluginsOn);
       if (welcome) markFirstRun(dataDirOf(env));
       else if (!options.yes) clearFirstRun(dataDirOf(env));
       return true;
@@ -516,7 +535,7 @@ export async function setup(options: SetupOptions, platform: Platform, actions: 
   const exit = kept ? KEPT : 0;
   const next = welcome
     ? shellReady
-      ? "Cleat opened at the top of your screen: it walks you through signing in, workspaces and accounts."
+      ? "Cleat opened at the top of your screen: it walks you through signing in, workspaces, plugins and accounts."
       : `Finish in your browser: ${url ? `${url}/welcome` : "cleat start, then open /welcome on the URL it prints"}`
     : shellReady
       ? "Press the first one, type a task, and press Enter."
@@ -528,6 +547,10 @@ export async function setup(options: SetupOptions, platform: Platform, actions: 
     ...(workspaces.length > 0 ? ["", `${c.dim("Workspaces")}  ${workspaces.map((w, i) => (i === 0 && workspaces.length > 1 ? `${w.name} ${c.dim("(default)")}` : w.name)).join(", ")}`] : []),
     "",
     `${c.dim("Next")}  ${next}`,
+    ...(() => {
+      const line = welcome ? null : accountsLine(offers, pluginsOn, !unavailable, url);
+      return line ? [`${c.dim("Accounts")}  ${line}`] : [];
+    })(),
     `${c.dim("Help")}  ${c.cyan("cleat doctor")} checks everything; settings are in the tray menu`,
   ];
   if (asking) ui.outro(summary.join("\n"));
