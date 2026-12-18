@@ -26,7 +26,7 @@ The deck is sixteen slides of 1920 by 1080, live in HTML and CSS: the language, 
 - The error page's code moved under its title: no small label above a big one.
 
 ## Placeholders
-Slide 15 uses preview renders of the ash and the stone. They are marked `data-placeholder` in `site/brand/index.html` and "preview renders" on the slide, and the build names them. When a finished render is in: run `scripts/site-art.ts`, take the attribute off, and put the slide's corner back to "Art".
+None now: every picture is a finished render. One that isn't is marked `data-placeholder` in `site/brand/index.html` and "preview render" on its slide, and the build names it. When its render is in: run `scripts/site-art.ts`, take the attribute off, and put the slide's corner back to "Art".
 
 ## Alternatives
 - Keeping a smaller notch at the top of the landing page: a black tab over the calmest part of the picture, for something the words already say.
