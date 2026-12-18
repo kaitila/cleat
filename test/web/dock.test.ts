@@ -229,7 +229,7 @@ describe("the contract with the shell", () => {
 
   test("the bridge is used for setState, pickFolder, onSettings, onChat, onChatKey, onAway, onFirstRun and onPlugin and nothing else, and the page works without it", () => {
     const js = noComments(source("dock.js"));
-    expect(js.match(/cleatDock[?.\w]*/g)).toEqual(["cleatDock?.setState", "cleatDock?.setState", "cleatDock?.pickFolder", "cleatDock.pickFolder", "cleatDock?.onSettings?.", "cleatDock?.setState", "cleatDock?.onChat?.", "cleatDock?.onChatKey?.", "cleatDock?.onAway?.", "cleatDock?.onFirstRun?.", "cleatDock?.onPlugin?."]);
+    expect(js.match(/cleatDock[?.\w]*/g)).toEqual(["cleatDock?.setState", "cleatDock?.setState", "cleatDock?.setState", "cleatDock?.pickFolder", "cleatDock.pickFolder", "cleatDock?.onSettings?.", "cleatDock?.setState", "cleatDock?.onChat?.", "cleatDock?.onChatKey?.", "cleatDock?.onAway?.", "cleatDock?.onFirstRun?.", "cleatDock?.onPlugin?."]);
   });
 
   test("New task is a new window on /prompt; Open in chat grows the island into the chat, not a window (D0042)", () => {

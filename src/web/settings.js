@@ -17,8 +17,9 @@ import { renderGuide, tooltips } from "./shortcuts-sheet.js";
 import { agentLines, fieldKeys, isDraft, keycaps, move, putBody, recordKey, setupLines, usedAgents } from "./settings-model.js";
 import { googleAccounts, loginRow, pluginAccounts } from "./settings-accounts.js";
 import { pluginSettings, sideOptions } from "./settings-plugins.js";
+import { modeLine } from "./welcome-model.js";
 
-const UNREACHABLE = "the runner is not reachable";
+const UNREACHABLE = "Cleat isn't answering";
 
 async function api(path, init) {
   let res;
@@ -82,7 +83,9 @@ export function settingsPanel(doc, layer, { mac = false, resized = () => {}, clo
     for (const [name, pane] of panes) pane.hidden = name !== key;
     const width = SETTINGS_SECTIONS.find((s) => s.key === key)?.width ?? SETTINGS_SECTIONS[0].width;
     layer.style.setProperty("--settings-w", `${width}px`);
-    layer.querySelector(".settings-body")?.scrollTo({ top: 0 });
+    body.scrollTo({ top: 0 });
+    // In a narrow window the pills scroll: the chosen one is in sight.
+    tabs.get(key)?.scrollIntoView({ block: "nearest", inline: "nearest" });
     resized();
   }
 
@@ -100,6 +103,9 @@ export function settingsPanel(doc, layer, { mac = false, resized = () => {}, clo
       tabs.get(next).focus();
     });
   }
+  // A long section goes on under the head: a hairline there while it does.
+  const body = layer.querySelector(".settings-body");
+  body.addEventListener("scroll", () => body.toggleAttribute("data-above", body.scrollTop > 0), { passive: true });
   $("settings-close").addEventListener("click", () => close());
 
   // ---------- status and errors ----------
@@ -175,7 +181,7 @@ export function settingsPanel(doc, layer, { mac = false, resized = () => {}, clo
       showFieldError(res.body.field, res.body.error);
     } else {
       clearErrors();
-      showStatus(`Not saved: ${res.body?.error ?? `the runner answered ${res.status}`}`, "error");
+      showStatus(`Not saved: ${res.body?.error ?? `Cleat answered ${res.status}`}`, "error");
     }
   }
 
@@ -215,6 +221,8 @@ export function settingsPanel(doc, layer, { mac = false, resized = () => {}, clo
     renderSetup();
     renderAgents();
     renderSides();
+    // What the permissions mean for the agent tasks run on, and for another one a workspace names (D0012).
+    $("mode-help").textContent = usedAgents(state).map((a) => modeLine(a, state.permissionMode)).join(" ");
     $("port").textContent = String(state.port ?? "");
   }
 
@@ -250,7 +258,7 @@ export function settingsPanel(doc, layer, { mac = false, resized = () => {}, clo
       error.hidden = true;
       showStatus("Opened System Settings", "saved");
     } else {
-      error.textContent = `System Settings wasn't opened: ${res.body?.error ?? `the runner answered ${res.status}`}.`;
+      error.textContent = `Couldn't open System Settings: ${res.body?.error ?? `Cleat answered ${res.status}`}.`;
       error.hidden = false;
     }
   });
@@ -291,7 +299,7 @@ export function settingsPanel(doc, layer, { mac = false, resized = () => {}, clo
   async function press(row, action) {
     if (action === "cancel") return row.inline.cancel();
     const started = await row.inline.start(row.target);
-    if (started.error) showStatus(`Can't start the sign-in: ${started.error}`, "error");
+    if (started.error) showStatus(`Didn't start the sign-in: ${started.error}`, "error");
   }
 
   function drawLogins() {
@@ -427,7 +435,7 @@ export function settingsPanel(doc, layer, { mac = false, resized = () => {}, clo
     }
     const missing = $("shell-missing");
     missing.hidden = Boolean(shell);
-    missing.textContent = "Start the desktop app to change the shortcuts, the dock and start at login.";
+    missing.textContent = "The app isn't running, so its keys, the notch and starting at login can't be changed. In a terminal: cleat up";
   }
 
   /** What each side of the notch opens. The options follow the plugins; the select's own button stays (its shown choice). */
@@ -685,7 +693,7 @@ export function settingsPanel(doc, layer, { mac = false, resized = () => {}, clo
     const res = await api("/api/settings");
     const failed = $("load-error");
     if (!res.ok || !res.body) {
-      failed.textContent = `Settings can't be loaded: ${res.body?.error ?? `the runner answered ${res.status}`}.`;
+      failed.textContent = `Couldn't load your settings: ${res.body?.error ?? `Cleat answered ${res.status}`}. It tries again by itself.`;
       failed.hidden = false;
       return;
     }

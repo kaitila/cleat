@@ -481,7 +481,7 @@ try {
     await page.locator("#more").click();
     await page.locator(".menu-item", { hasText: "Keyboard shortcuts" }).click();
     await page.locator(".sheet:not([hidden])").waitFor();
-    check((await d.text(".sheet .guide-title")).join(",") === "Anywhere,Dock,Chat,New task and snip,Slash commands", `"Keyboard shortcuts" in the "…" opens the guide: ${(await d.text(".sheet .guide-title")).join(", ")}`);
+    check((await d.text(".sheet .guide-title")).join(",") === "Anywhere,In the notch,Chat,New task and snip,Slash commands", `"Keyboard shortcuts" in the "…" opens the guide: ${(await d.text(".sheet .guide-title")).join(", ")}`);
     const caps = async (key: string) => (await page.locator(`.sheet .guide-row[data-key="${key}"] .combo`).first().locator("kbd").allTextContents()).join("");
     check((await caps("chatHotkey")) === "⌃⌥K" && (await caps("hotkey")) === "⌃⌥Space" && (await caps("snipHotkey")) === "⌃⌥S", `it lists the recorded global keys as keycaps (${await caps("hotkey")}, ${await caps("snipHotkey")}, ${await caps("chatHotkey")})`);
     check((await caps("dock.switch")) === "⌘K" && (await caps("task.agent")) === "⌥A" && (await caps("dock.next")) === "⌃Tab", "and the dock's, the chat's and the pop-up's keys in a Mac's words (⌘K, ⌥A, ⌃Tab)");
@@ -1379,7 +1379,7 @@ try {
       await frame.locator("#keys-button").click();
       await frame.locator(".sheet:not([hidden])").waitFor();
       const chatGuide = (await frame.locator(".sheet .guide-title").allTextContents()).join(",");
-      check(chatGuide === "Anywhere,Dock,Chat,New task and snip,Slash commands", `${where}: the chat's ? button opens the same guide (${chatGuide})`);
+      check(chatGuide === "Anywhere,In the notch,Chat,New task and snip,Slash commands", `${where}: the chat's ? button opens the same guide (${chatGuide})`);
       await c.shot(`chat-shortcuts${notch ? "-notch" : ""}`);
       await p.keyboard.press("Escape");
       check((await frame.locator(".sheet:not([hidden])").count()) === 0 && (await c.lastCall()).state === "chat", `${where}: Esc puts the guide away and the chat stays`);

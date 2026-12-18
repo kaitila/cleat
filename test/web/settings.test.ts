@@ -248,9 +248,9 @@ describe("Settings in the island", () => {
     expect(loginRow(null, base)).toEqual(base);
     expect(loginRow(login("cancelled"), base)).toEqual(base);
     expect(loginRow(login("running"), base)).toMatchObject({ line: "Starting…", tone: "muted", action: "cancel", actionLabel: "Cancel" });
-    expect(loginRow(login("running", { url: "https://example.com/", open: true }), base).line).toBe("Finish in your browser: the sign-in page opened there.");
-    expect(loginRow(login("running", { code: true, url: "https://example.com/" }), base).line).toBe("Sign in on the page that opened, then paste the code it shows.");
-    expect(loginRow(login("failed", { result: "denied" }), base)).toMatchObject({ line: "It didn't work: denied", tone: "bad", action: "retry", actionLabel: "Try again" });
+    expect(loginRow(login("running", { url: "https://example.com/", open: true }), base).line).toBe("Finish on the page in your browser.");
+    expect(loginRow(login("running", { code: true, url: "https://example.com/" }), base).line).toBe("Sign in on the page in your browser, then paste the code it shows.");
+    expect(loginRow(login("failed", { result: "denied" }), base)).toMatchObject({ line: "Didn't connect: denied", tone: "bad", action: "retry", actionLabel: "Try again" });
     expect(loginRow(login("done", { result: "Connected." }), base)).toMatchObject({ line: "Connected.", tone: "ok", action: null });
     expect(pluginAccountLine({ signedIn: true })).toEqual({ line: "Connected", tone: "ok", action: "connect", actionLabel: "Reconnect" });
     expect(pluginAccountLine({ signedIn: false }).actionLabel).toBe("Connect");
@@ -354,8 +354,8 @@ describe("the Agents section", () => {
 
   test("unknown before the answer, from a runner without the route, and while the runner is away", () => {
     expect(agentLines(null, true).map((l) => [l.tone, l.value])).toEqual([["unknown", "Unknown"], ["unknown", "Unknown"]]);
-    expect(agentLines(answer(status("claude", true, true)), false)[0]!.detail).toContain("Shown once the runner answers.");
-    expect(agentLines(answer(status("claude", true, true)), false)[0]!.line).toBe("Shown once the runner answers.");
+    expect(agentLines(answer(status("claude", true, true)), false)[0]!.detail).toContain("Shown once Cleat answers.");
+    expect(agentLines(answer(status("claude", true, true)), false)[0]!.line).toBe("Shown once Cleat answers.");
     expect(agentLines(null, true)[0]!.line).toBe("Checking…");
   });
 
@@ -368,6 +368,6 @@ describe("the Agents section", () => {
     expect(html).toContain('data-field="agent"');
     expect(html).toMatch(/<input type="radio" name="agent" value="claude"><span>Claude Code<\/span>/);
     expect(html).toMatch(/<input type="radio" name="agent" value="codex"><span>Codex<\/span>/);
-    expect(dock).toMatch(/<select class="select agent" aria-label="Agent">[\s\S]*<option value="">Default agent<\/option>[\s\S]*<option value="codex">Codex<\/option>/);
+    expect(dock).toMatch(/<select class="select quiet small agent" aria-label="Agent">[\s\S]*<option value="">Agent: default<\/option>[\s\S]*<option value="codex">Codex<\/option>/);
   });
 });

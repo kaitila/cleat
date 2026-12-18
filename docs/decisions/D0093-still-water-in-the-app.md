@@ -16,6 +16,15 @@ The brand page shows the app as it should be (slides 5 to 13). The app was still
 - **Springs come to rest.** All are made by `motion.js`; none passes its end by 1% but `drop`, the island's, at under 4%. `--ease-bouncy` keeps its name.
 - **Six sea words**, only while a turn works. Everything else is plain words.
 
+### First run and Settings
+
+- The first run is four steps at most: sign in, folders, tabs, the first task. No "Set up" screen; the mark dropping onto its ledge is the greeting. What the config or the terminal answered is left out, and the place is kept over a restart.
+- The project worked in last is switched on already. Nothing is stored until the person presses Continue, so it is a proposal, not a choice made for them.
+- That tasks work on their own is said once, beside the folders, as a switch. Both agents are offered, so someone with Codex alone is never held at Claude Code.
+- Enter presses the one primary button, and is ignored for the first second, because the person's last Enter was meant for the terminal.
+- The last step ends in a real task, written in the pop-up. What still stands before one is said there, with the way to it.
+- Settings keeps its sections and controls. Workspace rows read as text until pointed at, choices are base.css's `.segments`, and words name what the person sees: the notch, the app, keys.
+
 ## Alternatives
 - New token names throughout: every page would have had to change in the same commit, with four surfaces being rebuilt at once.
 - A model writing the question of an approval: it could be wrong, or be talked into it by what it reads.

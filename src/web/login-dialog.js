@@ -17,6 +17,18 @@ export function openable(url) {
   }
 }
 
+/** True for a sign-in that ended without working, though nobody cancelled it: it failed, waited too long, or Cleat stopped meanwhile. */
+export function loginOver(login) {
+  return login?.status === "failed" || (login?.status === "cancelled" && Boolean(login.result) && login.result !== "Cancelled.");
+}
+
+/** Why it didn't work, without what the row says already: an agent's login that ended with "OAuth error: Invalid code" says that alone. */
+function loginWhy(login) {
+  // The runner's two own reasons (logins.ts), in the words of a row.
+  if (login.status === "cancelled") return login.result.startsWith("It waited") ? "it took too long" : "Cleat stopped meanwhile";
+  return String(login.result ?? "").replace(/^.*?'s login ended without logging in(?:: | (?=\())?/, "").replace(/^\(exit \d+\)$/, "").replace(/\.$/, "");
+}
+
 /**
  * What is shown for a sign-in (a LoginState): its heading, a status line and its tone, the
  * link, the question, whether the code box shows, and the closing button's word.
@@ -25,30 +37,35 @@ export function loginView(login) {
   const running = login.status === "running";
   const target = login.target ?? {};
   const heading = "agent" in target ? `Sign in to ${login.title}` : "google" in target ? "Link a Google account" : `Connect ${login.title}`;
+  const lines = Array.isArray(login.lines) ? login.lines : [];
+  const didnt = "agent" in target ? "Didn't sign in" : "google" in target ? "Didn't link" : "Didn't connect";
   let status;
   let tone = "muted";
   if (login.status === "done") {
-    status = login.result || "Done.";
+    status = login.result || "Connected";
     tone = "ok";
-  } else if (login.status === "failed") {
-    status = login.result ? `It didn't work: ${login.result}` : "It didn't work.";
+  } else if (loginOver(login)) {
+    const why = loginWhy(login);
+    status = why ? `${didnt}: ${why}` : didnt;
     tone = "error";
-  } else if (login.status === "cancelled") status = "Cancelled.";
+  } else if (login.status === "cancelled") status = "Cancelled";
   // A question speaks for itself.
   else if (login.question) status = "";
-  else if (login.code) status = "Sign in on the page that opened, then paste the code it shows.";
-  else if (login.url) status = login.open ? "Finish in your browser: the sign-in page opened there." : "Finish in your browser, on the sign-in page.";
+  else if (login.code) status = "Sign in on the page in your browser, then paste the code it shows.";
+  // The runner's own line once a code was handed in (logins.ts): the page is done with, the answer is on its way.
+  else if (lines.at(-1)?.startsWith("Code given")) status = "Checking the code…";
+  else if (login.url) status = "Finish on the page in your browser.";
   else status = "Starting…";
   return {
     heading,
     status,
     tone,
-    link: running && login.url && openable(login.url) ? login.url : null,
+    link: running && login.url && status !== "Checking the code…" && openable(login.url) ? login.url : null,
     question: running ? (login.question ?? null) : null,
     code: running && login.code === true,
-    lines: Array.isArray(login.lines) ? login.lines : [],
+    lines,
     close: running ? "Cancel" : "Close",
-    retry: login.status === "failed",
+    retry: loginOver(login),
   };
 }
 
@@ -58,7 +75,7 @@ export function loginView(login) {
  * Claude Code's code, a link to the sign-in page should the browser not have opened, and an error line.
  * `onChange(login)` is told of each new state, for the row's own line; `onEnd(login)` when it ends.
  * `own`: the row's line isn't the sign-in's, so the slot says the status sentence itself, with Try again
- * when it failed. Gives back start(target), update(login), cancel() and current().
+ * when it failed. Gives back start(target), update(login), cancel(), check() and current().
  */
 export function loginInline(doc, slot, { onChange = () => {}, onEnd = () => {}, own = false, open = (url) => window.open(url, "_blank", "noopener") } = {}) {
   let current = null;
@@ -80,9 +97,9 @@ export function loginInline(doc, slot, { onChange = () => {}, onEnd = () => {}, 
     try {
       const res = await fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
       const answer = await res.json().catch(() => null);
-      return res.ok ? { login: answer?.login ?? null } : { error: answer?.error ?? `the runner answered ${res.status}` };
+      return res.ok ? { login: answer?.login ?? null } : { error: answer?.error ?? `Cleat answered ${res.status}` };
     } catch {
-      return { error: "the runner is not reachable" };
+      return { error: "Cleat isn't answering. Try again in a moment" };
     }
   }
 
@@ -172,7 +189,7 @@ export function loginInline(doc, slot, { onChange = () => {}, onEnd = () => {}, 
   let retryShown = false;
   function ownStatus(view) {
     let line = slot.querySelector(":scope > .inline-status");
-    if (!view?.status || current?.status === "cancelled") {
+    if (!view?.status || (current?.status === "cancelled" && !loginOver(current))) {
       line?.remove();
       return;
     }
@@ -201,7 +218,7 @@ export function loginInline(doc, slot, { onChange = () => {}, onEnd = () => {}, 
       if (q) parts.push(questionForm(q));
       else if (code) parts.push(codeForm());
       if (view?.link) {
-        const again = h("a", "small muted inline-link", "Open the sign-in page again");
+        const again = h("a", "small muted inline-link", "Page didn't open? Open it");
         again.href = view.link;
         again.target = "_blank";
         again.rel = "noopener noreferrer";
@@ -265,5 +282,18 @@ export function loginInline(doc, slot, { onChange = () => {}, onEnd = () => {}, 
     if (sent.login) update(sent.login);
   }
 
-  return { start, update, cancel, current: () => current };
+  /** After the runner was away: a sign-in it no longer knows ended with it, and says so instead of waiting for ever. */
+  async function check() {
+    const asked = current;
+    if (asked?.status !== "running") return;
+    try {
+      const res = await fetch(`/api/logins/${asked.id}`);
+      if (res.ok) return update((await res.json())?.login);
+      if (res.status === 404) update({ ...asked, status: "failed", result: "Cleat stopped meanwhile", question: null, code: false, version: asked.version + 1 });
+    } catch {
+      // Away again: the next hello asks once more.
+    }
+  }
+
+  return { start, update, cancel, check, current: () => current };
 }

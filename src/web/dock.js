@@ -1731,6 +1731,9 @@ function showStarted(session) {
 
 // ---------- the first run (D0085) ----------
 
+/** In a browser, where there is no shell: /welcome and /settings are whole pages there. */
+const BROWSER = typeof window.cleatDock?.setState !== "function";
+
 /**
  * The first run in the island (dock-first.js). The shell says when the page may ask for it (onFirstRun);
  * in a browser it is the page at /welcome.
@@ -1741,8 +1744,15 @@ const first = firstRun(document, els.first, {
   hide: () => hideFirst(),
   resized: () => state === "first" && resize(),
   shown: () => state === "first",
+  keys: () => {
+    showSettings("keys");
+    backToFirst = true;
+  },
   pick: typeof window.cleatDock?.pickFolder === "function" ? () => window.cleatDock.pickFolder() : null,
+  browser: BROWSER,
 });
+/** Settings was opened from the first run: put away, it goes back to that step. */
+let backToFirst = false;
 
 /** Grows the island into the first run, on the step it was left on. It stays until it is done, or put away (Esc, the pop-up). */
 function showFirst() {
@@ -1801,6 +1811,10 @@ function showSettings(section = null) {
 /** Gathers Settings back into the notch. Under the pointer, the notch stays closed until the pointer has left. */
 function hideSettings() {
   if (state !== "settings") return;
+  if (backToFirst) {
+    backToFirst = false;
+    if (first.due) return showFirst();
+  }
   dismissed = inside;
   inside = false;
   if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
@@ -2011,6 +2025,7 @@ try {
 try {
   window.cleatDock?.onAway?.(() => {
     clearTimeout(openTimer);
+    backToFirst = false;
     if (state === "first") first.away();
     else if (state === "settings") hideSettings();
     else close();
@@ -2172,6 +2187,7 @@ function connect() {
     streamed.clear();
     renderStreamed();
     settings.offline();
+    first.offline();
     // The runner went away with the sign-in: nothing will say it ended (D0090).
     endAside();
     els.connection.hidden = false;
@@ -2216,6 +2232,8 @@ renderTips();
 go("idle");
 connect();
 void loadKeys();
+// The two pages that stand alone in a browser (no shell): the island hangs from a page of its own (dock.css).
+document.documentElement.toggleAttribute("data-browser", BROWSER && location.pathname !== "/dock");
 // In a browser: the address cleat setup gives where there is no shell (D0085).
 if (location.pathname === "/welcome") void first.start(true);
 // Settings in a browser: the address of Settings where there is no shell (D0088).

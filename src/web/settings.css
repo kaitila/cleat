@@ -9,7 +9,7 @@
   display: flex;
   flex-direction: column;
   width: min(var(--settings-w), 100vw);
-  max-height: var(--settings-h);
+  max-height: min(var(--settings-h), 100vh);
   user-select: none;
 }
 .island[data-notch] .settings { padding-top: var(--notch-h); }
@@ -24,25 +24,26 @@
   height: var(--control-s);
   padding: 0 var(--space-3);
   border: 0;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-xs);
   background: transparent;
   color: var(--muted);
   font-weight: var(--medium);
   transition: background-color var(--motion) var(--ease), color var(--motion) var(--ease);
 }
-.settings-tab:hover { color: var(--text); background: var(--hover); transform: none; }
-.settings-tab:active { transform: none; }
-.settings-tab[aria-selected="true"] { color: var(--text); background: var(--hover); }
+.settings-tab:hover { color: var(--text); background: transparent; }
+.settings-tab[aria-selected="true"] { color: var(--text); background: var(--selected); }
+/* Opening Settings gives the chosen pill the keyboard: one fine line says so. */
+.settings-tab:focus-visible { outline-width: var(--hairline); outline-offset: 0; }
 /* "Saved" and "Not saved" sit in the island's lower corner, over the rows, so the pills keep the head's width. */
 .settings-head .status {
   position: absolute;
   right: var(--space-3);
-  bottom: var(--space-2);
+  bottom: var(--space-1);
   z-index: 1;
   max-width: calc(var(--space-6) * 6);
   padding: 0 var(--space-2);
-  border-radius: var(--radius-pill);
-  background: var(--notch);
+  border-radius: var(--radius-xs);
+  background: var(--settings-ground);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -53,7 +54,8 @@
 .settings-close svg { flex: none; width: var(--text-m); height: var(--text-m); }
 
 /* The section shown: it scrolls inside the island when it is taller than the island may be. */
-.settings-body { flex: 1 1 auto; min-height: 0; overflow-x: hidden; overflow-y: auto; padding: var(--space-2) var(--space-5) var(--space-5); }
+.settings-body { flex: 1 1 auto; min-height: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: auto; padding: var(--space-2) var(--space-5) var(--space-6); border-top: var(--hairline) solid transparent; transition: border-color var(--motion) var(--ease); }
+.settings-body[data-above] { border-top-color: var(--line); }
 .settings-section { display: grid; gap: var(--space-3); animation: settings-in var(--dur-gentle) var(--ease-gentle) calc(var(--lag) * 3) backwards; }
 .settings-section[hidden] { display: none; }
 .settings .section-note, .settings .note, .settings .load-error { margin: 0; }
@@ -123,10 +125,10 @@
   background: transparent;
   color: var(--text);
   font-weight: var(--regular);
+  line-height: var(--leading);
   text-align: left;
 }
-.settings .plugin-toggle:hover { background: var(--hover); transform: none; }
-.settings .plugin-toggle:active { transform: none; }
+.settings .plugin-toggle:hover { background: var(--hover); }
 .settings .plugin-toggle .setting-text, .settings .plugin-lead .setting-text { gap: 0; }
 .settings .plugin-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* The chevron: two hairlines, a ">" folded and a "v" open, on the gentle spring (as the chat's groups). */
@@ -188,7 +190,7 @@
   width: calc(var(--space-6) * 2.5);
   height: calc(var(--control) + var(--space-3));
   margin-top: calc(var(--hairline) * -1);
-  border: var(--ring) solid var(--notch);
+  border: var(--hairline) solid var(--line-strong);
   border-top: 0;
   border-bottom-left-radius: var(--radius-s);
   border-bottom-right-radius: var(--radius-s);
@@ -220,43 +222,25 @@
   padding: var(--space-3) 0;
 }
 .settings .workspace + .workspace { border-top: var(--hairline) solid var(--line); }
-/* As wide as the longest choice ("Default agent"), so the two line up and a change doesn't move the path. */
-.settings .workspace .mode, .settings .workspace .agent { width: calc(var(--space-6) * 3 + var(--space-3)); }
+/* Quiet rows: the name and the folder are text until pointed at or typed in; their words start where the row does. */
+.settings .workspace .input:not(:hover, :focus, [aria-invalid="true"], :placeholder-shown) { border-color: transparent; background: transparent; }
+.settings .workspace .input { text-overflow: ellipsis; }
+.settings .workspace .name { font-weight: var(--medium); }
+.settings .workspace-fields, .settings .workspace-choices { margin-left: calc(var(--space-3) * -1); }
+.settings .workspace-choices .select { margin-left: var(--space-1); }
 .settings .workspace-fields { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 5fr); gap: var(--space-2); min-width: 0; }
 /* Under the name and the folder: the workspace's own permission mode and agent, then its actions. */
-.settings .workspace-choices { display: flex; flex-wrap: wrap; gap: var(--space-2); min-width: 0; }
+.settings .workspace-choices { display: flex; flex-wrap: wrap; gap: 0; min-width: 0; }
 .settings .workspace-actions { display: flex; align-items: center; gap: var(--space-1); }
 .settings .workspace .field-error { grid-column: 1 / -1; margin: 0; }
 .settings .exists { min-width: calc(var(--space-6) + var(--space-4)); text-align: right; color: var(--muted); }
 .settings .exists[data-exists="false"] { color: var(--danger); }
 .settings .input[aria-invalid="true"], .settings .select[aria-invalid="true"] { border-color: var(--danger); }
 
-/* ---------- two or three choices drawn as one control ---------- */
-.settings .segmented {
-  flex: none;
-  display: inline-flex;
-  padding: calc(var(--space-1) / 2);
-  gap: calc(var(--space-1) / 2);
-  border: var(--hairline) solid var(--line);
-  border-radius: var(--radius-pill);
-  background: var(--sunken);
-}
-.settings .segmented label { position: relative; display: inline-flex; }
-.settings .segmented input { position: absolute; opacity: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
-.settings .segmented span {
-  display: inline-flex;
-  align-items: center;
-  height: calc(var(--control) - var(--space-1));
-  padding: 0 var(--space-3);
-  border-radius: var(--radius-pill);
-  color: var(--muted);
-  font-weight: var(--medium);
-  transition: background-color var(--motion) var(--ease), color var(--motion) var(--ease);
-}
-.settings .segmented label:hover span { color: var(--text); }
-.settings .segmented input:checked + span { background: var(--ink); color: var(--ink-text); }
-.settings .segmented input:focus-visible + span, .settings .shortcut:focus-visible { outline: var(--ring) solid var(--accent); outline-offset: var(--hairline); }
-.settings [data-field][aria-invalid="true"] .segmented, .settings .segmented[aria-invalid="true"] { border-color: var(--danger); }
+/* ---------- two or three choices drawn as one control: base.css's .segments ---------- */
+.settings .segments { flex: none; }
+.settings .segments span { font-weight: var(--medium); }
+.settings .segments[aria-invalid="true"] { border-color: var(--danger); }
 
 /* ---------- shortcuts: keycaps on a quiet button; recording shows a hint in their place ---------- */
 .settings .shortcut { flex: none; height: auto; min-height: var(--control); padding: var(--space-1) var(--space-2); border-color: var(--line-strong); }

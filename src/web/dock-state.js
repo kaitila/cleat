@@ -81,7 +81,7 @@ export function dockSizes(notch, chat = DOCK_SIZES.chat) {
 }
 
 /** How wide the island is for each step of the first run (D0085); as tall as the step's content. */
-export const FIRST_WIDTHS = { setup: 400, signin: 420, workspaces: 440, plugins: 440, accounts: 460, shortcut: 420, done: 360 };
+export const FIRST_WIDTHS = { signin: 440, workspaces: 440, plugins: 440, task: 440, done: 380 };
 
 /**
  * Settings' sections in the island (D0088), in the order of their pills: each key, its pill's word, and

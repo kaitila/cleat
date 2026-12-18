@@ -1,37 +1,71 @@
-// The first run in the island (D0085, D0079): one step at a time (Set up, Sign in, Workspaces, Accounts,
-// Shortcut, Done), each laid out at its own width in #first and measured, so the island (dock.js) takes
-// its exact size. Each change saves at once, as Settings does (PUT /api/settings, the whole Settings),
-// and sign-ins are Settings' own (POST /api/logins, D0077), drawn in their row (loginInline). Done takes
-// the first run's mark away (POST /api/welcome/done). What the steps are and say: welcome-model.js.
+// The first run in the island (D0085, D0079): it goes on from where the terminal's setup ended ("Cleat is
+// ready", D0094), one step at a time, and only the steps still to answer: Sign in, Workspaces (with what
+// tasks may do by themselves), Plugins with their accounts, and the first task (welcome-model.js says
+// which, and what each says). Each step is laid out at its own width in #first and measured, so the island
+// (dock.js) takes its exact size. Each change saves at once, as Settings does (PUT /api/settings, the whole
+// Settings), and sign-ins are Settings' own (POST /api/logins, D0077), drawn in their row (loginInline).
+// Where the person is is kept in this browser (KEPT), so a restart goes on there. The pop-up opening from
+// the last step, or its Later, takes the first run's mark away (POST /api/welcome/done).
 // Text from the runner is set as text, never as markup.
 import { DOCK_SIZES, FIRST_WIDTHS } from "./dock-state.js";
+import { setMove } from "./ledge.js";
 import { loginInline } from "./login-dialog.js";
 import { hotkeysOf } from "./shortcuts.js";
 import { keycaps, putBody } from "./settings-model.js";
-import { accountsFor, agentName, doneWords, dotsOf, firstSteps, folderRows, nextStep, pluginChoices, signInRow, typedPath, withFolder, withoutFolder } from "./welcome-model.js";
+import { accountsFor, accountState, agentState, doneWords, dotsOf, FIRST_ORDER, firstSteps, folderRows, modeLine, nextStep, pluginChoices, refusedWords, resumeSteps, signInAgents, signInLine, signInRow, taskNeeds, typedPath, withFolder, withoutFolder } from "./welcome-model.js";
 
-/** How long "Signed in" shows before the island moves on by itself, and "You're set." before it gathers back. */
+/** How long "Signed in" shows before the island moves on by itself, and "You're set" before it gathers back. */
 export const SIGNED_IN_MS = 900;
 export const DONE_MS = 2400;
+/** Opened by itself, the island takes the keyboard: an Enter meant for the terminal does nothing for this long. */
+export const ARM_MS = 1000;
+/** The mark falls onto its ledge once the island has most of its shape. */
+export const GREET_MS = 320;
+/** Where the person is, in this browser's storage: { steps, at }. Gone once the first run is over. */
+export const KEPT = "cleat-first-run";
 const GOOGLE = "google";
 
 async function api(path, init) {
   try {
     const res = await fetch(path, init);
-    return { ok: res.ok, body: await res.json().catch(() => null), error: `the runner answered ${res.status}` };
+    return { ok: res.ok, status: res.status, body: await res.json().catch(() => null), error: `Cleat answered ${res.status}` };
   } catch {
-    return { ok: false, body: null, error: "the runner is not reachable" };
+    return { ok: false, status: 0, body: null, error: "Cleat isn't answering. Try again in a moment" };
   }
 }
 const send = (method, path, body) => api(path, { method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
 const why = (res) => res.body?.error ?? res.error;
 
+function storage() {
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+}
+function readKept() {
+  try {
+    return JSON.parse(storage()?.getItem(KEPT) ?? "null");
+  } catch {
+    return null;
+  }
+}
+function keep(value) {
+  try {
+    if (value) storage()?.setItem(KEPT, JSON.stringify(value));
+    else storage()?.removeItem(KEPT);
+  } catch {
+    // Not kept: a restart starts at the first step not answered yet.
+  }
+}
+
 /**
  * The first run in `layer` (#first). `show()` grows the island into it, `hide()` gathers it back into the
- * notch, `resized()` says the step's size changed, `shown()` whether the island is on it now; `pick` is
- * the OS's folder dialog, or null in a browser (then a path is typed).
+ * notch, `resized()` says the step's size changed, `shown()` whether the island is on it now, `keys()`
+ * opens Settings on its Keys; `pick` is the OS's folder dialog, or null in a browser (then a path is
+ * typed); `browser`: the page is in a browser, where the pop-up is a page of its own.
  */
-export function firstRun(doc, layer, { show, hide, resized, shown, pick = null, mac = false }) {
+export function firstRun(doc, layer, { show, hide, resized, shown, keys = () => {}, pick = null, browser = false, mac = false }) {
   const $ = (id) => doc.getElementById(id);
   const dots = $("first-dots");
   const views = new Map([...layer.querySelectorAll(".first-step")].map((el) => [el.dataset.step, el]));
@@ -47,9 +81,16 @@ export function firstRun(doc, layer, { show, hide, resized, shown, pick = null, 
   let agents = null;
   let plugins = [];
   let google = [];
+  /** GET /api/platform: whether the app runs, and whether its keys are its own. */
+  let platform = null;
   /** Every folder the list has shown, in the order it first did: rows never move. */
   let known = [];
+  /** The folder switched on for the person, the one last worked in, until they change or pass the step: not stored yet. */
+  let proposed = null;
+  /** Sent back to a step from the last one: it goes there again, not through the steps between. */
+  let backTo = null;
   let timer = 0;
+  let armedAt = 0;
 
   const h = (tag, className, text) => {
     const el = doc.createElement(tag);
@@ -61,7 +102,8 @@ export function firstRun(doc, layer, { show, hide, resized, shown, pick = null, 
     el.textContent = text ?? "";
     el.hidden = !text;
   };
-  const agent = () => welcome?.agent ?? "claude";
+  const agent = () => settings?.agent ?? welcome?.agent ?? "claude";
+  const word = (button, text) => void (button.querySelector("[data-word]").textContent = text);
 
   // ---------- the steps ----------
 
@@ -94,36 +136,58 @@ export function firstRun(doc, layer, { show, hide, resized, shown, pick = null, 
     timer = 0;
     const before = views.get(step);
     step = next;
+    if (!steps.includes(next)) steps = FIRST_ORDER.filter((s) => s === next || steps.includes(s));
+    if (welcome?.firstRun && next !== "done") keep({ steps, at: next });
     const view = views.get(next);
     if (before && before !== view) leave(before);
     view.classList.remove("leaving");
     view.hidden = false;
+    layer.style.setProperty("--first-half", `${FIRST_WIDTHS[next] / 2}px`);
     renderDots();
     render();
     resized();
-    // The step itself, not its button: a screen reader hears it, and a key pressed for another app starts nothing.
+    // The step itself, not its button: a screen reader hears it. Enter is its primary button's (below).
     if (shown()) view.focus({ preventScroll: true });
   }
 
   function forward() {
     if (again) return end();
-    go(nextStep(steps, step));
+    const next = backTo ?? nextStep(steps, step);
+    backTo = null;
+    go(next);
   }
 
   function render() {
-    if (!welcome) return;
-    const name = agentName(agent());
-    for (const el of layer.querySelectorAll("[data-agent]")) el.textContent = name;
-    for (const el of layer.querySelectorAll("[data-agent-short]")) el.textContent = name.split(" ")[0];
+    if (!welcome || !settings) return;
     if (step === "signin") renderSignIn();
     else if (step === "workspaces") renderFolders();
     else if (step === "plugins") renderPlugins();
-    else if (step === "accounts") renderAccounts();
+    else if (step === "task") renderTask();
     else if (step === "done") renderDone();
-    else if (step === "shortcut") renderKeys();
   }
 
-  // ---------- a row: its name, its line, and a button, a wait or a check at its end ----------
+  // The keyboard alone gets through: Enter presses the step's primary button from anywhere that isn't a
+  // control of its own, and the arrows go along a list's switches.
+  doc.addEventListener("keydown", (e) => {
+    if (!shown() || e.defaultPrevented || e.isComposing || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+    const on = e.target instanceof Element ? e.target : null;
+    const view = views.get(step);
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      if (on?.matches("input:not([type=checkbox])")) return;
+      const switches = [...view.querySelectorAll(".switch")].filter((el) => el.offsetParent);
+      const to = switches[switches.indexOf(on) + (e.key === "ArrowDown" ? 1 : -1)];
+      if (!to) return;
+      e.preventDefault();
+      return to.focus();
+    }
+    if (e.key !== "Enter" || e.repeat || Date.now() < armedAt || on?.closest("button, a, input:not([type=checkbox]), select")) return;
+    const primary = [...view.querySelectorAll(".primary")].find((el) => el.offsetParent && !el.disabled);
+    if (!primary) return;
+    e.preventDefault();
+    primary.click();
+  });
+
+  // ---------- a row: its name, its line, and a button or a check at its end ----------
 
   function row(li, onPress) {
     const text = h("span", "first-text");
@@ -141,56 +205,110 @@ export function firstRun(doc, layer, { show, hide, resized, shown, pick = null, 
       slot,
       draw(v) {
         name.textContent = v.name;
-        line.textContent = v.line;
+        if (line.textContent !== v.line) line.textContent = v.line;
         li.dataset.tone = v.tone;
         // Drawn again only when it is another thing: a button keeps its focus, a check doesn't fade in twice.
-        const key = v.done ? "done" : v.button ? `${v.button}:${v.primary === true}` : v.waiting ? "wait" : "";
+        const key = v.done ? "done" : v.button ? `${v.button}:${v.primary === true}` : "";
         if (key === drawn) return;
         drawn = key;
-        if (v.done) end.replaceChildren(check());
+        const held = end.contains(doc.activeElement);
+        if (v.done) end.replaceChildren($("first-check").content.firstElementChild.cloneNode(true));
         else if (v.button) {
-          const b = h("button", v.primary ? "primary" : "", v.button);
+          const b = h("button", v.primary ? "primary" : v.button === "Cancel" ? "quiet" : "", v.button);
           b.type = "button";
           b.setAttribute("aria-label", `${v.button}: ${v.name}`);
           b.addEventListener("click", () => {
             b.disabled = true;
-            void Promise.resolve(onPress()).finally(() => void (b.disabled = false));
+            void Promise.resolve(onPress(v.action)).finally(() => void (b.disabled = false));
           });
           end.replaceChildren(b);
-        } else if (v.waiting) {
-          const dot = h("span", "dot");
-          dot.dataset.status = "running";
-          end.replaceChildren(dot);
         } else end.replaceChildren();
+        // The button that had the keyboard is gone: the step has it, so Enter and Esc still work.
+        if (held && shown() && !slot.contains(doc.activeElement)) (end.querySelector("button") ?? views.get(step))?.focus({ preventScroll: true });
       },
     };
   }
 
-  const check = () => $("first-check").content.firstElementChild.cloneNode(true);
+  /** The rows of `list`, one per item by its key, each made once (`make(key)` gives { li }) and kept in order. */
+  function rows(list, kept, keys, make) {
+    for (const [key, own] of kept) {
+      if (keys.includes(key)) continue;
+      own.li.remove();
+      kept.delete(key);
+    }
+    keys.forEach((key, i) => {
+      if (!kept.has(key)) kept.set(key, make(key));
+      const { li } = kept.get(key);
+      if (list.children[i] !== li) list.insertBefore(li, list.children[i] ?? null);
+    });
+  }
 
   // ---------- Sign in ----------
 
-  let login = null;
-  const signInView = row($("first-signin"), () => signIn.start({ agent: agent() }));
-  const signIn = loginInline(doc, signInView.slot, {
-    onChange: (l) => {
-      login = l;
-      renderSignIn();
-    },
-    onEnd: async (l) => {
-      if (l.status !== "done") return;
-      await loadAgents();
-      // It ended well and the agent still says no: the button comes back.
-      if (login === l) login = null;
-      renderSignIn();
-    },
-  });
+  const agentList = $("first-agents");
+  /** agent -> its row, with a sign-in of its own. */
+  const signIns = new Map();
+
+  function agentRow(kind) {
+    const li = h("li", "first-row");
+    li.dataset.agent = kind;
+    const own = { li, login: null };
+    own.view = row(li, (action) => pressAgent(kind, own, action));
+    own.signIn = loginInline(doc, own.view.slot, {
+      onChange: (l) => {
+        own.login = l;
+        renderSignIn();
+      },
+      onEnd: async (l) => {
+        if (l.status !== "done") return;
+        // Signed in to the other one: tasks run on it from now on.
+        if (await useAgent(kind)) await loadAgents();
+        // It ended well and the agent still says no: the button comes back.
+        if (own.login === l) own.login = null;
+        render();
+      },
+    });
+    return own;
+  }
+
+  async function pressAgent(kind, own, action) {
+    if (action === "cancel") return own.signIn.cancel();
+    if (action === "check") return checkAgents();
+    if (action === "use") {
+      if (await useAgent(kind)) render();
+      return;
+    }
+    // One sign-in at a time: two pages in the browser would be one too many.
+    for (const other of signIns.values()) if (other !== own) void other.signIn.cancel();
+    await own.signIn.start({ agent: kind });
+  }
+
+  /** Tasks run on this agent from now on: stored in the settings. False when that didn't save. */
+  async function useAgent(kind) {
+    if (agent() === kind) return true;
+    const was = settings.agent;
+    settings.agent = kind;
+    const error = await save();
+    if (error) settings.agent = was;
+    return error === null;
+  }
 
   function renderSignIn() {
-    const v = signInRow(agents, agent(), login);
-    signInView.draw({ ...v, primary: true, waiting: login?.status === "running" && !login.question && !login.code });
-    $("first-later").hidden = v.done;
-    if (!v.done || step !== "signin" || timer) return;
+    const offered = signInAgents(agents, welcome.agent, again);
+    $("first-signin-line").textContent = signInLine(offered, again);
+    rows(agentList, signIns, offered, agentRow);
+    const busy = [...signIns.values()].some((o) => o.login?.status === "running");
+    const ready = agentState(agents, agent()).state === "in";
+    let primary = busy || ready;
+    for (const [kind, own] of signIns) {
+      const v = signInRow(agents, kind, own.login, kind === agent());
+      // One primary button at a time; while a row asks for something, it is that row's own.
+      const mine = !primary && v.button !== null && v.action !== "cancel";
+      primary ||= mine;
+      own.view.draw({ ...v, primary: mine });
+    }
+    $("first-later").hidden = ready;
+    if (!ready || step !== "signin" || timer) return;
     // Signed in: seen for a moment, then on by itself.
     timer = setTimeout(() => {
       timer = 0;
@@ -198,7 +316,7 @@ export function firstRun(doc, layer, { show, hide, resized, shown, pick = null, 
     }, SIGNED_IN_MS);
   }
   $("first-later").addEventListener("click", () => {
-    void signIn.cancel();
+    for (const own of signIns.values()) void own.signIn.cancel();
     forward();
   });
 
@@ -206,11 +324,16 @@ export function firstRun(doc, layer, { show, hide, resized, shown, pick = null, 
     const res = await api("/api/agents");
     if (res.ok && Array.isArray(res.body?.agents)) agents = res.body;
   }
+  async function checkAgents() {
+    await loadAgents();
+    render();
+  }
 
-  // ---------- Workspaces ----------
+  // ---------- Workspaces, and what tasks may do by themselves ----------
 
   const folders = $("first-folders");
   const foldersError = $("first-folders-error");
+  const typed = $("first-path");
   let chain = Promise.resolve();
   let saving = 0;
 
@@ -233,12 +356,16 @@ export function firstRun(doc, layer, { show, hide, resized, shown, pick = null, 
     const shell = stored.shell ? { ...stored.shell, chatHotkey: hotkeysOf(stored.shell, mac).chatHotkey } : null;
     settings = { ...stored, shell, workspaces: (stored.workspaces ?? []).map((w) => ({ ...w })) };
     for (const w of settings.workspaces) if (!known.includes(w.path)) known.push(w.path);
+    if (settings.workspaces.length) proposed = null;
   }
 
+  /** The folders that are on: the stored ones, or the one proposed. */
+  const chosen = () => (proposed ? withFolder(settings.workspaces, proposed) : settings.workspaces);
+
   function renderFolders() {
-    const rows = folderRows(known, settings.workspaces, welcome.home);
-    while (folders.children.length > rows.length) folders.lastElementChild.remove();
-    while (folders.children.length < rows.length) {
+    const list = folderRows(known, chosen(), welcome.home);
+    while (folders.children.length > list.length) folders.lastElementChild.remove();
+    while (folders.children.length < list.length) {
       const li = h("li");
       const label = h("label", "first-folder");
       const input = h("input", "switch");
@@ -248,7 +375,7 @@ export function firstRun(doc, layer, { show, hide, resized, shown, pick = null, 
       li.append(label);
       folders.append(li);
     }
-    rows.forEach((r, i) => {
+    list.forEach((r, i) => {
       const li = folders.children[i];
       li.dataset.path = r.path;
       const path = li.querySelector(".first-folder-path");
@@ -256,12 +383,24 @@ export function firstRun(doc, layer, { show, hide, resized, shown, pick = null, 
       path.title = r.path;
       li.querySelector(".switch").checked = r.on;
     });
-    // On with none: the pop-up will ask for one, so the button says what it means.
-    $("first-continue").textContent = settings.workspaces.length ? "Continue" : "Continue without one";
+    $("first-folders-line").textContent = list.length ? "Tasks run in the folders you switch on. Add more any time." : `No projects found in your home folder. ${pick ? "Choose a folder" : "Type the path of a folder"} you work in.`;
+    const auto = settings.permissionMode === "auto";
+    $("first-auto").checked = auto;
+    $("first-mode-line").textContent = modeLine(agent(), settings.permissionMode);
+    // With none on, choosing one is what to do, and going on without is for later.
+    const any = chosen().length > 0;
+    const ready = any || typed.value.trim() !== "";
+    const next = $("first-continue");
+    word(next, ready ? "Continue" : "Later");
+    next.classList.toggle("primary", ready);
+    next.classList.toggle("quiet", !ready);
+    $("first-pick").classList.toggle("primary", !ready);
   }
 
   /** Switches one folder on or off. Not stored, only that one goes back: another may have been switched meanwhile. */
   async function setFolder(path, on, undo) {
+    settings.workspaces = chosen();
+    proposed = null;
     const was = settings.workspaces.find((w) => w.path === path);
     settings.workspaces = on ? withFolder(settings.workspaces, path) : withoutFolder(settings.workspaces, path);
     renderFolders();
@@ -271,7 +410,7 @@ export function firstRun(doc, layer, { show, hide, resized, shown, pick = null, 
       if (was) settings.workspaces.push(was);
       undo?.();
     }
-    say(foldersError, error ? `Not saved: ${error}` : "");
+    say(foldersError, error ? refusedWords(error, welcome.home) : "");
     renderFolders();
     return error === null;
   }
@@ -297,19 +436,48 @@ export function firstRun(doc, layer, { show, hide, resized, shown, pick = null, 
   $("first-pick").addEventListener("click", async () => {
     const picked = await pick().catch(() => null);
     if (!picked) return;
-    if (picked.error) return say(foldersError, `${picked.error[0].toUpperCase()}${picked.error.slice(1)}.`);
+    if (picked.error) return say(foldersError, refusedWords(picked.error, welcome.home));
     await addFolder(picked.path);
   });
-  $("first-add").addEventListener("submit", async (e) => {
+  /** The path in the field, added: false when it can't be. Nothing typed is fine. */
+  async function addTyped() {
+    const path = typedPath(typed.value, welcome.home);
+    if (!path) return true;
+    if (!path.startsWith("/")) {
+      say(foldersError, "Type the folder's whole path, from / or from ~, your home folder");
+      return false;
+    }
+    if (!(await addFolder(path))) return false;
+    typed.value = "";
+    renderFolders();
+    return true;
+  }
+  $("first-add").addEventListener("submit", (e) => {
     e.preventDefault();
-    const input = $("first-path");
-    const path = typedPath(input.value, welcome.home);
-    if (!path) return;
-    if (!path.startsWith("/")) return say(foldersError, "Type the folder's whole path, from / (or ~ for your home folder).");
-    if (await addFolder(path)) input.value = "";
+    void addTyped();
+  });
+  typed.addEventListener("input", () => renderFolders());
+
+  $("first-auto").addEventListener("change", async (e) => {
+    const was = settings.permissionMode;
+    settings.permissionMode = e.target.checked ? "auto" : "default";
+    renderFolders();
+    const error = await save();
+    if (error) settings.permissionMode = was;
+    say(foldersError, error ? refusedWords(error, welcome.home) : "");
+    renderFolders();
   });
 
-  // ---------- Plugins (D0091) ----------
+  $("first-continue").addEventListener("click", async (e) => {
+    const button = e.currentTarget;
+    button.disabled = true;
+    // A path still in the field is meant; the folder proposed is now the person's.
+    const ok = (await addTyped()) && (!proposed || (await setFolder(proposed, true)));
+    button.disabled = false;
+    if (ok && step === "workspaces") forward();
+  });
+
+  // ---------- Plugins (D0091), and the accounts the ones that are on use ----------
 
   const pluginList = $("first-plugins");
   const pluginsError = $("first-plugins-error");
@@ -320,8 +488,8 @@ export function firstRun(doc, layer, { show, hide, resized, shown, pick = null, 
     const choices = pluginChoices(plugins);
     while (pluginList.children.length > choices.length) pluginList.lastElementChild.remove();
     while (pluginList.children.length < choices.length) {
-      const li = h("li", "first-row");
-      const label = h("label", "first-plugin");
+      const li = h("li");
+      const label = h("label", "first-choice");
       const text = h("span", "first-text");
       text.append(h("span", "strong first-row-name"), h("span", "first-row-line"));
       const input = h("input", "switch");
@@ -340,9 +508,11 @@ export function firstRun(doc, layer, { show, hide, resized, shown, pick = null, 
       input.checked = flipping.has(c.id) ? flipping.get(c.id) : c.on;
       input.setAttribute("aria-label", c.title);
     });
+    word($("first-plugged"), choices.some((c) => c.on) ? "Continue" : "Continue without");
+    renderAccounts();
   }
 
-  /** Turns a plugin on or off (PUT /api/plugins/:id); the runner's answer is the new list, and with it the Accounts step. */
+  /** Turns a plugin on or off (PUT /api/plugins/:id); the runner's answer is the new list, and with it the accounts under it. */
   pluginList.addEventListener("change", async (e) => {
     const id = e.target.closest("li")?.dataset.plugin;
     if (!id) return;
@@ -350,13 +520,13 @@ export function firstRun(doc, layer, { show, hide, resized, shown, pick = null, 
     flipping.set(id, on);
     const res = await send("PUT", `/api/plugins/${encodeURIComponent(id)}`, { enabled: on });
     flipping.delete(id);
-    say(pluginsError, res.ok ? "" : `Not saved: ${why(res)}`);
+    say(pluginsError, res.ok ? "" : refusedWords(why(res), welcome.home));
+    const had = accounts.size;
     if (res.ok && Array.isArray(res.body?.plugins)) setPlugins(res.body.plugins);
     else renderPlugins();
+    // What it needs comes into sight, under a long list too.
+    if (on && accounts.size > had) accountList.lastElementChild?.scrollIntoView({ block: "nearest" });
   });
-  $("first-plugged").addEventListener("click", forward);
-
-  // ---------- Accounts ----------
 
   const accountList = $("first-accounts");
   /** key ("google" or a plugin's id) -> its row, with a sign-in of its own. */
@@ -366,11 +536,16 @@ export function firstRun(doc, layer, { show, hide, resized, shown, pick = null, 
     const li = h("li", "first-row");
     li.dataset.account = key;
     const own = { li, login: null };
-    own.view = row(li, () => own.signIn.start(key === GOOGLE ? { google: true } : { plugin: key }));
+    own.view = row(li, async (action) => {
+      if (action === "cancel") return own.signIn.cancel();
+      await own.signIn.start(key === GOOGLE ? { google: true } : { plugin: key });
+    });
     own.signIn = loginInline(doc, own.view.slot, {
       onChange: (l) => {
         own.login = l;
         renderAccounts();
+        // What it asks, all of it, under a list that scrolls.
+        if (l.question || l.code) li.scrollIntoView({ block: "nearest" });
       },
       onEnd: (l) => {
         if (l.status === "done") void Promise.all([loadPlugins(), loadGoogle()]).then(renderAccounts);
@@ -383,32 +558,19 @@ export function firstRun(doc, layer, { show, hide, resized, shown, pick = null, 
     const uses = accountsFor(plugins);
     const readers = plugins.filter((p) => p.enabled && !p.error && p.google?.length).map((p) => p.title);
     const wanted = [
-      ...(uses.google ? [{ key: GOOGLE, name: "Google", verb: "Link", idle: `${readers.join(" and ")} ${readers.length > 1 ? "read" : "reads"} it.`, ready: google.length > 0, done: google.map((a) => a.email).join(", ") }] : []),
-      ...uses.own.map((p) => ({ key: p.id, name: p.title, verb: "Connect", idle: "Not connected.", ready: p.signedIn === true, done: "Connected" })),
+      ...(uses.google ? [{ key: GOOGLE, name: "Google account", verb: "Connect", idle: `${readers.join(" and ")} ${readers.length > 1 ? "read" : "reads"} it`, ready: google.length > 0, done: google.map((a) => a.email).join(", ") }] : []),
+      ...uses.own.map((p) => ({ key: p.id, name: `${p.title} account`, verb: "Connect", idle: "Not connected", ready: p.signedIn === true, done: "Connected" })),
     ];
-    for (const [key, own] of accounts) {
-      if (wanted.some((w) => w.key === key)) continue;
-      own.li.remove();
-      accounts.delete(key);
+    rows(accountList, accounts, wanted.map((w) => w.key), accountRow);
+    let asks = false;
+    for (const w of wanted) {
+      const { view, login } = accounts.get(w.key);
+      const v = accountState(login, w);
+      asks ||= login?.status === "running" && Boolean(login.question || login.code);
+      view.draw({ name: w.name, ...v });
     }
-    wanted.forEach((w, i) => {
-      if (!accounts.has(w.key)) accounts.set(w.key, accountRow(w.key));
-      const own = accounts.get(w.key);
-      if (accountList.children[i] !== own.li) accountList.insertBefore(own.li, accountList.children[i] ?? null);
-      const l = own.login;
-      const running = l?.status === "running";
-      const failed = l?.status === "failed";
-      own.view.draw({
-        name: w.name,
-        line: running ? (l.question ? "" : "Finish in your browser.") : w.ready ? w.done : failed ? `It didn't work${l.result ? `: ${l.result}` : "."}` : l?.status === "done" ? l.result || "Connected" : w.idle,
-        tone: running ? "muted" : w.ready ? "ok" : failed ? "bad" : "muted",
-        button: running || w.ready || l?.status === "done" ? null : failed ? "Try again" : w.verb,
-        waiting: running && !l.question && !l.code,
-        done: !running && (w.ready || l?.status === "done"),
-      });
-    });
-    // One primary button at a time (docs/design.md): while a row asks something, it is the row's.
-    $("first-linked").classList.toggle("primary", ![...accounts.values()].some((o) => o.login?.status === "running" && (o.login.question || o.login.code)));
+    // One primary button at a time: while a row asks something, it is the row's.
+    $("first-plugged").classList.toggle("primary", !asks);
   }
 
   async function loadPlugins() {
@@ -422,63 +584,97 @@ export function firstRun(doc, layer, { show, hide, resized, shown, pick = null, 
 
   function setPlugins(next) {
     plugins = Array.isArray(next) ? next : [];
-    steps = firstSteps(plugins, again);
-    if (!due || !step) return;
-    // The last plugin with an account was turned off while its step showed.
-    if (!steps.includes(step)) return forward();
-    renderDots();
-    render();
+    if (due) render();
   }
 
-  /** On from Accounts: a sign-in that waits for an answer here can't get one any more; one in the browser may finish. */
-  function leaveAccounts(all) {
-    for (const own of accounts.values()) if (all || own.login?.question || own.login?.code) void own.signIn.cancel();
+  $("first-plugged").addEventListener("click", () => {
+    // A sign-in that waits for an answer here can't get one any more; one in the browser may finish.
+    for (const own of accounts.values()) if (own.login?.question || own.login?.code) void own.signIn.cancel();
     forward();
+  });
+
+  // ---------- the first task, and the last word ----------
+
+  const needList = $("first-needs");
+  const needs = new Map();
+  const appRuns = () => (platform ? platform.shell?.connected === true : !browser);
+  const keysTaken = () => platform?.shell?.connected === true && platform.shell.report?.hotkeys?.hotkey === false;
+  const wanting = () => taskNeeds(agents, agent(), settings.workspaces, keysTaken());
+
+  async function loadPlatform() {
+    const res = await api("/api/platform");
+    if (res.ok && res.body?.shell) platform = res.body;
   }
-  $("first-skip").addEventListener("click", () => leaveAccounts(true));
-  $("first-linked").addEventListener("click", () => leaveAccounts(false));
 
-  // ---------- Shortcut and Done ----------
+  function renderTask() {
+    const list = wanting();
+    const stopped = list.some((n) => n.stops);
+    rows(needList, needs, list.map((n) => n.key), (key) => {
+      const li = h("li", "first-row");
+      li.dataset.need = key;
+      return { li, view: row(li, () => (key === "check" ? checkAgents() : key === "keys" ? keys() : sendBack(key))) };
+    });
+    list.forEach((n, i) => needs.get(n.key).view.draw({ ...n, tone: "muted", primary: stopped && i === 0 }));
+    const caps = appRuns();
+    $("first-keys").hidden = !caps;
+    $("first-keys").replaceChildren(...keycaps(settings.shell?.hotkey, mac).map((k) => {
+      // A symbol alone is no name to everyone: the modifiers say theirs beside it, this once.
+      const name = { "⌃": "control", "^": "control", "⌥": "option", "⇧": "shift", "⌘": "command" }[k];
+      return h("kbd", "", name ? `${k} ${name}` : k);
+    }));
+    $("first-task-line").textContent = `${caps ? "Press these keys in any app, type what you want done, then Enter." : "Type what you want done, then Enter."} “What does this project do?” is a good first one.`;
+    $("first-try").hidden = stopped;
+  }
 
-  /** Done says what was left for later, and where plugins are found (D0091). */
+  /** Back to a step that was left for later, and from it here again. */
+  function sendBack(to) {
+    backTo = "task";
+    go(to);
+  }
+
   function renderDone() {
-    const words = doneWords(agents, agent(), plugins, google);
+    const words = doneWords(agents, agent(), plugins, google, settings.workspaces);
     $("first-done-title").textContent = words.title;
     $("first-done-line").textContent = words.line;
-    $("first-done-plugins").textContent = words.plugins;
-  }
-
-  function renderKeys() {
-    $("first-keys").replaceChildren(...keycaps(settings.shell?.hotkey, mac).map((k) => h("kbd", "", k)));
   }
 
   /** Takes the first run's mark away: null, or why it couldn't. */
   async function markDone() {
     await chain;
     const res = await send("POST", "/api/welcome/done", {});
+    if (res.ok) keep(null);
     return res.ok ? null : why(res);
   }
 
-  $("first-start").addEventListener("click", forward);
-  $("first-continue").addEventListener("click", forward);
+  $("first-try").addEventListener("click", async (e) => {
+    // In the island the shell opens the pop-up for the link, and away() ends this. In a browser the task is written on its own page, here.
+    if (!browser || e.metaKey || e.ctrlKey) return;
+    e.preventDefault();
+    const error = await markDone();
+    if (error) return say($("first-done-error"), refusedWords(error, welcome.home));
+    doc.defaultView.location.href = "/prompt";
+  });
+
   $("first-done").addEventListener("click", async (e) => {
     const button = e.currentTarget;
     button.disabled = true;
     const error = await markDone();
     button.disabled = false;
-    say($("first-done-error"), error ? `Not done: ${error}` : "");
-    if (error || !due || step !== "shortcut") return;
+    say($("first-done-error"), error ? refusedWords(error, welcome.home) : "");
+    if (error || !due || step !== "task") return;
     go("done");
-    // Something left for later is read before the island gathers back.
-    timer = setTimeout(end, doneWords(agents, agent(), plugins, google).later ? 2 * DONE_MS : DONE_MS);
+    // Something left for later is read before the island gathers back; a pointer on it holds it.
+    const last = () => (layer.matches(":hover") ? (timer = setTimeout(last, DONE_MS / 2)) : end());
+    timer = setTimeout(last, doneWords(agents, agent(), plugins, google, settings.workspaces).later ? 2 * DONE_MS : DONE_MS);
   });
 
-  /** Over: the island gathers back into the notch. */
+  /** Over: the island gathers back into the notch; in a browser, where there is no notch, the chat's page is next. */
   function end() {
     clearTimeout(timer);
     timer = 0;
     due = false;
-    hide();
+    if (browser) doc.defaultView.location.href = "/";
+    else hide();
   }
 
   // Each step's content may grow or shrink while it shows (a question, a folder): the island follows.
@@ -494,45 +690,68 @@ export function firstRun(doc, layer, { show, hide, resized, shown, pick = null, 
     get due() {
       return due;
     },
-    /** The step's size, for the island. */
-    size: () => ({ width: FIRST_WIDTHS[step] ?? 0, height: views.get(step)?.offsetHeight ?? 0 }),
+    /** The step's size, for the island: as it is drawn, so a window narrower than the step is followed too. */
+    size: () => ({ width: views.get(step)?.offsetWidth ?? 0, height: views.get(step)?.offsetHeight ?? 0 }),
     /** Asks the runner whether it is due and opens into it when so. `always`: whatever it says (/welcome in a browser). */
     async start(always = false) {
       if (due) return;
       const first = await api("/api/welcome");
       if (!first.ok || (first.body?.open !== true && !always)) return;
-      const [stored] = await Promise.all([api("/api/settings"), loadAgents(), loadPlugins(), loadGoogle()]);
+      const [stored] = await Promise.all([api("/api/settings"), loadAgents(), loadPlugins(), loadGoogle(), loadPlatform()]);
       if (!stored.ok || !stored.body || due) return;
       welcome = first.body;
       again = !welcome.firstRun && !always;
       known = (stored.body.workspaces ?? []).map((w) => w.path);
       adopt(stored.body);
-      known.push(...(welcome.suggestions ?? []).filter((p) => !known.includes(p)));
-      steps = firstSteps(plugins, again);
+      const suggested = (welcome.suggestions ?? []).filter((p) => !known.includes(p));
+      known.push(...suggested);
+      // The project worked in last is the likeliest first one: on already, and stored only once the person goes on with it.
+      if (welcome.firstRun && !settings.workspaces.length) proposed = suggested[0] ?? null;
+      const begin = resumeSteps(firstSteps({ agents, agent: agent(), workspaces: settings.workspaces, plugins, again }), welcome.firstRun ? readKept() : null);
+      steps = begin.steps;
       due = true;
-      go(steps[0]);
+      armedAt = Date.now() + ARM_MS;
+      // The ledge alone, until the dot falls onto it.
+      const mark = $("first-brand").querySelector(".ledge");
+      $("first-brand").toggleAttribute("data-bare", Boolean(mark));
+      go(begin.at);
       show();
+      if (mark) setTimeout(() => {
+        $("first-brand").removeAttribute("data-bare");
+        setMove(mark, "drop", true);
+      }, GREET_MS);
     },
     /** Shows the step it was left on again, after it was tucked away. */
     resume() {
       views.get(step)?.focus({ preventScroll: true });
-      // Signed in meanwhile, in the browser.
-      void loadAgents().then(() => step === "signin" && renderSignIn());
+      // Signed in meanwhile, in the browser or a terminal; the keys changed in Settings.
+      void Promise.all([loadAgents(), loadPlatform()]).then(render);
     },
-    /** The pop-up is opening. From the Shortcut step that is what it asked for, so it is over; else it waits in the notch. */
+    /** The pop-up is opening. From the last step that is what it asked for, so it is over; else it waits in the notch. */
     away() {
-      if (step === "shortcut") void markDone();
-      if (step === "shortcut" || step === "done") end();
+      const over = step === "task" && !wanting().some((n) => n.stops);
+      if (over) void markDone();
+      if (over || step === "done") end();
       else hide();
+    },
+    /** The runner went away: said beside the mark until it is back. */
+    offline() {
+      $("first-brand-text").textContent = "Reconnecting…";
     },
     /** The runner's messages on /ws. */
     onMessage(message) {
       if (!due) return;
-      if (message.type === "login" && message.login) {
-        signIn.update(message.login);
-        for (const own of accounts.values()) own.signIn.update(message.login);
+      if (message.type === "hello") {
+        $("first-brand-text").textContent = "Cleat";
+        for (const own of [...signIns.values(), ...accounts.values()]) void own.signIn.check();
+        void Promise.all([loadAgents(), loadPlugins(), loadGoogle(), loadPlatform()]).then(render);
+      } else if (message.type === "login" && message.login) {
+        for (const own of [...signIns.values(), ...accounts.values()]) own.signIn.update(message.login);
       } else if (message.type === "plugins") setPlugins(message.plugins);
-      else if (message.type === "google_accounts") {
+      else if (message.type === "platform" && message.platform) {
+        platform = message.platform;
+        render();
+      } else if (message.type === "google_accounts") {
         google = Array.isArray(message.accounts) ? message.accounts : [];
         render();
       } else if (message.type === "settings" && message.settings && saving === 0) {

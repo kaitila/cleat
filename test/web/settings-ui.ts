@@ -339,9 +339,9 @@ try {
   check("System removes data-theme and follows the scheme (light here)", t.attr === null && t.bg === LIGHT_BG, JSON.stringify(t));
 
   await tab(page, "agents");
-  await page.click('.segmented label:has(input[value="default"])');
+  await page.click('.segments label:has(input[value="default"])');
   await until("Sessions: Ask is saved", () => stored.permissionMode === "default");
-  await page.click('.segmented label:has(input[value="auto"])');
+  await page.click('.segments label:has(input[value="auto"])');
   await until("Sessions: Auto is saved", () => stored.permissionMode === "auto");
 
   // ---------- agents ----------
@@ -350,11 +350,11 @@ try {
   const [claudeRow, codexRow] = await agentRows();
   check("Accounts → agents: each row says whether it is signed in, after its glyph; what doctor found on hover", claudeRow!.line?.startsWith("Signed in") === true && codexRow!.line === "Not signed in" && claudeRow!.detail === "Needs Claude Code installed and logged in. Found 2.1.325 (Claude Code), logged in." && codexRow!.detail === "Needs Codex installed and logged in. Log in: codex login" && claudeRow!.glyph && codexRow!.glyph, JSON.stringify([claudeRow, codexRow]));
   check("Agents: the default agent shows the stored one", (await page.evaluate(() => document.querySelector<HTMLInputElement>('input[name="agent"]:checked')?.value)) === "claude");
-  await page.click('.segmented label:has(input[value="codex"])');
+  await page.click('.segments label:has(input[value="codex"])');
   await until("Agents: Codex as the default is saved", () => stored.agent === "codex");
   await until("Agents: Codex not logged in turns red once sessions would run on it", async () => (await agentRows())[1]?.tone === "bad", () => agentRows());
   await shot(page, "settings-agents-codex");
-  await page.click('.segmented label:has(input[value="claude"])');
+  await page.click('.segments label:has(input[value="claude"])');
   await until("Agents: back to Claude Code", () => stored.agent === "claude");
   await tab(page, "workspaces");
   await page.selectOption(".workspace:nth-child(1) .agent", "codex");
@@ -428,7 +428,7 @@ try {
   await until("Shortcuts: Chat is recorded", () => stored.shell?.chatHotkey === "Control+Alt+K");
   check("and its error goes", (await visibleError(page, '[data-error-for="shell.chatHotkey"]')) === null);
   const pageKeys = await page.evaluate(() => [...document.querySelectorAll("#page-keys .guide-title")].map((t) => t.textContent).join(","));
-  check("under the shortcuts, the pages' keys, read-only: the guide's list less the global three", pageKeys === "Dock,Chat,New task and snip,Slash commands", pageKeys);
+  check("under the shortcuts, the pages' keys, read-only: the guide's list less the global three", pageKeys === "In the notch,Chat,New task and snip,Slash commands", pageKeys);
   check("in this platform's words", (await page.evaluate(() => [...document.querySelectorAll('#page-keys [data-key="dock.switch"] kbd')].map((k) => k.textContent).join(""))) === (MAC ? "⌘K" : "CtrlK"));
   const unnamed = await page.evaluate(unnamedControls);
   check(`every button and link has a name, and every glyph-only one a tooltip`, unnamed.length === 0, unnamed.join("; "));
@@ -653,6 +653,30 @@ try {
   await loaded(narrow);
   check("at 400px the island fits the window", await narrow.evaluate(() => { const r = document.querySelector("#settings")!.getBoundingClientRect(); return document.documentElement.scrollWidth <= document.documentElement.clientWidth && r.left >= 0 && r.right <= document.documentElement.clientWidth; }));
   await shot(narrow, "settings-dark-narrow");
+
+  // ---------- every section out of a notch, as the app shows it: nothing sideways, no text cut, calm at rest ----------
+  for (const [name, size] of [["notch", { width: 960, height: 680 }], ["small", { width: 960, height: 440 }]] as const) {
+    const notched = await open("/settings?notch=179x32", "dark", size);
+    await loaded(notched);
+    for (const key of ["accounts", "general", "agents", "workspaces", "keys", "plugins", "notch", "about"]) {
+      await tab(notched, key);
+      await Bun.sleep(700);
+      const at = await notched.evaluate(() => {
+        const body = document.querySelector<HTMLElement>(".settings-body")!;
+        const island = document.getElementById("island")!;
+        body.scrollTo({ top: 60 });
+        return { sideways: body.scrollWidth > body.clientWidth, height: parseFloat(island.style.getPropertyValue("--island-h")), moving: document.getAnimations().filter((a) => a.playState === "running").length, high: innerHeight };
+      });
+      await Bun.sleep(250);
+      const line = await notched.evaluate(() => {
+        const body = document.querySelector<HTMLElement>(".settings-body")!;
+        return (body.scrollTop > 0) === body.hasAttribute("data-above");
+      });
+      check(`${name}: ${key} fits the island, rests, and a line shows under the head once it scrolls`, !at.sideways && at.height <= at.high && at.moving === 0 && line, JSON.stringify(at));
+      await notched.evaluate(() => document.querySelector(".settings-body")!.scrollTo({ top: 0 }));
+      await shot(notched, `section-${name}-${key}`);
+    }
+  }
 } finally {
   await browser.close();
   server.stop(true);
