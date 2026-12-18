@@ -97,12 +97,24 @@ export function hasAccounts(plugins) {
 }
 
 /**
- * The first run's steps, in order: Set up, Sign in, Workspaces, Accounts (only when a plugin that is on
- * uses one), Shortcut, Done. `again`: the config isn't new, only the agent is signed out: Sign in alone.
+ * The plugins the Plugins step offers (D0090): each that loaded and has a tab (a view or a search), in
+ * the runner's order (built-in first), with its one line (`about`, else nothing) and whether it is on.
+ */
+export function pluginChoices(plugins) {
+  return (Array.isArray(plugins) ? plugins : [])
+    .filter((p) => p && !p.error && (p.view || p.search))
+    .map((p) => ({ id: p.id, title: p.title, about: typeof p.about === "string" ? p.about : "", on: p.enabled === true }));
+}
+
+/**
+ * The first run's steps, in order: Set up, Sign in, Workspaces, Plugins (when there is one to offer,
+ * D0090), Accounts (only when a plugin that is on uses one: it comes after the switches, so one Google
+ * consent covers every plugin turned on), Shortcut, Done. `again`: the config isn't new, only the agent
+ * is signed out: Sign in alone.
  */
 export function firstSteps(plugins, again = false) {
   if (again) return ["signin"];
-  return ["setup", "signin", "workspaces", ...(hasAccounts(plugins) ? ["accounts"] : []), "shortcut", "done"];
+  return ["setup", "signin", "workspaces", ...(pluginChoices(plugins).length ? ["plugins"] : []), ...(hasAccounts(plugins) ? ["accounts"] : []), "shortcut", "done"];
 }
 
 /** The steps the dots stand for: all but Set up and Done. */
@@ -119,7 +131,7 @@ export function dotsOf(steps, step) {
 }
 
 /** The step after `step`, or the last one. A step that is gone (Accounts, its plugin turned off) goes on from where it was. */
-export function nextStep(steps, step, order = ["setup", "signin", "workspaces", "accounts", "shortcut", "done"]) {
+export function nextStep(steps, step, order = ["setup", "signin", "workspaces", "plugins", "accounts", "shortcut", "done"]) {
   const at = order.indexOf(step);
   return order.slice(at + 1).find((s) => steps.includes(s)) ?? steps[steps.length - 1];
 }
@@ -141,4 +153,21 @@ export function signInRow(agents, agent, login = null) {
   if (login?.status === "done") return { name: step.name, line: "Checking…", tone: "muted", button: null, done: false };
   if (login?.status === "failed") return { name: step.name, line: login.result ? `It didn't work: ${login.result}` : "It didn't work.", tone: "bad", button: "Try again", done: false };
   return { name: step.name, line: step.detail, tone: step.action ? "muted" : agents ? "bad" : "muted", button: step.action ? "Sign in" : null, done: false };
+}
+
+/**
+ * The Done step's words (D0090): "You're set." when nothing is left, else "Almost set."; and its muted
+ * line, which says what was left for later and where it is: the agent's sign-in, an account a plugin
+ * that is on still needs, and where plugins are found later. `google`: the linked Google accounts.
+ */
+export function doneWords(agents, agent, plugins, google = []) {
+  const later = [];
+  if (!loginStep(agents, agent).done) later.push(`Sign in to ${agentName(agent)} in Settings → Accounts: sessions need it.`);
+  const on = (Array.isArray(plugins) ? plugins : []).filter((p) => p?.enabled && !p.error);
+  const needGoogle = on.filter((p) => Array.isArray(p.google) && p.google.length > 0 && !(Array.isArray(google) && google.length > 0));
+  const needOwn = ownLogins(plugins).filter((p) => p.signedIn === false);
+  const waiting = [...needGoogle, ...needOwn].map((p) => p.title);
+  if (waiting.length) later.push(`${waiting.join(" and ")} ${waiting.length > 1 ? "wait" : "waits"} for an account: Settings → Accounts.`);
+  const line = later.length ? later.join(" ") : "Cleat waits up here. Sessions show in the notch.";
+  return { title: later.length ? "Almost set." : "You're set.", line, plugins: "More tabs for the notch: Settings → Plugins.", later: later.length > 0 };
 }

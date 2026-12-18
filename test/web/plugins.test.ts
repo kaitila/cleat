@@ -165,6 +165,9 @@ describe("the Settings section", () => {
     expect(pluginNeeds({ ...own, signedIn: false })).toBe(true);
     // Off, or broken: nothing asked of the person.
     expect(pluginLine({ ...calendar, enabled: false, signedIn: false })).toBe("Built in");
+    // Its own line of what it gives, when it has one (D0090).
+    expect(pluginLine({ ...calendar, enabled: false, signedIn: false, about: "Today's meetings" })).toBe("Today's meetings");
+    expect(pluginLine({ ...own, enabled: false, signedIn: false, about: "Notes" })).toBe("Notes");
     expect(pluginNeeds({ ...own, enabled: false, signedIn: false })).toBe(false);
     expect(pluginNeeds({ ...own, error: "broken", signedIn: false })).toBe(false);
     // Accounts lists only the plugins that are on and sign in to something of their own.

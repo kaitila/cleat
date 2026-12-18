@@ -35,6 +35,8 @@ import {
   peekOver,
   peekStatus,
   pillOf,
+  asideMove,
+  asidePill,
   preselect,
   SESSION_KEY,
   dockKey,
@@ -227,7 +229,7 @@ describe("the contract with the shell", () => {
 
   test("the bridge is used for setState, pickFolder, onSettings, onChat, onChatKey, onAway, onFirstRun and onPlugin and nothing else, and the page works without it", () => {
     const js = noComments(source("dock.js"));
-    expect(js.match(/cleatDock[?.\w]*/g)).toEqual(["cleatDock?.setState", "cleatDock?.setState", "cleatDock?.pickFolder", "cleatDock.pickFolder", "cleatDock?.onSettings?.", "cleatDock?.onChat?.", "cleatDock?.onChatKey?.", "cleatDock?.onAway?.", "cleatDock?.onFirstRun?.", "cleatDock?.onPlugin?."]);
+    expect(js.match(/cleatDock[?.\w]*/g)).toEqual(["cleatDock?.setState", "cleatDock?.setState", "cleatDock?.pickFolder", "cleatDock.pickFolder", "cleatDock?.onSettings?.", "cleatDock?.setState", "cleatDock?.onChat?.", "cleatDock?.onChatKey?.", "cleatDock?.onAway?.", "cleatDock?.onFirstRun?.", "cleatDock?.onPlugin?."]);
   });
 
   test("New task is a new window on /prompt; Open in chat grows the island into the chat, not a window (D0042)", () => {
@@ -616,5 +618,33 @@ describe("the sources", () => {
     expect(Object.keys(tokens(scheme![1]!)).length).toBeGreaterThan(12);
     expect(tokens(scoped![1]!)).toEqual(tokens(scheme![1]!));
     expect(scoped![1]).toMatch(/color-scheme:\s*dark;/);
+  });
+});
+
+describe("a sign-in in the browser: the island steps aside (D0089)", () => {
+  const login = (over: object) => ({ id: "l1", status: "running", url: null, question: null, code: false, ...over });
+
+  test("aside while its page is open in the browser; back when it asks, works or ends", () => {
+    expect(asideMove(login({}))).toBeNull();
+    expect(asideMove(login({ url: "https://accounts.google.com/o/oauth2/auth" }))).toBe("browser");
+    expect(asideMove(login({ url: "https://claude.ai/oauth", code: true }))).toBe("browser");
+    expect(asideMove(login({ url: "https://x", question: { id: "q" } }))).toBe("ask");
+    expect(asideMove(login({ status: "done" }))).toBe("done");
+    expect(asideMove(login({ status: "failed" }))).toBe("ended");
+    expect(asideMove(login({ status: "cancelled" }))).toBe("ended");
+    expect(asideMove(null)).toBeNull();
+  });
+
+  test("the pill: Signing in, Paste code while a code is awaited, Not signed in once it ended", () => {
+    expect(asidePill(login({}))).toMatchObject({ tone: "running", text: "Signing in", status: "running" });
+    expect(asidePill(login({ code: true }))).toMatchObject({ text: "Paste code" });
+    expect(asidePill(login({}), true)).toMatchObject({ tone: "failed", text: "Not signed in", status: "error" });
+  });
+
+  test("the dock steps aside from its login messages, only in the shell with the dock on", async () => {
+    const src = await Bun.file(new URL("../../src/web/dock.js", import.meta.url)).text();
+    expect(src).toContain('if (message?.type === "login")');
+    expect(src).toContain('typeof window.cleatDock?.setState !== "function") return;');
+    expect(src).toContain("shellKeys?.dock === false");
   });
 });

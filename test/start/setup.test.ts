@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type Actions, type Ask, CANCEL, CANCELLED, DEFAULTS, firstRun, MAX_SUGGESTIONS, NO_TERMINAL, nameFor, parseSetupArgs, parseWorkspaceFlag, setup, type SetupOptions, shellOsOf, suggestWorkspaces, unanswered, workspacesFor } from "../../src/cli/setup";
 import { makeUi } from "../../src/cli/ui";
+import { accountsLine, parsePluginsFlag, pluginOffers } from "../../src/cli/setup-plugins";
 import { FIRST_RUN_FILE } from "../../src/runner/welcome";
 import { parseUninstallArgs, uninstall, type UninstallActions } from "../../src/cli/uninstall";
 import { removeShell } from "../../src/shell/install";
@@ -337,8 +338,11 @@ describe("setup", () => {
     const spy: Ask = {
       ...ask,
       multiselect: async (o) => {
-        offered = o.options.map((x) => x.label);
-        initial = o.initial;
+        // The folders' list, not the plugins' (step 6).
+        if (o.message.startsWith("Which folders")) {
+          offered = o.options.map((x) => x.label);
+          initial = o.initial;
+        }
         return o.initial;
       },
     };
@@ -508,7 +512,8 @@ describe("setup", () => {
     expect(r.text).not.toContain("\r");
     expect(r.text.split("\n")[0]).toBe("cleat 0.1.0 setup");
     expect(r.text).toContain("\n1. Requirements\n");
-    expect(r.text).toContain("\n6. Setting up\n");
+    expect(r.text).toContain("\n6. Plugins\n");
+    expect(r.text).toContain("\n7. Setting up\n");
   });
 });
 
@@ -594,5 +599,51 @@ describe("uninstall", () => {
     expect(removeShell({ home: bare, app: join(bare, "shell"), electronExe: "" }, platform)).toEqual([]);
     mkdirSync(join(bare, "shell"), { recursive: true });
     expect(removeShell({ home: bare, app: join(bare, "shell"), electronExe: "" }, platform)).toEqual([join(bare, "shell"), bare]);
+  });
+});
+
+describe("setup's Plugins step (D0090)", () => {
+  test("--plugins takes a comma list of names, empty for none", () => {
+    expect(parseSetupArgs(["--plugins", "calendar,codes"])).toMatchObject({ ok: true, options: { plugins: ["calendar", "codes"] } });
+    expect(parseSetupArgs(["--plugins="])).toMatchObject({ ok: true, options: { plugins: [] } });
+    expect(parseSetupArgs(["--plugins", "Calendar!"])).toMatchObject({ ok: false });
+    expect(parsePluginsFlag(" calendar , calendar ")).toEqual({ ok: true, ids: ["calendar"] });
+  });
+
+  test("the built-in plugins are offered with their line, off by default", async () => {
+    const offers = await pluginOffers({});
+    expect(offers.map((o) => o.id)).toEqual(["calendar", "codes"]);
+    expect(offers.every((o) => !o.on && o.google && o.about.length > 0)).toBe(true);
+    expect((await pluginOffers({ codes: { enabled: true } })).find((o) => o.id === "codes")?.on).toBe(true);
+    expect(await pluginOffers({}, join(tmpdir(), "no-such-plugins-dir"))).toEqual([]);
+  });
+
+  test("asked on a terminal: the picked ones are written on, and the outro says where to link their account", async () => {
+    const f = folders();
+    const ask = scripted([]);
+    const spy: Ask = { ...ask, multiselect: async (o) => (o.message.startsWith("Which plugins") ? (["calendar"] as never) : o.initial) };
+    const r = await run({}, spy, { f });
+    expect(r.code).toBe(0);
+    const config = JSON.parse(readFileSync(f.env.CLEAT_CONFIG, "utf8"));
+    expect(config.plugins).toEqual({ calendar: { enabled: true } });
+    expect(r.text).toContain("✓ Calendar  on");
+    expect(r.text).toContain("Calendar needs an account: link it in Settings → Accounts");
+  });
+
+  test("--yes changes nothing (the first run in the island offers them); --plugins sets them for a script", async () => {
+    const yes = await run({ yes: true }, DEFAULTS);
+    expect(JSON.parse(readFileSync(yes.env.CLEAT_CONFIG, "utf8")).plugins).toBeUndefined();
+    const flagged = await run({ yes: true, plugins: ["codes", "nope"] }, DEFAULTS);
+    expect(JSON.parse(readFileSync(flagged.env.CLEAT_CONFIG, "utf8")).plugins).toEqual({ codes: { enabled: true } });
+    expect(flagged.text).toContain("no built-in plugin is called nope");
+  });
+
+  test("the accounts line: only for plugins turned on that need one, the app's Settings or the runner's page", () => {
+    const offers = [
+      { id: "calendar", title: "Calendar", about: "", google: true, login: true, on: false },
+      { id: "clock", title: "Clock", about: "", google: false, login: false, on: false },
+    ];
+    expect(accountsLine(offers, ["clock"], true, null)).toBeNull();
+    expect(accountsLine(offers, ["calendar"], false, "http://127.0.0.1:4777")).toContain("http://127.0.0.1:4777/settings");
   });
 });

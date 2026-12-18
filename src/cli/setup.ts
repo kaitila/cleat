@@ -1,5 +1,5 @@
 // `cleat setup`: from a fresh install (bun install -g, or a clone) to a running app, as a guided flow (docs/decisions/D0030).
-// 1. Requirements: a spinner per check. 2. Workspaces. 3. Hotkeys. 4. Permissions. 5. Start at login.
+// 1. Requirements: a spinner per check. 2. Workspaces. 3. Hotkeys. 4. Permissions. 5. Start at login. 6. Plugins (setup-plugins.ts).
 // Then the work, a spinner per step and a checklist, and an outro with what to do next.
 // Every answer is asked before anything is written; the config is written once, atomically, at the start of the work.
 // What it does to the machine (Actions) and how it asks (Ask) are passed in, so tests run the whole flow.
@@ -16,6 +16,7 @@ import type { PermissionMode } from "../shared/protocol";
 import type { Platform } from "../shell/platform";
 import { claudeCommand, codexChecks, commandsFor, firstLine, layoutLine, prerequisites, stateOf, type Check, type Probes } from "./doctor";
 import { acceleratorError, errorText, keycaps, makeUi, stripAnsi, type State, type Ui } from "./ui";
+import { accountsLine, parsePluginsFlag, pluginChoices, pluginOffers, unknownPlugins, writePlugins } from "./setup-plugins";
 
 type Env = Record<string, string | undefined>;
 type Workspace = StoredSettings["workspaces"][number];
@@ -147,9 +148,11 @@ export interface SetupOptions {
   snipHotkey?: string;
   /** Not one of the flags a script must give: left out, the chat's hotkey is its default (D0046). */
   chatHotkey?: string;
+  /** --plugins: the built-in plugins to turn on, the others off (D0090). Left out: asked, or (--yes, a script) left as they are. */
+  plugins?: string[];
 }
 
-const VALUED = ["--workspace", "--link-dir", "--permission-mode", "--hotkey", "--snip-hotkey", "--chat-hotkey"];
+const VALUED = ["--workspace", "--link-dir", "--permission-mode", "--hotkey", "--snip-hotkey", "--chat-hotkey", "--plugins"];
 
 /**
  * The words after `setup`. Each valued flag takes the next word or `--flag=value`. An error says which
@@ -171,6 +174,11 @@ export function parseSetupArgs(words: string[], cwd = process.cwd()): { ok: true
         if (!w.ok) return w;
         (options.workspaces ??= []).push(w.entry);
       } else if (flag === "--link-dir") options.linkDir = value;
+      else if (flag === "--plugins") {
+        const p = parsePluginsFlag(value);
+        if (!p.ok) return p;
+        options.plugins = p.ids;
+      }
       else if (flag === "--permission-mode") {
         const mode = ({ auto: "auto", default: "default", ask: "default" } as const)[value as "auto"];
         if (!mode) return { ok: false, error: `--permission-mode ${value}: use auto, or default (ask for everything)` };
@@ -401,8 +409,20 @@ export async function setup(options: SetupOptions, platform: Platform, actions: 
   }
   ui.line(`${ui.mark(startOnLogin ? "ok" : "skip")} ${startOnLogin ? "on" : "off"}`);
 
+  // 6. Plugins (D0090): tabs for the notch. Under --yes the first run in the island offers them.
+  ui.step(6, "Plugins");
+  const offers = await pluginOffers(existsSync(path) ? loadConfig(env).plugins : {});
+  let pluginsOn = options.plugins ?? offers.filter((o) => o.on).map((o) => o.id);
+  if (options.plugins) for (const id of unknownPlugins(offers, options.plugins)) ui.line(`${ui.mark("warn")} no built-in plugin is called ${id}`);
+  else if (!options.yes && interactive && offers.length) {
+    const picked = await ask.multiselect<string>({ message: "Which plugins get a tab in the notch? (space to toggle, enter to confirm; Settings → Plugins changes them later)", options: pluginChoices(offers), initial: pluginsOn });
+    if (picked === CANCEL) return cancelled();
+    pluginsOn = picked;
+  }
+  for (const o of offers) ui.line(`${ui.mark(pluginsOn.includes(o.id) ? "ok" : "skip")} ${o.title}  ${c.dim(pluginsOn.includes(o.id) ? "on" : "off")}`);
+
   // The work: every answer is in, so the config is written first, at once.
-  ui.step(6, "Setting up");
+  ui.step(7, "Setting up");
   const results: { title: string; state: State; retry?: string }[] = [];
   const record = (title: string, state: State, retry?: string) => results.push({ title, state, retry });
 
@@ -415,6 +435,7 @@ export async function setup(options: SetupOptions, platform: Platform, actions: 
     async () => {
       mkdirSync(dirname(path), { recursive: true });
       writeSettings(path, settings);
+      writePlugins(path, offers, pluginsOn);
       if (welcome) markFirstRun(dataDirOf(env));
       else if (!options.yes) clearFirstRun(dataDirOf(env));
       return true;
@@ -497,7 +518,11 @@ export async function setup(options: SetupOptions, platform: Platform, actions: 
     "",
     ...padded([hotkey, snipHotkey, chatHotkey].map((k) => keycaps(k, c, ui.term.color))).map((k, i) => `${k}  ${["a new task, from anywhere", "snip a part of the screen", "the chat in the notch, and back"][i]}`),
     "",
-    ...(welcome ? [shellReady ? "Cleat opened at the top of your screen and walks you through the rest: signing in, workspaces, accounts and the new-task key." : `Finish in the app: ${url ? `${url}/welcome` : "cleat start, then open /welcome on the URL it prints"}`, ""] : []),
+    ...(welcome ? [shellReady ? "Cleat opened at the top of your screen and walks you through the rest: signing in, workspaces, plugins, accounts and the new-task key." : `Finish in the app: ${url ? `${url}/welcome` : "cleat start, then open /welcome on the URL it prints"}`, ""] : []),
+    ...(() => {
+      const line = welcome ? null : accountsLine(offers, pluginsOn, !unavailable, url);
+      return line ? [line, ""] : [];
+    })(),
     unavailable ? `chat: ${url ?? "cleat start, then open the URL it prints"}` : `chat: the tray icon${url ? `, or ${url}` : ""}`,
     `settings: the tray menu${url ? `, or ${url}/settings` : ""}`,
     `${c.cyan("cleat doctor")} checks everything`,

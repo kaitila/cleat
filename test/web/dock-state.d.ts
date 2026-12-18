@@ -1,7 +1,7 @@
 // Types for src/web/dock-state.js, so the tests typecheck (see chat-format.d.ts for why they live here).
 declare module "*/web/dock-state.js" {
   export type DockState = "idle" | "peek" | "open" | "chat" | "first" | "settings";
-  export const FIRST_WIDTHS: Record<"setup" | "signin" | "workspaces" | "accounts" | "shortcut" | "done", number>;
+  export const FIRST_WIDTHS: Record<"setup" | "signin" | "workspaces" | "plugins" | "accounts" | "shortcut" | "done", number>;
   export const SETTINGS_SECTIONS: { key: string; name: string; width: number }[];
   export function settingsSection(asked: unknown, last?: string | null): string;
   interface SessionLike { id: string; status: string; updatedAt: string }
@@ -32,6 +32,10 @@ declare module "*/web/dock-state.js" {
   export function showsWings(state: DockState, notch: Size | null, quiet: boolean): boolean;
   export function onIsland(state: DockState, drawn: Size, x: number, y: number, notch?: Size | null, chat?: Size): boolean;
   export function pillOf(sessions: Iterable<SessionLike>): Pill;
+  export const ASIDE_DELAY_MS: number;
+  export const ASIDE_MAX_MS: number;
+  export function asideMove(login: unknown): "browser" | "ask" | "done" | "ended" | null;
+  export function asidePill(login: { code?: boolean } | null, ended?: boolean): Pill;
   export function asPeek(notification: unknown): Peek | null;
   export function enqueue(queue: Peek[], peek: Peek, max?: number): Peek[];
   export function nextPeek(queue: Peek[], sessions: Iterable<SessionLike>): { peek: Peek | null; queue: Peek[] };

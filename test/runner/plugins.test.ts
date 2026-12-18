@@ -97,6 +97,7 @@ describe("loading", () => {
     expect(calendar).toEqual({
       id: "calendar",
       title: "Calendar",
+      about: "Today's meetings, from your Google Calendar",
       icon: "calendar",
       builtIn: true,
       enabled: false,
@@ -122,6 +123,7 @@ describe("loading", () => {
     expect(hello).toEqual({
       id: "hello",
       title: "Hello",
+      about: null,
       icon: "star",
       builtIn: false,
       enabled: true,

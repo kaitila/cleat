@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { AgentsResponse } from "../../src/shared/protocol";
-import { accountsFor, agentName, dotsOf, firstSteps, folderRows, loginStep, nameFor, nextStep, signInRow, tilde, typedPath, withFolder, withoutFolder } from "../../src/web/welcome-model.js";
+import { accountsFor, agentName, doneWords, dotsOf, firstSteps, pluginChoices, folderRows, loginStep, nameFor, nextStep, signInRow, tilde, typedPath, withFolder, withoutFolder } from "../../src/web/welcome-model.js";
 
 const WEB = join(import.meta.dir, "..", "..", "src", "web");
 
@@ -75,6 +75,35 @@ describe("the first run's steps (D0085)", () => {
     expect(accountsFor(null)).toEqual({ google: false, own: [] });
   });
 
+  test("Plugins (D0090): every plugin with a tab, on or off, before Accounts so one consent covers them all", () => {
+    const tabbed = { ...calendar, enabled: false, view: true, title: "Calendar", about: "Today's meetings" };
+    const codes = plugin({ id: "codes", title: "Codes", search: true, enabled: false });
+    expect(pluginChoices([tabbed, codes, plugin({ id: "nothing" }), { ...codes, id: "broken", error: "x" }])).toEqual([
+      { id: "calendar", title: "Calendar", about: "Today's meetings", on: false },
+      { id: "codes", title: "Codes", about: "", on: false },
+    ]);
+    expect(firstSteps([tabbed])).toEqual(["setup", "signin", "workspaces", "plugins", "shortcut", "done"]);
+    // Turned on there: Accounts comes right after it.
+    const on = firstSteps([{ ...tabbed, enabled: true }]);
+    expect(on).toEqual(["setup", "signin", "workspaces", "plugins", "accounts", "shortcut", "done"]);
+    expect(nextStep(on, "plugins")).toBe("accounts");
+    expect(nextStep(firstSteps([tabbed]), "plugins")).toBe("shortcut");
+    expect(nextStep(on, "workspaces")).toBe("plugins");
+  });
+
+  test("Done says what was left for later, and where plugins are", () => {
+    const out: AgentsResponse = { agents: [{ agent: "claude", installed: true, version: "2", loggedIn: false, login: "out" as const, reason: null, detail: "", fix: "" }], checkedAt: "" };
+    const inn: AgentsResponse = { agents: [{ ...out.agents[0]!, loggedIn: true }], checkedAt: "" };
+    const cal = { ...calendar, title: "Calendar" };
+    expect(doneWords(inn, "claude", [], [])).toMatchObject({ title: "You're set.", later: false });
+    expect(doneWords(inn, "claude", [], []).plugins).toContain("Settings → Plugins");
+    expect(doneWords(out, "claude", [], [])).toMatchObject({ title: "Almost set.", later: true });
+    expect(doneWords(out, "claude", [], []).line).toContain("Sign in to Claude Code");
+    expect(doneWords(inn, "claude", [cal], []).line).toBe("Calendar waits for an account: Settings → Accounts.");
+    expect(doneWords(inn, "claude", [cal], [{ email: "me@example.com" }]).later).toBe(false);
+    expect(doneWords(inn, "claude", [{ ...own, title: "Mail", signedIn: false }], []).line).toContain("Mail waits");
+  });
+
   test("only the agent signed out, on a config that isn't new: Sign in alone, and no dots", () => {
     expect(firstSteps([calendar], true)).toEqual(["signin"]);
     expect(dotsOf(["signin"], "signin")).toEqual([]);
@@ -117,9 +146,9 @@ describe("the first run in the dock's page (D0085)", () => {
   const html = readFileSync(join(WEB, "dock.html"), "utf8");
   const first = html.slice(html.indexOf('<section id="first"'), html.indexOf("</section>", html.indexOf('<section id="first"')));
 
-  test("the six steps in order, all put away until shown, with one primary button at most in each and no dialog", () => {
+  test("the seven steps in order, all put away until shown, with one primary button at most in each and no dialog", () => {
     const steps = first.split('<div class="first-step"').slice(1);
-    expect(steps.map((s) => /data-step="(\w+)"/.exec(s)?.[1] ?? "")).toEqual(["setup", "signin", "workspaces", "accounts", "shortcut", "done"]);
+    expect(steps.map((s) => /data-step="(\w+)"/.exec(s)?.[1] ?? "")).toEqual(["setup", "signin", "workspaces", "plugins", "accounts", "shortcut", "done"]);
     for (const s of steps) {
       expect(s.slice(0, s.indexOf(">"))).toContain("hidden");
       expect((s.match(/class="primary"/g) ?? []).length).toBeLessThanOrEqual(1);

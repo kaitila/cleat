@@ -341,6 +341,7 @@ export async function calendarLogin(ctx: PluginLoginContext, fetcher: Fetch = fe
 
 export default definePlugin({
   title: "Calendar",
+  about: "Today's meetings, from your Google Calendar",
   icon: "calendar",
   hotkey: "CommandOrControl+Alt+C",
   // Through the runner's linked Google accounts (D0081): no MCP tools at all.

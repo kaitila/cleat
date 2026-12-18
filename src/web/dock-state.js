@@ -81,7 +81,7 @@ export function dockSizes(notch, chat = DOCK_SIZES.chat) {
 }
 
 /** How wide the island is for each step of the first run (D0085); as tall as the step's content. */
-export const FIRST_WIDTHS = { setup: 400, signin: 420, workspaces: 440, accounts: 460, shortcut: 420, done: 340 };
+export const FIRST_WIDTHS = { setup: 400, signin: 420, workspaces: 440, plugins: 440, accounts: 460, shortcut: 420, done: 360 };
 
 /**
  * Settings' sections in the island (D0088), in the order of their pills: each key, its pill's word, and
@@ -237,6 +237,38 @@ export function pillOf(sessions) {
   if (running > 0) return { tone: "running", text: `${running} running`, status: "running", failed };
   if (failed) return { tone: "failed", text: "failed", status: "error", failed };
   return { tone: "none", text: "Cleat", status: null, failed };
+}
+
+// ---------- a sign-in in the browser: the island steps aside (D0089) ----------
+
+/** How long the row's "Finish in your browser" shows before the island steps aside: long enough to be read. */
+export const ASIDE_DELAY_MS = 700;
+/** The longest the island stays aside for one sign-in: a minute past the runner's own 15 (logins.ts). */
+export const ASIDE_MAX_MS = 16 * 60_000;
+
+/**
+ * What a sign-in's new state (a LoginState) means for an island that steps aside while the person is
+ * in the browser: "browser" while its page is open there (running, with a link, asking nothing here);
+ * "ask" when it asks something here; "done" when it worked; "ended" when it failed or was cancelled
+ * (the runner's time-out too); null while it is only starting.
+ */
+export function asideMove(login) {
+  if (!login || typeof login !== "object") return null;
+  if (login.status === "done") return "done";
+  if (login.status !== "running") return "ended";
+  if (login.question) return "ask";
+  return typeof login.url === "string" && login.url ? "browser" : null;
+}
+
+/**
+ * What the idle pill says while the island is aside for a sign-in: "Paste code" while the sign-in waits
+ * for the code its page shows (Claude Code's is pasted in the island), else "Signing in"; once it ended
+ * without working (`ended`), "Not signed in" in the failure's colour, until the person looks. Short:
+ * beside a notch it sits on one wing.
+ */
+export function asidePill(login, ended = false) {
+  if (ended) return { tone: "failed", text: "Not signed in", status: "error", failed: false };
+  return { tone: "running", text: login?.code === true ? "Paste code" : "Signing in", status: "running", failed: false };
 }
 
 /** A notification from the WebSocket, or null when it isn't one the dock can show. */

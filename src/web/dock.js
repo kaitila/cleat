@@ -65,6 +65,10 @@ import {
   peekOver,
   peekStatus,
   pillOf,
+  asideMove,
+  asidePill,
+  ASIDE_DELAY_MS,
+  ASIDE_MAX_MS,
   preselect,
   recentEvents,
   savedSession,
@@ -358,6 +362,11 @@ function storage() {
 
 /** What the island shows: "idle", "peek", "open", "chat", "first" or "settings". */
 let state = "idle";
+/** Aside for a sign-in in the browser (D0089, stepAside): { from: "first" | "settings", login }, else null. */
+let aside = null;
+let asideTimer = 0;
+/** The sign-ins it already stepped aside for: brought back by hand, it doesn't go again for the same one. */
+const asideFor = new Set();
 /** What the shell was last told. Null before the first call. */
 let told = null;
 /** The size the island is drawn at now (or is on its way to). */
@@ -527,7 +536,9 @@ sized.observe(els.panel);
  * nudge.
  */
 function renderPill(quiet = false) {
-  const pill = pillOf(shown());
+  // Aside for a sign-in in the browser (D0089): the pill says so, unless a session waits for the person.
+  const sessionsPill = pillOf(shown());
+  const pill = aside && sessionsPill.tone !== "needs" ? asidePill(aside.login, aside.ended) : sessionsPill;
   const news = !quiet && pill.tone === "needs" && els.pill.dataset.tone !== "needs" && state === "idle";
   els.pill.dataset.tone = pill.tone;
   els.island.dataset.tone = pill.tone;
@@ -1489,6 +1500,9 @@ function track(e) {
  * The tab is shown after the opening, which starts on Sessions, as a plugin's hotkey does.
  */
 function openFromSide() {
+  // Aside for a sign-in in the browser (D0089): passing over the notch opens nothing (a click does);
+  // once it ended, the notch opens on the step or section it was on.
+  if (aside) return aside.ended ? comeBack(false) : undefined;
   // The first run was tucked away unfinished: the notch opens on it again.
   if (first.due) return showFirst();
   const tab = sideTab(sides, side, { peeking: state === "peek", has: deck.has });
@@ -1795,6 +1809,90 @@ try {
   // An older bridge: its shell still has a Settings window.
 }
 
+// ---------- a sign-in in the browser: the island steps aside (D0089) ----------
+
+/**
+ * While a sign-in started in the first run or Settings has its page open in the browser, the island
+ * gathers into the notch so it covers none of that page, a moment after the row said "Finish in your
+ * browser". The pill says "Signing in" ("Paste code" while Claude Code waits for the code its page
+ * shows). The pointer only passing over the notch (the browser's tabs are right under it) brings nothing
+ * back; a click brings back the step or section it was on, to paste the code or cancel. It comes back by
+ * itself when the sign-in worked or asks something here. One that failed, was cancelled or timed out
+ * (the runner's 15 minutes; ASIDE_MAX_MS should the runner say nothing; the runner gone) doesn't spring
+ * open over whatever the person is doing: the pill says "Not signed in" until they look.
+ * Only in the shell with the dock on: in a browser tab the sign-in page is another tab, and with the dock
+ * off the window is there for Settings alone and would close once Settings is put away (D0088).
+ */
+let asideWait = 0;
+
+function stepAside(login) {
+  if (!login?.id || typeof window.cleatDock?.setState !== "function") return;
+  const move = asideMove(login);
+  if (aside?.login.id === login.id) {
+    aside.login = login;
+    if (move === "done" || move === "ask") comeBack(true);
+    else if (move === "ended") endAside();
+    else renderPill();
+    return;
+  }
+  if (move !== "browser" || asideFor.has(login.id) || (state !== "first" && state !== "settings") || shellKeys?.dock === false) return;
+  asideFor.add(login.id);
+  if (asideFor.size > 20) asideFor.delete(asideFor.values().next().value);
+  const from = state;
+  clearTimeout(asideWait);
+  asideWait = setTimeout(() => {
+    // Meanwhile it asked something, ended, or the person went elsewhere: it stays.
+    if (state !== from || asideMove(latestLogin.get(login.id) ?? login) !== "browser") return;
+    aside = { from, login: latestLogin.get(login.id) ?? login, ended: false };
+    clearTimeout(asideTimer);
+    asideTimer = setTimeout(endAside, ASIDE_MAX_MS);
+    // Under the pointer (it just pressed the row's button), the notch stays closed until the pointer has left.
+    dismissed = inside;
+    inside = false;
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    go("idle");
+    renderPill();
+  }, ASIDE_DELAY_MS);
+}
+
+/** The newest state of each sign-in seen, for the moment the island steps aside. */
+const latestLogin = new Map();
+function noteLogin(login) {
+  if (!login?.id) return;
+  const seen = latestLogin.get(login.id);
+  if (seen && seen.version >= login.version) return;
+  latestLogin.set(login.id, login);
+  if (latestLogin.size > 20) latestLogin.delete(latestLogin.keys().next().value);
+}
+
+/** It ended without working: the pill says so, and waits for the person. */
+function endAside() {
+  if (!aside) return;
+  clearTimeout(asideTimer);
+  aside.ended = true;
+  renderPill();
+}
+
+/**
+ * Back from aside, on the step or section it was on. `auto`: the sign-in worked or asks something.
+ * Then it comes back only from the pill or a peek: a dock or chat the person opened meanwhile is theirs.
+ */
+function comeBack(auto) {
+  const from = aside?.from ?? null;
+  aside = null;
+  clearTimeout(asideTimer);
+  renderPill();
+  if (!from || (auto && state !== "idle" && state !== "peek")) return;
+  if (from === "first") {
+    if (first.due) showFirst();
+  } else showSettings();
+  // Brought back by the person: the keyboard goes where the sign-in waits for them (Claude Code's code box, a question).
+  if (auto) return;
+  const layer = from === "first" ? els.first : els.settings;
+  const field = [...layer.querySelectorAll(".inline-code, .inline-answer, .inline-choices button")].find((el) => el.offsetParent !== null);
+  field?.focus({ preventScroll: true });
+}
+
 // ---------- the chat: the island grown large (D0042) ----------
 
 /** What the chat's page lets the dock ask of it (chat.js, window.cleatEmbed), or null until it has loaded. */
@@ -1876,7 +1974,9 @@ window.addEventListener("click", (e) => {
   const control = target?.closest("button, a, input, select, textarea, label, summary, .menu, [contenteditable]") != null;
   const head = target?.closest(".panel-head") != null;
   const action = clickAction(state, { y: e.clientY - els.island.getBoundingClientRect().top, head, control }, NOTCH);
-  if (action === "chat" && first.due) showFirst();
+  // Aside for a sign-in (D0089): the click brings it back, unless the pill says a session needs the person.
+  if (action === "chat" && aside && els.pill.dataset.tone !== "needs") comeBack(false);
+  else if (action === "chat" && first.due) showFirst();
   else if (action === "chat") goChat(state === "peek" ? peeking?.sessionId ?? null : null);
   else if (action === "down") stepDown();
 });
@@ -1939,6 +2039,11 @@ let build = null;
 function onMessage(message) {
   if (message) first.onMessage(message);
   if (message) settings.onMessage(message);
+  // After the first run and Settings have drawn it (and opened its page in the browser).
+  if (message?.type === "login") {
+    noteLogin(message.login);
+    stepAside(message.login);
+  }
   switch (message?.type) {
     case "hello": {
       // The chat in the island is its own page: it sees the same hello and reloads itself.
@@ -2063,6 +2168,8 @@ function connect() {
     streamed.clear();
     renderStreamed();
     settings.offline();
+    // The runner went away with the sign-in: nothing will say it ended (D0089).
+    endAside();
     els.connection.hidden = false;
     setTimeout(connect, backoffMs(attempt));
     attempt += 1;

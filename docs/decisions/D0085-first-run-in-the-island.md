@@ -1,6 +1,6 @@
 # D0085: The first run is a state of the dock's island
 
-Date: 2026-12-17. Status: active. Task T-0033. Carries out D0084 for the first run (direction A of the onboarding canvas). Replaces the window, its page and its four numbered steps of D0079 and D0082; D0079's mark, `GET /api/welcome` and `POST /api/welcome/done` stay.
+Date: 2026-12-17. Status: active (D0090 adds a Plugins step). Task T-0033. Carries out D0084 for the first run (direction A of the onboarding canvas). Replaces the window, its page and its four numbered steps of D0079 and D0082; D0079's mark, `GET /api/welcome` and `POST /api/welcome/done` stay.
 
 ## Context
 The first run was a window of its own (`/welcome`, D0079), which D0084 calls a bug in the design. It had to move into the dock's window, which never changes size (D0010), takes the mouse only on the island's rectangle for the state the page reported, and is open only while the person is on it. A first run stays for minutes, often while the person is in the browser signing in.
@@ -15,7 +15,7 @@ The first run was a window of its own (`/welcome`, D0079), which D0084 calls a b
 - **Sign-ins are drawn in their row** (`loginInline` in `login-dialog.js`): the question, the code box and the error under the row's line. Settings keeps its dialog until it moves into the island too (it did: [D0088](D0088-settings-in-the-island.md)).
 - **"Signed in · Claude Max"**: `AgentStatus` has `plan`, from `claude auth status` (`subscriptionType`) or Codex's "Logged in using ChatGPT"; left out when the agent doesn't say.
 - **`/welcome` is the dock's page**, which opens into the first run there: the address `cleat setup` gives where there is no shell. With no OS picker, Workspaces has a path field in its place.
-- **Dock tabs (the plugins' switches) are no step**: Settings has them.
+- **Dock tabs (the plugins' switches) are no step**: Settings has them. (Amended by [D0090](D0090-plugins-in-the-first-run.md): a Plugins step offers them.)
 
 ## Why not
 - **The `open` state with other content**: its rules (it closes when the pointer leaves, the reply box has the keyboard, the sessions' keys) are all wrong here.

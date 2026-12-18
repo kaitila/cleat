@@ -139,6 +139,26 @@ async function open(o: Options = {}) {
   return p;
 }
 
+/**
+ * The island steps aside while the sign-in's page is in the browser (D0089): it gathers into the notch,
+ * the pill says `pill`, passing over the notch brings nothing back, and a click on the pill brings back
+ * the step, with the keyboard in its code box.
+ */
+async function aside(p: Awaited<ReturnType<typeof open>>, pill: string) {
+  const { page } = p;
+  await page.waitForFunction(() => document.getElementById("island")!.dataset.state === "idle", undefined, { timeout: 5000 });
+  check(`aside: the pill says ${pill}`, (await page.textContent("#pill")).includes(pill), await page.textContent("#pill"));
+  await page.mouse.move(480, 400);
+  await page.mouse.move(480, 10);
+  await page.waitForTimeout(400);
+  check("aside: passing over the notch brings nothing back", (await p.state()) === "idle");
+  await page.mouse.click(480, 10);
+  await page.waitForFunction(() => document.getElementById("island")!.dataset.state === "first", undefined, { timeout: 5000 });
+  await page.waitForTimeout(200);
+  check("aside: a click brings the step back, the keyboard in its code box", await page.evaluate(() => document.activeElement?.classList.contains("inline-code") === true));
+  await page.mouse.move(480, 400);
+}
+
 /** One step on screen, the island at its measured size, the shell told the same. */
 async function fits(p: Awaited<ReturnType<typeof open>>, step: string, dots: [number, number]) {
   await p.step(step);
@@ -182,13 +202,14 @@ async function whole(scheme: "dark" | "light") {
   check("the next shape springs: past its size and back, the height before the width", past > 0.5 && half("h") < half("w"), { h0, h1, past, h: half("h"), w: half("w") });
   check("the content comes in after the shape: unseen while it starts to move", Number(frames[Math.max(1, half("h") - 1)]!.blur) < 0.5 && Number(frames.at(-1)!.blur) === 1, frames.map((f) => f.blur).join(" "));
 
-  await fits(p, "signin", [0, 4]);
+  await fits(p, "signin", [0, 5]);
   check("sign in: its one line", (await page.textContent("#first-signin .first-row-line")) === "Sessions run on it.");
   await p.shot(`${scheme}-2-signin`);
   await page.click("#first-signin button");
   await page.waitForSelector(".inline-code");
   check("sign in: the page opened in the browser once", JSON.stringify(await page.evaluate(() => (window as Any).__opened)).includes("oauth/authorize") && (await page.evaluate(() => (window as Any).__opened.length)) === 1);
-  await fits(p, "signin", [0, 4]);
+  await aside(p, "Paste code");
+  await fits(p, "signin", [0, 5]);
   await p.shot(`${scheme}-2-signin-code`);
   await page.fill(".inline-code", "bad");
   await page.keyboard.press("Enter");
@@ -196,12 +217,13 @@ async function whole(scheme: "dark" | "light") {
   check("sign in: a code that is refused says so, with Try again", ((await page.textContent("#first-signin .first-row-line")) ?? "").startsWith("It didn't work"));
   await page.click("#first-signin .first-end button");
   await page.waitForSelector(".inline-code");
+  await aside(p, "Paste code");
   p.agent.loggedIn = true;
   await page.fill(".inline-code", "good");
   await page.keyboard.press("Enter");
   await page.waitForFunction(() => document.querySelector("#first-signin .first-row-line")?.textContent === "Signed in · Claude Max");
   await page.screenshot({ path: join(shots, `${scheme}-2-signed-in.png`), clip: { x: 200, y: 0, width: 560, height: 500 } });
-  await fits(p, "workspaces", [1, 4]);
+  await fits(p, "workspaces", [1, 5]);
   check("signed in: the island moved on by itself", true);
 
   const labels = await page.evaluate(() => [...document.querySelectorAll("#first-folders .first-folder-path")].map((e) => e.textContent));
@@ -216,17 +238,29 @@ async function whole(scheme: "dark" | "light") {
   await page.click("#first-pick");
   await page.waitForSelector("#first-folders-error", { state: "visible" });
   check("workspaces: a missing folder is refused and not listed", (await page.evaluate(() => document.querySelectorAll("#first-folders li").length)) === 3);
-  await fits(p, "workspaces", [1, 4]);
+  await fits(p, "workspaces", [1, 5]);
   await p.shot(`${scheme}-3-workspaces`);
   await page.click("#first-continue");
 
-  await fits(p, "accounts", [2, 4]);
+  // Plugins (D0090): each with its line and its switch; Codes turned on here is stored.
+  await fits(p, "plugins", [2, 5]);
+  const offered = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>("#first-plugins > li")].map((e) => e.dataset.plugin));
+  check("plugins: every plugin with a tab", JSON.stringify(offered) === JSON.stringify(["calendar", "codes", "mail"]), offered);
+  check("plugins: each says what it gives", ((await page.textContent('[data-plugin="calendar"] .first-row-line')) ?? "").includes("Google Calendar"));
+  await page.click('[data-plugin="codes"] .first-plugin');
+  await page.waitForFunction(() => document.querySelector<HTMLInputElement>('[data-plugin="codes"] .switch')?.checked === true);
+  await page.waitForTimeout(300);
+  check("plugins: a switch turned on is stored", (p.stored() as Any).plugins?.codes?.enabled === true, (p.stored() as Any).plugins);
+  await p.shot(`${scheme}-3-plugins`);
+  await page.click("#first-plugged");
+
+  await fits(p, "accounts", [3, 5]);
   const rows = () => page.evaluate(() => [...document.querySelectorAll<HTMLElement>("#first-accounts > li")].map((e) => e.dataset.account));
   check("accounts: Google, for Calendar, and the plugin with a login of its own", JSON.stringify(await rows()) === JSON.stringify(["google", "mail"]), await rows());
   await p.shot(`${scheme}-4-accounts`);
   await page.click('[data-account="mail"] button');
   await page.waitForSelector('[data-account="mail"] .inline-choices');
-  await fits(p, "accounts", [2, 4]);
+  await fits(p, "accounts", [3, 5]);
   check("accounts: what the plugin asks is in its row, in no dialog", (await page.evaluate(() => document.querySelector("dialog"))) === null);
   await p.shot(`${scheme}-4-accounts-asks`);
   await page.click('[data-account="mail"] .inline-choices .primary');
@@ -242,7 +276,7 @@ async function whole(scheme: "dark" | "light") {
   await page.waitForTimeout(600);
   await page.mouse.move(480, 400);
   await page.mouse.move(480, 10);
-  await fits(p, "accounts", [2, 4]);
+  await fits(p, "accounts", [3, 5]);
   await page.evaluate(() => (window as Any).__away());
   check("the pop-up puts it away too", (await p.state()) === "idle");
   await page.mouse.move(480, 400);
@@ -251,7 +285,7 @@ async function whole(scheme: "dark" | "light") {
   await p.step("accounts");
   await page.click("#first-linked");
 
-  await fits(p, "shortcut", [3, 4]);
+  await fits(p, "shortcut", [4, 5]);
   check("shortcut: the new-task keys as keycaps", (await page.evaluate(() => document.querySelectorAll("#first-keys kbd").length)) === 3);
   await p.shot(`${scheme}-5-shortcut`);
   check("the mark is there until Done", p.marked());
@@ -282,10 +316,12 @@ async function reduced() {
   });
   check("Reduce Motion: the next step is there at once, nothing animates", moving === 0, moving);
   check("signed in already: it says so", (await page.textContent("#first-signin .first-row-line")) === "Signed in · Claude Max");
-  await fits(p, "workspaces", [1, 3]);
+  await fits(p, "workspaces", [1, 4]);
   await p.shot("reduced-3-workspaces");
   await page.click("#first-continue");
-  await fits(p, "shortcut", [2, 3]);
+  await fits(p, "plugins", [2, 4]);
+  await page.click("#first-plugged");
+  await fits(p, "shortcut", [3, 4]);
   check("accounts is left out with nothing to link", true);
   await page.evaluate(() => (window as Any).__away());
   await page.waitForTimeout(300);
@@ -300,7 +336,7 @@ async function long() {
   await p.offer();
   await p.step("setup");
   await page.click("#first-start");
-  await fits(p, "workspaces", [1, 3]);
+  await fits(p, "workspaces", [1, 4]);
   await p.shot("many-3-workspaces");
   const at = await page.evaluate(() => {
     const list = document.getElementById("first-folders")!;
