@@ -281,7 +281,7 @@ export function problems(r: Partial<SelfTestResult>, seen: Seen, runnerUrl: stri
   need(r.dockChatKeyToDock, "the chat's hotkey with the dock on did not go to the dock's page, or opened a chat window");
   need(r.dockAwayForPrompt, "the dock did not put itself away when the pop-up opened");
   need(r.dockChatSession === STUB_SESSION && r.dockChatNoWindow, `the dock's link to a session grew the dock into the chat on ${JSON.stringify(r.dockChatSession)}${r.dockChatNoWindow ? "" : " and opened a chat window"}, not on ${STUB_SESSION} with no window`);
-  need(r.dockOpenedPromptUrl === `${runnerUrl}/prompt`, `the dock's link to /prompt opened ${r.dockOpenedPromptUrl}, not the pop-up on ${runnerUrl}/prompt`);
+  need(r.dockOpenedPromptUrl === popupPage, `the dock's link to /prompt opened ${r.dockOpenedPromptUrl}, not the pop-up on ${popupPage}`);
   need(r.dockOtherWindowRefused, "another new window from the dock was not refused");
   need(r.dockHiddenWithoutRunner, "the dock was not hidden when the runner stopped answering (or hid at the first missed check)");
   need(r.dockShownAgain, "the dock did not load and show again when the runner answered");

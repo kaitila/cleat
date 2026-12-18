@@ -1130,7 +1130,7 @@ describe("self-test runner", () => {
     dockChatBounds: { x: 690, y: 0, width: 1180, height: 860 }, dockChatFocusable: true, dockMouseOnChatIsland: true,
     dockBackBounds: { x: 690, y: 0, width: 1180, height: 860 }, dockBackFocusable: false, dockForeignOriginIgnored: true,
     dockIgnoresMouseUnreported: true, dockIgnoresMouseAfterCrash: true,
-    dockChatSession: STUB_SESSION, dockChatNoWindow: true, dockChatKeyToDock: true, dockOpenedPromptUrl: "http://127.0.0.1:5000/prompt", dockAwayForPrompt: true,
+    dockChatSession: STUB_SESSION, dockChatNoWindow: true, dockChatKeyToDock: true, dockOpenedPromptUrl: "http://127.0.0.1:5000/prompt?float", dockAwayForPrompt: true,
     dockOtherWindowRefused: true, dockHiddenWithoutRunner: true, dockShownAgain: true,
     snipHotkeyRegistered: true, snipDisplays: [{ bounds: display, scaleFactor: 1.5 }, { bounds: { x: 2560, y: 0, width: 1920, height: 1080 }, scaleFactor: 1 }],
     snipOverlayBounds: [display, { x: 2560, y: 0, width: 1920, height: 1080 }], snipOverlaysShown: true, snipUrl: "http://127.0.0.1:5000/assets/snip.html",
@@ -1275,11 +1275,11 @@ describe("self-test runner", () => {
 
     test("an opaque dock is judged as the island of each state", () => {
       const island = (s: DockState) => opaqueDockBounds(linuxPlace, islandRect(s, null, chatSize(macDisplay)));
-      const opaque = { ...linux, dockTransparent: false, popupWidth: 640, popupHeight: 88, popupUrl: "http://127.0.0.1:5000/prompt", dockIdleBounds: island("idle"), dockPeekBounds: island("peek"), dockOpenBounds: island("open"), dockChatBounds: island("chat"), dockBackBounds: island("idle") };
+      const opaque = { ...linux, dockTransparent: false, popupWidth: 640, popupHeight: 88, popupUrl: "http://127.0.0.1:5000/prompt", dockOpenedPromptUrl: "http://127.0.0.1:5000/prompt", dockIdleBounds: island("idle"), dockPeekBounds: island("peek"), dockOpenBounds: island("open"), dockChatBounds: island("chat"), dockBackBounds: island("idle") };
       // Grown into the chat, an opaque dock is the whole window's place.
       expect(island("chat")).toEqual(linuxPlace);
       expect(at(opaque, { layout: "linux" })).toEqual([]);
-      expect(at({ ...opaque, dockTransparent: true }, { layout: "linux" })).toHaveLength(6);
+      expect(at({ ...opaque, dockTransparent: true }, { layout: "linux" })).toHaveLength(7);
     });
   });
 
