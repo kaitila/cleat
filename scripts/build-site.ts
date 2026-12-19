@@ -21,8 +21,8 @@ export function buildSite(out = join(ROOT, "dist-site")): string[] {
   mkdirSync(target, { recursive: true });
   cpSync(SITE, target, { recursive: true });
   cpSync(join(WEB, "base.css"), join(target, "base.css"));
-  // base.css names it (.calm-water); the browser fetches it only where that is on the page.
-  cpSync(join(WEB, "water.webp"), join(target, "water.webp"));
+  // base.css names them (--water); the browser fetches one only where .calm-water is on the page.
+  for (const name of ["water.webp", "water-day.webp"]) cpSync(join(WEB, name), join(target, name));
   writeFileSync(join(target, "fonts.css"), fontFaces(readFileSync(join(WEB, "base.css"), "utf8")));
   cpSync(join(WEB, "mark.svg"), join(target, "mark.svg"));
   cpSync(join(WEB, "fonts"), join(target, "fonts"), { recursive: true });

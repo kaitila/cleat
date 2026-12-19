@@ -45,7 +45,8 @@ declare module "*/web/states.js" {
   export const AFLOAT: Record<"needs" | "running" | "news" | "open" | "pinned", string>;
   export function isNews(session: Partial<Meta> | undefined, seen: Seen | null): boolean;
   export function inbox<T extends Partial<Meta>>(sessions: Iterable<T>, about: { seen: Seen; up?: Set<string> }): { groups: { key: keyof typeof AFLOAT; name: string; sessions: T[] }[]; sunk: T[] };
-  export function sunkText(count: number): string;
+  export function surface<T extends Partial<Meta>>(sunk: T[], depth: number, now?: number): { shown: T[]; under: T[] };
+  export function sunkText(count: number, older?: boolean): string;
   export function calmText(sessions: Iterable<Partial<Meta>>, seen: Seen): { title: string; line: string };
 }
 declare module "*/web/ask.js" {

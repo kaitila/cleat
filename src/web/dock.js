@@ -16,7 +16,7 @@ import { agentName, agentOf } from "./agent.js";
 import { commandLabel, MAC } from "./keys.js";
 import { guide, tip } from "./shortcuts.js";
 import { shortcutsSheet, tooltips } from "./shortcuts-sheet.js";
-import { askText, calmText, inbox, isUnseen, markOf, markSeen, readSeen, SEEN_KEY, stateLine, stateOf, STATES, sunkText, tellText } from "./states.js";
+import { askText, calmText, inbox, isUnseen, markOf, markSeen, readSeen, SEEN_KEY, stateLine, stateOf, STATES, sunkText, surface, tellText } from "./states.js";
 import { nextRows, nextSteps } from "./next-steps.js";
 import { askFrame, askRow, calmWater, entry, fillMeta, setMark } from "./pieces.js";
 import { glances } from "./glances.js";
@@ -178,20 +178,21 @@ function renderTips() {
 
 /** What was afloat since the dock opened: it stays until the next opening, however it has been read (states.js, inbox). */
 const up = new Set();
-/** The sunk sessions are listed too, until the next opening. */
-let unfolded = false;
+/** How much of what has sunk is listed too, until the next opening: 0 none, 1 today's, 2 all (states.js, surface). */
+let depth = 0;
 
 /**
- * The list: { order, sunk, calm }. `order` is what it shows: what needs the person, what is at work,
- * what is new, the pinned, and, asked for, the `sunk` ones too. While one is looked for, all that match,
+ * The list: { order, sunk, under, calm }. `order` is what it shows: what needs the person, what is at work,
+ * what is new, the pinned, and, asked for, those of the `sunk` ones that aren't still `under` the line. While one is looked for, all that match,
  * in dock-state.js's order. `calm`: nothing is going on, so the water is.
  */
 function listParts() {
   const all = visible(sessions.values(), { workspace, query: finding ? els.find.value : "" });
-  if (finding) return { order: dockOrder(all), sunk: [], calm: false };
+  if (finding) return { order: dockOrder(all), sunk: [], under: [], calm: false };
   const { groups, sunk } = inbox(all, { seen, up });
   const afloat = groups.flatMap((g) => g.sessions);
-  return { order: unfolded ? [...afloat, ...sunk] : afloat, sunk, calm: !unfolded && all.length > 0 && groups.every((g) => g.key === "pinned") };
+  const { shown, under } = surface(sunk, depth);
+  return { order: [...afloat, ...shown], sunk, under, calm: depth === 0 && all.length > 0 && groups.every((g) => g.key === "pinned") };
 }
 const listOrder = () => listParts().order;
 
@@ -235,7 +236,7 @@ function showSession(id, auto = true) {
 }
 /** From the sheet back to the list, where its session is, though it may have sunk. */
 function stepBack() {
-  if (selected && !unfolded) up.add(selected);
+  if (listParts().under.some((s) => s.id === selected)) up.add(selected);
   showList(selected);
 }
 els.back.addEventListener("click", stepBack);
@@ -288,9 +289,9 @@ function focusHere() {
 
 /** Moves the list's active row, and the keyboard with it unless it is in the find field. */
 function move(step) {
-  const { order, sunk } = listParts();
+  const { order, under } = listParts();
   // Down past the last one: what has sunk comes up.
-  if (step > 0 && !unfolded && sunk.length && (!order.length || order.at(-1).id === activeRow)) unfolded = true;
+  if (step > 0 && under.length && (!order.length || order.at(-1).id === activeRow)) depth += 1;
   activeRow = stepSession(listOrder().map((s) => s.id), activeRow, step);
   els.panel.dataset.keys = "";
   renderList();
@@ -1073,10 +1074,10 @@ function renderLine(row, session, g, unseen, now) {
 }
 
 const calm = calmWater(document);
-/** The line for what has sunk: pressed, they are listed, the keyboard on the first of them. */
+/** The line for what has sunk: pressed, today's are listed, pressed again the older ones, the keyboard on the first that came. */
 els.sunk.addEventListener("click", () => {
-  const first = listParts().sunk[0]?.id ?? null;
-  unfolded = true;
+  const first = listParts().under[0]?.id ?? null;
+  depth += 1;
   activeRow = first;
   renderList();
   rows.get(first)?.link.focus({ preventScroll: true });
@@ -1154,8 +1155,8 @@ function renderList() {
     calm.say(calmText(sessions.values(), seen));
     if (!calm.el.isConnected) els.sessions.before(calm.el);
   } else calm.el.remove();
-  els.sunk.textContent = sunkText(parts.sunk.length);
-  els.sunk.hidden = unfolded || parts.sunk.length === 0;
+  els.sunk.textContent = sunkText(parts.under.length, depth > 0);
+  els.sunk.hidden = parts.under.length === 0;
   els.sessions.hidden = ordered.length === 0;
   els.top.hidden = !finding && workspace === "";
   els.find.hidden = !finding;
@@ -1750,7 +1751,7 @@ function open(onto = null) {
   left = null;
   limit = ROWS;
   up.clear();
-  unfolded = false;
+  depth = 0;
   opened = false;
   delete els.panel.dataset.keys;
   delete els.panel.dataset.stepped;

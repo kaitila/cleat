@@ -67,6 +67,7 @@
   --notch: rgb(0 0 0);
   /* On a sheet: wells for code and output; inputs, an approval and inner parts. */
   --sunken: rgb(18 21 23 / 0.03);
+  --water: url("water-day.webp");
   --surface: rgb(18 21 23 / 0.03);
   /* A row or quiet control under the pointer; the selected row, and one with a sand line in it: sand
      on --selected would fall under 4.5:1 in light. */
@@ -256,6 +257,7 @@
     --island-edge: rgb(0 0 0);
     --notch: rgb(0 0 0);
     --sunken: rgb(217 222 224 / 0.04);
+    --water: url("water.webp");
     --surface: rgb(217 222 224 / 0.04);
     --hover: rgb(217 222 224 / 0.04);
     --selected: rgb(217 222 224 / 0.07);
@@ -295,6 +297,7 @@
   --island-edge: rgb(0 0 0);
   --notch: rgb(0 0 0);
   --sunken: rgb(217 222 224 / 0.04);
+  --water: url("water.webp");
   --surface: rgb(217 222 224 / 0.04);
   --hover: rgb(217 222 224 / 0.04);
   --selected: rgb(217 222 224 / 0.07);
@@ -337,6 +340,7 @@
   --island-edge: rgb(18 21 23 / 0.24);
   --notch: rgb(0 0 0);
   --sunken: rgb(18 21 23 / 0.03);
+  --water: url("water-day.webp");
   --surface: rgb(18 21 23 / 0.03);
   --hover: rgb(18 21 23 / 0.03);
   --selected: rgb(18 21 23 / 0.06);
@@ -373,6 +377,7 @@
   --island-edge: rgb(0 0 0);
   --notch: rgb(0 0 0);
   --sunken: rgb(217 222 224 / 0.04);
+  --water: url("water.webp");
   --surface: rgb(217 222 224 / 0.04);
   --hover: rgb(217 222 224 / 0.04);
   --selected: rgb(217 222 224 / 0.07);
@@ -889,7 +894,7 @@ button.sunk:hover { background: var(--hover); color: var(--text); }
    drawn in the text's colour: ink on paper, ice on the dark and on the notch. It never moves. */
 .calm { display: grid; justify-items: center; text-align: center; animation: calm-in var(--dur-soft) var(--ease); }
 @keyframes calm-in { from { opacity: 0; } }
-.calm-water { width: 100%; max-width: 480px; aspect-ratio: 2; background: var(--text); mask: url("water.webp") center / contain no-repeat; }
+.calm-water { width: 100%; max-width: 480px; aspect-ratio: 2; background: var(--text); mask: var(--water) center / contain no-repeat; }
 .calm-title { margin: 0; font-size: var(--text-l); font-weight: var(--medium); line-height: var(--leading-tight); letter-spacing: var(--track-l); }
 .calm-line { margin: var(--space-1) 0 0; color: var(--muted); font-size: var(--text-s); font-variant-numeric: tabular-nums; }
 
