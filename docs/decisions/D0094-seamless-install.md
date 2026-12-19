@@ -31,3 +31,5 @@ The owner asked for an install flow that is "super seamless" and in the new desi
 - **An AppArmor profile instead of the setuid file**: a file in `/etc` that `cleat uninstall` can't take away without sudo.
 - **Light and dark palettes**: asking a terminal for its background is slow or unanswered in many, and wrong in a pipe.
 - **Fewer lines still (one for everything)**: a wait of a minute needs to say what it is doing.
+
+The line is checked for real by `.github/workflows/install.yml` (`scripts/install-check.ts`) on GitHub's throwaway Mac and Ubuntu, from nothing and from the version main has: it uses the real home, port 4777 and sudo, so it refuses to run anywhere else.

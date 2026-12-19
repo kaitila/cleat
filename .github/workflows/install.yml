@@ -1,0 +1,85 @@
+name: Install
+
+# The install line for real, on GitHub's own throwaway machines: a Mac and an Ubuntu, each from nothing and from the
+# version main has (scripts/install-check.ts). It uses the machine's real home, so it runs nowhere else.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - site/install.sh
+      - src/cli.ts
+      - src/cli/**
+      - src/shell/**
+      - shell/**
+      - scripts/install-check.ts
+      - scripts/screen.ts
+      - .github/workflows/install.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: install-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  install:
+    name: ${{ matrix.os }}, from ${{ matrix.from }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-latest]
+        from: [nothing, main]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env:
+      FROM: ${{ matrix.from }}
+      # The commit the line installs: a pull request's own, not its merge.
+      SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+      OUT: /tmp/install-check
+      DRIVER: /tmp/install-driver
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.5
+      # The bun that runs the check is out of the way of the one the line installs: not in ~/.bun, not on its PATH.
+      - name: Put the check beside the machine's home
+        run: |
+          mkdir -p "$DRIVER/scripts" "$OUT"
+          cp "$(command -v bun)" "$DRIVER/bun"
+          mv ~/.bun "$RUNNER_TEMP/setup-bun"
+          cp scripts/install-check.ts scripts/screen.ts "$DRIVER/scripts/"
+          cp site/install.sh "$DRIVER/new.sh"
+          git fetch --quiet --depth=1 origin main
+          git show FETCH_HEAD:site/install.sh > "$DRIVER/main.sh"
+      - name: A Mac
+        if: runner.os == 'macOS'
+        run: '"$DRIVER/bun" "$DRIVER/scripts/install-check.ts"'
+      # A new person on Ubuntu as it comes: their own home, a password for sudo, a kernel that blocks the app's sandbox.
+      - name: An Ubuntu desktop
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q && sudo apt-get install -qy xvfb openbox xdotool x11-utils imagemagick dbus-x11 libnotify4 >/dev/null
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=1
+          PASSWORD="$(openssl rand -hex 8)"
+          # An Ubuntu's own home files: GitHub's image has its tools in /etc/skel too.
+          mkdir "$RUNNER_TEMP/skel" && cp /etc/skel/.bashrc /etc/skel/.profile "$RUNNER_TEMP/skel/"
+          sudo useradd --create-home --skel "$RUNNER_TEMP/skel" --shell /bin/bash --groups sudo sam
+          echo "sam:$PASSWORD" | sudo chpasswd
+          sudo chown -R sam "$DRIVER" "$OUT"
+          sudo Xvfb :99 -ac -screen 0 1440x900x24 -nolisten tcp >/dev/null 2>&1 &
+          sleep 2
+          sudo -u sam env DISPLAY=:99 openbox >/dev/null 2>&1 &
+          sudo -H -u sam env DISPLAY=:99 PASSWORD="$PASSWORD" GITHUB_ACTIONS="$GITHUB_ACTIONS" FROM="$FROM" SHA="$SHA" OUT="$OUT" DRIVER="$DRIVER" \
+            dbus-run-session -- "$DRIVER/bun" "$DRIVER/scripts/install-check.ts"
+      - name: What it looked like
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: install-${{ matrix.os }}-${{ matrix.from }}
+          path: /tmp/install-check
+          retention-days: 3
