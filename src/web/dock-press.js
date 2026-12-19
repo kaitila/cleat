@@ -24,7 +24,8 @@ function placeIn(el, root) {
 /**
  * The guard of the requests in `panel`. `shown()`: whether the panel is in front of the person.
  * Returns {
- *   watch(el, button): guards a request's element; `button` is the one that allows,
+ *   watch(el, button, moved): guards a request's element; `button` is the one that allows; `moved`:
+ *     it has just been put somewhere else, so it waits again even if it lies where it did,
  *   look(): call it after anything that may have shown or moved one,
  *   takes(el, event): whether a click on one of its buttons counts
  * }
@@ -97,8 +98,9 @@ export function pressGuard(panel, { wait, shown }) {
   }, { capture: true, passive: true });
 
   return {
-    watch(el, button) {
-      if (items.has(el)) return;
+    watch(el, button, moved = false) {
+      if (items.has(el) && !moved) return;
+      view.clearTimeout(items.get(el)?.timer);
       items.set(el, { button, place: null, from: Infinity, timer: 0, down: false });
       // A key held since before: its repeats press nothing here.
       if (!el.hasAttribute("data-guarded")) {

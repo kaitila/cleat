@@ -122,10 +122,10 @@ export async function manage(id, action, body = {}) {
  * A small menu that floats over the page: `open(items, at, pick)` shows it at a point ({ x, y } in
  * the page) or under an element, and calls `pick(action)` for the item chosen. Arrow keys move,
  * Enter picks, Esc and a press elsewhere close it. `within` is the element it must stay inside.
- * `top()`: how much of `within`'s top it keeps clear of; `fit(height)`: told how tall `within` must
+ * `top()`: how much of `within`'s top it keeps clear of, `air`: how much of its bottom; `fit(height)`: told how tall `within` must
  * be for it as it opens, and 0 as it closes.
  */
-export function sessionMenu(document, within = document.body, { top = () => 0, fit = () => {} } = {}) {
+export function sessionMenu(document, within = document.body, { top = () => 0, fit = () => {}, air = 0 } = {}) {
   const el = document.createElement("div");
   el.className = "menu glass-float";
   el.setAttribute("role", "menu");
@@ -188,12 +188,12 @@ export function sessionMenu(document, within = document.body, { top = () => 0, f
       back = document.activeElement;
       el.hidden = false;
       const least = top();
-      fit(least + el.offsetHeight);
+      fit(least + el.offsetHeight + air);
       // Placed inside `within`, kept from running off its edges.
       const box = within.getBoundingClientRect();
       const point = at instanceof Element ? (() => { const r = at.getBoundingClientRect(); return { x: r.right - el.offsetWidth, y: r.bottom }; })() : at;
       const x = Math.max(0, Math.min(point.x - box.left, within.clientWidth - el.offsetWidth));
-      const y = Math.max(least, Math.min(point.y - box.top, within.clientHeight - el.offsetHeight));
+      const y = Math.max(least, Math.min(point.y - box.top, within.clientHeight - el.offsetHeight - air));
       el.style.left = `${x}px`;
       el.style.top = `${y}px`;
       buttons()[0]?.focus();

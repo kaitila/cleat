@@ -15,7 +15,7 @@ import { agentName, agentOf } from "./agent.js";
 import { commandLabel, MAC } from "./keys.js";
 import { guide, tip } from "./shortcuts.js";
 import { shortcutsSheet, tooltips } from "./shortcuts-sheet.js";
-import { askText, isUnseen, markOf, markSeen, readSeen, SEEN_KEY, stateLine, tellText } from "./states.js";
+import { askText, isUnseen, markOf, markSeen, readSeen, SEEN_KEY, stateLine, STATES, tellText } from "./states.js";
 import { askFrame, askRest, askRow, entry, fillMeta, setMark } from "./pieces.js";
 import { glances } from "./glances.js";
 import {
@@ -111,6 +111,7 @@ const els = {
   meta: $("meta"),
   stop: $("stop"),
   scroller: $("scroller"),
+  said: $("said"),
   stream: $("stream"),
   ask: $("ask"),
   reply: $("reply"),
@@ -192,6 +193,7 @@ function showSession(id, auto = true) {
   finding = false;
   els.find.value = "";
   activeRow = id;
+  heard = null;
   els.panel.dataset.view = view;
   els.list.hidden = true;
   els.session.hidden = false;
@@ -293,7 +295,8 @@ window.addEventListener("blur", () => commandHeld(false));
 const menu = sessionMenu(document, els.panel, {
   // Under the notch's band: the hardware covers what is in it. A panel shorter than the menu grows to it.
   top: () => parseFloat(getComputedStyle(els.panel).paddingTop) || 0,
-  fit: (height) => (els.panel.style.minHeight = height ? `${Math.min(SIZES.open.height, height + 8)}px` : ""),
+  air: 8,
+  fit: (height) => (els.panel.style.minHeight = height ? `${Math.min(SIZES.open.height, height)}px` : ""),
 });
 
 /**
@@ -599,6 +602,7 @@ function go(next) {
   // Of the size the island already has: nothing to spring, but the shell is told all the same.
   if (SIZED.includes(next)) tellShell(next);
   guard.look();
+  if (next === "idle") renderPill(true);
 }
 
 // The pill is as wide as its text and the panel as tall as its content: when either changes
@@ -634,9 +638,16 @@ function wordsWidth(text) {
  * What a screen reader is told of the pill, politely and once: that a session needs the person, with
  * its question, or didn't finish, or that work goes on. Not each new word, nor how many run.
  */
+let pillTold = "";
+let pillTimer = 0;
 function sayPill(pill) {
-  const text = pill.tone === "running" ? "Working" : pill.tone === "none" ? "" : pill.label;
-  if (els.pillSaid.textContent !== text) els.pillSaid.textContent = text;
+  pillTold = pill.tone === "running" ? STATES.running.name : pill.tone === "none" ? "" : pill.label;
+  if (pillTimer || els.pillSaid.textContent === pillTold) return;
+  // A moment later, and only while the pill is what shows: a peek and the open dock say it themselves.
+  pillTimer = setTimeout(() => {
+    pillTimer = 0;
+    if (state === "idle" && els.pillSaid.textContent !== pillTold) els.pillSaid.textContent = pillTold;
+  }, CLOSE_MS);
 }
 
 /**
@@ -834,8 +845,9 @@ function askElOf(session) {
 
 /** Puts a request's element in its place, guarded; taking it away is the caller's. */
 function putAsk(parent, el) {
-  if (el.parentNode !== parent) parent.append(el);
-  guard.watch(el, el.querySelector(".primary"));
+  const moved = el.parentNode !== parent;
+  if (moved) parent.append(el);
+  guard.watch(el, el.querySelector(".primary"), moved);
 }
 
 /**
@@ -1280,6 +1292,25 @@ function renderSheet() {
   renderReply();
   lookedAt(session);
   edgesSoon();
+  tell(session);
+}
+
+/**
+ * What a screen reader is told of the sheet, in one quiet status, as the chat's (chat.js, tell): the
+ * step when it changes, that it waits for the person, and once, when the turn ends, what came of it.
+ * Nothing of what was there when the sheet was opened.
+ */
+let heard = null;
+function tell(session) {
+  if (state !== "open") return;
+  const now = drawSheet.status(session);
+  if (!now) return;
+  const before = heard;
+  const same = before?.key === now.key;
+  if (same && (!now.step || now.step === before.step)) return;
+  heard = { key: now.key, step: now.step || (same ? before.step : "") };
+  const text = before ? now.text : "";
+  if (els.said.textContent !== text) els.said.textContent = text;
 }
 
 /** Over the answer field: what this session asks. Under it: that another one waits too. */

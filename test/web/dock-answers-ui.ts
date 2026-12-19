@@ -48,7 +48,16 @@ const driver: AgentDriver = {
   async *run(input) {
     yield { type: "session_id", id: input.resume ?? `fake-${crypto.randomUUID()}` };
     const word = input.prompt.split(" ")[0]!;
-    const ask = CALLS[word];
+    if (word === "slow") {
+      await sleep(1200);
+      for (let i = 0; i < 2; i++) {
+        yield { type: "event", event: { kind: "tool_use", toolUseId: `s${i}`, name: "Read", input: { file_path: `/tmp/s${i}.ts` } } };
+        await sleep(300);
+        yield { type: "event", event: { kind: "tool_result", toolUseId: `s${i}`, content: "read", isError: false } };
+        for (const piece of ["It ", "goes ", "on "]) yield { type: "delta", text: piece };
+      }
+    }
+    const ask = CALLS[word === "slow" ? input.prompt.split(" ")[1]! : word];
     if (ask) {
       const decision = await input.approve({ toolUseId: crypto.randomUUID(), ...ask });
       if (input.interrupt?.aborted) return;
@@ -189,6 +198,7 @@ try {
         await d.page.locator("#ask .questions").waitFor();
       }
       const form = d.page.locator(".ask-questions");
+      await d.page.waitForTimeout(700);
       check((await form.locator(".ask-rest").count()) === 1 && (await form.innerText()).includes("unshown field"), `${where}: the form lists the fields it doesn't show`);
       check(/below$/.test((await form.locator(".ask-more").textContent().catch(() => "")) ?? ""), `${where}: and says how much of it is below`);
       const fits = await d.page.evaluate(() => {
@@ -463,6 +473,71 @@ try {
     await d.page.waitForTimeout(400);
     check((await d.page.locator("#title").textContent()) === "other four", `with neither, it is shown at once (${await d.page.locator("#title").textContent()})`);
     await until(four, "idle");
+    await d.context.close();
+  });
+
+  await part("What a screen reader hears of the sheet", async () => {
+    const d = await dock();
+    await d.page.evaluate(() => {
+      const w = window as Any;
+      w.heard = [];
+      new MutationObserver(() => w.heard.push(document.getElementById("said")!.textContent)).observe(document.getElementById("said")!, { childList: true, characterData: true, subtree: true });
+    });
+    const heard = () => d.page.evaluate(() => (window as Any).heard.filter(Boolean)) as Promise<string[]>;
+    const slow = await start("slow push");
+    await until(slow, "running");
+    await d.hover();
+    await d.row(slow).click();
+    check((await d.page.locator('#session [role=log], #session [aria-live]:not([aria-live="off"])').count()) === 0 && (await d.page.locator("#session [role=status]:not(:empty)").count()) === 0, "no live log; opened, the sheet says nothing of what was there");
+    await until(slow, "waiting_approval");
+    await d.page.waitForTimeout(300);
+    await d.page.waitForTimeout(600);
+    await d.page.locator("#ask button.primary").click();
+    await until(slow, "idle");
+    await d.page.waitForTimeout(400);
+    const all = await heard();
+    const steps = all.filter((t) => t.startsWith("Reading"));
+    check(new Set(steps).size === steps.length && steps.length >= 1, `each step is said once (${JSON.stringify(all)})`);
+    check(all.filter((t) => t === "Needs you").length === 1 && all.at(-1) === "It was allow." && all.filter((t) => t === "It was allow.").length === 1, "that it needs the person, and what came of it, once each");
+    await d.context.close();
+  });
+
+  await part("Typed and queued replies over a reload", async () => {
+    const d = await dock();
+    const busy = await start("busy keeping");
+    await until(busy, "running");
+    const field = d.page.locator("#reply-text");
+    await d.hover();
+    await d.row(busy).click();
+    await field.fill("and after that");
+    await d.page.keyboard.press("Enter");
+    await d.page.locator(".queued").waitFor();
+    await field.fill("half a tho");
+    await d.page.keyboard.press("Escape");
+    await d.row(calm).click();
+    await field.fill("another draft");
+    const before = (await list()).find((s) => s.id === busy).lastSeq;
+    await d.page.reload();
+    await d.page.waitForTimeout(700);
+    check(before > 0 && (await d.page.evaluate(() => sessionStorage.getItem("cleat.kept.dock"))) === null, "taken out of the window's storage as it comes back");
+    await d.hover();
+    if ((await d.view()) === "session") await d.page.keyboard.press("Escape");
+    await d.row(busy).click();
+    check((await field.inputValue()) === "half a tho" && (await d.page.locator(".queued-text").allTextContents()).join() === "and after that", `the sheet has its draft and its queued reply (${await field.inputValue()}; ${await d.page.locator(".queued").allTextContents()})`);
+    await d.page.waitForTimeout(700);
+    await d.shot("kept");
+    await d.page.keyboard.press("Escape");
+    await d.row(calm).click();
+    check((await field.inputValue()) === "another draft", "and the other session its own");
+    await field.fill("");
+    // The turn ends, and the queued one goes in by itself, once.
+    const texts = async () => (((await (await api.get(`/api/sessions/${busy}/events`)).json()) as { events: Any[] }).events.filter((e) => e.kind === "user").map((e) => e.text));
+    check((await texts()).length === 1, "nothing was sent by the reload");
+    await end(busy);
+    await d.page.waitForTimeout(500);
+    await d.page.reload();
+    await d.page.waitForTimeout(500);
+    check((await texts()).filter((t: string) => t === "and after that").length <= 1, `and never twice (${JSON.stringify(await texts())})`);
     await d.context.close();
   });
 

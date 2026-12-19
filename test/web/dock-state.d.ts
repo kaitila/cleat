@@ -31,11 +31,13 @@ declare module "*/web/dock-state.js" {
   export const SHEET_EVENTS: number;
   export const RETURN_MS: number;
   export const ASK_GUARD_MS: number;
-  export function islandRect(state: DockState, notch?: Size | null, chat?: Size, wings?: boolean): { x: number; y: number; width: number; height: number };
+  export function islandRect(state: DockState, notch?: Size | null, chat?: Size, wings?: boolean, told?: Size | null): { x: number; y: number; width: number; height: number };
+  export function wingFor(words: number): number;
+  export function pillRoom(notch: Size | null): number;
   export function islandSize(state: DockState, measured?: { pill?: number; panel?: number; quiet?: boolean; first?: Size; settings?: Size }, notch?: Size | null, chat?: Size): Size;
   export function showsWings(state: DockState, notch: Size | null, quiet: boolean): boolean;
   export function onIsland(state: DockState, drawn: Size, x: number, y: number, notch?: Size | null, chat?: Size): boolean;
-  export function pillOf(sessions: Iterable<SessionLike & { title?: string; cwd?: string }>, about?: { glance?: (id: string) => Glance | null; seen?: Seen | null }): Pill;
+  export function pillOf(sessions: Iterable<SessionLike & { title?: string; cwd?: string }>, about?: { glance?: (id: string) => Glance | null; seen?: Seen | null; fits?: (text: string) => boolean }): Pill;
   export function failedUnseen(session: SessionLike & { lastSeq?: number; source?: string }, seen: Seen | null): boolean;
   export const ASIDE_DELAY_MS: number;
   export const ASIDE_MAX_MS: number;

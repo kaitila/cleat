@@ -317,7 +317,7 @@ async function dock(colorScheme: "light" | "dark", { bridge = true, scale = 2, r
         }
         return why;
       },
-      [sizes[state], { x: (DOCK_WINDOW.width - sizes[state].width) / 2, y: 0 }, bridge ? DOCK_WINDOW : null, state === "idle" ? "pill" : state === "peek" ? "peek" : state === "chat" ? "chat" : "panel", state === "peek" || state === "chat" || (notch !== null && state === "idle")] as const,
+      [sizes[state], { x: (DOCK_WINDOW.width - sizes[state].width) / 2, y: 0 }, bridge ? DOCK_WINDOW : null, state === "idle" ? "pill" : state === "peek" ? "peek" : state === "chat" ? "chat" : "panel", state === "peek" || state === "chat"] as const,
     ) as Promise<string[]>;
   const fits = async (state: DockState) => {
     const why = await wrong(state);
@@ -491,7 +491,7 @@ try {
   await d.settle("peek");
   check((await page.locator("#peek .ledge").count()) === 0 && (await page.locator("#peek > .state-mark").getAttribute("data-mark")) === "ask", "once: then it is a still sand ring");
   check((await page.locator("#peek-strong").textContent()) === "Let it write fake.txt?" && (await page.locator("#peek").getAttribute("data-kind")) === "needs_approval", "with the question itself, and whose it is beside it");
-  check((await page.locator("#pill-text").textContent()) === "Needs you" && (await page.locator("#pill").getAttribute("data-tone")) === "needs", "and the pill behind it says Needs you");
+  check((await page.locator("#pill-text").textContent()) === "Let it write fake.txt?" && (await page.locator("#pill").getAttribute("data-tone")) === "needs", "and the pill behind it asks the same, as it fits");
   await d.fits("peek");
   await d.shot("peek-approval", false);
   await page.waitForTimeout(6000);
@@ -609,7 +609,7 @@ try {
   await d.settle("idle");
   const closedCall = await d.lastCall();
   check(closedCall.state === "idle" && closedCall.at - leftAt >= 380, `the pointer leaves and the dock closes, not sooner than 400 ms after (${closedCall.at - leftAt} ms)`);
-  check((await page.locator("#pill-text").textContent()) === "Needs you" && (await page.locator("#pill .state-mark").getAttribute("data-mark")) === "ask", "opened but not answered: no peek again, and the pill has the sand ring");
+  check((await page.locator("#pill-text").evaluate((e: HTMLElement) => e.scrollWidth <= e.clientWidth && e.textContent === "Let it write fake.txt?")) && (await page.locator("#pill .state-mark").getAttribute("data-mark")) === "ask", "opened but not answered: no peek again, and the pill has the sand ring");
   check((await page.locator("#pill-text").evaluate((el: Element) => getComputedStyle(el).color)) === colours[0], "in sand");
   await d.fits("idle");
   await d.shot("idle-needs-you", false);
@@ -1310,12 +1310,13 @@ try {
     check((await p.locator(".row-key:visible").allTextContents()).slice(0, 2).join(",") === "⌘1,⌘2", "while ⌘ is held the rows show the digit that opens them");
     await kb.shot("open-digits");
     await p.keyboard.up("Meta");
-    // A task the person starts while a sheet is open is shown at once.
+    // A task the person starts while a sheet is open is shown at once, with nobody in its answer field.
     await p.keyboard.press("ControlOrMeta+2");
+    await p.locator("#back").focus();
     const askTitle = "please ask me which colour";
     await runner.startSession(askTitle);
     await p.waitForFunction((t: string) => document.getElementById("title")?.textContent === t, askTitle);
-    check(true, "a task just started is shown on an open sheet at once");
+    check(true, "a task just started is shown on an open sheet at once, while nobody writes there");
     await p.locator("#ask button", { hasText: "Skip" }).click();
     await p.locator("#ask").waitFor({ state: "hidden" });
     await p.locator("#stop").waitFor({ state: "hidden" });
@@ -1374,10 +1375,10 @@ try {
       const mid = window.innerWidth / 2;
       const mark = document.querySelector("#pill .state-mark")!.getBoundingClientRect();
       const words = document.getElementById("pill-text")!.getBoundingClientRect();
-      const el = document.getElementById("pill-text")!;
-      // Every sea word fits a wing whole.
+      const el = document.getElementById("pill-size")!;
+      // Every sea word fits the widest wing whole, whose end is 12 pixels of air.
       const was = el.textContent;
-      const cut = ["Reading the tides…", "Casting off…", "Charting the reef…", "Sounding the depths…", "Trimming the sails…", "Didn’t finish", "Allow git push?"].filter((t) => ((el.textContent = t), el.scrollWidth > el.clientWidth));
+      const cut = ["Reading the tides…", "Casting off…", "Charting the reef…", "Sounding the depths…", "Trimming the sails…", "Didn’t finish", "Allow git push?"].filter((t) => ((el.textContent = t), el.getBoundingClientRect().width > 134 - 12));
       el.textContent = was;
       return { left: mark.right <= mid - w / 2, right: words.left >= mid + w / 2, cut };
     }, notch.width);

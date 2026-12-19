@@ -49,11 +49,13 @@ Supersedes [D0033](D0033-sidebar-workspace-groups.md): the sessions are grouped 
 - **It opens on the list**, since one look at it answers "does anything need me?", and what waits is first. The old dock opened on one session, so the one that waited could be behind a switcher. With exactly one waiting, its whole question is in its row with Allow and Deny: hover, read, press. With several, each row has its question and the buttons are one step in, so that no two Allows sit under each other.
 - **It opens one step in only when the list would be a detour**: on a peek, the sheet that peeked (a single question stays in the list, where it is answered); within a minute of leaving a sheet, or with words typed there, that sheet, unless something waits or another session has had news.
 - **Esc undoes one step at a time**: the find, the sheet, the dock. Typing on a row goes to that session's field, so "reply at once" is as short as it was.
-- **A button that has just appeared takes no press for 400 ms**: a question can arrive under a pointer on its way to something else.
 - **Closed, nothing runs.** The pill's dot is still while a session works. Tickers exist only while the dock is open, the living mark only on a running sheet in sight and for a peek's one move. `dock-ui.ts` counts animations, timers and frames at rest, and what the browser did.
-- **The pill says the question when it fits** ("Allow git push?", 18 characters at most), else "Needs you": a command cut in half says less than nothing. The peek has room for the whole question and stays until it is answered.
-- The wings are 134 pixels (were 76) and a peek 460 by 48 (was 380 by 40), so a sea word and a question fit whole.
+- **The pill says the question when it fits** ("Allow git push?", by its measured width), else "Needs you": a command cut in half says less than nothing. The peek has room for the whole question and stays until it is answered.
 - The find and the workspace filter are out of sight until asked for ("…", ⌘K); a filter that is on stays in sight.
+- A press on Allow or Deny counts only once the buttons have stood still in view for 600 ms (`dock-press.js`). The wait starts again each time they come into view or move: opening, stepping in, a new order, a layout that shifts, a scroll. It holds for a key as for a click, a held Enter and the second click of a double click never count, and the buttons go to the other side when they would lie where the row was pressed. One wait per request, as before, left a double click on a row able to allow a command.
+- There is one element per request, kept over a reconnect until its session's events say it is over, with what was picked and typed in it. When a second session starts to wait the buttons leave the list, unless the pointer or the keyboard is on them: then nothing there moves until it has left.
+- The wings are as wide as their words, up to 134 pixels: about 332 in all for a short sea word instead of always 448, so the menu bar keeps its room. The page tells the shell the width, which takes the mouse on no more. A peek is 460 by 48 (was 380 by 40).
+- A task started elsewhere takes an open sheet only while nobody is in the answer field and nothing is written in it.
 
 ## Alternatives
 - New token names throughout: every page would have had to change in the same commit, with four surfaces being rebuilt at once.

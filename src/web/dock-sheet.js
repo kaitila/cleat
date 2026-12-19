@@ -3,7 +3,7 @@
 // events (turns.js) and redraws only the parts that changed, so a link opened, a selection and the
 // scroll position stay while a turn goes on. dock.js has the head over it and the answer field under it.
 // Everything here is untrusted text: it is set as textContent, or drawn by markdown.js.
-import { decidedLabel, resultLine, toolLabel, toolSummary, unknownNote } from "./chat-format.js";
+import { decidedLabel, errorParts, resultLine, toolLabel, toolSummary, unknownNote } from "./chat-format.js";
 import { askText } from "./ask.js";
 import { shortPath } from "./changes.js";
 import { lastCalls, stepsText, turnsOf } from "./turns.js";
@@ -11,7 +11,7 @@ import { changedList, stateMark, trail } from "./pieces.js";
 import { renderMarkdown } from "./markdown.js";
 import { messagePictures } from "./pictures.js";
 import { answersList, questionDecidedLabel, questionsOf } from "./questions.js";
-import { STATES } from "./states.js";
+import { STATES, stepText } from "./states.js";
 import { toolIcon } from "./tool-icons.js";
 import { workingIndicator } from "./working.js";
 
@@ -27,6 +27,8 @@ const oneLine = (text) => String(text ?? "").replace(/\s+/g, " ").trim();
  *   stream(text): the answer being written, "" when there is none,
  *   render(session): draws what changed,
  *   pause(): the sheet is out of sight: nothing on it ticks or moves,
+ *   status(session): what a screen reader is told of it now, { key, step, text }, or null while nothing
+ *     is known: `key` is another when the turn or its state is, `step` the step under way,
  *   result(): the last turn's end in a few words ("Done · 4.2 s"), or "",
  *   error(text): in place of the events that couldn't be read
  * }
@@ -88,7 +90,9 @@ export function sheetView(doc, el, { onChat }) {
 
   const didnt = (error) => {
     const line = h("p", "didnt");
-    line.append(stateMark(doc, "fail"), h("span", "didnt-words", error ? `${STATES.failed.name}: ${error}` : STATES.failed.name));
+    const { plain, raw } = errorParts(error);
+    line.append(stateMark(doc, "fail"), h("span", "didnt-words", plain ? `${STATES.failed.name}: ${plain}` : STATES.failed.name));
+    if (raw) line.title = raw;
     return line;
   };
 
@@ -246,6 +250,9 @@ export function sheetView(doc, el, { onChat }) {
         if (waiting) pause();
         else if (!working) {
           working = workingIndicator(doc);
+          // Its clock ticks every second: the page says the step itself, in its one quiet status (dock.js, tell).
+          working.el.removeAttribute("role");
+          working.el.removeAttribute("aria-label");
           parts.work.replaceChildren(working.el);
           parts.work.hidden = false;
           drawn.work = undefined;
@@ -282,6 +289,23 @@ export function sheetView(doc, el, { onChat }) {
       renderFolds();
     },
     pause,
+    status(session) {
+      const turn = turns.at(-1);
+      if (!turn) return null;
+      const state = session.status === "waiting_approval" ? "waiting" : turn.state;
+      // A task just handed over, before its status has come: nothing has come of it yet.
+      if (state === "done" && turn.events.length === 1) return null;
+      const call = state === "running" ? turn.events.findLast((e) => e.kind === "tool_use") : null;
+      const step = call ? stepText(call.name, call.input) : "";
+      const text = {
+        waiting: () => STATES.needs.name,
+        running: () => step || STATES.running.name,
+        failed: () => `${STATES.failed.name}: ${errorParts(turn.error).plain}`,
+        stopped: () => STATES.stopped.name,
+        done: () => parts.outcome.textContent.trim() || STATES.tied.name,
+      }[state]();
+      return { key: `${turns.length} ${state}`, step, text };
+    },
     result() {
       const end = turns.at(-1)?.events.findLast((e) => e.kind === "result");
       return end ? resultLine(end) : "";

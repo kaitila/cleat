@@ -167,6 +167,16 @@ describe("bundle", () => {
     expect(toldSize("settings", section)).toEqual(section);
     expect(toldSize("first", { width: 400, height: 200 })).toEqual({ width: 400, height: 200 });
     expect(toldSize("open", section)).toBeNull();
+    // Idle: the notch with its wings, as wide as their words (D0093), as tall as the notch.
+    const notch = { x: 666, width: 179, height: 38 };
+    expect(toldSize("idle", { width: 333, height: 999 }, undefined, notch)).toEqual({ width: 333, height: 38 });
+    for (const width of [178, 448, 333.5, "333", null]) expect(toldSize("idle", { width, height: 38 }, undefined, notch)).toBeNull();
+    expect(toldSize("idle", { width: 164, height: 22 })).toBeNull();
+    const wings = { width: 333, height: 38 };
+    expect(takesMouse(win, "idle", { x: 960 + 165, y: 10 }, notch, undefined, true, wings)).toBe(true);
+    expect(takesMouse(win, "idle", { x: 960 + 168, y: 10 }, notch, undefined, true, wings)).toBe(false);
+    // Nothing going on: the notch alone, whatever was told.
+    expect(islandRect("idle", notch, undefined, false, wings).width).toBe(179);
     for (const bad of [null, "540x300", {}, { width: 581, height: 300 }, { width: 540, height: 641 }, { width: 0, height: 300 }, { width: 540.5, height: 300 }]) expect(settingsSize(bad)).toBeNull();
     // A small screen's chat makes the window smaller: Settings fits in it.
     const small = { width: 460, height: 480 };
@@ -941,7 +951,7 @@ describe("the dock", () => {
     expect(handler).toContain("event.sender === dock.webContents");
     expect(handler).toContain("frame.parent === null");
     expect(handler).toContain("acceptedState(");
-    expect(handler).toContain("setDockState(state, wings === true, toldSize(state, size, dockChat));");
+    expect(handler).toContain("setDockState(state, wings === true, toldSize(state, size, dockChat, dockNotch));");
   });
 
   test("main.ts: a page that fails to load, a 404 or a crashed page hides the dock; 'Show dock' is in the tray", () => {
