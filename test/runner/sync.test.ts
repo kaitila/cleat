@@ -120,6 +120,7 @@ describe("eventsOf", () => {
     expect(eventsOf({ ...assistant("inner"), parent_tool_use_id: "t1" })).toEqual([]);
     expect(eventsOf(user("<local-command-caveat>Caveat: ...</local-command-caveat>"))).toEqual([]);
     expect(eventsOf(user("<system-reminder>x</system-reminder>"))).toEqual([]);
+    expect(eventsOf(user("<task-notification> <task-id>bx1p4z5ju</task-id> <status>completed</status></task-notification>"))).toEqual([]);
     expect(eventsOf(base("system", { content: "compacted" }))).toEqual([]);
   });
 
