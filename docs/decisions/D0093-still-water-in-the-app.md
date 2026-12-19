@@ -81,7 +81,7 @@ Supersedes [D0033](D0033-sidebar-workspace-groups.md): the sessions are grouped 
 - The deck draws a running session as a sea dot and a stopped one as a fog ring (slide 5). The app has a fog dot and no mark, as slides 10 and 12 do: sea is then only for a result you have not seen.
 - "Seen" is kept by each browser, not by the runner: a session opened in the notch is seen there, and in another browser it is not.
 - `bun test/web/gallery-ui.ts` draws every shared piece in light, dark and on the notch, under a content policy stricter than any page's.
-- [docs/design.md](../design.md) still describes Glass. Until it is rewritten, this file and the comments in `src/web/base.css` hold where the two differ.
+- [docs/design.md](../design.md) is written anew for Still water: the rules of the look, with the values in `src/web/base.css` and the reasons here.
 
 ## The pop-up and the snip
 - **One field, one line.** The sheet is slide 11's, 640 wide; the task is at 16px. The workspace and the agent are words under it, not the slide's ink pill over it: no chip row, and the first thing seen is the task. The workspace's word opens a list of real radio buttons under the line; the arrows on the word step it; ⌘1..9 and Alt+A work as before. The key hints show until the first letter, then only the task does.
