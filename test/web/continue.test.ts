@@ -1,4 +1,4 @@
-// Which session a task typed in the pop-up is offered to go on with (D0096).
+// Which session a task typed in the pop-up is offered to go on with (D0097).
 import { describe, expect, test } from "bun:test";
 import { continuable, continueBody, sessionFor, wordsOf } from "../../src/web/continue.js";
 

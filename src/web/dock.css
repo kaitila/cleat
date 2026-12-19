@@ -2,7 +2,7 @@
    colour, size, radius, border and duration is a token or a component of base.css (docs/design.md);
    nothing here is a raw value. The sizes are the contract's, and dock.js sets them. The notch, its
    wings and the peek are black in every theme (.dark on each); opened, all of the island fades into
-   the theme's sheet, to its very top (D0096).
+   the theme's sheet, to its very top (D0097).
 
    The window never changes size, and neither does any box in it. The island is one element as large
    as the window; what is seen of it is its clip-path, a rectangle hanging from the top centre whose
@@ -46,7 +46,7 @@ body { display: flex; justify-content: center; align-items: flex-start; }
   background: var(--notch);
   clip-path: inset(0 calc((100% - max(min(var(--island-w), var(--cap-w)), var(--notch-w))) / 2 + var(--hairline)) calc(100% - max(min(var(--island-h), var(--cap-h)), var(--notch-h)) + var(--hairline)) calc((100% - max(min(var(--island-w), var(--cap-w)), var(--notch-w))) / 2 + var(--hairline)) round 0 0 calc(min(max(min(var(--island-h), var(--cap-h)), var(--notch-h)) / 2, var(--radius-island)) - var(--hairline)) calc(min(max(min(var(--island-h), var(--cap-h)), var(--notch-h)) / 2, var(--radius-island)) - var(--hairline)));
 }
-/* The sheet (D0095, D0096): the black fades into it as the shape grows, and it is gone first as the
+/* The sheet (D0095, D0097): the black fades into it as the shape grows, and it is gone first as the
    island closes, so the notch is black before it is small again. No strip of black stays at the top. */
 .surface::before {
   content: "";

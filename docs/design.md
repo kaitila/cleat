@@ -31,7 +31,7 @@ This file has the rules; the decisions have the reasons. The values are in `src/
 | `--fjord` | `#2f5a60` | `#8fb0b6` | Links and focus |
 
 - **Quiet grounds** are ink at a few per cent: `--sunken` and `--surface` (wells, an approval), `--hover`, `--selected`. A selected row with a sand line in it takes `--selected-ask`, as sand on `--selected` is too weak in light: the ground gives, not the colour.
-- **The notch** is `--notch`, pure black in every theme, so that it and a Mac's own notch are one shape: at rest, at work and in a peek. **Opened**, all of it fades into `--island`, the theme's sheet, to its very top ([D0096](decisions/D0096-rest-of-still-water.md)).
+- **The notch** is `--notch`, pure black in every theme, so that it and a Mac's own notch are one shape: at rest, at work and in a peek. **Opened**, all of it fades into `--island`, the theme's sheet, to its very top ([D0097](decisions/D0097-rest-of-still-water.md)).
 - **Older names** still work with the new values: `--accent` is fjord, `--warn` sand, `--danger` rose, `--running` fog. Use the new ones. `--glass` and `--glass-float` are opaque sheets now.
 - **Contrast.** Text, muted text and the four colours as text are at least 4.5:1 on the grounds they are used on, and the marks at least 3:1. `design.test.ts` measures the colour a reader sees, with translucent grounds laid over what is under them (`test/web/glass.ts`).
 - **Text is never faded with opacity**, only with a quieter colour. What is switched off is the exception.
@@ -134,7 +134,7 @@ The styles are in base.css, with the markup in a comment over each. The scripts 
 - **Row** (`.row`): one line, 28px. **Entry** (`.entry`): a session in a list, its mark, title and time, and under them what it is doing or what came of it.
 - **Sheet**: from the top, `.lead` (title and one meta line), `.asked` (what was asked, quiet), `.outcome` (what came of it, in reading size), `.changed` (the files, with counted lines, never estimated), `.fold` ("The 14 steps", with "Open PR #117" beside it when the outcome links to exactly one), and one place to answer. The class `.sheet` is something else: the overlay with the keys.
 - **Trail** (`.trail`): the last few steps while it works, the newest first, each quieter than the one above.
-- **Approval** (`.ask`): the sand ring, the question, why, Deny and Allow, and under them all of what is being allowed. That part scrolls inside its limit, what is out of sight is counted ("61 lines, 45 below"), and the buttons stay in view. An agent's own questions take the same place, and as much height as there is.
+- **Approval** (`.ask`): the sand ring, the question, why, Deny and Allow, and under them all of what is being allowed. That part scrolls inside its limit, what is out of sight is counted ("61 lines, 45 below"), and the buttons stay in view. An agent's own questions take the same place, one at a time ([D0096](decisions/D0096-questions-one-at-a-time.md)): a click on an option goes on to the next, and only the last one has Answer.
 - **Tool call** (`.tool`): one quiet line until opened.
 - **Well** (`.well`): code and output. **Markdown** (`.md`, `markdown.js`): compact, its headings hardly larger than the text; code and tables scroll inside themselves and never widen the page.
 - **Key hint** (`kbd`): one to a key, and it looks like one: a raised ground, an edge heavier at its foot, the letter in Geist. Never bare text. Its meaning is in quiet text beside it. Every key a page names comes from `shortcuts.js` ([D0046](decisions/D0046-chat-hotkey-and-shortcuts-guide.md)).

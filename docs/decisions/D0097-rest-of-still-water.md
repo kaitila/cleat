@@ -1,4 +1,4 @@
-# D0096: The rest of Still water, and the notch opens into the theme
+# D0097: The rest of Still water, and the notch opens into the theme
 
 Date: 2026-12-19. Status: active. Changes parts of [D0093](D0093-still-water-in-the-app.md) and [D0095](D0095-light-below-the-notch.md).
 

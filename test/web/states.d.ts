@@ -107,7 +107,7 @@ declare module "*/web/visible.js" {
   export function visibleText(text: string): string;
   export function readableText(text: string): string;
   export function textParts(text: string): (string | { gap: string })[];
-  export function moreQuestions(form: { ends: number[]; top: number; bottom: number }): string;
+  export function moreQuestion(part: { end: number; top: number; bottom: number }): string;
   export function moreText(counts: { lines: number; above: number; below: number }): string;
   export function sizeText(text: string): string;
   export function saysAll(source: string, drawn: string): boolean;

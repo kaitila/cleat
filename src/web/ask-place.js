@@ -115,25 +115,18 @@ export function askPlace(doc, { answer, panel, shown = () => true, open = () => 
       item.el = askFrame(doc, { say, actions: [go] }).el;
       item.setDisabled = (flag) => (go.disabled = flag);
     } else if (questions) {
-      const allow = h("button", "primary", "Answer");
-      const deny = h("button", "ask-deny quiet", "Skip");
-      allow.type = deny.type = "button";
-      const submit = (e) => {
-        if (!counts(e)) return;
-        const answers = form.answers();
-        if (answers) void send("allow", answers);
-      };
-      const form = questionForm(questions, { onChange: () => (allow.disabled = !form.answers()), onSubmit: () => submit() });
-      allow.disabled = true;
-      allow.addEventListener("click", submit);
-      deny.addEventListener("click", (e) => counts(e) && void send("deny"));
-      item.el = askFrame(doc, { body: [form.el, askRest(doc, ask.rest)].filter(Boolean), actions: [allow, deny] }).el;
+      const form = questionForm(questions, {
+        counts,
+        send: (decision) => void (decision === "allow" ? send("allow", form.answers()) : send("deny")),
+        stepped: (last) => {
+          if (last && current === item) guard.watch(item.el, form.go, true);
+          resized();
+          guard.look();
+        },
+      });
+      item.el = askFrame(doc, { body: [form.el, askRest(doc, ask.rest)].filter(Boolean), actions: form.buttons }).el;
       item.el.classList.add("ask-questions");
-      item.setDisabled = (flag) => {
-        form.setDisabled(flag);
-        allow.disabled = flag || !form.answers();
-        deny.disabled = flag;
-      };
+      item.setDisabled = form.setDisabled;
     } else {
       const row = askRow(doc, ask, { reason: request.reason ?? "", from: from ? fromText(from) : "" });
       item.el = row.el;
@@ -212,7 +205,7 @@ export function askPlace(doc, { answer, panel, shown = () => true, open = () => 
     el.replaceChildren(...(current ? [current.el] : []));
     el.hidden = current === null;
     // Put there just now: it waits, even where it lay before.
-    if (current) guard.watch(current.el, current.el.querySelector(".ask-actions > button"), true);
+    if (current) guard.watch(current.el, current.el.querySelector(".ask-actions > button:not(.ask-back)"), true);
     if (current) announce(current);
     else live.replaceChildren();
     resized(hadFocus);

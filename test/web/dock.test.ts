@@ -664,7 +664,7 @@ describe("the sources", () => {
     }
   });
 
-  test("the notch is dark in every theme and opens into the theme's sheet (D0096): .dark in base.css has the dark scheme's own values", () => {
+  test("the notch is dark in every theme and opens into the theme's sheet (D0097): .dark in base.css has the dark scheme's own values", () => {
     // Never on <html>: theme.js puts data-theme there, and :root[data-theme="light"] outranks .dark on
     // the same element. Not on <body> either, or Light would change nothing.
     expect(source("dock.html")).toMatch(/<body>/);

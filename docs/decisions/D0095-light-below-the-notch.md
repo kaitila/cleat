@@ -1,6 +1,6 @@
 # D0095: What opens below the notch follows the theme
 
-Date: 2026-12-19. Changes a part of D0088 and D0093. The black strip is gone since [D0096](D0096-rest-of-still-water.md): opened, all of the island is the theme's sheet.
+Date: 2026-12-19. Changes a part of D0088 and D0093. The black strip is gone since [D0097](D0097-rest-of-still-water.md): opened, all of the island is the theme's sheet.
 
 ## Why
 Everything that grows out of the notch was dark in every theme: the list, a session's sheet, Settings, the first run and the chat (D0042). As the app is nearly all there, choosing Light changed only the pop-up and the snip's box. The owner, choosing it: "light mode doesn't work, it's still dark".
