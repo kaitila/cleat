@@ -44,7 +44,7 @@ export function statusLine(response, now = Date.now()) {
   const parts = [];
   if (response.at) parts.push(`Updated ${relativeTime(response.at, now)}`);
   if (response.loading) parts.push(response.view ? "updating…" : "Loading…");
-  else if (response.error) parts.push(response.view ? "the last update failed" : `Failed: ${response.error}`);
+  else if (response.error) parts.push(response.view ? "couldn’t update" : `Couldn’t load: ${response.error}`);
   return parts.join(" · ");
 }
 
@@ -223,7 +223,7 @@ export function pluginDeck(doc, panel, { onTab, onTask }) {
       renderView(s?.view ?? null);
       body.toggleAttribute("aria-busy", s?.running === query);
       if (s?.running === query) status.textContent = "Searching…";
-      else if (s?.query === query) status.textContent = s.error ? `Failed: ${s.error}` : "";
+      else if (s?.query === query) status.textContent = s.error ? `Couldn’t search: ${s.error}` : "";
       else status.textContent = p.live || !query ? "" : "Enter to search";
       return;
     }
@@ -443,7 +443,7 @@ export function pluginDeck(doc, panel, { onTab, onTask }) {
     closed() {
       away = true;
       rows.close();
-      if (!resetTimer) resetTimer = setTimeout(() => {
+      if (!resetTimer && plugins.length > 0) resetTimer = setTimeout(() => {
         resetTimer = 0;
         reset();
         render();

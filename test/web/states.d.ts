@@ -40,6 +40,7 @@ declare module "*/web/states.js" {
   export function isUnseen(session: Partial<Meta>, seen: Seen): boolean;
 }
 declare module "*/web/ask.js" {
+  export { askText } from "*/web/states.js";
   export function shellCommands(line: string): string[][] | null;
 }
 declare module "*/web/changes.js" {

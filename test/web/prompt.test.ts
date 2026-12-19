@@ -188,7 +188,7 @@ describe("the task box (composer.js, D0056)", () => {
     const page = readFileSync(join(WEB, "prompt.js"), "utf8");
     expect(page).not.toMatch(/api\/clipboard|attachment/);
     // Every part of the sheet is in the height it asks for, the task with all it holds.
-    expect(page).toContain("shell.fit([...form.children].reduce((sum, part) => sum + (part === task ? task.scrollHeight : part.offsetHeight), 0))");
+    expect(page).toContain("shell.fit([...form.children].reduce((sum, part) => sum + (part === task ? (sent?.el.isConnected ? 0 : task.scrollHeight) : part === sent?.el ? part.scrollHeight : part.offsetHeight), 0))");
     const box = readFileSync(join(WEB, "composer.js"), "utf8");
     expect(box).toContain('box.contentEditable = "plaintext-only"');
     for (const event of ["paste", "drop", "dragover", "input"]) expect(box).toContain(`addEventListener("${event}"`);

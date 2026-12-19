@@ -31,7 +31,7 @@ describe("the runner serves the snip page", () => {
     expect(imports("snip.js")).toEqual(["agent.js", "snip-geometry.js", "snip-target.js", "dock-state.js", "keys.js", "shortcuts.js", "shortcuts-sheet.js"]);
     expect(imports("snip-geometry.js")).toEqual(["keys.js"]);
     expect(imports("snip-target.js")).toEqual(["chat-format.js"]);
-    expect(imports("dock-state.js")).toEqual(["chat-format.js", "keys.js"]);
+    expect(imports("dock-state.js")).toEqual(["chat-format.js", "keys.js", "states.js"]);
     expect(imports("keys.js")).toEqual([]);
     expect(imports("agent.js")).toEqual([]);
     for (const file of ["snip.js", "snip-geometry.js", "snip-target.js", "dock-state.js", "chat-format.js", "agent.js", "keys.js"]) {

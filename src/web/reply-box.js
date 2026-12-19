@@ -62,7 +62,7 @@ export function sendable(session) {
 /** Why a session's queue waits, under its rows: nothing (""), or the words that say so. */
 export function queuePausedNote(reason) {
   if (reason === "stopped") return "Paused after Stop.";
-  if (reason === "failed") return "Paused: the last turn failed.";
+  if (reason === "failed") return "Paused: the last turn didn’t finish.";
   if (reason === "lost") return "Paused: Cleat didn’t answer, so the first one may not have gone in.";
   if (reason === "away") return "Paused while this page was closed.";
   if (reason) return `Paused: ${reason}`;

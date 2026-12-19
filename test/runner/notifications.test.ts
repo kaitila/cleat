@@ -4,8 +4,8 @@ import { afterAll, describe, expect, test } from "bun:test";
 import type { NotificationsResponse, ServerMessage, SessionEvent } from "../../src/shared/protocol";
 import type { AgentDriver } from "../../src/runner/agent";
 import { FAKE_ERROR, fakeDecided, fakeReply } from "../../src/runner/agent-fake";
-import { approvalBody, bodyOf, KEEP_NOTIFICATIONS, NO_TEXT, Notifications, toolSummary } from "../../src/runner/notifications";
-import { FAILED, NO_RESULT } from "../../src/runner/sessions";
+import { approvalBody, bodyOf, KEEP_NOTIFICATIONS, failureBody, NO_TEXT, Notifications, toolSummary } from "../../src/runner/notifications";
+import { NO_RESULT } from "../../src/runner/sessions";
 import { connect, settled, testRunner, type Socket, type TestRunner } from "./helpers";
 
 async function notes(runner: TestRunner, query = ""): Promise<NotificationsResponse> {
@@ -53,12 +53,13 @@ describe("the notification log", () => {
     expect(bodyOf("")).toBe("");
   });
 
-  test("an approval's body names the tool and its one-line summary", () => {
-    expect(approvalBody("Bash", { command: "git  push\n origin" })).toBe("Bash: git push origin");
-    expect(approvalBody("Write", { file_path: "/w/a.txt", content: "long" })).toBe("Write: /w/a.txt");
-    expect(approvalBody("NotebookEdit", { notebook_path: "/w/n.ipynb" })).toBe("NotebookEdit: /w/n.ipynb");
-    expect(approvalBody("WebFetch", { url: "https://example.com" })).toBe('WebFetch: {"url":"https://example.com"}');
-    expect(approvalBody("Odd", undefined)).toBe("Odd");
+  test("an approval's body is the question the pages ask, with what it is about", () => {
+    expect(approvalBody("Bash", { command: "git push origin" })).toBe("Allow git push origin?");
+    expect(approvalBody("Bash", { command: "git  push\n origin" })).toBe("Allow git push and origin? git push origin");
+    expect(approvalBody("Write", { file_path: "/w/a.txt", content: "long" })).toBe("Let it write a.txt? /w/a.txt");
+    expect(approvalBody("NotebookEdit", { notebook_path: "/w/n.ipynb" })).toBe("Let it edit n.ipynb? /w/n.ipynb");
+    expect(approvalBody("WebFetch", { url: "https://example.com" })).toBe("Let it open example.com? https://example.com");
+    expect(approvalBody("Odd", undefined)).toBe("Allow Odd?");
     expect(approvalBody("Bash", { command: "y".repeat(400) })).toHaveLength(140);
     expect(toolSummary("Other", "plain  text")).toBe("plain text");
   });
@@ -95,7 +96,7 @@ describe("what the runner records", () => {
     const open = await notes(runner, "?after=1");
     expect(open.latest).toBe(2);
     expect(open.notifications).toEqual([
-      { seq: 2, ts: expect.any(String), kind: "needs_approval", sessionId: session.id, title: "this needs approval", body: `Write: ${runner.dir}/work/fake.txt`.slice(0, 140) },
+      { seq: 2, ts: expect.any(String), kind: "needs_approval", sessionId: session.id, title: "this needs approval", body: `Let it write fake.txt? ${runner.dir}/work/fake.txt`.slice(0, 140) },
     ]);
     await runner.post(`/api/sessions/${session.id}/approvals/${ask.event.approvalId}`, { decision: "allow" });
     await settled(socket, session.id);
@@ -110,7 +111,7 @@ describe("what the runner records", () => {
     await settled(socket, session.id);
     const { notifications, latest } = await notes(runner, "?after=3");
     expect(latest).toBe(4);
-    expect(notifications).toMatchObject([{ seq: 4, kind: "error", sessionId: session.id, title: "please fail", body: FAKE_ERROR }]);
+    expect(notifications).toMatchObject([{ seq: 4, kind: "error", sessionId: session.id, title: "please fail", body: failureBody(FAKE_ERROR) }]);
     socket.close();
   });
 
@@ -156,7 +157,7 @@ describe("pushed on the WebSocket", () => {
     await runner.post(`/api/sessions/${session.id}/approvals/${ask.approvalId}`, { decision: "deny" });
     await socket.waitFor((m) => m.type === "notification" && m.notification.kind === "finished" && m.notification.sessionId === session.id);
     expect(pushedTo(socket).map((n) => [n.seq, n.kind, n.body])).toEqual([
-      [2, "needs_approval", `Write: ${runner.dir}/work/fake.txt`],
+      [2, "needs_approval", approvalBody("Write", { file_path: `${runner.dir}/work/fake.txt` })],
       [3, "finished", fakeDecided("deny")],
     ]);
     expect(index((m) => m.type === "session" && m.session.id === session.id && m.session.status === "idle")).toBeLessThan(index((m) => mine(m) && m.type === "notification" && m.notification.kind === "finished"));
@@ -168,7 +169,7 @@ describe("pushed on the WebSocket", () => {
     const session = await runner.startSession("please fail");
     for (const socket of [one, two]) {
       const message = await socket.waitFor((m) => m.type === "notification" && m.notification.sessionId === session.id);
-      expect(message).toMatchObject({ notification: { seq: 4, kind: "error", title: "please fail", body: FAKE_ERROR } });
+      expect(message).toMatchObject({ notification: { seq: 4, kind: "error", title: "please fail", body: failureBody(FAKE_ERROR) } });
       socket.close();
     }
   });
@@ -224,19 +225,19 @@ describe("turns that end in other ways", () => {
   });
 
   test("a result that is not ok is an error", async () => {
-    expect((await run("not ok")).added).toMatchObject([{ kind: "error", body: "ran out of turns" }]);
+    expect((await run("not ok")).added).toMatchObject([{ kind: "error", body: "Didn’t finish: ran out of turns" }]);
   });
 
   test("a driver that throws, or ends without a result, is an error", async () => {
-    expect((await run("throw")).added).toMatchObject([{ kind: "error", body: "the driver broke" }]);
-    expect((await run("silent")).added).toMatchObject([{ kind: "error", body: NO_RESULT }]);
-    expect(FAILED).toBeTruthy();
+    expect((await run("throw")).added).toMatchObject([{ kind: "error", body: "Didn’t finish: the driver broke" }]);
+    expect((await run("silent")).added).toMatchObject([{ kind: "error", body: failureBody(NO_RESULT) }]);
+    expect(failureBody("")).toBe("Didn’t finish");
   });
 
   test("an approval the turn ended on: one needs_approval, then finished", async () => {
     const { added } = await run("unanswered");
     expect(added.map((n) => [n.kind, n.body])).toEqual([
-      ["needs_approval", "Bash: rm -rf build"],
+      ["needs_approval", "Allow rm -rf build?"],
       ["finished", "gave up waiting"],
     ]);
   });

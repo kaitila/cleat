@@ -571,6 +571,41 @@ try {
   await laid.close();
   await long.page.close();
 
+  // What is sent is fixed at Enter; what is typed while the runner thinks is the next task's, about the same snip.
+  for (const fails of [false, true]) {
+    const on = await open(fails ? "dark" : "light");
+    await drag(on.page, { x: 300, y: 200 }, { x: 700, y: 450 });
+    const sent: { prompt: string }[] = [];
+    let go = () => {};
+    const gate = new Promise<void>((resolve) => (go = resolve));
+    await on.page.route("**/api/sessions", (route) => {
+      if (route.request().postData() === null) return route.continue();
+      sent.push(JSON.parse(route.request().postData()!));
+      void gate.then(() => (fails && sent.length === 1 ? route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: "the disk is full" }) }) : route.continue()));
+    });
+    await on.page.keyboard.type("first task");
+    const height = () => on.page.evaluate(() => document.querySelector("#box")!.getBoundingClientRect().height);
+    const was = await height();
+    await on.page.keyboard.press("Enter");
+    await Bun.sleep(80);
+    check("while it starts the task shows where it was, the box its size", (await on.page.evaluate(() => document.querySelector(".sent")?.textContent)) === "first task" && near(await height(), was), `${await height()} / ${was}`);
+    await on.page.keyboard.type("second");
+    go();
+    await Bun.sleep(300);
+    await on.page.keyboard.type(" task");
+    const now = await on.page.evaluate(() => ({ task: document.querySelector<HTMLTextAreaElement>("#task")!.value, status: document.querySelector("#status")!.textContent }));
+    check("only the first was sent, and the box stays", sent.length === 1 && sent[0]!.prompt === "first task" && on.seen.closes === 0, JSON.stringify(sent));
+    if (fails) check("failed, the first is back above the second", now.task === "first task\n\nsecond task" && now.status === "Couldn't start: the disk is full. That task is back, above the new one", JSON.stringify(now));
+    else {
+      check("started, the second is there to send", now.task === "second task" && now.status === "Started. Enter sends this one, with the same snip", JSON.stringify(now));
+      await shot(on.page, "light-typed-on");
+      await on.page.keyboard.press("Enter");
+      await closed(on.seen);
+      check("and goes as a task of its own, then the snip closes", sent.length === 2 && sent[1]!.prompt === "second task" && on.seen.closes === 1 && on.seen.crops.length === 1, JSON.stringify(sent));
+    }
+    await on.page.close();
+  }
+
   // Reduced motion: the box only fades in; nothing grows, rises or bounces.
   const still = await open("dark", true, "reduce");
   await drag(still.page, { x: 300, y: 200 }, { x: 700, y: 450 });

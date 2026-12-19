@@ -124,12 +124,12 @@ describe("the working line (D0051, D0053, D0093)", () => {
   });
 
   test("the chat and the dock both draw it from one template: the living mark's place, the step's icon, the word, the time", () => {
-    for (const [page, script] of [["chat.html", "turn-sheet.js"], ["dock.html", "dock.js"]] as const) {
+    for (const [page, script] of [["chat.html", "turn-sheet.js"], ["dock.html", "dock-sheet.js"]] as const) {
       expect(source(page)).toMatch(/<template id="working-template"><div class="working" role="status" aria-label="Working"><span class="working-mark"><\/span><span class="working-step" hidden><\/span><span class="working-word"><\/span><span class="working-time" hidden><\/span><\/div><\/template>/);
       expect(source(script)).toMatch(/workingIndicator\(doc/);
     }
     // A turn that ends lets it fade away rather than vanish: the dock's leaves, the sheet's is a still copy out of the flow.
-    expect(source("dock.js")).toContain("working?.leave()");
+    expect(source("dock-sheet.js")).toContain("working?.leave()");
     expect(source("turn-sheet.js")).toContain('ghost.className = "turn-ghost"');
     const working = source("working.js");
     expect(working).toContain('getElementById("working-template")');

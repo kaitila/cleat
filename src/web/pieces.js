@@ -88,7 +88,7 @@ export function changedList(doc, changes, cwd = "") {
   return el;
 }
 
-/** The last calls of a turn at work, the newest first, fading down (lastCalls in turns.js), their paths from `cwd` down. */
+/** The last calls of a turn at work, the newest first, fading down (lastCalls in turns.js). `cwd` shortens their paths. */
 export function trail(doc, calls, cwd = "") {
   const el = h(doc, "ul", "trail");
   for (const call of calls) {

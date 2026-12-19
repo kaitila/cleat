@@ -226,6 +226,9 @@
   --first-band: 32px;
   --first-half: 0px; /* half the step's width, for what sits at the band's ends */
   --settings-ground: var(--notch); /* what Settings stands on: the dark sheet in a browser */
+  /* The open dock (D0093): the line along its top, the notch's own height beside one (dock.css), and how far a sheet's text is in from the edge, under its title. */
+  --band: 32px;
+  --sheet-inset: 32px;
   /* Settings in the island (D0088): the section's width and the most the panel takes, as settings.js and dock.js set them. */
   --settings-w: 100%;
   --settings-h: 100%;
@@ -402,7 +405,7 @@
   --device-px: 1px;
   --snip-line: rgb(255 255 255 / 0.9);
   --snip-mark: rgb(255 255 255 / 0.96);
-  --snip-label: rgb(255 255 255 / 0.18);
+  --snip-label: rgb(0 0 0 / 0.72);
   --snip-dim: 0.5;
   /* The corner marks' width: two device pixels. */
   --snip-mark-w: calc(var(--device-px) * 2);
@@ -887,6 +890,7 @@ button.aim-word[hidden] { display: none; }
   border-radius: var(--radius-xs);
   transition: color var(--motion) var(--ease);
 }
+button.fold-link { height: auto; min-height: 0; padding: 0; border: 0; background: transparent; font-weight: var(--regular); }
 .fold > summary::-webkit-details-marker { display: none; }
 .fold > summary:hover, .fold-link:hover { color: var(--text); text-decoration-thickness: var(--hairline); }
 .fold[open] > summary { margin-bottom: var(--space-2); }
