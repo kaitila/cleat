@@ -5,6 +5,7 @@ declare module "*/web/keys.js" {
   export function commandOnly(event: KeyEvent | null, mac?: boolean): boolean;
   export function commandDigit(event: KeyEvent | null, mac?: boolean): number | null;
   export function commandK(event: KeyEvent | null, mac?: boolean): boolean;
+  export function sessionStep(event: KeyEvent | null): 1 | -1 | null;
   export function commandLabel(mac?: boolean): string;
   export function commandAria(mac?: boolean): string;
 }
