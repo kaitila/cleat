@@ -38,6 +38,7 @@ import {
   type WelcomeResponse,
   type WorkspacesResponse,
 } from "../shared/protocol";
+import { cutOffByRestart } from "../shared/at-work";
 import { driverFor, type AgentDriver } from "./agent";
 import { fakeStatus, machineStatus, type AgentStatusSource } from "./agent-status";
 import { buildId } from "./build";
@@ -699,7 +700,7 @@ export function startServer(
   });
   const updateSet = new Updates({
     dataDir: config.dataDir,
-    busy: () => store.list().some((s) => s.status === "running" || s.status === "waiting_approval"),
+    busy: () => store.list().some(cutOffByRestart),
     changed: (update) => send({ type: "update", update }),
     ...updates,
   });
