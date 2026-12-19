@@ -2,7 +2,7 @@
 // first, with one place to answer. The contract is docs/protocol.md. Text from the model, from tools
 // and from the person is untrusted: it reaches the page only as text nodes (textContent), never as markup.
 import { backoffMs, isOpenInTerminal, listTitle, OPEN_IN_TERMINAL_HINT, pagesChanged, pickSession, relativeTime, replyState, resumeCommand, startedInTerminal, TERMINAL_MARK_TITLE } from "./chat-format.js";
-import { archivedLine, canStop, deleteConfirm, manage, menuItems, renameInline, sessionMenu, UNDO_MS, visible, workspacesOf } from "./chat-manage.js";
+import { archivedLine, canStop, deleteConfirm, manage, menuItems, namesWorkspace, renameInline, sessionMenu, UNDO_MS, visible, workspacesOf } from "./chat-manage.js";
 import { agentMark, agentName, agentOf } from "./agent.js";
 import { askPlace } from "./ask-place.js";
 import { glances } from "./glances.js";
@@ -583,9 +583,9 @@ function rowFor(session) {
     openMenu(session.id, { x: e.clientX, y: e.clientY });
   });
   item.append(link, more);
-  row = { item, link, mark: link.querySelector(".state-mark"), title: link.querySelector(".entry-title"), time: link.querySelector(".entry-time"), line: h("span", "entry-line"), more };
+  row = { item, link, mark: link.querySelector(".state-mark"), title: link.querySelector(".entry-title"), time: link.querySelector(".entry-time"), where: h("span", "entry-where"), line: h("span", "entry-line"), more };
   // Which agent, for the few that aren't Claude Code's. Where it began is in the tooltip.
-  if (agentOf(session) === "codex") row.time.before(agentMark(document, "codex"));
+  if (agentOf(session) === "codex") row.time.before((row.agent = agentMark(document, "codex")));
   rows.set(session.id, row);
   sight.observe(item);
   return row;
@@ -597,11 +597,17 @@ function setText(el, text) {
   if (el.textContent !== text) el.textContent = text;
 }
 
-/** Puts what is known of a session in its row: only what changed, so nothing in it starts over. */
-function fillRow(row, session, now) {
+/** Puts what is known of a session in its row: only what changed, so nothing in it starts over. `named`: its workspace shows. */
+function fillRow(row, session, now, named) {
   row.mark = setMark(row.mark, markFor(session), { living: true });
   const title = session.title || "Untitled";
   setText(row.title, listTitle(session));
+  // Which workspace, beside the time, while the list holds more than one (D0106).
+  const where = named ? session.workspace || "" : "";
+  setText(row.where, where);
+  if (where) {
+    if (row.where.parentNode !== row.time.parentNode) (row.agent ?? row.time).before(row.where);
+  } else row.where.remove();
   const status = stateOf(session);
   // At work, the time is how long, in the line; else when it was last active.
   setText(row.time, status === "running" ? "" : relativeTime(session.updatedAt, now));
@@ -613,8 +619,8 @@ function fillRow(row, session, now) {
   if (line.text) {
     if (row.line.parentNode !== row.link) row.link.append(row.line);
   } else row.line.remove();
-  const where = [session.workspace, agentName(agentOf(session)), startedInTerminal(session) ? TERMINAL_MARK_TITLE : "", session.pinned ? "pinned" : ""].filter(Boolean).join(" · ");
-  const says = `${title}\n${where}`;
+  const about = [session.workspace, agentName(agentOf(session)), startedInTerminal(session) ? TERMINAL_MARK_TITLE : "", session.pinned ? "pinned" : ""].filter(Boolean).join(" · ");
+  const says = `${title}\n${about}`;
   if (row.says !== says) {
     row.says = says;
     row.link.title = says;
@@ -656,6 +662,7 @@ function renderSidebar() {
   const now = Date.now();
   const { groups: afloat, sunk } = listParts(list, now);
   const { shown: risen, under } = surface(sunk, depth, now);
+  const named = namesWorkspace(sessions.values(), view);
   const open = under.find((s) => s.id === selected);
   // The one on the sheet is in the list too, wherever it was opened from.
   if (open) afloat.splice(afloat.at(-1)?.key === "pinned" ? -1 : afloat.length, 0, { key: "open", name: AFLOAT.open, sessions: [open] });
@@ -686,7 +693,7 @@ function renderSidebar() {
       const group = groupFor(g);
       g.sessions.forEach((session, i) => {
         const row = rowFor(session);
-        fillRow(row, session, now);
+        fillRow(row, session, now, named);
         // Moved only when the order changed, so a focused row keeps its focus.
         if (group.list.children[i] !== row.item) group.list.insertBefore(row.item, group.list.children[i] ?? null);
       });
