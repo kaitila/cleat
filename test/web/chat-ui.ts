@@ -745,7 +745,7 @@ try {
     const ids = [hostileId, session.id];
     await page.goto(`${runner.url}/?embed=dock&session=${ids[1]}`);
     await tied();
-    check((await page.evaluate(() => getComputedStyle(document.body).backgroundColor)) === "rgba(0, 0, 0, 0)" && (await page.locator("#collapse").isVisible()), "in the dock the page has no ground of its own, and a way back down");
+    check((await page.evaluate(() => getComputedStyle(document.body).backgroundColor)) === "rgba(0, 0, 0, 0)" && !(await page.locator(".sidebar .new-task").isVisible()), "in the dock the page has no ground of its own, and New task is in the strip over it");
     check((await page.evaluate(() => document.activeElement === document.body)), "it takes no keyboard before the dock shows it");
     await page.evaluate((id: string) => (window as Any).cleatEmbed.show(id), ids[0]);
     await page.locator("#title", { hasText: HOSTILE }).waitFor();

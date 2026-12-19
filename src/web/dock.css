@@ -57,7 +57,7 @@ body { display: flex; justify-content: center; align-items: flex-start; }
   transition: opacity var(--dur-out) var(--ease);
 }
 .island:is([data-state="open"], [data-state="chat"], [data-state="settings"], [data-state="first"]) > .surface::before { opacity: 1; transition-duration: var(--motion); }
-.island[data-state="open"] { --ground-top: var(--band); }
+.island:is([data-state="open"], [data-state="chat"]) { --ground-top: var(--band); }
 .island[data-state="first"] { --ground-top: var(--first-band); }
 .island[data-notch] { --ground-top: var(--notch-h); }
 .island .dark { color: var(--text); }
@@ -122,7 +122,7 @@ body { display: flex; justify-content: center; align-items: flex-start; }
 .chat.layer.leaving { animation: chat-out var(--dur-out) var(--ease) forwards; }
 @keyframes fade-in { from { opacity: 0; } }
 @keyframes chat-out { to { opacity: 0; transform: scale(var(--pop)); } }
-.chat { display: flex; flex-direction: column; }
+.chat { display: flex; flex-direction: column; padding-top: var(--band); }
 .chat-frame { flex: 1; min-height: 0; width: 100%; border: 0; background: transparent; }
 /* Idle: the pill fades in as the shape gathers. */
 .pill.layer { animation: layer-fade var(--dur-fade) var(--ease) calc(var(--dur-soft) / 3) backwards; }
@@ -200,14 +200,22 @@ body { display: flex; justify-content: center; align-items: flex-start; }
 /* The band along the top is the notch's own: the tabs on its left, "…", New task and the chat on its
    right, so the list starts right under it. Its empty part grows the chat on a click, as the head of a sheet does. */
 .panel-head { position: absolute; z-index: 1; top: 0; right: 0; display: flex; align-items: center; justify-content: flex-end; gap: var(--hairline); width: calc((100% - var(--notch-w)) / 2); height: var(--band); padding-inline: var(--space-2); }
-.panel-head > :is(.button, button) { flex: none; color: var(--muted); font-weight: var(--regular); }
-.panel-head > :is(.button, button):is(:hover, [aria-expanded="true"]) { color: var(--text); }
+:is(.panel-head, .strip) > :is(.button, button) { flex: none; color: var(--muted); font-weight: var(--regular); }
+:is(.panel-head, .strip) > :is(.button, button):is(:hover, [aria-expanded="true"]) { color: var(--text); }
 /* Small to look at, large enough to press. */
 :is(button.more, button.expand, button.back) { width: var(--space-5); height: var(--space-5); }
 button.more { padding: 0 0 var(--space-1); letter-spacing: var(--track-l); }
 .more[aria-expanded="true"] { background: var(--hover); }
-.panel-head > .new-task { padding-inline: var(--space-1); }
+:is(.panel-head, .strip) > .new-task { padding-inline: var(--space-1); }
 button.expand { padding: 0; }
+/* The same strip over the chat, and over Settings out of a notch (D0097): the mark and the name on its
+   left, in line with the list under them; the chat's controls on its right. The notch is between. */
+.strip { position: absolute; z-index: 1; inset: 0 0 auto; display: flex; align-items: center; gap: var(--hairline); height: var(--band); padding-inline: calc(var(--space-3) + var(--space-2) + var(--space-1) / 2) var(--space-2); user-select: none; }
+.island[data-notch] .strip { height: var(--notch-h); }
+.island:not([data-notch]) .settings > .strip { display: none; }
+.strip-brand { display: flex; align-items: center; gap: var(--space-2); margin: 0 auto 0 0; }
+.strip-brand > .mark { display: inline-flex; }
+.strip-brand .ledge { width: var(--ledge); height: var(--ledge); }
 .expand-mark { flex: none; width: var(--space-3); height: var(--space-3); fill: none; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 
 /* The list (D0093): what waits, then what runs, then the rest, two quiet lines each (.entry, base.css). */

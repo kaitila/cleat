@@ -72,7 +72,7 @@ import { sheetView } from "./dock-sheet.js";
 import { firstRun } from "./dock-first.js";
 import { settingsPanel } from "./settings.js";
 import { pluginDeck, POLL_MS, SESSIONS } from "./dock-plugins.js";
-import { dressLedges, ledge } from "./ledge.js";
+import { dressLedges, ledge, setMove } from "./ledge.js";
 
 // The mark beside the name in the first run (<span data-ledge>).
 dressLedges(document);
@@ -124,6 +124,7 @@ const els = {
   othersText: $("others-text"),
   note: $("note"),
   expand: $("expand"),
+  collapse: $("collapse"),
   chat: $("chat"),
   chatFrame: $("chat-frame"),
   first: $("first"),
@@ -158,7 +159,8 @@ let sides = null;
 function renderTips() {
   const keys = { mac: MAC, shell: shellKeys };
   els.expand.title = tip("Open in the chat", "chatHotkey", keys);
-  newTaskLink.title = tip("New task", "hotkey", keys);
+  newTaskLink.title = $("chat-new").title = tip("New task", "hotkey", keys);
+  els.collapse.title = `${tip("Back to the notch", "chat.down", keys)}. ${tip("Close the chat", "chatHotkey", keys)}`;
   els.back.title = tip("Back to the list", "dock.close", keys);
 }
 
@@ -634,6 +636,7 @@ function go(next) {
   // Of the size the island already has: nothing to spring, but the shell is told all the same.
   if (SIZED.includes(next)) tellShell(next);
   guard.look();
+  liveBrand();
   if (next === "idle") renderPill(true);
 }
 
@@ -701,6 +704,7 @@ function renderPill(quiet = false) {
   if (els.pill.getAttribute("aria-label") !== pill.label) els.pill.setAttribute("aria-label", pill.label);
   pillMark = setMark(pillMark, pill.mark, { arrive: !quiet && state === "idle" });
   sayPill(pill);
+  liveBrand();
   // Beside a notch its wings are as wide as the words, centred on it: they move only when the words change.
   if (NOTCH && pill.text) {
     const wing = wingFor(wordsWidth(pill.text));
@@ -712,6 +716,14 @@ function renderPill(quiet = false) {
   resize();
   // The wings came or went: the shell takes the mouse on them, or no more (D0064).
   tellShell(state);
+}
+
+/** The chat covers the pill, so the mark in its strip says the same (D0097): it dives while anything runs, and is the sand ring while a session waits. */
+const brandMark = ledge(document);
+$("chat-mark").append(brandMark);
+function liveBrand() {
+  const move = state !== "chat" ? "calm" : { needs: "buoy", running: "dives" }[els.pill.dataset.tone] ?? "calm";
+  if (brandMark.dataset.move !== move) setMove(brandMark, move);
 }
 
 // ---------- peek ----------
@@ -2112,6 +2124,7 @@ window.addEventListener("click", (e) => {
   else if (action === "down") stepDown();
 });
 els.expand.addEventListener("click", () => goChat());
+els.collapse.addEventListener("click", stepDown);
 
 // The shell asks for the chat (its tray's Open chat, a link to the chat view anywhere): the island grows into it.
 try {
