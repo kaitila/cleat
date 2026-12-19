@@ -6,6 +6,7 @@ import { basename, join } from "node:path";
 import { buildId } from "../runner/build";
 import { type Config, loadConfig } from "../runner/config";
 import { loginSession, otherSession } from "../runner/login-session";
+import { cutOffByRestart } from "../shared/at-work";
 import { HOST, type SessionMeta, type SessionsResponse } from "../shared/protocol";
 
 export const PID_FILE = "runner.pid";
@@ -115,11 +116,11 @@ export function staleBecause(health: { build: string; loginSession: string | nul
   return null;
 }
 
-/** The runner's sessions that a restart would cut off: a turn running, or a tool call waiting for Allow or Deny. */
+/** The runner's sessions that a restart would cut off (cutOffByRestart). */
 export async function inTheWay(url: string): Promise<SessionMeta[]> {
   const res = await fetch(new URL("/api/sessions", url), { signal: AbortSignal.timeout(2000) });
   if (!res.ok) throw new Error(`${url}/api/sessions answered ${res.status}`);
-  return ((await res.json()) as SessionsResponse).sessions.filter((s) => s.status === "running" || s.status === "waiting_approval");
+  return ((await res.json()) as SessionsResponse).sessions.filter(cutOffByRestart);
 }
 
 /** One line per session: its title, its workspace and why it is in the way. */
