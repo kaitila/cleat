@@ -229,8 +229,8 @@ select.workspace { flex: 0 1 auto; min-width: 0; max-width: 40%; }
 /* It has not stood still long enough to be pressed (dock-press.js). */
 .ask[data-arming] .ask-actions { pointer-events: none; }
 /* Pressed before that: paler until a press counts. Unpressed, nothing shows. */
-.ask .ask-actions { transition: opacity var(--motion) var(--ease); }
-.ask[data-early] .ask-actions { opacity: 0.5; }
+.ask[data-early] .ask-actions button { color: var(--muted); }
+.ask[data-early] .ask-actions button.primary { background: var(--selected); }
 /* Allow would lie where the pointer just pressed the row: the buttons go under what is asked, on the other side. */
 .ask-slot > .ask[data-aside] > .ask-row > .ask-actions { grid-area: auto / 2 / auto / -1; justify-self: start; margin-top: var(--space-2); }
 .ask-error { flex: 1 0 100%; color: var(--rose); overflow-wrap: anywhere; }

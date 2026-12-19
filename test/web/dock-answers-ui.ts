@@ -701,7 +701,10 @@ try {
       await d.page.mouse.down({ clickCount: i });
       await d.page.mouse.up({ clickCount: i });
       await d.page.waitForTimeout(60);
-      if (i === 1) seen = await early();
+      if (i === 1) {
+        seen = await early();
+        await d.shot("early");
+      }
       await d.page.waitForTimeout(190);
       at = i;
     }
