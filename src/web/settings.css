@@ -285,6 +285,9 @@ button.settings-tab {
 .settings .about { margin: 0; }
 .settings .about dt { font-weight: var(--medium); }
 .settings .about dd { margin: 0; }
+.settings .about .update-line { font-weight: var(--regular); overflow-wrap: anywhere; }
+.settings .about .update-line[data-tone="bad"] { color: var(--danger); }
+.settings .about .update-end { flex: none; display: inline-flex; align-items: center; gap: var(--space-1); }
 .settings .about .setting + .setting { border-top: var(--hairline) solid var(--line); }
 
 @keyframes settings-in { from { opacity: 0; filter: var(--blur-in); } }

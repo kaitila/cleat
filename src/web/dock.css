@@ -316,6 +316,9 @@ button.others { align-self: flex-start; display: inline-flex; gap: var(--mark-ga
 .others-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* The panel's foot: what was refused or copied, for a moment, or that the runner is away. */
 .panel-note { flex: none; padding: 0 var(--space-4) var(--space-3) var(--sheet-inset); overflow-wrap: anywhere; }
+/* A new version, asked at the list's foot (D0098). */
+.update-prompt { flex: none; display: flex; align-items: center; gap: var(--space-1); padding: var(--space-2) var(--space-3) var(--space-3) var(--space-4); border-top: var(--hairline) solid var(--line); }
+.update-prompt-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 /* On a plugin's tab its own last line is the foot. */
 .panel[data-tab="plugin"] > :is(.list, .session) { display: none; }
 

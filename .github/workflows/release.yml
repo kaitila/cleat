@@ -1,0 +1,35 @@
+name: Release
+
+# A new version in package.json on main becomes the GitHub release every installed Cleat offers (D0098).
+on:
+  push:
+    branches: [main]
+    paths: [package.json]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Publish the version, unless it is out already
+        run: |
+          VERSION="$(jq -r .version package.json)"
+          if gh release view "v$VERSION" >/dev/null 2>&1; then
+            echo "v$VERSION is out already"
+          else
+            gh release create "v$VERSION" --target "$GITHUB_SHA" --title "Cleat $VERSION" --generate-notes
+          fi

@@ -167,6 +167,9 @@ let plugins = NAMES.map((title, i) => ({
   search: i % 4 === 0,
   hotkey: i === 1 ? "Control+Alt+T" : null,
 })) as { id: string; title: string; enabled: boolean; error: string | null; hotkey: string | null; [k: string]: unknown }[];
+/** GET /api/update as the runner answers it (D0098): nothing checked yet; a check finds 0.2.0. */
+let update = { current: "0.1.0", latest: null as string | null, available: false, notesUrl: null as string | null, status: "idle", error: null as string | null, checkedAt: null as string | null };
+const updateAsks: string[] = [];
 /** How many times the page asked the shell to open Screen Recording's pane. */
 let screenOpens = 0;
 
@@ -214,6 +217,12 @@ const server = Bun.serve({
       const body = (await req.json()) as Record<string, unknown>;
       plugins = plugins.map((p) => (p.id === id ? { ...p, ...body } : p));
       return json({ plugins });
+    }
+    if (path === "/api/update") return json(update);
+    if (path.startsWith("/api/update/") && req.method === "POST") {
+      updateAsks.push(path.slice("/api/update/".length));
+      update = path.endsWith("check") ? { ...update, latest: "0.2.0", available: true, notesUrl: "https://github.com/kaitila/cleat/releases/tag/v0.2.0", checkedAt: new Date().toISOString() } : { ...update, status: "installing" };
+      return json(update);
     }
     if (path === "/api/platform" && req.method === "GET") return json(platform);
     if (path === "/api/agents" && req.method === "GET") return json(agentStatus);
@@ -322,6 +331,18 @@ try {
   check("/settings opens the island into Settings on Accounts, one section shown", island.state === "settings" && island.chosen === "accounts" && island.shown.join() === "accounts" && island.dialogs === 0, JSON.stringify(island));
   check("its pills: Accounts, General, Agents, Workspaces, Keys, Plugins, Notch, About", island.pills.join() === "Accounts,General,Agents,Workspaces,Keys,Plugins,Notch,About", JSON.stringify(island.pills));
   await shot(page, "settings-island-accounts");
+
+  // ---------- About: a new version (D0098) ----------
+  await tab(page, "about");
+  const updateRow = () => page.evaluate(() => ({ line: document.querySelector("#update-line")!.textContent, button: document.querySelector("#update-action")!.textContent, off: document.querySelector<HTMLButtonElement>("#update-action")!.disabled, notes: document.querySelector<HTMLAnchorElement>("#update-notes")!.hidden ? null : document.querySelector<HTMLAnchorElement>("#update-notes")!.href }));
+  // The page asks on the socket's hello; this stub sends none, so the message stands in for it.
+  for (const ws of sockets) ws.send(JSON.stringify({ type: "update", update }));
+  await until("About offers to check for updates", async () => (await updateRow()).button === "Check for updates" && !(await updateRow()).off, updateRow);
+  await page.click("#update-action");
+  await until("a check that finds one offers it, with its notes", async () => JSON.stringify(await updateRow()) === JSON.stringify({ line: "Cleat 0.2.0 is out.", button: "Update to 0.2.0", off: false, notes: "https://github.com/kaitila/cleat/releases/tag/v0.2.0" }), updateRow);
+  await shot(page, "settings-island-about-update");
+  await page.click("#update-action");
+  await until("Update starts it, and says so", async () => (await updateRow()).line === "Updating to 0.2.0. Cleat restarts when it’s ready." && (await updateRow()).off && updateAsks.join() === "check,install", updateRow);
 
   // ---------- every setting round-trips ----------
   await tab(page, "general");

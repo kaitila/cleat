@@ -71,6 +71,7 @@ import { pressGuard } from "./dock-press.js";
 import { sheetView } from "./dock-sheet.js";
 import { firstRun } from "./dock-first.js";
 import { settingsPanel } from "./settings.js";
+import { updates } from "./update.js";
 import { pluginDeck, POLL_MS, SESSIONS } from "./dock-plugins.js";
 import { dressLedges, ledge } from "./ledge.js";
 
@@ -1898,6 +1899,8 @@ const settings = settingsPanel(document, els.settings, {
   // In the app, never the window's own width: an opaque dock's window is as wide as what is asked for here.
   room: () => (BROWSER ? document.documentElement.clientWidth || Infinity : ROOM.width),
 });
+/** A new version: About's line and button, and the question at the list's foot (update.js, D0098). */
+const newVersion = updates(document, { storage: storage(), resized: () => (state === "open" || state === "settings") && resize() });
 els.settings.style.setProperty("--settings-h", `${SIZES.settings.height}px`);
 // A select's list opening or closing in Settings changes what the shell takes the mouse on (tellShell).
 for (const type of ["click", "change", "keydown", "focusout"]) {
@@ -2173,6 +2176,7 @@ let build = null;
 function onMessage(message) {
   if (message) first.onMessage(message);
   if (message) settings.onMessage(message);
+  if (message?.type === "update" && message.update) newVersion.set(message.update);
   // After the first run and Settings have drawn it (and opened its page in the browser).
   if (message?.type === "login") {
     noteLogin(message.login);
@@ -2194,6 +2198,7 @@ function onMessage(message) {
       known.want([...shown().filter(isLive), ...dockOrder(visible(sessions.values())).slice(0, FIRST_ROWS)]);
       renderPill(true);
       checkPeek();
+      void newVersion.load();
       // A runner that restarted may have other plugins.
       void loadPlugins();
       if (selected && !sessions.has(selected)) select(null);

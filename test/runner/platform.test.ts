@@ -5,7 +5,7 @@ import { rmSync } from "node:fs";
 import type { Layout as ContractLayout, PlatformResponse, ServerMessage, ShellReport } from "../../src/shared/protocol";
 import { NO_MAC_SHELL } from "../../src/shared/protocol";
 import { layoutOrNull, parseReport, ShellState } from "../../src/runner/platform";
-import { VERSION } from "../../src/runner/server";
+import { VERSION } from "../../src/runner/updates";
 import type { Layout as DetectedLayout } from "../../src/shell/platform";
 import { connect, testRunner, type TestRunner } from "./helpers";
 

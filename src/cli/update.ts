@@ -2,7 +2,8 @@
 // update: a git checkout pulls and runs `bun install`; an install made by `bun install -g` (the README's line)
 // installs the package again from GitHub, pinned to main's newest commit so bun's cache can't hand back an
 // older copy (D0083). It says which commit and build the runner runs and which were installed, then runs
-// `up`, in a new process, so the new code restarts a runner whose build is older.
+// `up`, in a new process, so the new code restarts a runner whose build is older. `--to <version>` (the app's own
+// Update button, D0098) installs that release instead of main's newest commit; a checkout pulls either way.
 // login: the agent's own login, run on this terminal: the Agent SDK's Claude Code (`auth login`), or Codex (`login`).
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -65,10 +66,16 @@ export function updateSteps(kind: "git" | "package", app = APP, bun = process.ex
   return [...fetch, { cmd: [bun, join(app, "src", "cli.ts"), "up"], cwd: app }];
 }
 
-/** Main's newest commit from GitHub's API, as a 40-character sha. Null when it does not answer with one. */
-export async function latestFromApi(): Promise<string | null> {
+/** The words after `update`: nothing, or `--to <version>`. Null when they are something else. */
+export function parseUpdateArgs(words: string[]): { to?: string } | null {
+  if (words.length === 0) return {};
+  return words.length === 2 && words[0] === "--to" && /^\d+\.\d+\.\d+$/.test(words[1]!) ? { to: words[1]! } : null;
+}
+
+/** The newest commit of `ref` (main's, or a release's tag) from GitHub's API, as a 40-character sha. Null when it does not answer with one. */
+export async function latestFromApi(ref = "HEAD"): Promise<string | null> {
   try {
-    const res = await fetch(`https://api.github.com/repos/${REPO_PATH}/commits/HEAD`, {
+    const res = await fetch(`https://api.github.com/repos/${REPO_PATH}/commits/${ref}`, {
       headers: { Accept: "application/vnd.github.sha", "User-Agent": "cleat-update" },
       signal: AbortSignal.timeout(RESOLVE_MS),
     });
@@ -79,12 +86,12 @@ export async function latestFromApi(): Promise<string | null> {
   }
 }
 
-/** Main's newest commit from `git ls-remote`, when git is on the PATH (an install by bun alone may have none). */
-export async function latestFromGit(): Promise<string | null> {
+/** The same from `git ls-remote`, when git is on the PATH (an install by bun alone may have none). */
+export async function latestFromGit(ref = "HEAD"): Promise<string | null> {
   const git = Bun.which("git");
   if (!git) return null;
   try {
-    const p = Bun.spawn([git, "ls-remote", `https://github.com/${REPO_PATH}`, "HEAD"], { stdin: "ignore", stdout: "pipe", stderr: "ignore" });
+    const p = Bun.spawn([git, "ls-remote", `https://github.com/${REPO_PATH}`, ref], { stdin: "ignore", stdout: "pipe", stderr: "ignore" });
     const timer = setTimeout(() => p.kill(), RESOLVE_MS);
     const out = await new Response(p.stdout).text();
     const code = await p.exited;
@@ -96,9 +103,9 @@ export async function latestFromGit(): Promise<string | null> {
   }
 }
 
-/** Main's newest commit: GitHub's API, else git. Null when neither tells. */
-export async function latestCommit(): Promise<string | null> {
-  return (await latestFromApi()) ?? (await latestFromGit());
+/** Main's newest commit, or the one a release (`to`, a version) was tagged at: GitHub's API, else git. Null when neither tells. */
+export async function latestCommit(to?: string): Promise<string | null> {
+  return to ? ((await latestFromApi(`v${to}`)) ?? (await latestFromGit(`refs/tags/v${to}`))) : ((await latestFromApi()) ?? (await latestFromGit()));
 }
 
 /**
@@ -147,8 +154,10 @@ export interface UpdateDeps {
   kind: "git" | "package" | "other";
   app: string;
   bun: string;
-  /** Main's newest commit (latestCommit). */
-  latest: () => Promise<string | null>;
+  /** The release to install, such as 0.3.0; left out, main's newest commit. */
+  to?: string;
+  /** The commit to install (latestCommit). */
+  latest: (to?: string) => Promise<string | null>;
   /** The commit this copy came from, asked before the install and again after it (currentCommit). */
   current: (kind: "git" | "package", app: string) => string | null;
   /** The build id the running runner reports: null when none answers, "" for one from before build ids. */
@@ -193,16 +202,16 @@ export async function update(log: (line: string) => void = console.log, deps: Pa
   if (kind === "git") {
     log(`updating the git checkout in ${app} (at ${short(before)})`);
   } else {
-    const latest = await d.latest();
+    const latest = await d.latest(d.to);
     if (!latest) {
       log(
-        `could not learn main's newest commit from GitHub (nor with git), so nothing was installed: try again, ` +
+        `could not learn ${d.to ? `the commit of version ${d.to}` : "main's newest commit"} from GitHub (nor with git), so nothing was installed: try again, ` +
           `or run \`bun add --global ${PACKAGE}#<commit>\` with main's commit (without one, bun may install the older copy in its cache)`,
       );
       return 1;
     }
     sha = latest;
-    log(`main is at ${short(sha)}, this copy at ${short(before)}: installing ${pinned(sha)} with bun`);
+    log(`${d.to ? `version ${d.to}` : "main"} is at ${short(sha)}, this copy at ${short(before)}: installing ${pinned(sha)} with bun`);
   }
   const steps = updateSteps(kind, app, d.bun, sha);
   const up = steps.at(-1);

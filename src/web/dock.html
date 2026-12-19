@@ -54,6 +54,12 @@
           <ul id="sessions" class="sessions" aria-label="Sessions"></ul>
           <p id="sessions-empty" class="empty muted" hidden></p>
         </div>
+        <!-- A new version (D0098, update.js): asked once, at the list's foot. Settings, About goes on offering it. -->
+        <div id="update-prompt" class="update-prompt small" hidden>
+          <span id="update-prompt-text" role="status" class="update-prompt-text"></span>
+          <button id="update-later" class="quiet small" type="button">Later</button>
+          <button id="update-now" class="small" type="button">Update</button>
+        </div>
       </div>
       <div id="session" class="session" hidden>
         <p id="said" class="unseen" role="status"></p>
@@ -291,6 +297,10 @@
             <ul id="setup" class="setup" aria-label="Status"></ul>
             <dl class="about">
               <div class="setting"><dt>Version</dt><dd id="version" class="num muted">…</dd></div>
+              <div class="setting">
+                <dt class="setting-text"><span>Updates</span><span id="update-line" class="update-line muted small" role="status" hidden></span></dt>
+                <dd class="update-end"><a id="update-notes" class="button quiet small" target="_blank" rel="noopener" hidden>What’s new</a><button id="update-action" class="small" type="button" disabled>Check for updates</button></dd>
+              </div>
               <div class="setting"><dt>Port</dt><dd id="port" class="num muted">…</dd></div>
             </dl>
           </div>

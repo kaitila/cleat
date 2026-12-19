@@ -34,6 +34,7 @@ import {
   type SessionsResponse,
   type Settings,
   type SettingsErrorResponse,
+  type UpdateInfo,
   type WelcomeResponse,
   type WorkspacesResponse,
 } from "../shared/protocol";
@@ -56,9 +57,9 @@ import { NO_APPROVAL, Sessions, busy } from "./sessions";
 import { settingsOf, validateSettings, writePluginSetting, writeSettings } from "./settings";
 import { Store } from "./store";
 import { Sync, noThreads, noTranscripts, type SyncOptions } from "./sync";
+import { Updates, VERSION, type UpdatesOptions } from "./updates";
 import { clearFirstRun, isFirstRun, suggestWorkspaces, welcomeOf } from "./welcome";
 
-export const VERSION = "0.1.0";
 const WEB_DIR = join(import.meta.dir, "..", "web");
 
 export interface Runner {
@@ -125,6 +126,8 @@ interface App {
   agentStatus: AgentStatusSource;
   /** The sign-ins the runner runs (logins.ts, D0077). */
   logins: Logins;
+  /** New versions of Cleat (updates.ts, D0098). */
+  updates: Updates;
   /** Where GET /api/welcome looks for folders to suggest (D0079): the home folder, a temporary one in tests. */
   welcomeHome: string;
   /** The port the server listens on (config.port may be 0 in tests). */
@@ -517,6 +520,12 @@ async function handle(req: Request, app: App): Promise<Response> {
     if (path === "/api/clipboard") return postClipboard(req, app);
     if (path === "/api/images") return postImage(req, app);
     if (path === "/api/logins") return startLogin(req, app);
+    if (path === "/api/update/check" || path === "/api/update/install") {
+      if (!(await body(req))) return fail(400, "the body must be a JSON object");
+      if (path === "/api/update/check") return json((await app.updates.check()) satisfies UpdateInfo);
+      const started = app.updates.install();
+      return "current" in started ? json(started satisfies UpdateInfo, 202) : fail(409, started.error);
+    }
     if (path === "/api/accounts/google/remove") return removeGoogle(req, app);
     if (path === "/api/welcome/done") {
       if (!(await body(req))) return fail(400, "the body must be a JSON object");
@@ -550,6 +559,7 @@ async function handle(req: Request, app: App): Promise<Response> {
     }
     if (path === "/api/settings") return json(settingsOf(app.config.settings, app.port()) satisfies Settings);
     if (path === "/api/platform") return json(app.shell.response() satisfies PlatformResponse);
+    if (path === "/api/update") return json(app.updates.info() satisfies UpdateInfo);
     if (path === "/api/agents") return json((await app.agentStatus()) satisfies AgentsResponse);
     if (path === "/api/welcome") return json((await welcome(app)) satisfies WelcomeResponse);
     if (path === "/api/sessions") return listSessions(app, url);
@@ -617,6 +627,7 @@ const SHELL_TOPIC = "shell";
  * `ops` replaces what renames, forks and deletes transcripts (manage.ts): with the fake agent, nothing does.
  * `logins.agent` replaces the agents' login commands (with the fake agent: login-fake.ts, which signs nothing in).
  * `welcomeHome` is where the first run's suggested folders are looked for (D0079).
+ * `updates` replaces how new versions are asked for and installed (D0098); with the fake agent nothing is asked by itself.
  * `google.fetcher` is how the Google accounts reach Google (D0081): tests pass a fake token endpoint.
  */
 export function startServer(
@@ -630,6 +641,7 @@ export function startServer(
   logins: { agent?: (agent: AgentKind) => AgentLogin | null; timeoutMs?: number } = {},
   welcomeHome: string = homedir(),
   google: { fetcher?: Fetch } = {},
+  updates: Pick<UpdatesOptions, "current" | "latest" | "install"> = {},
 ): Runner {
   const store = new Store(config.dataDir);
   const send = (message: ServerMessage) => void server.publish(TOPIC, JSON.stringify(message));
@@ -683,7 +695,13 @@ export function startServer(
     },
     ...(logins.timeoutMs !== undefined ? { timeoutMs: logins.timeoutMs } : {}),
   });
-  const app: App = { config, store, sessions, commands, sync:transcriptSync, manage, clipboard: new Clipboard(mounts), notifications, build: buildId(config.buildId), loginSession: config.loginSession ?? loginSession(), mounts, shell, plugins: pluginSet, google: googleSet, agentStatus, logins: loginSet, welcomeHome, port: () => server.port ?? config.port, send, sendShell };
+  const updateSet = new Updates({
+    dataDir: config.dataDir,
+    busy: () => store.list().some((s) => s.status === "running" || s.status === "waiting_approval"),
+    changed: (update) => send({ type: "update", update }),
+    ...updates,
+  });
+  const app: App = { config, store, sessions, commands, sync:transcriptSync, manage, clipboard: new Clipboard(mounts), notifications, build: buildId(config.buildId), loginSession: config.loginSession ?? loginSession(), mounts, shell, plugins: pluginSet, google: googleSet, agentStatus, logins: loginSet, updates: updateSet, welcomeHome, port: () => server.port ?? config.port, send, sendShell };
   const server = Bun.serve<SocketData>({
     hostname: HOST,
     port: config.port,
@@ -722,6 +740,7 @@ export function startServer(
   });
   const port = server.port ?? config.port;
   transcriptSync.start();
+  if (!config.fakeAgent) updateSet.start();
   // The plugins' old Google grants are imported once they are loaded (D0081).
   const pluginsLoaded = pluginSet
     .load()
@@ -734,6 +753,7 @@ export function startServer(
     pluginsLoaded,
     async stop() {
       loginSet.stop();
+      updateSet.stop();
       commands.stop();
       pluginSet.stop();
       await transcriptSync.stop();
