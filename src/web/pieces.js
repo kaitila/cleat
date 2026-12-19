@@ -4,7 +4,9 @@
 import { changeText, shortPath } from "./changes.js";
 import { toolLabel, toolSummary } from "./chat-format.js";
 import { ledge } from "./ledge.js";
+import { renderMarkdown } from "./markdown.js";
 import { metaParts, STATES } from "./states.js";
+import { moreText, readableText, saysAll, sizeText, textParts } from "./visible.js";
 
 function h(doc, tag, className, text) {
   const el = doc.createElement(tag);
@@ -100,46 +102,141 @@ export function trail(doc, calls) {
   return el;
 }
 
+/** Text with a long run of empty lines or spaces as a marked line of its own: "40 empty lines". */
+function fillText(doc, el, text) {
+  for (const part of textParts(text)) el.append(typeof part === "string" ? doc.createTextNode(part) : h(doc, "span", "ask-gap", part.gap));
+  return el;
+}
+
+let frames = 0;
+
 /**
- * An approval as one question with its two answers, in the answer field's place (slide 13):
- * the sand ring, "Allow git push?", why, Allow and Deny; under them, unless the question already says
- * all of it, the exact command or path, whole. `ask`: askText's answer. `reason`: the event's. `from`:
- * another session's title, for the line "Notch steps aside asks: git push".
+ * The frame of what an agent asks: the sand ring, `say` (the question, why), `body` (what is being
+ * allowed) and the buttons. The frame has a limit and `body` scrolls inside it, so the buttons stay
+ * in view; while any of it is out of sight a line under it says how much: "61 lines, 45 below".
+ * Returns { el, row }: `el` takes what the page adds under the buttons.
+ */
+export function askFrame(doc, { say = null, body = [], actions = [] }) {
+  const el = h(doc, "div", "ask");
+  const row = h(doc, "div", "ask-row");
+  row.append(stateMark(doc, "ask", { arrive: true }));
+  if (say) row.append(say);
+  if (body.length) {
+    const box = h(doc, "div", "ask-body");
+    const all = h(doc, "div", "ask-all");
+    const more = h(doc, "p", "ask-more");
+    more.id = `ask-more-${++frames}`;
+    more.hidden = true;
+    all.append(...body);
+    box.append(all);
+    row.append(box, more);
+    sayMore(doc, box, all, more);
+  }
+  const buttons = h(doc, "div", "ask-actions");
+  buttons.append(...actions);
+  row.append(buttons);
+  el.append(row);
+  return { el, row };
+}
+
+/** Keeps `more` saying how much of `box` is out of sight: as it scrolls, and as it or what is in it changes size. */
+function sayMore(doc, box, all, more) {
+  const view = doc.defaultView;
+  const count = () => {
+    const line = parseFloat(view.getComputedStyle(box).lineHeight) || 1;
+    const { scrollTop, clientHeight, scrollHeight } = box;
+    // A line cut through the middle is out of sight; a hair of its leading isn't.
+    const away = (px) => (px > 1 ? Math.max(1, Math.ceil(px / line - 0.3)) : 0);
+    const text = moreText({ lines: Math.round(scrollHeight / line), above: away(scrollTop), below: away(scrollHeight - clientHeight - scrollTop) });
+    if (more.textContent !== text) more.textContent = text;
+    more.hidden = text === "";
+    // The keyboard must reach the end of it, and a screen reader hears that there is more.
+    if (text) {
+      box.tabIndex = 0;
+      box.setAttribute("role", "region");
+      box.setAttribute("aria-label", "All of it");
+      box.setAttribute("aria-describedby", more.id);
+    } else if (doc.activeElement !== box) for (const name of ["tabindex", "role", "aria-label", "aria-describedby"]) box.removeAttribute(name);
+  };
+  box.addEventListener("scroll", count, { passive: true });
+  const sizes = new view.ResizeObserver(count);
+  sizes.observe(box);
+  sizes.observe(all);
+}
+
+/** The fields of a call that its question and command don't show, as a list; null for none. */
+export function askRest(doc, rest) {
+  if (!rest.length) return null;
+  const list = h(doc, "dl", "ask-rest");
+  for (const { name, value } of rest) list.append(h(doc, "dt", "", name), fillText(doc, h(doc, "dd", "mono"), value));
+  return list;
+}
+
+/** Text folded behind a line that says it isn't shown, and how much it is: "Show the text, 212 lines". */
+function folded(doc, what, size, texts) {
+  const el = h(doc, "details", "fold ask-text");
+  const line = h(doc, "summary", "", `Show ${what}, ${size}`);
+  el.append(line, ...texts);
+  el.addEventListener("toggle", () => (line.textContent = el.open ? `Hide ${what}` : `Show ${what}, ${size}`));
+  return el;
+}
+
+/** A plan as markdown with its source folded under it, or its source alone when the drawing would lose a word of it. */
+function planBody(doc, text) {
+  const plan = h(doc, "div", "ask-full md");
+  plan.append(renderMarkdown(text, doc, { exact: true }));
+  if (!saysAll(text, plan.textContent)) return [fillText(doc, h(doc, "pre", "ask-full"), text)];
+  return [plan, folded(doc, "it as it was written", sizeText(text), [fillText(doc, h(doc, "pre", "ask-added"), text)])];
+}
+
+/** A reason longer than this has its place with what scrolls, not beside the question. */
+const WHY_MAX = 160;
+
+/**
+ * An approval as one question with its two answers, in the answer field's place (slide 13): the sand
+ * ring, "Allow git push?", why, Allow and Deny. Under them everything else the call will do: the
+ * tool's exact name when it isn't a built-in one, the exact command or path unless the question says
+ * all of it, every other field of the input, and what a file gets, folded behind a line that says so.
+ * `ask`: askText's answer. `reason`: the event's; without one, what the agent says the command does,
+ * in quotes. `from`: another session's title, for the line "Notch steps aside asks: git push".
  * Returns { el, allow, deny, setDisabled(flag) }: the page answers through its own API call.
  */
 export function askRow(doc, ask, { reason = "", from = "" } = {}) {
-  const el = h(doc, "div", "ask");
-  el.setAttribute("role", "group");
-  el.setAttribute("aria-label", from ? `${from} asks: ${ask.question}` : ask.question);
+  const { rest = [], raw = "", says = "" } = ask;
+  const whose = readableText(from);
   const words = h(doc, "p", "ask-words");
-  if (from) words.append(h(doc, "span", "ask-from", from), " asks: ");
+  if (whose) words.append(h(doc, "span", "ask-from", whose), " asks: ");
   // For another session the command alone is the question, when the question is nothing more.
-  const command = from && ask.verbatim && ask.parts.find((p) => p.mono);
+  const command = whose && ask.verbatim && ask.parts.find((p) => p.mono);
   for (const part of command ? [command] : ask.parts) words.append(part.mono ? h(doc, "code", "", part.text) : part.text);
+  const say = h(doc, "div", "ask-say");
+  say.append(words);
+  const body = [];
+  // The agent's own words for its command: not a reason, so in quotes, and then not listed again.
+  const own = !reason && says && says.length <= WHY_MAX && !says.includes("\n");
+  const why = reason ? readableText(reason) : own ? `“${says}”` : "";
+  if (why) {
+    const line = h(doc, "p", "ask-why", why);
+    if (why.length > WHY_MAX + 2) body.push(line);
+    else say.append(line);
+  }
+  if (raw && raw !== ask.full) body.push(h(doc, "p", "ask-tool mono", raw));
+  if (ask.kind === "plan") body.push(...planBody(doc, ask.full));
+  else if (!ask.verbatim) body.push(fillText(doc, h(doc, "pre", "ask-full"), ask.full));
+  const list = askRest(doc, own ? rest.filter((f) => f.name !== "description") : rest);
+  if (list) body.push(list);
+  // What a file gets (and what it replaces): the path above says which.
+  if (ask.removed) {
+    const size = `${sizeText(ask.removed)} out and ${ask.detail ? sizeText(ask.detail) : "nothing"} in`;
+    body.push(folded(doc, "the change", size, [fillText(doc, h(doc, "pre", "ask-removed"), ask.removed), ...(ask.detail ? [fillText(doc, h(doc, "pre", "ask-added"), ask.detail)] : [])]));
+  } else if (ask.detail) body.push(folded(doc, ask.kind === "web" ? "what it asks of the page" : "the text", sizeText(ask.detail), [fillText(doc, h(doc, "pre", "ask-added"), ask.detail)]));
   const allow = h(doc, "button", "primary", "Allow");
   const deny = h(doc, "button", "ask-deny quiet", "Deny");
   allow.type = "button";
   deny.type = "button";
-  const actions = h(doc, "div", "ask-actions");
-  actions.append(allow, deny);
-  el.append(stateMark(doc, "ask", { arrive: true }), words);
-  if (reason) el.append(h(doc, "span", "ask-why", reason));
-  el.append(actions);
-  if (!ask.verbatim) {
-    const full = h(doc, "pre", "ask-full", ask.full);
-    // A long one scrolls: the keyboard must reach its end.
-    full.tabIndex = 0;
-    full.setAttribute("aria-label", "All of it");
-    el.append(full);
-  }
-  // What a file gets (and what it replaces), folded: the path above says which.
-  if (ask.detail || ask.removed) {
-    const more = h(doc, "details", "fold ask-text");
-    more.append(h(doc, "summary", "", ask.removed ? "The change" : "The text"));
-    if (ask.removed) more.append(h(doc, "pre", "ask-removed", ask.removed));
-    if (ask.detail) more.append(h(doc, "pre", "ask-added", ask.detail));
-    el.append(more);
-  }
+  const { el } = askFrame(doc, { say, body, actions: [allow, deny] });
+  el.setAttribute("role", "group");
+  el.setAttribute("aria-label", whose ? `${whose} asks: ${ask.question}` : ask.question);
   return {
     el,
     allow,

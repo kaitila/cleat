@@ -68,7 +68,7 @@ describe("served by the runner", () => {
     const imports = [...source("chat.js").matchAll(/from "\.\/([^"]+)"/g)].map((m) => m[1]!);
     expect(imports).toEqual(["chat-format.js", "chat-manage.js", "agent.js", "ask-place.js", "glances.js", "ledge.js", "pieces.js", "reply-box.js", "states.js", "turn-sheet.js", "turns.js", "keys.js", "shortcuts.js", "shortcuts-sheet.js"]);
     expect([...source("working.js").matchAll(/from "\.\/([^"]+)"/g)].map((m) => m[1]!)).toEqual(["chat-format.js", "ledge.js", "states.js", "tool-icons.js"]);
-    for (const file of ["ledge.js", "states.js", "ask.js", "changes.js", "turns.js", "glances.js", "pieces.js", "chat-resume.js", "markdown.js", "pictures.js", "questions.js", "tool-icons.js", "working.js"]) expect((await runner.get(`/assets/${file}`)).status).toBe(200);
+    for (const file of ["ledge.js", "states.js", "ask.js", "changes.js", "turns.js", "glances.js", "pieces.js", "chat-resume.js", "markdown.js", "pictures.js", "questions.js", "tool-icons.js", "visible.js", "working.js"]) expect((await runner.get(`/assets/${file}`)).status).toBe(200);
     expect([...source("tool-icons.js").matchAll(/from "\.\/([^"]+)"/g)]).toEqual([]);
     expect([...source("chat-manage.js").matchAll(/from "\.\/([^"]+)"/g)].map((m) => m[1]!)).toEqual(["chat-format.js"]);
     expect([...source("chat-resume.js").matchAll(/from "\.\/([^"]+)"/g)].map((m) => m[1]!)).toEqual(["chat-format.js"]);

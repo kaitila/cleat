@@ -1,7 +1,9 @@
 // An agent's questions (Claude Code's AskUserQuestion) in an approval card: each question with its
 // options to pick and a line for the person's own words. Their answers go back as the approval's
 // `answers` (docs/protocol.md, D0039). The chat view and the dock draw the same card.
-// Every text is set as textContent, so nothing the agent wrote is parsed.
+// Every text is set as textContent, so nothing the agent wrote is parsed, with its hidden characters
+// written out; the answer sent back has the agent's own words, as it looks them up by them.
+import { readableText } from "./visible.js";
 
 export const ASK_USER_QUESTION = "AskUserQuestion";
 /** One answer is at most this long (the runner's MAX_ANSWER). */
@@ -68,7 +70,7 @@ export function questionForm(questions, { onChange = () => {}, onSubmit = () => 
   questions.forEach((q, i) => {
     const set = h("fieldset", "question");
     const legend = h("legend", "question-text");
-    legend.append(h("span", "", q.question));
+    legend.append(h("span", "", readableText(q.question)));
     set.append(legend);
     const boxes = [];
     for (const o of q.options) {
@@ -78,8 +80,8 @@ export function questionForm(questions, { onChange = () => {}, onSubmit = () => 
       box.name = `question-${id}-${i}`;
       box.value = o.label;
       const words = h("span", "option-words");
-      words.append(h("span", "option-label", o.label));
-      if (o.description) words.append(h("span", "option-description muted small", o.description));
+      words.append(h("span", "option-label", readableText(o.label)));
+      if (o.description) words.append(h("span", "option-description muted small", readableText(o.description)));
       row.append(box, words);
       set.append(row);
       boxes.push(box);
@@ -88,7 +90,7 @@ export function questionForm(questions, { onChange = () => {}, onSubmit = () => 
     own.type = "text";
     own.maxLength = MAX_ANSWER;
     own.placeholder = q.options.length === 0 ? "Your answer" : q.multiSelect ? "Something else too" : "Or in your own words";
-    own.setAttribute("aria-label", `${q.question}: your own answer`);
+    own.setAttribute("aria-label", `${readableText(q.question)}: your own answer`);
     own.addEventListener("input", () => {
       if (!q.multiSelect && own.value.trim()) for (const b of boxes) b.checked = false;
       onChange();
@@ -135,9 +137,9 @@ export function questionForm(questions, { onChange = () => {}, onSubmit = () => 
 export function answersList(questions, answers) {
   const list = h("dl", "question-answers");
   for (const q of questions) {
-    list.append(h("dt", "small muted", q.question));
+    list.append(h("dt", "small muted", readableText(q.question)));
     const answer = answers && typeof answers[q.question] === "string" ? answers[q.question] : "";
-    if (answer) list.append(h("dd", "", answer));
+    if (answer) list.append(h("dd", "", readableText(answer)));
   }
   return list;
 }

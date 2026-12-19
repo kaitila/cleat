@@ -1,10 +1,16 @@
 // The plain question an approval asks, built from the real call (D0093): "Allow git push?", "Let it
 // edit 3 files?". No DOM and no network; pages import askText from states.js.
 //
-// The rule that outranks the wording: a question never says less than the truth, and `full` always
-// carries the exact command, path, address or input for the page to show beside it without a click.
+// The rule that outranks the wording: nobody can press Allow without the page showing, or plainly
+// saying it isn't showing, everything the call will do. A question never says less than the truth;
+// `full` carries the exact command, path, address or input; `rest` has every other field of the input,
+// worked out from what the question and `full` did use, so a field nobody knows yet is in it too.
 // A command this file can't read with certainty is "this command", never a guess at what it does.
 import { inputText, toolLabel } from "./chat-format.js";
+import { questionsOf } from "./questions.js";
+import { readableText, visibleText } from "./visible.js";
+
+export { readableText, visibleText };
 
 /** A command no longer than this, and simple, is the question itself: "Allow git push origin main?". */
 export const ASK_MAX = 48;
@@ -19,16 +25,6 @@ const LAUNCHERS = new Set(["sh", "bash", "zsh", "dash", "fish", "ksh", "eval", "
 const KEYWORDS = new Set(["if", "then", "else", "elif", "fi", "for", "while", "until", "do", "done", "case", "esac", "function", "select", "in", "[[", "((", "!", "coproc", "alias", "trap"]);
 /** A plain program or verb: anything else in its place (a variable, a quote, a letter that only looks Latin) is not named. */
 const PLAIN = /^[A-Za-z0-9_][A-Za-z0-9._+/:@-]{0,31}$|^\.{0,2}\/[A-Za-z0-9._+/@-]{1,31}$|^~\/[A-Za-z0-9._+/@-]{1,31}$/;
-
-// Control characters, and the ones that reorder or hide text (bidi overrides, zero widths, tags): drawn
-// as they are they could make a command read as another. New lines and tabs stay.
-// eslint-disable-next-line no-control-regex
-const HIDDEN = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u00ad\u061c\u115f\u1160\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\u3164\ufeff\uffa0\ufff9-\ufffb]|[\u{e0000}-\u{e0fff}]/gu;
-
-/** Text with its invisible and text-reordering characters written out, "\u{202e}", so what is shown is what is there. */
-export function visibleText(text) {
-  return String(text).replace(/\r\n/g, "\n").replace(HIDDEN, (c) => `\\u{${c.codePointAt(0).toString(16)}}`);
-}
 
 /**
  * A shell line's commands, each as its words, or null when it holds anything this doesn't follow:
@@ -151,19 +147,74 @@ function fileQuestion(verb, path, cwd) {
   return plainPart(`Let it ${verb} ${fileName(path) ?? "this file"}${away}?`);
 }
 
-/** Codex's one Edit for several files: { changes: [{ path, kind }] } (agent-codex.ts). */
-function codexChanges(fields) {
-  if (!Array.isArray(fields.changes)) return null;
-  const list = fields.changes.filter((c) => typeof c?.path === "string" && c.path);
-  return list.length ? list.map((c) => ({ path: c.path, kind: typeof c.kind === "string" ? c.kind : "update" })) : null;
-}
-
 const CHANGE_VERB = { add: "create", delete: "delete", update: "edit" };
+
+/** Codex's one Edit for several files, { changes: [{ path, kind }] } (agent-codex.ts): the files, and what else the changes hold. */
+function codexChanges(changes) {
+  if (!Array.isArray(changes)) return null;
+  const files = [];
+  const rest = [];
+  changes.forEach((c, i) => {
+    const at = `changes[${i}]`;
+    if (typeof c?.path !== "string" || !c.path) return void rest.push(field(at, c));
+    const known = c.kind === undefined || Object.hasOwn(CHANGE_VERB, c.kind);
+    files.push({ path: c.path, verb: CHANGE_VERB[c.kind ?? "update"] ?? "edit" });
+    rest.push(...others(c, known ? ["path", "kind"] : ["path"], `${at}.`));
+  });
+  return files.length ? { files, rest } : null;
+}
 
 /** Text short enough to say inside a question, on one line, else null. */
 function sayable(text, max = ASK_MAX) {
   const line = typeof text === "string" ? text.trim() : "";
-  return line && line.length <= max && !line.includes("\n") && visibleText(line) === line ? line : null;
+  return line && line.length <= max && !line.includes("\n") && readableText(line) === line ? line : null;
+}
+
+/** A field as it is listed: its text as it is (in quotes when it is empty or padded), anything else as JSON. */
+function field(name, value) {
+  const text = typeof value === "string" && value.trim() === value && value ? value : JSON.stringify(value, null, 2);
+  return { name: visibleText(name), value: readableText(text ?? String(value)) };
+}
+
+/** The fields of `object` that aren't among the `shown`. */
+function others(object, shown, prefix = "") {
+  return Object.entries(object)
+    .filter(([key]) => !shown.includes(key))
+    .map(([key, value]) => field(prefix + key, value));
+}
+
+/** Switches that are off: they change nothing, and Claude Code sends replace_all with every edit. */
+const OFF = { Bash: ["run_in_background", "dangerouslyDisableSandbox"], Edit: ["replace_all"], MultiEdit: ["replace_all"] };
+const offOf = (tool, object) => (Object.hasOwn(OFF, tool) ? OFF[tool].filter((key) => object[key] === false) : []);
+
+/** The texts an edit takes out and puts in, and what else its `edits` say. */
+function editTexts(tool, fields) {
+  const several = Array.isArray(fields.edits);
+  const removed = [];
+  const added = [];
+  const rest = [];
+  (several ? fields.edits : [fields]).forEach((e, i) => {
+    // Not an edit, or one of nothing into nothing: there is no text to show, so it is listed as it is.
+    const readable = typeof e?.new_string === "string" && (e.old_string === undefined || typeof e.old_string === "string") && Boolean(e.old_string || e.new_string);
+    if (readable) {
+      removed.push(e.old_string ?? "");
+      added.push(e.new_string);
+    }
+    if (several) rest.push(...(readable ? others(e, ["old_string", "new_string", ...offOf(tool, e)], `edits[${i}].`) : [field(`edits[${i}]`, e)]));
+  });
+  return { removed: removed.join("\n\n"), detail: added.join("\n\n"), shown: several ? ["edits"] : added.length ? ["old_string", "new_string"] : [], rest };
+}
+
+/** What a question's form (questions.js) doesn't draw. Its header is left out on purpose: a label for the question, which is there. */
+function questionRest(questions) {
+  return questions.flatMap((q, i) => [
+    ...others(q, ["question", "header", "multiSelect", ...(Array.isArray(q.options) ? ["options"] : [])], `questions[${i}].`),
+    ...(Array.isArray(q.options) ? q.options : []).flatMap((o, j) => {
+      const at = `questions[${i}].options[${j}]`;
+      if (typeof o?.label !== "string" || !o.label) return [field(at, o)];
+      return others(o, typeof o.description === "string" || o.description === undefined ? ["label", "description"] : ["label"], `${at}.`);
+    }),
+  ]);
 }
 
 /**
@@ -173,63 +224,83 @@ function sayable(text, max = ASK_MAX) {
  * - `full`: the exact command, path, address or input, its hidden characters written out. Show it
  *   beside the question, in mono, whole, without a click, unless `verbatim`
  * - `verbatim`: the question already holds all of `full`
+ * - `rest`: every other field of the input, as [{ name, value }]. Always show it
+ * - `raw`: the tool's exact name when the question doesn't hold it ("" when it needn't be said: a
+ *   built-in tool asked about in its own words). Always show it
  * - `detail`: what comes with it: the text a file gets ("" for none); `removed`: the text an edit replaces
+ * - `says`: what the agent says a command does, in its own words ("" for none); it is in `rest` too
  * - `tool`: the tool's name as the agent gave it
  * `cwd`: the session's folder, to say when a file is outside it.
- * Everything here may be written by a model or a web page: set it as textContent.
+ * askRow in pieces.js draws all of it. Everything here may be written by a model or a web page: set it
+ * as textContent.
  */
 export function askText(toolName, input, { cwd = "" } = {}) {
   const tool = typeof toolName === "string" && toolName ? toolName : "Tool";
   const fields = typeof input === "object" && input !== null && !Array.isArray(input) ? input : {};
   const str = (key) => (typeof fields[key] === "string" ? fields[key] : "");
-  const make = (kind, parts, full, rest = {}) => ({
+  /** `shown`: the fields the question, `full` or `detail` hold; null when `full` is all of the input. */
+  const make = (kind, parts, full, shown, { rest = [], ...more } = {}) => ({
     kind,
     parts,
     question: parts.map((p) => p.text).join(""),
-    full: visibleText(full),
+    full,
     verbatim: false,
     detail: "",
+    rest: shown ? [...rest, ...others(fields, [...shown, ...offOf(tool, fields)])] : [],
+    raw: "",
+    says: "",
     tool: visibleText(tool),
-    ...rest,
+    ...more,
   });
-  const everything = () => (input === undefined ? "" : inputText(input, 2));
+  const everything = () => (input === undefined ? "" : readableText(inputText(input, 2)));
+  const all = (kind, question, more) => make(kind, plainPart(question), everything(), null, more);
 
   if (tool === "Bash" && str("command").trim()) {
     const command = str("command");
     const shown = visibleText(command);
     const { parts, verbatim } = commandQuestion(command, shown === command);
-    return make("command", parts, command, { verbatim });
+    const free = fields.dangerouslyDisableSandbox === true;
+    if (free) parts.splice(-1, 1, { text: parts.at(-1).text.replace(/\?$/, " outside the sandbox?") });
+    return make("command", parts, shown, free ? ["command", "dangerouslyDisableSandbox"] : ["command"], { verbatim: verbatim && !free, says: readableText(str("description").trim()) });
   }
   if (tool === "AskUserQuestion") {
-    const questions = Array.isArray(fields.questions) ? fields.questions.filter((q) => typeof q?.question === "string" && q.question.trim()) : [];
-    if (questions.length) {
-      const texts = questions.map((q) => visibleText(q.question).replace(/\s+/g, " ").trim());
-      return make("question", plainPart(texts[0]), texts.join("\n"), { verbatim: texts.length === 1 });
+    const questions = questionsOf(tool, input);
+    if (questions) {
+      const texts = questions.map((q) => readableText(q.question).replace(/\s+/g, " ").trim());
+      return make("question", plainPart(texts[0]), texts.join("\n"), ["questions"], { verbatim: texts.length === 1, rest: questionRest(fields.questions) });
     }
+    const first = (Array.isArray(fields.questions) ? fields.questions : []).find((q) => typeof q?.question === "string" && q.question.trim());
+    if (first) return all("question", sayable(first.question.replace(/\s+/g, " "), 200) ?? "Let it ask you this?");
   }
-  if (tool === "ExitPlanMode") return make("plan", plainPart("Go ahead with this plan?"), str("plan") || everything());
-  if (tool === "EnterPlanMode") return make("plan", plainPart("Let it plan first?"), everything());
+  if (tool === "ExitPlanMode") return str("plan") ? make("plan", plainPart("Go ahead with this plan?"), readableText(str("plan")), ["plan"]) : all("tool", "Go ahead with this plan?");
+  if (tool === "EnterPlanMode") return all("tool", "Let it plan first?", { verbatim: input === undefined || Object.keys(fields).length === 0 });
 
-  const changes = ["Edit", "MultiEdit", "Write"].includes(tool) ? codexChanges(fields) : null;
+  const changes = ["Edit", "MultiEdit", "Write"].includes(tool) ? codexChanges(fields.changes) : null;
   if (changes) {
-    const kinds = [...new Set(changes.map((c) => CHANGE_VERB[c.kind] ?? "edit"))];
-    const verb = kinds.length === 1 ? kinds[0] : "change";
-    const full = changes.map((c) => `${CHANGE_VERB[c.kind] ?? "edit"} ${c.path}`).join("\n");
-    if (changes.length === 1) return make("file", fileQuestion(verb, changes[0].path, cwd), changes[0].path);
-    const away = changes.some((c) => outside(c.path, cwd)) ? ", some outside its folder" : "";
-    return make("file", plainPart(`Let it ${verb} ${changes.length} files${away}?`), full);
+    const { files, rest } = changes;
+    const verbs = [...new Set(files.map((f) => f.verb))];
+    const verb = verbs.length === 1 ? verbs[0] : "change";
+    if (files.length === 1) return make("file", fileQuestion(verb, files[0].path, cwd), visibleText(files[0].path), ["changes"], { rest });
+    const away = files.some((f) => outside(f.path, cwd)) ? ", some outside its folder" : "";
+    return make("file", plainPart(`Let it ${verb} ${files.length} files${away}?`), files.map((f) => `${f.verb} ${visibleText(f.path)}`).join("\n"), ["changes"], { rest });
   }
-  const path = PATH_KEYS.map(str).find(Boolean) ?? "";
-  if (path) {
-    const edits = Array.isArray(fields.edits) ? fields.edits : [fields];
-    const oldNew = edits.map((e) => (typeof e?.new_string === "string" ? { old: typeof e.old_string === "string" ? e.old_string : "", text: e.new_string } : null)).filter(Boolean);
-    const detail = visibleText(str("content") || str("new_source") || oldNew.map((e) => e.text).join("\n\n"));
-    const removed = visibleText(oldNew.map((e) => e.old).join("\n\n"));
-    if (["Edit", "MultiEdit", "NotebookEdit"].includes(tool)) return make("file", fileQuestion("edit", path, cwd), path, { detail, removed });
-    if (tool === "Write") return make("file", fileQuestion("write", path, cwd), path, { detail });
-    if (tool === "Read" || tool === "NotebookRead") return make("file", fileQuestion("read", path, cwd), path);
+  const pathKey = PATH_KEYS.find((key) => str(key));
+  if (pathKey) {
+    const path = str(pathKey);
+    const file = (verb, shown = [], more = {}) => make("file", fileQuestion(verb, path, cwd), visibleText(path), [pathKey, ...shown], more);
+    if (tool === "Edit" || tool === "MultiEdit") {
+      const { removed, detail, shown, rest } = editTexts(tool, fields);
+      return file("edit", shown, { rest, detail: readableText(detail), removed: readableText(removed) });
+    }
+    const key = { Write: "content", NotebookEdit: "new_source" }[tool];
+    if (key) return file(tool === "Write" ? "write" : "edit", str(key) ? [key] : [], { detail: readableText(str(key)) });
+    if (tool === "Read" || tool === "NotebookRead") return file("read");
   }
-  if (tool === "Grep" || tool === "Glob" || tool === "LS") return make("file", plainPart(`Let it search ${path && outside(path, cwd) ? "outside its folder" : "its folder"}?`), [str("pattern"), path].filter(Boolean).join("\n") || everything());
+  if (tool === "Grep" || tool === "Glob" || tool === "LS") {
+    const question = `Let it search ${pathKey && outside(str(pathKey), cwd) ? "outside its folder" : "its folder"}?`;
+    const key = str("pattern") ? "pattern" : pathKey;
+    return key ? make("file", plainPart(question), visibleText(str(key)), [key]) : all("file", question);
+  }
   if (tool === "WebFetch" && str("url")) {
     let host = null;
     try {
@@ -238,24 +309,26 @@ export function askText(toolName, input, { cwd = "" } = {}) {
     } catch {
       // Not an address: the question says so, the text stands beside it.
     }
-    return make("web", plainPart(host ? `Let it open ${host}?` : "Let it open this address?"), str("url"), { detail: visibleText(str("prompt")) });
+    return make("web", plainPart(host ? `Let it open ${host}?` : "Let it open this address?"), visibleText(str("url")), ["url", ...(str("prompt") ? ["prompt"] : [])], { detail: readableText(str("prompt")) });
   }
   if (tool === "WebSearch" && str("query")) {
     const query = sayable(str("query"));
-    return make("web", plainPart(query ? `Let it search the web for “${query}”?` : "Let it search the web?"), str("query"), { verbatim: query !== null && query === str("query") });
+    return make("web", plainPart(query ? `Let it search the web for “${query}”?` : "Let it search the web?"), readableText(str("query")), ["query"], { verbatim: query !== null && query === str("query") });
   }
   if (tool === "Agent" || tool === "Task") {
     const what = sayable(str("description"));
-    return make("agent", plainPart(what ? `Let it start an agent: ${what}?` : "Let it start an agent?"), str("prompt") || everything());
+    const question = what ? `Let it start an agent: ${what}?` : "Let it start an agent?";
+    return str("prompt") ? make("agent", plainPart(question), readableText(str("prompt")), ["prompt", ...(what ? ["description"] : [])]) : all("agent", question);
   }
   if (tool === "Skill") {
     const name = sayable(str("skill") || str("name"));
-    return make("tool", plainPart(name ? `Let it use the ${name} skill?` : "Let it use a skill?"), everything());
+    return all("tool", name ? `Let it use the ${name} skill?` : "Let it use a skill?");
   }
   const { source, action } = toolLabel(tool);
   const from = sayable(source, 32);
   const does = sayable(action, ASK_MAX);
   const named = from && (!action || does) ? `Allow ${does ? `${from}: ${does}` : from}?` : "Allow this tool?";
+  const name = visibleText(tool);
   const full = everything();
-  return make("tool", plainPart(named), full && full !== "{}" ? full : tool);
+  return make("tool", plainPart(named), full && full !== "{}" ? full : name, null, { raw: named === `Allow ${tool}?` ? "" : name });
 }
