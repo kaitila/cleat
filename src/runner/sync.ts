@@ -74,6 +74,8 @@ export interface ThreadInfo {
   cwd: string;
   /** Its title, "" when it has none yet. */
   title: string;
+  /** Its first prompt, when the list says. */
+  task?: string;
   createdAt: number;
   /** When its file was last written, ms since the epoch. */
   lastModified: number;
@@ -105,7 +107,7 @@ export function noThreads(): Threads {
 }
 
 function claudeInfo(info: SDKSessionInfo): ThreadInfo {
-  return { id: info.sessionId, cwd: info.cwd ?? "", title: titleFrom(info), createdAt: info.createdAt ?? info.lastModified, lastModified: info.lastModified };
+  return { id: info.sessionId, cwd: info.cwd ?? "", title: titleFrom(info), task: info.firstPrompt ?? "", createdAt: info.createdAt ?? info.lastModified, lastModified: info.lastModified };
 }
 
 /** Claude Code's transcripts as the sync's Threads. */
@@ -242,6 +244,10 @@ export class Sync implements TurnWatcher {
   private readonly generation = new Map<string, number>();
   /** Workspaces (by name) where a fork is being written: a new transcript there is not imported meanwhile. */
   private readonly held = new Map<string, number>();
+  /** The terminal sessions' first prompts, as their transcripts were last listed (naming.ts). */
+  private readonly tasks = new Map<string, string>();
+  /** Set by the server: told after each round, when a session may want a name (naming.ts). */
+  naming: { look(): unknown } | null = null;
   private timer: ReturnType<typeof setInterval> | null = null;
   private polling: Promise<void> | null = null;
   private stopped = false;
@@ -330,6 +336,8 @@ export class Sync implements TurnWatcher {
           if (this.sessions.isRunning(id)) this.live.delete(id);
           else if (now - l.at >= STALE_MS || (l.assistant && now - l.at >= this.options.idleMs)) this.settle(id);
         }
+        // Not waited for: a round never takes as long as a question to the model.
+        this.naming?.look();
       } finally {
         this.polling = null;
       }
@@ -369,6 +377,7 @@ export class Sync implements TurnWatcher {
       // runner keeps its name (its thread isn't renamed), and so does a Claude Code one whose
       // transcript couldn't be.
       const title = info.title || UNTITLED;
+      this.tasks.set(id, info.task ?? "");
       if (title !== tracked.title) {
         // The same title, cut another way since: a name given here stays.
         const named = sameCut(tracked.title ?? "", title) && session.title !== tracked.title;
@@ -473,6 +482,11 @@ export class Sync implements TurnWatcher {
     this.live.delete(id);
     const session = this.store.get(id);
     if (session?.status === "running" && !this.sessions.isRunning(id)) this.send({ type: "session", session: this.store.update(id, { status: "idle" }) });
+  }
+
+  /** A terminal session's first prompt, "" until its transcript was listed and for the runner's own sessions. */
+  taskOf(id: string): string {
+    return this.tasks.get(id) ?? "";
   }
 
   /** True while the session shows running only because its transcript grows (no runner turn). */
