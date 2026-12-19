@@ -273,6 +273,8 @@ button.asked:hover { background: transparent; color: var(--text); }
 .md :not(pre) > code { background: var(--surface); }
 .didnt { display: flex; align-items: baseline; gap: var(--mark-gap); min-width: 0; }
 .didnt-words { min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+/* What the line leaves out of the reason. */
+.didnt-more { display: block; color: var(--muted); }
 .sheet-part[data-part="steps"] { gap: var(--space-2); }
 .said { min-width: 0; color: var(--muted); }
 .said-answers { display: grid; gap: var(--space-1); min-width: 0; }

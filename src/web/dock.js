@@ -6,6 +6,7 @@
 // The shell's window never changes size: the page draws the island inside it and animates it alone.
 // Text from the model, from tools and from the person is untrusted: it reaches the page only as
 // text nodes (textContent), never as markup.
+import { fromText } from "./ask-place.js";
 import { backoffMs, isOpenInTerminal, OPEN_IN_TERMINAL_HINT, pagesChanged, relativeTime, replyState, resumeCommand, startedInTerminal, TERMINAL_MARK_TITLE } from "./chat-format.js";
 import { canStop, manage, menuItems, renameInline, sessionMenu, visible } from "./chat-manage.js";
 import { keepReplies } from "./kept-replies.js";
@@ -1348,6 +1349,9 @@ function tell(session) {
   if (els.said.textContent !== text) els.said.textContent = text;
 }
 
+/** Another session's title in the foot line is at most this long: its question is what must be read whole. */
+const OTHER_TITLE_MAX = 32;
+
 /** Over the answer field: what this session asks. Under it: that another one waits too. */
 function renderAsk(session) {
   forgetAsks();
@@ -1360,7 +1364,7 @@ function renderAsk(session) {
   if (!others.length) return;
   const ask = askOf(others[0]);
   const asked = ask && askText(ask.toolName, ask.input, { cwd: others[0].cwd });
-  const text = others.length > 1 ? `${others.length} others are waiting for you` : asked ? `${others[0].title || "Untitled"} asks: ${asked.verbatim && asked.kind === "command" ? asked.full : asked.question}` : `${others[0].title || "Untitled"} is waiting for you`;
+  const text = others.length > 1 ? `${others.length} others are waiting for you` : asked ? `${fromText(others[0].title, OTHER_TITLE_MAX)} asks: ${asked.short}` : `${others[0].title || "Untitled"} is waiting for you`;
   if (els.othersText.textContent !== text) els.othersText.textContent = text;
 }
 els.others.addEventListener("click", () => {

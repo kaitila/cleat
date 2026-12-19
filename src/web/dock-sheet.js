@@ -3,7 +3,7 @@
 // events (turns.js) and redraws only the parts that changed, so a link opened, a selection and the
 // scroll position stay while a turn goes on. dock.js has the head over it and the answer field under it.
 // Everything here is untrusted text: it is set as textContent, or drawn by markdown.js.
-import { decidedLabel, errorParts, resultLine, toolLabel, toolSummary, unknownNote } from "./chat-format.js";
+import { decidedLabel, resultLine, toolLabel, toolSummary, unknownNote } from "./chat-format.js";
 import { askText } from "./ask.js";
 import { shortPath } from "./changes.js";
 import { lastCalls, stepsText, turnsOf } from "./turns.js";
@@ -11,7 +11,7 @@ import { changedList, stateMark, trail } from "./pieces.js";
 import { renderMarkdown } from "./markdown.js";
 import { messagePictures } from "./pictures.js";
 import { answersList, questionDecidedLabel, questionsOf } from "./questions.js";
-import { STATES, stepText } from "./states.js";
+import { failure, STATES, stepText } from "./states.js";
 import { toolIcon } from "./tool-icons.js";
 import { workingIndicator } from "./working.js";
 
@@ -90,8 +90,10 @@ export function sheetView(doc, el, { onChat }) {
 
   const didnt = (error) => {
     const line = h("p", "didnt");
-    const { plain, raw } = errorParts(error);
-    line.append(stateMark(doc, "fail"), h("span", "didnt-words", plain ? `${STATES.failed.name}: ${plain}` : STATES.failed.name));
+    const { line: words, more, raw } = failure(error);
+    const said = h("span", "didnt-words", words);
+    if (more) said.append(h("span", "didnt-more", more));
+    line.append(stateMark(doc, "fail"), said);
     if (raw) line.title = raw;
     return line;
   };
@@ -300,7 +302,7 @@ export function sheetView(doc, el, { onChat }) {
       const text = {
         waiting: () => STATES.needs.name,
         running: () => step || STATES.running.name,
-        failed: () => `${STATES.failed.name}: ${errorParts(turn.error).plain}`,
+        failed: () => failure(turn.error).line,
         stopped: () => STATES.stopped.name,
         done: () => parts.outcome.textContent.trim() || STATES.tied.name,
       }[state]();

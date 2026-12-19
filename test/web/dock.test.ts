@@ -93,7 +93,7 @@ describe("served by the runner", () => {
 
   test("every module the dock imports is one the runner serves", async () => {
     const imports = (file: string) => [...source(file).matchAll(/from "\.\/([^"]+)"/g)].map((m) => m[1]!);
-    expect(imports("dock.js")).toEqual(["chat-format.js", "chat-manage.js", "kept-replies.js", "reply-box.js", "questions.js", "agent.js", "keys.js", "shortcuts.js", "shortcuts-sheet.js", "states.js", "pieces.js", "glances.js", "dock-state.js", "dock-press.js", "dock-sheet.js", "dock-first.js", "settings.js", "dock-plugins.js", "ledge.js"]);
+    expect(imports("dock.js")).toEqual(["ask-place.js", "chat-format.js", "chat-manage.js", "kept-replies.js", "reply-box.js", "questions.js", "agent.js", "keys.js", "shortcuts.js", "shortcuts-sheet.js", "states.js", "pieces.js", "glances.js", "dock-state.js", "dock-press.js", "dock-sheet.js", "dock-first.js", "settings.js", "dock-plugins.js", "ledge.js"]);
     expect(imports("dock-state.js")).toEqual(["chat-format.js", "keys.js", "states.js"]);
     for (const file of [...imports("dock.js"), ...imports("dock-state.js"), ...imports("dock-sheet.js")]) expect((await runner.get(`/assets/${file}`)).status).toBe(200);
   });
@@ -351,7 +351,8 @@ describe("what the pill says", () => {
   test("a session that waits wins over running ones: the question itself when it fits, the number when several wait", () => {
     const waits = session("b", "waiting_approval");
     expect(pillOf([session("a", "running"), waits], { glance: asks("git push") })).toMatchObject({ tone: "needs", mark: "ask", text: "Allow git push?", label: "Needs you: Allow git push?" });
-    expect(pillOf([waits], { glance: asks("git push origin a-long-branch-name"), fits: (t) => t.length < 20 })).toMatchObject({ text: "Needs you", label: "Needs you: Allow git push origin a-long-branch-name?" });
+    expect(pillOf([waits], { glance: asks("git push origin a-long-branch-name"), fits: (t) => t.length < 20 })).toMatchObject({ text: "Allow git push?", label: "Needs you: Allow git push?" });
+    expect(pillOf([waits], { glance: asks("git push origin a-long-branch-name"), fits: () => false })).toMatchObject({ text: "Needs you", label: "Needs you: Allow git push?" });
     expect(pillOf([waits])).toMatchObject({ text: "Needs you", label: "Needs you" });
     expect(pillOf([waits, session("c", "waiting_approval")], { glance: asks("ls") })).toMatchObject({ text: "2 need you" });
   });

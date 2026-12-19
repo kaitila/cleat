@@ -265,7 +265,7 @@ export function pillOf(sessions, { glance = () => null, seen = null, fits = () =
   if (waiting.length > 1) return { tone: "needs", mark: "ask", text: `${waiting.length} need you`, label: `${waiting.length} sessions need you` };
   if (waiting.length) {
     const ask = glance(waiting[0].id)?.asks[0];
-    const question = ask ? askText(ask.toolName, ask.input, { cwd: waiting[0].cwd }).question : "";
+    const question = ask ? askText(ask.toolName, ask.input, { cwd: waiting[0].cwd }).short : "";
     return { tone: "needs", mark: "ask", text: question && fits(question) ? question : STATES.needs.name, label: question ? `${STATES.needs.name}: ${question}` : STATES.needs.name };
   }
   const running = dockOrder(byActivity(all.filter((s) => s.status === "running")));
@@ -371,10 +371,10 @@ export function peekOver(peek, sessions, shownMs) {
 /**
  * A peek's one line: { mark, strong, rest }. One that waits for the person asks its question, then says
  * whose it is; a result is its session's title, then what came of it ("Didn’t finish: no display" when
- * nothing did). `ask` is the open approval when the page knows it, for the question in full words.
+ * nothing did). `ask` is the open approval when the page knows it, for the question in plain words.
  */
 export function peekWords(peek, ask = null, cwd = "") {
-  if (peek.kind === "needs_approval") return { mark: "ask", strong: ask ? askText(ask.toolName, ask.input, { cwd }).question : peek.body || STATES.needs.name, rest: peek.title };
+  if (peek.kind === "needs_approval") return { mark: "ask", strong: ask ? askText(ask.toolName, ask.input, { cwd }).short : peek.body || STATES.needs.name, rest: peek.title };
   return { mark: peek.kind === "error" ? "fail" : "done", strong: peek.title, rest: peek.body };
 }
 

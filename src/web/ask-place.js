@@ -22,8 +22,8 @@ export const OVER_TEXT = { answered: "Already answered.", stopped: "Stopped, so 
 const cut = (text, max) => (text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text);
 
 /** Another session's name as its line says it: one line, its hidden characters written out. */
-export function fromText(title) {
-  return cut(readableText(String(title ?? "").replace(/\s+/g, " ").trim()) || "Untitled", FROM_MAX);
+export function fromText(title, max = FROM_MAX) {
+  return cut(readableText(String(title ?? "").replace(/\s+/g, " ").trim()) || "Untitled", max);
 }
 
 /**
