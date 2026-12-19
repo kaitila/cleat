@@ -556,7 +556,7 @@ function start() {
   }
 
   if (!bridge) {
-    tell("The snip opens with its own hotkey, not in a browser", "error");
+    tell("The snip opens with its own keys, not in a browser", "error");
     return;
   }
   document.addEventListener("pointerdown", onDown);

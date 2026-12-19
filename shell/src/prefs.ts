@@ -166,11 +166,12 @@ export function releaseBoth<K extends string>(active: Record<K, string | null>, 
 
 /** The notification for a hotkey that could not be registered: it names it, and says what still works. */
 export function hotkeyNotice(which: "hotkey" | "snip hotkey" | "chat hotkey", failed: string, active: string | null, wayland = false): { title: string; body: string } {
-  const still = active ? `${active} still works.` : `No ${which} works until another is chosen.`;
+  const name = { hotkey: "New task", "snip hotkey": "Snip", "chat hotkey": "Chat" }[which];
+  const still = active ? `${active} still works.` : `${name} has no keys until you pick others.`;
   // Under Wayland a shortcut can fail although nobody holds it: the tray has both actions.
-  const tray = wayland ? " Under Wayland global shortcuts may not register at all: the tray's New task, Snip and Open chat do the same." : "";
+  const tray = wayland ? " This desktop (Wayland) may not let a program have keys everywhere: the tray's New task, Snip and Chat do the same." : "";
   return {
-    title: `Cleat: the ${which} could not be set`,
-    body: `${failed} could not be registered: another program holds it, another of the shell's hotkeys is the same, or it is not a valid shortcut. ${still} Choose another in Settings.${tray}`,
+    title: `Cleat: the keys for ${name} don't work`,
+    body: `${failed} is taken by another program or by Cleat itself, or can't be used. ${still} Pick others in Settings, under Keys.${tray}`,
   };
 }

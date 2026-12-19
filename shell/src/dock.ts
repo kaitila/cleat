@@ -2,6 +2,7 @@
 // taken. No Electron imports here: main.ts owns the window, dock-preload.ts the bridge.
 import type { Area } from "./geometry";
 import { sameOrigin } from "./origin";
+import type { ShellOs } from "./os";
 
 export const DOCK_STATES = ["idle", "peek", "open", "chat", "first", "settings"] as const;
 export type DockState = (typeof DOCK_STATES)[number];
@@ -93,10 +94,13 @@ export const DOCK_MISSES = 2;
  * Shown once when the runner answers /health but its /dock does not load: a runner started before
  * the update that added the dock, or one older than the shell some other way.
  */
-export const DOCK_STALE_RUNNER = {
-  title: "Cleat: the runner is older than the shell",
-  body: "The dock needs a newer runner: run cleat up in WSL. The dock appears by itself once it is restarted.",
-} as const;
+export const dockStaleRunner = (os: ShellOs): { title: string; body: string } => ({
+  title: "Cleat needs a restart",
+  body: `A part of it is still the old version, so it can't show at the top of the screen. ${os === "windows" ? "In WSL" : "In a terminal"}: cleat up. It then shows by itself.`,
+});
+
+/** What the switch for the dock is called, in the tray and in Settings (settings.js): only a screen with a notch has one to show it in. */
+export const showDockLabel = (notch: boolean): string => (notch ? "Show Cleat in the notch" : "Show Cleat at the top of the screen");
 
 /**
  * A Mac's notch, in points: its size, and its left edge from the display's left. Measured by the

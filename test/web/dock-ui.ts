@@ -533,7 +533,7 @@ try {
     const heads = await page.locator(".panel-head > :not([hidden])").evaluateAll((els: Element[]) => els.map((el) => el.id || el.className));
     check(heads.join(",") === "more,button quiet small new-task,expand", `along the top: "…", New task and the chat (${heads.join(", ")})`);
     await page.locator("#more").click();
-    check((await d.text(".menu:not([hidden]) .menu-item")).join(",") === "Find a session,Keyboard shortcuts,Settings" && (await page.locator("#more").getAttribute("aria-expanded")) === "true", "\"…\" on the list: Find a session, Keyboard shortcuts, Settings");
+    check((await d.text(".menu:not([hidden]) .menu-item")).join(",") === "Find a session,Keys,Settings" && (await page.locator("#more").getAttribute("aria-expanded")) === "true", "\"…\" on the list: Find a session, Keyboard shortcuts, Settings");
     await d.shot("open-more");
     await page.locator("#more").click();
     check((await page.locator(".menu:not([hidden])").count()) === 0, "a second press on '…' puts its menu away");
@@ -541,9 +541,9 @@ try {
     await page.waitForFunction(() => document.getElementById("expand")?.title === "Open in the chat (⌃⌥K)" || document.getElementById("expand")?.dataset.tip === "Open in the chat (⌃⌥K)");
     check(true, "a new chat hotkey saved in Settings reaches the dock's tooltips at once: Open in the chat (⌃⌥K)");
     await page.locator("#more").click();
-    await page.locator(".menu-item", { hasText: "Keyboard shortcuts" }).click();
+    await page.locator(".menu-item", { hasText: "Keys" }).click();
     await page.locator(".sheet:not([hidden])").waitFor();
-    check((await d.text(".sheet .guide-title")).join(",") === "Anywhere,In the notch,Chat,New task and snip,Slash commands", "Keyboard shortcuts opens the guide");
+    check((await d.text(".sheet .guide-title")).join(",") === "Anywhere,In the notch,Chat,New task and snip,Slash commands", "Keys opens the guide");
     const caps = async (key: string) => (await page.locator(`.sheet .guide-row[data-key="${key}"] .combo`).first().locator("kbd").allTextContents()).join("");
     check((await caps("chatHotkey")) === "⌃⌥K" && (await caps("dock.switch")) === "⌘K" && (await caps("dock.next")) === "⌃Tab", "it lists the recorded global keys and the dock's");
     await d.settle("open");
@@ -579,7 +579,7 @@ try {
     await page.locator("#reply-text").fill("");
     await page.locator("#more").click();
     const items = (await d.text(".menu:not([hidden]) .menu-item")) as string[];
-    check(items[0] === "Open in chat" && items.slice(-5).join(",") === "Rename,Pin,Archive,Keyboard shortcuts,Settings", `"…" on a sheet is what may be done with its session: ${items.join(", ")}`);
+    check(items[0] === "Open in chat" && items.slice(-5).join(",") === "Rename,Pin,Archive,Keys,Settings", `"…" on a sheet is what may be done with its session: ${items.join(", ")}`);
     const pagesBefore = d.context.pages().length;
     await page.locator(".menu-item", { hasText: "Open in chat" }).click();
     await d.settle("chat");
@@ -1525,7 +1525,7 @@ try {
       check((await frame.locator(".sheet:not([hidden])").count()) === 0 && (await c.lastCall()).state === "chat", `${where}: Esc puts the guide away and the chat stays`);
       await frame.locator("#keys-button").hover();
       await frame.locator(".tip:not([hidden])").waitFor({ timeout: 2000 });
-      check((await frame.locator(".tip").textContent()) === "Keyboard shortcuts (?)", `${where}: the chat's ? button says what it is in a tooltip`);
+      check((await frame.locator(".tip").textContent()) === "Keys (?)", `${where}: the chat's ? button says what it is in a tooltip`);
       await p.evaluate(() => (window as Any).__onChatKey());
       await c.settle("idle");
       check((await c.lastCall()).state === "idle", `${where}: pressed again, the chat's hotkey puts it away`);
@@ -1534,7 +1534,7 @@ try {
       await p.locator("#panel").waitFor();
       await c.settle("open");
       await p.locator("#more").click();
-      await p.locator(".menu-item", { hasText: "Keyboard shortcuts" }).click();
+      await p.locator(".menu-item", { hasText: "Keys" }).click();
       await p.locator(".sheet:not([hidden])").waitFor();
       await c.settle("open");
       await c.shot(`open-shortcuts${notch ? "-notch" : ""}`);

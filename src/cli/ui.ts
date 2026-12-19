@@ -529,10 +529,10 @@ function isKey(key: string): boolean {
  */
 export function acceleratorError(value: string): string | null {
   const text = value.trim();
-  if (text === "") return "type a hotkey, such as Control+Alt+Space";
+  if (text === "") return "type the keys, such as Control+Alt+Space";
   // "+" as the key is written Plus; a trailing "+" alone would be an empty part.
   const parts = text.split("+").map((p) => p.trim());
-  if (parts.some((p) => p === "")) return "a hotkey is keys joined by +, such as Control+Alt+Space (the + key is Plus)";
+  if (parts.some((p) => p === "")) return "keys are joined by +, such as Control+Alt+Space (the + key is Plus)";
   const key = parts.at(-1)!;
   const mods = parts.slice(0, -1);
   for (const mod of mods) if (!(mod.toLowerCase() in MODIFIERS)) return `${mod} is not a modifier: use Control, Alt, Shift, Command, Super or CommandOrControl`;

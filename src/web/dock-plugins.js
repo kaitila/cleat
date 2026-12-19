@@ -238,7 +238,7 @@ export function pluginDeck(doc, panel, { onTab, onTask }) {
       const res = await fetch(`/api/plugins/${encodeURIComponent(id)}/view${fresh ? "?fresh=1" : ""}`);
       const answer = await res.json();
       if (res.ok) views.set(id, answer);
-      else views.set(id, { ...(views.get(id) ?? { view: null, at: null }), loading: false, error: answer?.error ?? `the runner answered ${res.status}` });
+      else views.set(id, { ...(views.get(id) ?? { view: null, at: null }), loading: false, error: answer?.error ?? `Cleat answered ${res.status}. Try again, or in a terminal: cleat restart` });
     } catch {
       views.set(id, { ...(views.get(id) ?? { view: null, at: null }), loading: false, error: "Cleat isn't answering" });
     }
@@ -256,7 +256,7 @@ export function pluginDeck(doc, panel, { onTab, onTask }) {
         signal,
       });
       const answer = await res.json();
-      return res.ok ? { details: answer.details } : { error: answer?.error ?? `the runner answered ${res.status}` };
+      return res.ok ? { details: answer.details } : { error: answer?.error ?? `Cleat answered ${res.status}. Try again, or in a terminal: cleat restart` };
     } catch {
       return { error: "Cleat isn't answering" };
     }
@@ -280,7 +280,7 @@ export function pluginDeck(doc, panel, { onTab, onTask }) {
         body: JSON.stringify({ query, submitted }),
       });
       answer = await res.json();
-      if (!res.ok) error = answer?.error ?? `the runner answered ${res.status}`;
+      if (!res.ok) error = answer?.error ?? `Cleat answered ${res.status}. Try again, or in a terminal: cleat restart`;
     } catch {
       error = "Cleat isn't answering";
     }

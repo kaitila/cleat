@@ -43,7 +43,7 @@ ${h("GET STARTED")}
 ${rows([
   ["setup", "from a fresh install to a running app"],
   ["up", "start the runner, install and start the shell"],
-  ["login [claude|codex]", "log the agent in (Claude Code's own login)"],
+  ["login [claude|codex]", "sign the agent in, its own way"],
   ["doctor [--json]", "check what it needs, with a fix for each"],
   ["update", "get the newest version, then up"],
 ])}
@@ -61,7 +61,7 @@ ${rows([
 ${h("SHELL")}  the tray app
 ${rows([
   ["shell install", "install the shell and Electron in its folder"],
-  ["shell start", "start it: tray icon, hotkeys and dock"],
+  ["shell start", "start it: tray icon, keys and dock"],
   ["shell stop", "quit the shell"],
   ["shell login on|off|status", "start the shell when you log in"],
   ["shell selftest", "install it and run its self-test"],
@@ -85,10 +85,10 @@ ${h("SETUP FLAGS")}  without a terminal: --yes, or all of these
 ${rows([
   ["-y, --yes", "take every default without asking"],
   ["--workspace [name=]<folder>", "a workspace, repeatable; the first is default"],
-  ["--hotkey <keys>", "new task hotkey, such as Control+Alt+Space"],
-  ["--snip-hotkey <keys>", "the snip hotkey"],
+  ["--hotkey <keys>", "keys for a new task, such as Control+Alt+Space"],
+  ["--snip-hotkey <keys>", "the keys for the snip"],
   ["--plugins <names>", "plugins to turn on: calendar,codes"],
-  ["--chat-hotkey <keys>", "the chat's hotkey (optional)"],
+  ["--chat-hotkey <keys>", "the keys for the chat (optional)"],
   ["--permission-mode auto|default", "default asks for everything"],
   ["--no-login", "start at login off (else on)"],
   ["--link-dir <folder>", "where the command's link goes"],

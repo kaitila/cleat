@@ -13,7 +13,7 @@ import { app, BrowserWindow, clipboard, ClipboardItem, desktopCapturer, dialog, 
 import { dropOldLoginItem } from "./legacy";
 import { parseArgs } from "./args";
 import { type Capture, captureBody, isPng, saveClip } from "./clip";
-import { acceptedState, chatSize, DOCK_AWAY_CHANNEL, DOCK_CHANNEL, DOCK_SIZES, DOCK_CHAT_CHANNEL, DOCK_CHAT_KEY_CHANNEL, DOCK_FIRST_CHANNEL, DOCK_PLUGIN_CHANNEL, DOCK_SETTINGS_CHANNEL, movesDock, DOCK_CHECK_MS, DOCK_STALE_RUNNER, DOCK_MISSES, DOCK_PRELOAD, DOCK_WATCH_FAR_MS, type DockState, dockBounds, dockFocusable, islandRect, type Notch, type Size, takesMouse, toldSize, watchMs } from "./dock";
+import { acceptedState, chatSize, DOCK_AWAY_CHANNEL, DOCK_CHANNEL, DOCK_SIZES, DOCK_CHAT_CHANNEL, DOCK_CHAT_KEY_CHANNEL, DOCK_FIRST_CHANNEL, DOCK_PLUGIN_CHANNEL, DOCK_SETTINGS_CHANNEL, movesDock, DOCK_CHECK_MS, dockStaleRunner, showDockLabel, DOCK_MISSES, DOCK_PRELOAD, DOCK_WATCH_FAR_MS, type DockState, dockBounds, dockFocusable, islandRect, type Notch, type Size, takesMouse, toldSize, watchMs } from "./dock";
 import { centred, markBitmap, tileBitmap } from "./geometry";
 import { APP_ID, autostartEntry, autostartFile, launchAgentFile, launchAgentPlist, loginItem, type LoginResult } from "./login";
 import { chatUrl, dockUrl, externalLink, isSettingsLink, promptUrl, sameOrigin, windowTarget } from "./origin";
@@ -188,7 +188,8 @@ function runnerDown(): void {
   // The self-test checks that no window opens; it does not put a toast on the person's screen.
   if (args.selfTest) return;
   const how = runnerDownHint(OS, runnerSpawn(OS, settings) !== null);
-  notify("Cleat: the runner is not running", `Nothing answers at ${settings.runnerUrl}. ${how}`);
+  console.error(`the runner is not running: nothing answers at ${settings.runnerUrl}`);
+  notify("Cleat isn't running", how);
 }
 
 // --- Start on login ---
@@ -646,12 +647,12 @@ function trayMenu(): Menu {
   return Menu.buildFromTemplate([
     { label: "New task", click: newTask },
     { label: "Snip", click: () => void snip() },
-    { label: "Open chat", click: () => void openChat() },
+    { label: "Chat", click: () => void openChat() },
     { label: "Settings…", click: () => void openSettings() },
     { type: "separator" },
     // Both written to the runner, like the Settings page: the change comes back as a 'settings' message and is applied from there.
-    { label: "Show dock", type: "checkbox", checked: prefs.dock, click: (item) => void changePrefs({ dock: item.checked }) },
-    { label: "Start on login", type: "checkbox", checked: onLogin, click: (item) => void changePrefs({ startOnLogin: item.checked }) },
+    { label: showDockLabel(dockNotch !== null), type: "checkbox", checked: prefs.dock, click: (item) => void changePrefs({ dock: item.checked }) },
+    { label: "Start when you log in", type: "checkbox", checked: onLogin, click: (item) => void changePrefs({ startOnLogin: item.checked }) },
     { type: "separator" },
     { label: "Quit", click: () => app.quit() },
   ]);
@@ -997,6 +998,8 @@ function firstNotch(): Promise<void> {
   notchMeasured ??= measureNotch().then((notch) => {
     dockNotch = notch;
     dockChat = currentChat();
+    // "in the notch", or not.
+    tray?.setContextMenu(trayMenu());
   });
   return notchMeasured;
 }
@@ -1358,7 +1361,8 @@ async function loadDock(): Promise<void> {
     // check keeps loading the page every few seconds, so the dock appears once the runner is restarted.
     if (!staleRunnerSaid && !args.selfTest && dockStatus >= 400 && (await runnerAnswers())) {
       staleRunnerSaid = true;
-      notify(DOCK_STALE_RUNNER.title, DOCK_STALE_RUNNER.body);
+      const n = dockStaleRunner(OS);
+      notify(n.title, n.body);
     }
   }
 }
@@ -1435,6 +1439,7 @@ async function remeasureNotch(): Promise<void> {
   // Another display, resolution or scale may also give the chat another size: the page draws it.
   dockChat = currentChat();
   if (JSON.stringify([dockNotch, dockChat]) === before) return;
+  tray?.setContextMenu(trayMenu());
   if (dock && !dock.isDestroyed()) setDockLevel(dock);
   placeDock();
   if (dockLoaded) {
@@ -1474,6 +1479,9 @@ async function fetchSettings(): Promise<RunnerSettings | null> {
   }
 }
 
+/** What a person is told when the runner gives no settings, or none that can be read. */
+const NOT_ANSWERING = `Cleat isn't answering. ${OS === "windows" ? "In WSL" : "In a terminal"}: cleat up, then try again.`;
+
 /** PUT /api/settings with the whole settings: what the runner stored, or why not. */
 async function putSettings(body: RunnerSettings): Promise<{ settings: RunnerSettings } | { error: string }> {
   try {
@@ -1486,12 +1494,13 @@ async function putSettings(body: RunnerSettings): Promise<{ settings: RunnerSett
     const answer = (await res.json().catch(() => null)) as unknown;
     if (!res.ok) {
       const o = (answer ?? {}) as { error?: unknown; field?: unknown };
-      return { error: `${typeof o.field === "string" ? `${o.field}: ` : ""}${typeof o.error === "string" ? o.error : `the runner answered ${res.status}`}` };
+      return { error: `${typeof o.field === "string" ? `${o.field}: ` : ""}${typeof o.error === "string" ? o.error : `Cleat answered ${res.status}. Try again, or ${OS === "windows" ? "in WSL" : "in a terminal"}: cleat restart`}` };
     }
     const stored = parseRunnerSettings(answer);
-    return stored ? { settings: stored } : { error: "the runner's answer was not settings" };
+    return stored ? { settings: stored } : { error: NOT_ANSWERING };
   } catch (e) {
-    return { error: `nothing answered at ${settings.runnerUrl} (${e instanceof Error ? e.message : String(e)})` };
+    console.error(`nothing answered at ${settings.runnerUrl}`, e);
+    return { error: NOT_ANSWERING };
   }
 }
 
@@ -1561,7 +1570,7 @@ function pluginKeyPressed(id: string): void {
     dock.webContents.send(DOCK_PLUGIN_CHANNEL, id);
     return;
   }
-  notify("Cleat: the dock is off", "A plugin's tab is in the dock: turn the dock on in Settings to use its hotkey.");
+  notify("Cleat is put away", `These keys open a plugin at the top of the screen. Turn on "${showDockLabel(dockNotch !== null)}" in Settings, under General.`);
 }
 
 /** Registers the plugins' hotkeys from `pluginList`, letting go of the ones held before. One that can't be registered is said once. */
@@ -1581,7 +1590,7 @@ function registerPluginKeys(): void {
       pluginKeySaid.delete(k.hotkey);
     } else if (!pluginKeySaid.has(k.hotkey)) {
       pluginKeySaid.add(k.hotkey);
-      notify("Cleat: a plugin's hotkey is not set", `${k.hotkey} (the ${k.id} plugin) is taken by another app or is not a shortcut. Change it in Settings.`);
+      notify("Cleat: a plugin's keys don't work", `${k.hotkey} (the ${k.id} plugin) is taken by another program, or can't be used. Pick others in Settings, under Plugins.`);
     }
   }
 }
@@ -1617,7 +1626,8 @@ function applyPrefs(next: ShellPrefs): void {
     try {
       if (startsOnLogin() !== next.startOnLogin) setStartOnLogin(next.startOnLogin);
     } catch (e) {
-      notify("Cleat: start on login was not changed", e instanceof Error ? e.message : String(e));
+      console.error("changing start on login failed", e);
+      notify("Cleat: Start when you log in wasn't changed", `This computer didn't let Cleat change it. ${OS === "windows" ? "In WSL" : "In a terminal"}: cleat shell login ${next.startOnLogin ? "on" : "off"} says why.`);
     }
   }
   tray?.setContextMenu(trayMenu());
@@ -1683,8 +1693,10 @@ function applySettings(next: RunnerSettings): void {
 async function changePrefs(change: Partial<ShellPrefs>): Promise<void> {
   const current = await fetchSettings();
   let error: string | null;
-  if (!current) error = `The runner at ${settings.runnerUrl} did not give its settings, which it keeps: it is not running, or older than the shell. In WSL: cleat up, then try again.`;
-  else {
+  if (!current) {
+    console.error(`the runner at ${settings.runnerUrl} did not give its settings`);
+    error = NOT_ANSWERING;
+  } else {
     let login = false;
     try {
       login = startsOnLogin();
@@ -1693,7 +1705,7 @@ async function changePrefs(change: Partial<ShellPrefs>): Promise<void> {
     }
     error = await saveShell(current, { ...(current.shell ?? migratedPrefs(settings.legacy, login)), ...change });
   }
-  if (error) notify("Cleat: the setting was not changed", error);
+  if (error) notify("Cleat: the setting wasn't changed", error);
   // Drawn again from what is so now, whichever way it went.
   tray?.setContextMenu(trayMenu());
 }

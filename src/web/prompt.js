@@ -42,7 +42,7 @@ export function workspaceDigit(event, mac = MAC) {
 /** The line shown for an answer that isn't a success: the runner's own error text if it sent one. */
 export function errorText(status, body) {
   const text = body && typeof body === "object" && typeof body.error === "string" ? body.error.trim() : "";
-  return text || `the runner answered ${status}`;
+  return text || `Cleat answered ${status}. Try again, or in a terminal: cleat restart`;
 }
 
 /** Why no workspace can be picked: there are none yet, or none of their folders exists. Settings adds and fixes them. */

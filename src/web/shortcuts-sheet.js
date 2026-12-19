@@ -63,7 +63,7 @@ export function shortcutsSheet(document, within, { sections, onChange = () => {}
   el.setAttribute("aria-labelledby", "sheet-title");
   el.hidden = true;
   const head = h(document, "header", "sheet-head");
-  const title = h(document, "h2", "sheet-title strong", "Keyboard shortcuts");
+  const title = h(document, "h2", "sheet-title strong", "Keys");
   title.id = "sheet-title";
   const close = h(document, "button", "sheet-close quiet small", "Close");
   close.type = "button";

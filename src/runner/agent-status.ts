@@ -83,7 +83,7 @@ export function logLine(run: CommandRun): string {
   return `status check failed: ${run.cmd.join(" ")}: exit ${run.code ?? "none"}, ${run.ms} ms, timedOut ${run.timedOut}${run.error ? `, error ${run.error}` : ""}${err ? `, stderr: ${err}` : ""}`;
 }
 
-/** What a login command said. `detail` is how it said it ("logged in using ChatGPT"). */
+/** What a login command said. `detail` is how it said it, in our words ("signed in using ChatGPT"). */
 export interface LoginAnswer {
   login: AgentLogin;
   detail: string;
@@ -94,7 +94,7 @@ export interface LoginAnswer {
 
 const planOf = (said: unknown, prefix = ""): { plan?: string } => (typeof said === "string" && /^[a-z]+( [a-z]+)?$/i.test(said) ? { plan: `${prefix}${said.charAt(0).toUpperCase()}${said.slice(1)}` } : {});
 
-const unknown = (run: CommandRun): LoginAnswer => ({ login: "unknown", detail: "couldn't check the login", reason: failure(run) });
+const unknown = (run: CommandRun): LoginAnswer => ({ login: "unknown", detail: "couldn't check the sign-in", reason: failure(run) });
 
 /**
  * `claude auth status`: JSON with `loggedIn`. It exits 1 when that is false, so the exit code alone
@@ -104,7 +104,7 @@ export function claudeLogin(run: CommandRun): LoginAnswer {
   if (run.error === null && !run.timedOut) {
     const text = run.stdout.trim();
     const json = text.startsWith("{") ? safeJson(text) : null;
-    if (json && typeof json.loggedIn === "boolean") return json.loggedIn ? { login: "in", detail: "logged in", reason: null, ...planOf(json.subscriptionType, "Claude ") } : { login: "out", detail: "not logged in", reason: null };
+    if (json && typeof json.loggedIn === "boolean") return json.loggedIn ? { login: "in", detail: "signed in", reason: null, ...planOf(json.subscriptionType, "Claude ") } : { login: "out", detail: "not signed in", reason: null };
   }
   return unknown(run);
 }
@@ -113,8 +113,8 @@ export function claudeLogin(run: CommandRun): LoginAnswer {
 export function codexLogin(run: CommandRun): LoginAnswer {
   if (run.error === null && !run.timedOut) {
     const said = firstLine(run.stdout) ?? firstLine(run.stderr);
-    if (said && /^logged in/i.test(said) && run.code === 0) return { login: "in", detail: lower(said), reason: null, ...planOf(/ using (?:an? )?(ChatGPT|API key)/i.exec(said)?.[1]) };
-    if (said && /^not logged in/i.test(said)) return { login: "out", detail: "not logged in", reason: null };
+    if (said && /^logged in/i.test(said) && run.code === 0) return { login: "in", detail: said.replace(/^logged in/i, "signed in"), reason: null, ...planOf(/ using (?:an? )?(ChatGPT|API key)/i.exec(said)?.[1]) };
+    if (said && /^not logged in/i.test(said)) return { login: "out", detail: "not signed in", reason: null };
   }
   return unknown(run);
 }
@@ -149,7 +149,7 @@ export const needsKeychain = (answer: LoginAnswer, platform: NodeJS.Platform) =>
 /** An "out" stands when the keychain probe succeeded; otherwise the login couldn't be checked. */
 export function keychainVerdict(answer: LoginAnswer, probe: CommandRun): LoginAnswer {
   if (succeeded(probe)) return answer;
-  return { login: "unknown", detail: "couldn't check the login", reason: `the macOS keychain can't be reached from here (${failure(probe)}), as in a process left from an earlier login session` };
+  return { login: "unknown", detail: "couldn't check the sign-in", reason: `the macOS keychain can't be reached from here (${failure(probe)}), as in a process left from an earlier login session` };
 }
 
 const FIX = { claude: "Press Sign in (or, in a terminal: cleat login).", codex: "Press Sign in (or, in a terminal: cleat login codex)." };
@@ -160,8 +160,8 @@ const NOT_INSTALLED = { claude: "cleat update installs it again with the app, th
 function statusOf(agent: AgentKind, version: string, answer: LoginAnswer): AgentStatus {
   const base = { agent, installed: true, version, loggedIn: answer.login === "in", login: answer.login, reason: answer.reason };
   if (answer.login === "in") return { ...base, detail: `${version}, ${answer.detail}`, fix: "", ...(answer.plan ? { plan: answer.plan } : {}) };
-  if (answer.login === "out") return { ...base, detail: `${version}, not logged in`, fix: FIX[agent] };
-  return { ...base, detail: `${version}, couldn't check the login: ${answer.reason}`, fix: RETRY };
+  if (answer.login === "out") return { ...base, detail: `${version}, not signed in`, fix: FIX[agent] };
+  return { ...base, detail: `${version}, couldn't check the sign-in: ${answer.reason}`, fix: RETRY };
 }
 
 /** The status when `--version` gave no version: not installed, or (timed out) not known. */
