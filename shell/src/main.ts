@@ -1011,6 +1011,7 @@ function firstNotch(): Promise<void> {
 }
 
 /** How large the island grows into the chat on the primary display (D0042), as last worked out: with the notch, as the window's place and the page's address depend on it. */
+(globalThis as Record<string, unknown>).installCheck = 1;
 let dockChat: Size = DOCK_SIZES.chat;
 
 /** The chat's size for the primary display as it is now, from the area the dock hangs in. */

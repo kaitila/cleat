@@ -347,3 +347,4 @@ export function materialOptions(material: WindowMaterial, transparent: boolean, 
   if (material === "vibrancy") return { transparent: true, backgroundColor: CLEAR, vibrancy: "popover", visualEffectState: "active" };
   return transparent ? { transparent: true, backgroundColor: CLEAR } : { backgroundColor: opaque };
 }
+// temporary: a change to the app
