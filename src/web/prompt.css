@@ -1,5 +1,6 @@
 /* The pop-up (D0056, D0093): one quiet sheet over the desktop. The task is the sheet: one field,
-   and under it one line in fog, the workspace and the agent in words. Layout only: every colour,
+   over it the workspace as a small ink pill, under it the session it goes on with when there is one
+   (D0096) and the agent in fog. Layout only: every colour,
    size, radius and border is a token or a component of base.css.
    The page is clear and the shell's window a little larger than the sheet (--float-*, the same as
    shell/src/popup.ts), so the sheet's shadow has room. prompt.js names the three places it is shown
@@ -25,13 +26,17 @@ body[data-in="tab"] { background: var(--paper); overflow: auto; }
 }
 body[data-in="flush"] .prompt { height: 100%; overflow: hidden; }
 
+/* Over the field, and over the sent task, whose emptied field lies on the same place. */
+.where { position: relative; z-index: 1; flex: none; display: flex; height: var(--pill); box-sizing: content-box; padding: var(--space-4) var(--space-5) 0; }
+.where[hidden] { display: none; }
+
 /* The field holds the focus from the start, and its caret says so: no border, no ring. As tall as
    what it holds; past the sheet's largest it scrolls. */
 .task {
   flex: 0 1 auto;
-  min-height: calc(var(--text-l) * var(--leading) + var(--space-4) + var(--space-3));
+  min-height: calc(var(--text-l) * var(--leading) + var(--space-3) * 2);
   overflow-y: auto;
-  padding: var(--space-4) var(--space-5) var(--space-3);
+  padding: var(--space-3) var(--space-5) var(--space-3);
   font-size: var(--text-l);
   line-height: var(--leading);
   letter-spacing: var(--track-l);
@@ -47,7 +52,7 @@ body[data-in="flush"] .prompt { height: 100%; overflow: hidden; }
 /* Sent, the task shows where it was until it has started or another is typed: the emptied field lies over it, unseen, and takes the keys. */
 .sent { pointer-events: none; }
 .sent .chip { animation: none; }
-.sent + .task { position: absolute; inset: 0 0 auto; opacity: 0; }
+.sent + .task { position: absolute; inset: auto 0; opacity: 0; }
 
 /* A picture stands in the text as itself: a small plain thumbnail, its number said on hover and to a screen reader. */
 .prompt .chip[data-kind="image"] {
@@ -73,15 +78,20 @@ body[data-in="flush"] .prompt { height: 100%; overflow: hidden; }
 .status[data-kind="error"] { color: var(--danger); }
 .status[data-kind="needs"] { color: var(--sand); }
 
+/* The session it goes on with: its ground reaches out, its arrow starts on the task's own left edge. */
+.onward { flex: none; padding: 0 var(--space-3) var(--space-3); }
+.onward:has(> [hidden]) { padding: 0; }
+.route:not([hidden]) { animation: fade-in var(--dur-fade) var(--ease) backwards; }
+
 .prompt .aim { flex: none; padding: 0 var(--space-5) var(--space-4); }
 /* The keys are there before the first letter, and while a list of commands is open. Then only the task is. */
 .prompt .keys { transition: opacity var(--motion) var(--ease); }
 .prompt .task:not(.empty) ~ .aim .keys { opacity: 0; }
 .prompt .task ~ .slash:not([hidden]) ~ .aim .keys { opacity: 1; }
 
-/* The workspaces, under their word: real radio buttons (the arrow keys work), a quiet row each.
+/* The workspaces, under their pill: real radio buttons (the arrow keys work), a quiet row each.
    The chosen one is the one with the focus, and its ground says both. */
-.places { flex: 0 1 auto; min-height: 0; max-height: calc(var(--control) * 7.5); overflow-y: auto; padding: 0 var(--space-4) var(--space-3); animation: places-in var(--dur-snappy) var(--ease-snappy) backwards, fade-in var(--dur-fade) var(--ease) backwards; }
+.places { flex: 0 1 auto; min-height: 0; max-height: calc(var(--control) * 7.5); overflow-y: auto; padding: var(--space-2) var(--space-4) 0; animation: places-in var(--dur-snappy) var(--ease-snappy) backwards, fade-in var(--dur-fade) var(--ease) backwards; }
 .place { position: relative; min-width: 0; min-height: var(--control); cursor: pointer; }
 .place input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: inherit; }
 .place:has(input:checked) { background: var(--selected); }
@@ -104,7 +114,7 @@ body[data-in="flush"] .prompt { height: 100%; overflow: hidden; }
 
 /* Reduced motion: base.css stops every animation; the fades come back, plain. */
 @media (prefers-reduced-motion: reduce) {
-  .prompt, .chip, .places { animation: fade-in var(--dur-fade) linear backwards !important; }
+  .prompt, .chip, .places, .route:not([hidden]) { animation: fade-in var(--dur-fade) linear backwards !important; }
   .prompt[data-leaving] { animation: fade-out var(--dur-let-go) linear forwards !important; }
   .prompt[data-leaving]::after { display: none; }
 }

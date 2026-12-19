@@ -1,5 +1,8 @@
-// The pop-up prompt (/prompt): type a task, Enter starts the session. Under the field, one line says
-// where it goes: the workspace (a click opens the list) and the agent (a click flips it).
+// The pop-up prompt (/prompt): type a task, Enter starts the session. Over the field is where it goes,
+// the workspace (a click opens the list), and under it the agent (a click flips it).
+// When the task plainly goes on from a session of that workspace (continue.js), a row under the field
+// offers it, "↳ Continue <session>": ⌘K (Ctrl+K off a Mac) or a click takes it and Enter then sends
+// the task there. Not taken, Enter starts a new task as ever (D0096).
 // The shell opens it in a small window on the hotkey, so everything works from the keyboard:
 // Enter starts, Shift+Enter is a new line, ⌘1..9 (Ctrl+1..9 off a Mac) picks a workspace, Alt+A flips the agent
 // (Claude Code or Codex, the workspace's own until flipped), Esc closes. Started, the sheet lets go
@@ -7,12 +10,15 @@
 // Nothing is attached by itself (D0056): what is pasted or dropped into the task goes in at the caret
 // (composer.js), and the window grows with it (window.cleatPopup, the shell's preload).
 // The API is docs/protocol.md; the types are src/shared/protocol.ts.
-import { agentName, flipAgent, isAgentKey, pickAgent, taskPlaceholder } from "./agent.js";
+import { agentName, agentOf, flipAgent, isAgentKey, pickAgent, taskPlaceholder } from "./agent.js";
 import { composer, sessionBody } from "./composer.js";
-import { commandAria, commandDigit, commandLabel, MAC } from "./keys.js";
-import { hintLine, tip } from "./shortcuts.js";
+import { continuable, continueBody, sessionFor } from "./continue.js";
+import { glances } from "./glances.js";
+import { commandAria, commandDigit, commandK, commandLabel, MAC } from "./keys.js";
+import { hintLine, keyText, tip } from "./shortcuts.js";
 import { renderHint, tooltips } from "./shortcuts-sheet.js";
 import { slashList } from "./slash.js";
+import { replyRefusal, sessionTitle } from "./snip-target.js";
 
 export { sessionBody };
 
@@ -73,6 +79,8 @@ export function nextWorkspace(workspaces, current, step) {
 const STARTING_AFTER_MS = 400;
 /** The agents are asked after the page is up and quiet: the answer runs their own commands, and opening never waits for it. */
 const AGENTS_AFTER_MS = 300;
+/** A session is looked for once the typing rests this long. */
+const LOOK_AFTER_MS = 180;
 
 /** Fetches JSON from the runner. Throws an Error whose message is the line to show. */
 async function api(path, init) {
@@ -83,7 +91,7 @@ async function api(path, init) {
     throw new Error(UNREACHABLE);
   }
   const body = await res.json().catch(() => null);
-  if (!res.ok) throw new Error(errorText(res.status, body));
+  if (!res.ok) throw Object.assign(new Error(errorText(res.status, body)), { status: res.status });
   return body;
 }
 
@@ -94,6 +102,7 @@ function start() {
   const word = document.getElementById("workspace");
   const list = document.getElementById("workspaces");
   const agentButton = document.getElementById("agent");
+  const route = document.getElementById("route");
   /** The shell's bridge: { fit(height), leave(moves), ownEscape(on), keep(on), hide() }. None in a browser tab; an older shell has only fit. */
   const shell = window.cleatPopup;
   // Where it is shown (prompt.css): a see-through window with room for the shadow, one the sheet's own size, or a tab.
@@ -140,6 +149,7 @@ function start() {
       // The sent task shows until there is another to show in its place.
       if (sent && !task.classList.contains("empty")) sent.el.remove();
       keep();
+      lookSoon();
       fit();
     },
     upload: async (data) => {
@@ -154,7 +164,10 @@ function start() {
   let agentOverride = null;
   /** Whether each agent can run, once asked. */
   let agents = null;
-  const agent = () => pickAgent(listed, workspace, agentOverride);
+  /** The session the row offers, and whether the person took it: the task then goes there, to the agent it runs on. */
+  let offered = null;
+  let taken = false;
+  const agent = () => (taken ? agentOf(offered) : pickAgent(listed, workspace, agentOverride));
 
   /** The hint line: the box's own keys, or the list's while it is open. */
   const ownKeys = () => renderHint(document, document.getElementById("keys"), hintLine("prompt", MAC));
@@ -202,9 +215,81 @@ function start() {
 
   const radios = () => [...list.querySelectorAll("input")];
 
-  /** The workspace the task goes to: its word, its row, and the agent that follows it. */
+  // ---------- the session the task goes on with (D0096) ----------
+
+  /** The sessions as the runner sent them, once something is typed; null before, and to ask again. */
+  let sessions = null;
+  let asking = false;
+  let looking = 0;
+  /** What came of the newest ones: a title alone often says too little. */
+  const came = glances({ onChange: () => lookSoon() });
+
+  function offer(session, take = false) {
+    const change = session?.id !== offered?.id || take !== taken;
+    offered = session;
+    taken = session !== null && take;
+    if (!change) return;
+    route.hidden = session === null;
+    if (session) {
+      const part = (className, ...text) => {
+        const el = document.createElement("span");
+        el.className = className;
+        el.append(...text);
+        return el;
+      };
+      const title = sessionTitle(session);
+      const arrow = part("route-arrow", "\u21b3");
+      arrow.setAttribute("aria-hidden", "true");
+      route.replaceChildren(arrow, part("route-words", "Continue ", part("route-title", title)), part("route-keys", taken ? "Enter sends it there" : keyText("task.reply")));
+      route.setAttribute("aria-pressed", String(taken));
+      route.setAttribute("aria-label", `Continue ${title}`);
+      route.setAttribute("aria-keyshortcuts", `${commandAria()}+K`);
+      route.title = title;
+    }
+    drawAgent();
+    fit();
+  }
+  /** Takes the session offered, or goes back to a new task. */
+  function take() {
+    if (!offered || busy) return;
+    if (said?.kind === "error") say("");
+    offer(offered, !taken);
+  }
+
+  function lookSoon() {
+    clearTimeout(looking);
+    // Emptied, or sent: the row goes at once, what was taken with it.
+    if (box.isEmpty()) return offer(null);
+    looking = setTimeout(look, LOOK_AFTER_MS);
+  }
+  async function look() {
+    if (leaving || box.isEmpty()) return;
+    if (sessions === null) {
+      if (asking) return;
+      asking = true;
+      try {
+        sessions = (await api("/api/sessions")).sessions;
+      } catch {
+        // Not known: nothing is offered, and the next word asks again.
+        return;
+      } finally {
+        asking = false;
+      }
+      if (leaving || box.isEmpty()) return;
+    }
+    came.want(continuable(sessions, workspace));
+    // Taken, it stays until the person lets it go: Enter never goes somewhere else by itself.
+    if (taken) return;
+    offer(sessionFor(box.typed(), sessions, { workspace, outcome: (id) => came.get(id)?.outcome ?? "", shown: offered?.id }));
+  }
+
+  /** The workspace the task goes to: its pill, its row, and the agent that follows it. */
   function choose(name) {
-    workspace = name;
+    if (name !== workspace) {
+      workspace = name;
+      offer(null);
+      lookSoon();
+    }
     for (const radio of radios()) radio.checked = radio.value === name;
     const i = listed.findIndex((w) => w.name === name);
     word.textContent = name ?? "No workspace";
@@ -242,6 +327,7 @@ function start() {
       }),
     );
     word.hidden = workspaces.length === 0;
+    document.getElementById("where").hidden = word.hidden;
     loaded = true;
     // Read again for a task that was put away: where it goes stays, while that folder is there.
     const selected = workspaces.some((w) => w.name === workspace && w.exists) ? workspace : initialWorkspace(workspaces, lastUsed);
@@ -251,7 +337,7 @@ function start() {
     fit();
   }
 
-  /** The list of workspaces under their word; closed, the keyboard goes back to the task (unless it went elsewhere by itself). */
+  /** The list of workspaces under their pill; closed, the keyboard goes back to the task (unless it went elsewhere by itself). */
   function openList() {
     if (listed.length === 0) return;
     list.hidden = false;
@@ -283,11 +369,13 @@ function start() {
   /** The word for the agent the task starts on; the task box asks who does it. */
   function drawAgent() {
     const kind = agent();
-    agentButton.hidden = false;
+    // A session goes on with the agent it runs on.
+    agentButton.disabled = taken;
     agentButton.dataset.agent = kind;
     agentButton.textContent = agentName(kind);
-    agentButton.title = `Starts on ${agentName(kind)}. ${tip(`Switch to ${agentName(flipAgent(kind))}`, "task.agent")}`;
-    agentButton.setAttribute("aria-label", `Agent: ${agentName(kind)}. Switch to ${agentName(flipAgent(kind))}`);
+    agentButton.hidden = false;
+    agentButton.title = taken ? `The session runs on ${agentName(kind)}` : `Starts on ${agentName(kind)}. ${tip(`Switch to ${agentName(flipAgent(kind))}`, "task.agent")}`;
+    agentButton.setAttribute("aria-label", taken ? `Agent: ${agentName(kind)}` : `Agent: ${agentName(kind)}. Switch to ${agentName(flipAgent(kind))}`);
     task.dataset.placeholder = taskPlaceholder(kind);
     drawStatus();
     // Another workspace or agent has other commands: an open list follows.
@@ -295,6 +383,7 @@ function start() {
   }
 
   function flip() {
+    if (taken) return;
     agentOverride = flipAgent(agent());
     drawAgent();
   }
@@ -326,6 +415,17 @@ function start() {
     status.replaceChildren("Started: ", link);
   }
 
+  /** The session is open in a terminal: say so, and offer to send it all the same. */
+  function offerAnyway(text) {
+    say(text, "error");
+    const send = document.createElement("button");
+    send.type = "button";
+    send.className = "quiet small";
+    send.textContent = "Send anyway";
+    send.addEventListener("click", () => void submit(true));
+    status.append(" ", send);
+  }
+
   /**
    * Started: the sheet lets go (prompt.css), the shell carries its window up to the notch meanwhile,
    * and the window closes. In a browser tab, which can't close itself, the sheet comes back empty
@@ -351,8 +451,10 @@ function start() {
     }, ms);
   }
 
-  async function submit() {
+  /** `anyway`: to a session open in a terminal, once the person said so. */
+  async function submit(anyway = false) {
     if (busy || leaving || box.isEmpty()) return;
+    const onto = taken ? offered : null;
     busy = true;
     reopened = false;
     // Drawn where it was, over the emptied box, so nothing is seen to change.
@@ -364,6 +466,8 @@ function start() {
     const back = () => {
       const newer = sent.back();
       sent = null;
+      // Where it was going too, unless it now holds a newer task as well.
+      if (onto && !newer) offer(onto, true);
       return newer;
     };
     keep();
@@ -385,16 +489,20 @@ function start() {
         back();
         return say("");
       }
-      const { session } = await api("/api/sessions", {
+      const { session } = await api(onto ? `/api/sessions/${encodeURIComponent(onto.id)}/messages` : "/api/sessions", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify(sessionBody(to, prompt, images, by)),
+        body: JSON.stringify(onto ? continueBody(prompt, images, anyway) : sessionBody(to, prompt, images, by)),
       });
+      // That one is at work now, and there may be a new one.
+      sessions = null;
       if (!box.isEmpty() || (reopened && document.visibilityState === "visible")) sayStarted(session);
       else started(session);
     } catch (e) {
       const newer = back();
-      say(`Couldn’t start: ${e.message}${newer ? ". That task is back, above the new one" : ""}`, "error");
+      const refusal = onto ? replyRefusal(e.status, e.message) : null;
+      if (refusal?.anyway && !newer) offerAnyway(refusal.text);
+      else say(`${onto ? "Couldn’t send it" : "Couldn’t start"}: ${refusal?.text ?? e.message}${newer ? ". That task is back, above the new one" : ""}`, "error");
     } finally {
       clearTimeout(slow);
       busy = false;
@@ -424,6 +532,10 @@ function start() {
     flip();
     if (e.detail > 0) box.focus();
   });
+  route.addEventListener("click", (e) => {
+    take();
+    if (e.detail > 0) box.focus();
+  });
   // The window is larger than the sheet, for its shadow: a click beside the sheet is a click beside the pop-up.
   document.addEventListener("pointerdown", (e) => {
     if (document.body.dataset.in === "float" && !form.contains(e.target)) away();
@@ -437,10 +549,15 @@ function start() {
       return;
     }
     // Enter on a link or a word of the line does what that one does; in the list it takes the workspace.
-    if (e.key === "Enter" && !e.shiftKey && !e.isComposing && !(e.target instanceof HTMLAnchorElement) && e.target !== word && e.target !== agentButton) {
+    if (e.key === "Enter" && !e.shiftKey && !e.isComposing && !(e.target instanceof HTMLAnchorElement) && e.target !== word && e.target !== agentButton && e.target !== route && !status.contains(e.target)) {
       e.preventDefault();
       if (list.contains(e.target)) closeList();
       else if (!e.repeat) void submit();
+      return;
+    }
+    if (commandK(e)) {
+      e.preventDefault();
+      if (!e.repeat) take();
       return;
     }
     if (isAgentKey(e)) {
@@ -473,6 +590,9 @@ function start() {
     }
     fit();
     if (busy) return;
+    sessions = null;
+    came.reset();
+    lookSoon();
     void load();
     void askAgents();
   });

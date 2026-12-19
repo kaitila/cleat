@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import type { SessionEvent } from "../../src/shared/protocol";
 import { changesOf, changeText, lineDiff, shortPath } from "../../src/web/changes.js";
 import { glances, TAIL } from "../../src/web/glances.js";
-import { lastCalls, stepsText, turnsOf } from "../../src/web/turns.js";
+import { lastCalls, pullRequest, stepsText, turnsOf } from "../../src/web/turns.js";
 
 let seq = 0;
 const ev = (kind: string, fields: object = {}) => ({ seq: ++seq, ts: new Date(1_800_000_000_000 + seq * 1000).toISOString(), kind, ...fields }) as unknown as SessionEvent;
@@ -93,6 +93,26 @@ describe("the turns", () => {
     expect([0, 1, 14].map(stepsText)).toEqual(["What it said", "The one step", "The 14 steps"]);
     const turn = turnsOf([ev("user"), ...[1, 2, 3, 4].flatMap((n) => did("Bash", { command: `c${n}` }))])[0]!;
     expect(lastCalls(turn).map((e) => (e as unknown as { input: { command: string } }).input.command)).toEqual(["c4", "c3", "c2"]);
+  });
+});
+
+describe("the pull request a turn came to", () => {
+  const PR = "https://github.com/kaitila/cleat/pull/117";
+  const of = (text: string, state: "done" | "running" | "failed" = "done") => pullRequest({ state, outcome: { text, seq: 1 } });
+  test("the one its outcome links to, however often", () => {
+    const pr = { url: PR, number: 117 };
+    expect(of(`${PR} is merged.`)).toEqual(pr);
+    expect(of(`[PR #117](${PR}) is open: ${PR}/files`)).toEqual(pr);
+  });
+  test("none, when there is no link, several, another host or no end yet", () => {
+    expect(of("PR #117 is merged.")).toBeNull();
+    expect(of(`${PR} and https://github.com/kaitila/cleat/pull/118`)).toBeNull();
+    expect(of("https://github.com.evil.example/kaitila/cleat/pull/117")).toBeNull();
+    expect(of(`https://evil.example/?to=${PR}`)).toBeNull();
+    expect(of("https://github.com/kaitila/cleat/pull/117abc")).toBeNull();
+    expect(of(PR, "running")).toBeNull();
+    expect(of(PR, "failed")).toBeNull();
+    expect(pullRequest({ state: "done", outcome: null })).toBeNull();
   });
 });
 

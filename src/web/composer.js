@@ -368,6 +368,8 @@ export function composer(box, { changed = () => {}, upload }) {
     text() {
       return box.querySelector(".chip") ? null : serializeParts(parts()).prompt;
     },
+    /** What is typed, without the chips' labels: what the task is about, as far as its own words say. */
+    typed: () => parts().filter((p) => p.kind === "text").map((p) => p.text).join(" "),
     /** Puts `text` in place of all it holds, as typing would (undo takes it back), the caret after it. */
     fill(text) {
       box.focus();
