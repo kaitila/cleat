@@ -1,12 +1,16 @@
 // The notifications the dock shows as peeks: the newest 200, in memory only, with a global seq that
 // starts at 1 each time the runner starts (docs/protocol.md, "Notifications"). Each one is handed to
 // `onAdd` as it is recorded (the server pushes it to the WebSocket clients) and kept for the polling route.
+import { askText } from "../web/ask.js";
 import type { Notification, NotificationsResponse } from "../shared/protocol";
 
 export const KEEP_NOTIFICATIONS = 200;
 export const BODY_MAX = 140;
 /** The body of a `finished` notification whose turn said nothing. */
-export const NO_TEXT = "Finished.";
+export const NO_TEXT = "Tied up";
+
+/** The body of an `error` notification that has no reason. */
+export const DIDNT_FINISH = "Didn’t finish";
 
 function oneLine(text: string): string {
   return text.replace(/\s+/g, " ").trim();
@@ -39,10 +43,20 @@ export function toolSummary(toolName: string, input: unknown): string {
   }
 }
 
-/** The body of a `needs_approval` notification: the tool and its one-line summary. */
+/**
+ * The body of a `needs_approval` notification: the question the pages ask ("Allow git push?"), with
+ * what it is about after it when the question doesn't say all of it. An agent's own question is its own.
+ */
 export function approvalBody(toolName: string, input: unknown): string {
-  const summary = toolSummary(toolName, input);
-  return bodyOf(summary ? `${toolName}: ${summary}` : toolName);
+  if (toolName === "AskUserQuestion") return bodyOf(toolSummary(toolName, input)) || "It has a question";
+  const { question, full, verbatim } = askText(toolName, input);
+  return bodyOf(verbatim || question.includes(full) ? question : `${question} ${full}`);
+}
+
+/** The body of an `error` notification: why, when it is known. */
+export function failureBody(why: string): string {
+  const said = oneLine(why);
+  return bodyOf(said ? `${DIDNT_FINISH}: ${said}` : DIDNT_FINISH);
 }
 
 export class Notifications {

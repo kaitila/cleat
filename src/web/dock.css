@@ -7,10 +7,11 @@
    The window never changes size, and neither does any box in it. The island is one element as large
    as the window; what is seen of it is its clip-path, a rectangle hanging from the top centre whose
    size is --island-w by --island-h (set by dock.js). A change of state animates that clip and the
-   opacity, transform and clearing blur of the content, and nothing else: no layout on the way.
+   opacity and transform of the content, and nothing else: no layout on the way. With nothing
+   happening nothing moves at all: no animation here repeats.
 
-   It is a dark drop, opaque (D0093), with a hairline edge: no backdrop-filter and no shadow of
-   its own (the window has nothing behind it to blur, and would cut a shadow off). */
+   It is the notch's own black on every screen and in both themes (D0093), opaque, with a hairline
+   edge where there is no notch: no backdrop-filter, no shadow, no blur. */
 html, body { background: transparent; overflow: hidden; }
 /* In the shell the window is exactly the island's box. In a browser it hangs from the top of the
    page, in the middle. */
@@ -40,7 +41,7 @@ body { display: flex; justify-content: center; align-items: flex-start; }
 .surface {
   position: absolute;
   inset: 0;
-  background: var(--glass-float);
+  background: var(--notch);
   clip-path: inset(0 calc((100% - min(var(--island-w), var(--cap-w))) / 2 + var(--hairline)) calc(100% - min(var(--island-h), var(--cap-h)) + var(--hairline)) calc((100% - min(var(--island-w), var(--cap-w))) / 2 + var(--hairline)) round 0 0 calc(min(var(--island-h) / 2, var(--cap-h) / 2, var(--radius-island)) - var(--hairline)) calc(min(var(--island-h) / 2, var(--cap-h) / 2, var(--radius-island)) - var(--hairline)));
 }
 /* Shrinking: it gathers back into the pill on the soft spring, narrowing a moment before it rises. */
@@ -53,6 +54,11 @@ body { display: flex; justify-content: center; align-items: flex-start; }
 .island:is([data-state="peek"], [data-state="open"]),
 .island:is([data-state="peek"], [data-state="open"]) > .surface {
   transition: --island-h var(--dur-drop) var(--ease-drop), --island-w var(--dur-drop) var(--ease-drop) var(--lag), opacity var(--motion) var(--ease);
+}
+/* Arrived (data-rest, dock.js), an open dock follows what is in it, the list, a sheet, a plugin's
+   rows, on the soft spring: the drop's overshoot is for the opening alone. */
+.island[data-state="open"][data-rest], .island[data-state="open"][data-rest] > .surface {
+  transition: --island-h var(--dur-soft) var(--ease-soft), --island-w var(--dur-soft) var(--ease-soft), opacity var(--motion) var(--ease);
 }
 /* The first run (D0085): each step's shape on the same spring, larger or smaller, and no fade. */
 .island[data-state="first"], .island[data-state="first"] > .surface {
@@ -81,26 +87,16 @@ body { display: flex; justify-content: center; align-items: flex-start; }
 .island[data-state="idle"][data-tone="none"] { opacity: var(--island-quiet); }
 
 /* Each state's content keeps its own full size and place, top centre, while the clip changes
-   around it, so nothing reflows on the way. It scales in from a little small on the bouncy spring
-   a moment behind the shape, while its blur clears and it fades in, and fades out at once. */
+   around it, so nothing reflows on the way. It scales in from a hair small a moment behind the
+   shape as it fades in, and fades out at once. */
 .layer {
   position: absolute;
   top: 0;
   left: 50%;
   translate: -50% 0;
 }
-/* Open: the panel scales in from the top, a little behind the shape, as its blur clears. */
-.panel.layer { transform-origin: 50% 0; animation: layer-pop var(--dur-bouncy) var(--ease-bouncy) calc(var(--lag) * 2) backwards, layer-fade calc(var(--dur-fade) * 2) var(--ease) calc(var(--lag) * 3) backwards; }
-/* Peek: the line comes in from the edge, then its words slide in after it, one by one. */
-.peek.layer { transform-origin: 50% 0; animation: layer-pop var(--dur-bouncy) var(--ease-bouncy) calc(var(--lag) * 2) backwards, layer-fade calc(var(--dur-fade) * 2) var(--ease) calc(var(--lag) * 3) backwards; }
-.peek.layer > * { animation: slide-in var(--dur-bouncy) var(--ease-bouncy) calc(var(--lag) * 3) backwards, layer-fade var(--dur-fade) var(--ease) calc(var(--lag) * 3) backwards; }
-.peek.layer > :nth-child(2) { animation-delay: calc(var(--lag) * 3 + var(--stagger)); }
-.peek.layer > :nth-child(3) { animation-delay: calc(var(--lag) * 3 + var(--stagger) * 2); }
-.peek.layer > :nth-child(4) { animation-delay: calc(var(--lag) * 3 + var(--stagger) * 3); }
-/* "needs you": once the words are in, its dot gives one gentle nudge. */
-.peek.layer[data-kind="needs_approval"] > .dot {
-  animation: slide-in var(--dur-bouncy) var(--ease-bouncy) calc(var(--lag) * 3) backwards, layer-fade var(--dur-fade) var(--ease) calc(var(--lag) * 3) backwards, nudge var(--dur-bouncy) var(--ease-gentle) calc(var(--lag) * 3 + var(--dur-gentle));
-}
+/* Open and peek: the content comes in as one, a little behind the shape. Nothing in it arrives on its own. */
+:is(.panel, .peek).layer { transform-origin: 50% 0; animation: layer-pop var(--dur-bouncy) var(--ease-bouncy) calc(var(--lag) * 2) backwards, layer-fade calc(var(--dur-fade) * 2) var(--ease) calc(var(--lag) * 3) backwards; }
 /* The chat: always laid out at its full size, only not seen while off (data-off, and inert), so its
    page is ready the moment the island grows. It comes in like the panel, from a little small at the
    top, as the shape is most of the way there; no blur on a surface that large, only the fade. */
@@ -114,35 +110,22 @@ body { display: flex; justify-content: center; align-items: flex-start; }
 /* Idle: the pill fades in as the shape gathers. */
 .pill.layer { animation: layer-fade var(--dur-fade) var(--ease) calc(var(--dur-soft) / 3) backwards; }
 .layer.leaving { transform-origin: 50% 0; animation: layer-out var(--dur-out) var(--ease) forwards; pointer-events: none; }
-/* A new "needs you" on the pill nudges its dot once (dock.js). */
-.pill .dot[data-nudge] { animation: nudge var(--dur-bouncy) var(--ease-gentle); }
 
-/* Open: the sessions and the selected session's newest events arrive one after the other on the
-   bouncy spring (data-stagger, set by dock.js on what arrives together). One that arrives on its
-   own rises at once. */
-.sessions > li, .stream > .arrive { animation: rise var(--dur-bouncy) var(--ease-bouncy) backwards, layer-fade var(--dur-fade) var(--ease) backwards; }
-.sessions > li[data-stagger], .stream > [data-stagger="0"] { animation-delay: calc(var(--lag) * 3); }
-.sessions > li[data-stagger="1"], .stream > [data-stagger="1"] { animation-delay: calc(var(--lag) * 3 + var(--stagger)); }
-.sessions > li[data-stagger="2"], .stream > [data-stagger="2"] { animation-delay: calc(var(--lag) * 3 + var(--stagger) * 2); }
-.sessions > li[data-stagger="3"], .stream > [data-stagger="3"] { animation-delay: calc(var(--lag) * 3 + var(--stagger) * 3); }
-.sessions > li[data-stagger="4"], .stream > [data-stagger="4"] { animation-delay: calc(var(--lag) * 3 + var(--stagger) * 4); }
-.sessions > li[data-stagger="5"], .stream > [data-stagger="5"] { animation-delay: calc(var(--lag) * 3 + var(--stagger) * 5); }
-/* An approval card arrives on its spring. */
-.stream > .approval.arrive { transform-origin: 50% 100%; animation-name: card-pop, layer-fade; animation-duration: var(--dur-bouncy), var(--dur-fade); animation-timing-function: var(--ease-bouncy), var(--ease); }
+/* One step in, and back out (data-stepped, dock.js): the sheet comes from the right, the list from the
+   left, the way "back" points. A row that comes while the list is open rises into its place. */
+.panel[data-stepped] > .session { animation: step-in var(--dur-gentle) var(--ease-gentle) backwards, layer-fade var(--dur-fade) var(--ease) backwards; }
+.panel[data-stepped] > .list { animation: step-out var(--dur-gentle) var(--ease-gentle) backwards, layer-fade var(--dur-fade) var(--ease) backwards; }
+.session-item.arrive { animation: rise var(--dur-gentle) var(--ease-gentle) backwards, layer-fade var(--dur-fade) var(--ease) backwards; }
 
+@keyframes step-in { from { transform: translateX(var(--rise)); } }
+@keyframes step-out { from { transform: translateX(calc(var(--rise) * -1)); } }
 @keyframes layer-pop { from { transform: scale(var(--pop)); } }
-@keyframes slide-in { from { transform: translateX(calc(var(--rise) * -1)); } }
-@keyframes rise { from { transform: translateY(var(--rise)) scale(calc((1 + var(--pop)) / 2)); } }
-@keyframes card-pop { from { transform: translateY(var(--rise)) scale(var(--pop)); } }
-/* The fade in clears a blur as it goes: the content comes into focus. */
-@keyframes layer-fade { from { opacity: 0; filter: var(--blur-in); } }
-/* Leaving, the content gathers towards the top as it fades and blurs, with the shape: it is not cut
-   off by the shrinking clip at its full size. */
-@keyframes layer-out { to { opacity: 0; transform: scale(var(--pop)); filter: var(--blur-in); } }
-/* Up a little and back: twice the drawn size at most, for a moment. */
-@keyframes nudge { 35% { transform: scale(1.7); } }
-/* Reduced motion: the shape changes at once and the content fades in, plainly: no stagger, no
-   bounce, no breath. (base.css makes the springs linear and as short as a fade.) */
+@keyframes rise { from { transform: translateY(var(--rise)); } }
+@keyframes layer-fade { from { opacity: 0; } }
+/* Leaving, the content gathers towards the top as it fades, with the shape: it is not cut off by the
+   shrinking clip at its full size. */
+@keyframes layer-out { to { opacity: 0; transform: scale(var(--pop)); } }
+/* Reduced motion: the shape changes at once and the content fades in, plainly. (base.css makes the springs linear and as short as a fade.) */
 @media (prefers-reduced-motion: reduce) {
   .layer { animation: layer-fade var(--dur-fade) var(--ease-gentle) !important; }
   .layer.leaving { animation: none !important; }
@@ -152,14 +135,14 @@ body { display: flex; justify-content: center; align-items: flex-start; }
   .island[data-state="settings"], .island[data-state="settings"] > .surface { transition: opacity var(--motion) var(--ease); }
 }
 /* The dock's own chrome is not text to select: a drag that starts on it selects nothing. The stream is. */
-.pill, .peek, .panel-head, .sessions-list { user-select: none; }
+.pill, .peek, .panel-head, .list { user-select: none; }
 
 /* Out of a Mac's notch (D0035; dock.js sets data-notch, --notch-w, --notch-h and --wing): the island
-   is the notch's own black, opaque and without a rim, so the notch and the island read as one shape.
-   With nothing going on it is the notch itself, fully there (black on black shows nothing); with
-   something going on a wing on each side holds the dot (left) and the words (right), never under
-   the notch. Peek's line and the panel start below the notch's band, which the hardware covers. */
-.island[data-notch], .island[data-notch] > .surface { background: var(--notch); }
+   is without a rim, so the notch and the island read as one shape. With nothing going on it is the
+   notch itself, fully there (black on black shows nothing); with something going on a wing on each
+   side holds the mark (left) and the words (right), never under the notch. Peek's line starts below
+   the notch's band, which the hardware covers. */
+.island[data-notch] { background: var(--notch); }
 .island[data-notch][data-state="idle"][data-tone="none"] { opacity: 1; }
 /* Closing into the notch: it rises first and narrows a moment later, so it withdraws up into the
    notch as one drop and never stands as a tall thin column on the way. */
@@ -167,150 +150,144 @@ body { display: flex; justify-content: center; align-items: flex-start; }
 .island[data-notch][data-state="idle"] > .surface {
   transition: --island-h var(--dur-soft) var(--ease-soft), --island-w var(--dur-soft) var(--ease-soft) calc(var(--lag) * 1.5), opacity var(--motion) var(--ease);
 }
-.island[data-notch] .pill { justify-content: flex-start; padding-inline: var(--space-3); }
-.island[data-notch] .pill-text { order: 2; margin-inline-start: auto; max-width: calc(var(--wing) - var(--space-3)); }
+.island[data-notch] .pill { justify-content: space-between; padding-inline: var(--space-4) var(--space-3); }
+.island[data-notch] .pill-text { max-width: calc(var(--wing) - var(--space-3)); }
 .island[data-notch] .peek.layer { top: var(--notch-h); }
-.island[data-notch] .panel, .island[data-notch] .chat { padding-top: var(--notch-h); }
+.island[data-notch] .chat { padding-top: var(--notch-h); }
 
-/* Idle: a sliver. A dot alone when nothing is going on; a few quiet words when something runs;
-   colour only when a session needs the person or failed. */
+/* Idle: the notch, or a faint sliver where there is none. At work a fog dot and a few quiet words;
+   sand or rose only when a session needs the person or didn't finish. */
 .pill { display: flex; align-items: center; justify-content: center; gap: var(--space-2); padding: 0 var(--space-3); white-space: nowrap; line-height: var(--leading-tight); }
 .pill-text { color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
-.pill[data-tone="needs"] .pill-text { color: var(--warn); font-weight: var(--medium); }
-.pill[data-tone="failed"] .pill-text { color: var(--danger); font-weight: var(--medium); }
+.pill[data-tone="needs"] .pill-text { color: var(--sand); }
+.pill[data-tone="failed"] .pill-text { color: var(--rose); }
 
-/* Peek: one line. The session's title, the start of what happened, and how it ended. */
-.peek { display: flex; align-items: center; gap: var(--space-2); padding: 0 var(--space-4); white-space: nowrap; }
-.peek-title { flex: 0 1 auto; min-width: 0; max-width: 50%; overflow: hidden; text-overflow: ellipsis; }
-.peek-body { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.peek-label { flex: none; color: var(--muted); }
-.peek[data-kind="needs_approval"] .peek-label { color: var(--warn); font-weight: var(--medium); }
-.peek[data-kind="error"] .peek-label { color: var(--danger); font-weight: var(--medium); }
+/* Peek: one line. The question and whose it is, or the session and what came of it. */
+.peek { display: flex; align-items: center; gap: var(--mark-gap); padding: 0 var(--space-4); white-space: nowrap; }
+/* While its mark makes its one move it is the living mark; then the still one is there (dock.js, playPeek). */
+.peek > .state-mark:has(> .ledge) { background: none; box-shadow: none; color: var(--fog); }
+.peek > .state-mark > .ledge { width: var(--ledge); height: var(--ledge); margin: calc(var(--ledge) / -2) 0 0 calc(var(--ledge) / -2); }
+.peek-strong { flex: 0 1 auto; min-width: 0; max-width: 60%; overflow: hidden; text-overflow: ellipsis; }
+.peek-rest { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 
-/* Open: the sessions, the selected one's stream, the reply box. As tall as its content, up to the
-   contract's height (dock.js sets that as its max-height): then the stream scrolls. */
-/* Nothing in the panel scrolls sideways: a title is one line that ends in "…", and a long word or a
-   URL in the stream wraps. Its scrollbars are base.css's thin quiet ones, on no track of their own. */
-.panel { display: flex; flex-direction: column; overflow: hidden; }
-/* The head (D0038): the session shown, which is also the switch to the others; what applies to it
-   now (Stop, a refusal for a moment); its "…"; and New task. One line, the title the widest thing in it. */
-.panel-head { flex: none; display: flex; align-items: center; gap: var(--space-1); min-width: 0; padding: var(--space-2) var(--space-2) var(--space-1); }
-button.switcher { flex: 0 1 auto; min-width: 0; display: inline-flex; align-items: center; gap: var(--space-2); padding-inline: var(--space-2); color: var(--text); font-weight: var(--medium); }
-.switcher-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.session-agent { flex: none; display: inline-flex; color: var(--muted); }
-.chevron { flex: none; width: var(--space-3); height: var(--space-3); fill: none; stroke: var(--muted); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
-button.switcher[aria-expanded="true"] { background: var(--hover); }
-.switcher[aria-expanded="true"] .chevron { transform: rotate(180deg); }
-.connection { flex: none; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.panel-head .session-status { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.panel-head .stop, .panel-head .more { flex: none; }
-/* New task at the far right, whatever else is in the head. */
-.panel-head .new-task { flex: none; margin-left: auto; }
-/* The chat (D0042): a square quiet button at the head's end, two arrows drawn outwards. The head's
-   empty part and the notch's band above it do the same on a click. */
-.expand { flex: none; width: var(--control-s); padding: 0; color: var(--muted); }
-.expand:hover { color: var(--text); }
+/* Open: the list, or one session's sheet (data-view). As tall as its content, up to the contract's
+   height (dock.js sets that as its max-height): then it scrolls inside. Nothing scrolls sideways: a
+   title is one line that ends in "…", and a long word or a URL in a sheet wraps. */
+.panel { display: flex; flex-direction: column; padding-top: var(--band); overflow: hidden; }
+.island[data-notch] .panel { --band: var(--notch-h); }
+/* The band along the top is the notch's own: the tabs on its left, "…", New task and the chat on its
+   right, so the list starts right under it. Its empty part grows the chat on a click, as the head of a sheet does. */
+.panel-head { position: absolute; z-index: 1; top: 0; right: 0; display: flex; align-items: center; justify-content: flex-end; gap: var(--hairline); width: calc((100% - var(--notch-w)) / 2); height: var(--band); padding-inline: var(--space-2); }
+.panel-head > :is(.button, button) { flex: none; color: var(--muted); font-weight: var(--regular); }
+.panel-head > :is(.button, button):is(:hover, [aria-expanded="true"]) { color: var(--text); }
+button.more { width: var(--control-s); padding: 0 0 var(--space-1); letter-spacing: var(--track-l); }
+.more[aria-expanded="true"] { background: var(--hover); }
+.panel-head > .new-task { padding-inline: var(--space-1); }
+button.expand { width: var(--control-s); padding: 0; }
 .expand-mark { flex: none; width: var(--space-3); height: var(--space-3); fill: none; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
-/* Beside the switch, the other sessions at work (D0040): a small chip each, waiting first, its dot and
-   the start of its title. A press shows it. One that newly waits nudges its dot once. The switch's
-   own title gives way first, then the chips. */
-.live { flex: 0 1 auto; min-width: 0; display: inline-flex; align-items: center; gap: var(--space-1); }
-button.live-session { flex: 0 1 auto; min-width: var(--control-s); max-width: calc(var(--control) * 4); display: inline-flex; align-items: center; gap: var(--space-1); padding-inline: var(--space-2); color: var(--muted); font-size: var(--text-s); }
-.live-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.live-more { flex: none; min-width: 0; padding-inline: var(--space-1); color: var(--muted); }
-.live .dot[data-nudge] { animation: nudge var(--dur-bouncy) var(--ease-gentle); }
-/* The list of sessions, under the head only when asked for: the workspace filter, then the rows. */
-.sessions-list { flex: none; display: flex; flex-direction: column; min-height: 0; border-bottom: var(--hairline) solid var(--line); }
-/* The switch's top: a find field that has the keyboard while it is open, and the workspace filter. */
-.sessions-top { display: flex; align-items: center; gap: var(--space-2); padding: 0 var(--space-2) var(--space-1); }
-.find { flex: 1; min-width: 0; min-height: var(--control-s); padding-block: 0; border-color: var(--line); background: var(--surface); }
+
+/* The list (D0093): what waits, then what runs, then the rest, two quiet lines each (.entry, base.css). */
+.list { flex: 0 1 auto; display: flex; flex-direction: column; min-height: 0; }
+/* Only while a session is looked for, or the list is one workspace's. */
+.sessions-top { flex: none; display: flex; align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-3); }
+.find { flex: 1; min-width: 0; min-height: var(--control); padding-block: 0; border-color: var(--line); background: var(--surface); }
 .find:focus-visible { border-color: var(--line-strong); outline-color: transparent; }
 select.workspace { flex: 0 1 auto; min-width: 0; max-width: 40%; }
-/* About four rows, the rest scroll, so the stream below has the room. */
-.sessions {
-  flex: none;
-  max-height: calc(var(--control) * 4 + var(--hairline) * 3 + var(--space-2));
-  overflow-x: hidden;
-  overflow-y: auto;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  align-content: start;
-  gap: var(--hairline);
-  list-style: none;
-  margin: 0;
-  padding: 0 var(--space-2) var(--space-2);
-}
-.sessions > li { min-width: 0; }
-.session-row { min-width: 0; padding-inline: var(--space-2); line-height: var(--leading-tight); cursor: pointer; }
-.session-row[aria-current="true"] .row-title { font-weight: var(--medium); }
-.row-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.row-workspace { flex: none; max-width: 30%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.row-time { flex: none; }
-/* The row Up, Down and Enter in the find work on. */
-.session-row[data-active] { background: var(--hover); }
+.sessions { display: grid; grid-template-columns: minmax(0, 1fr); margin: 0; padding: var(--space-2) var(--space-2) var(--space-3); list-style: none; }
+.session-item { min-width: 0; border-radius: var(--radius-s); }
+.row-pin, .row-key { flex: none; }
 /* ⌘1..9: shown in place of the time while the command key is held. */
 .row-key { display: none; }
 .panel[data-command] .row-key:not([hidden]) { display: inline-flex; }
-.panel[data-command] .session-row:has(.row-key:not([hidden])) .row-time { display: none; }
-/* A session started in the terminal: a quiet glyph before its workspace. */
-.terminal-mark { flex: none; }
-/* The agent a session runs on: a quiet glyph after its dot, the agent's name as its tooltip. */
-.agent-mark { flex: none; display: inline-flex; color: var(--muted); }
-.empty { padding: var(--space-2) var(--space-4) var(--space-4); }
+.panel[data-command] .entry-head:has(.row-key:not([hidden])) .entry-time { display: none; }
+.session-row .rename { flex: 1; min-width: 0; min-height: var(--control-s); padding-block: 0; padding-inline: var(--space-1); }
+/* The dock puts the keyboard on the active row itself: its ground says so, and the ring is for who uses the keys. */
+.panel:not([data-keys]) :is(.session-row, .menu-item):focus-visible { outline-color: transparent; }
+/* The one that waits is answered in its row: the question takes the second line's place, with all of
+   what is allowed under it, on the row's own ground and under its title. */
+.session-item[data-asks] { background: var(--selected-ask); }
+.session-item[data-asks] > .session-row { background: transparent; }
+.session-item[data-asks] .entry-line { display: none; }
+.session-item > .ask { margin: 0 var(--mark-gap); padding: 0 0 var(--space-3) calc(var(--dot) + var(--mark-gap)); border-radius: 0; background: transparent; box-shadow: none; }
+.session-item > .ask > .state-mark { display: none; }
+.session-item > .ask :is(.ask-why, .ask-full, .ask-text) { padding-left: 0; }
+.ask-words { flex: 1 1 12em; color: var(--sand); }
+/* Why, then all of it, each on its own line: the question and its two answers stay side by side. */
+.ask-why { order: 1; flex: 1 0 100%; padding-left: calc(var(--dot) + var(--space-3)); font-size: var(--text-s); }
+.ask :is(.ask-full, .ask-text, .ask-error) { order: 2; }
+.ask :is(.ask-full, .ask-text > pre) { max-height: calc(var(--control) * 5); white-space: pre-wrap; }
+/* An agent's own questions (questions.js): the form the whole width, its buttons under it. */
+.ask-questions { display: grid; gap: var(--space-3); }
+.ask-questions > .state-mark { display: none; }
+.ask-questions > .ask-actions { margin: 0; }
+.ask-error { flex: 1 0 100%; color: var(--rose); overflow-wrap: anywhere; }
+.ask-error:empty { display: none; }
+.empty { padding: var(--space-4) var(--space-5) var(--space-5); text-align: center; overflow-wrap: anywhere; }
 
+/* One session's sheet: back, its title and one quiet line; what it did; and the one place to answer. */
 .session { flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; }
-.more { flex: none; width: var(--control-s); padding: 0; color: var(--muted); letter-spacing: var(--track-l); }
-.more[aria-expanded="true"] { background: var(--hover); color: var(--text); }
+.session-head { flex: none; display: flex; align-items: flex-start; gap: var(--space-1); min-width: 0; padding: var(--space-3) var(--space-4) var(--space-2) var(--space-2); user-select: none; }
+.session-head > .lead { flex: 1; }
+.session-head .lead-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.session-head .rename { width: 100%; }
+button.back { flex: none; width: var(--control-s); padding: 0; color: var(--muted); }
+.back:hover { color: var(--text); }
+.back svg { width: var(--space-3); height: var(--space-3); fill: none; stroke: var(--muted); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.back:hover svg { stroke: var(--text); }
+.session-head > .stop { flex: none; margin-right: calc(var(--space-2) * -1); }
 .send-anyway { margin-left: var(--space-1); }
-/* A hairline where text goes on past an edge: under the head, above the reply box (dock.js, edgesSoon).
+/* A hairline where text goes on past an edge: under the head, above the answer field (dock.js, edgesSoon).
    With nothing past them the edges stay open. */
 .scroller { flex: 0 1 auto; min-height: 0; overflow-x: hidden; overflow-y: auto; border-block: var(--hairline) solid transparent; }
 .scroller[data-above] { border-top-color: var(--line); }
 .scroller[data-below] { border-bottom-color: var(--line); }
-.stream { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; padding: var(--space-1) var(--space-4) var(--space-3); overflow-wrap: anywhere; }
-.stream > * { min-width: 0; max-width: 100%; }
+/* Everything on the sheet, and the field under it, starts where the title does. */
+.stream, .session-foot { padding-inline: var(--sheet-inset) var(--space-4); }
+.stream { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; padding-block: var(--space-1) var(--space-3); overflow-wrap: anywhere; }
+.sheet-part { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
+button.asked { display: block; width: 100%; height: auto; min-height: 0; padding: 0; border: 0; background: transparent; font-weight: var(--regular); text-align: left; white-space: pre-wrap; user-select: text; }
+button.asked[data-clip] { white-space: nowrap; }
+button.asked:hover { background: transparent; color: var(--text); }
+.msg-images { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+.msg-image { height: calc(var(--control) * 2); max-width: calc(var(--control) * 5); border-radius: var(--radius-s); object-fit: cover; }
 /* A code block wraps here too: the chat view is where it keeps its lines. */
+/* Nothing in it yet (it asks before it has done anything): no empty room over the question. */
+.stream:not(:has(> .sheet-part:not([hidden]))) { padding-block: 0; }
 .stream .md pre.code-block { white-space: pre-wrap; overflow-wrap: anywhere; overflow-x: hidden; }
 .stream .md .table { overflow-x: hidden; }
 .stream .md .table table { width: 100%; table-layout: fixed; }
-
-.msg { min-width: 0; overflow-wrap: anywhere; }
-.msg.user { align-self: flex-end; max-width: 85%; padding: var(--space-1) var(--space-3); }
-.user-text { white-space: pre-wrap; }
-.msg-images { display: flex; flex-wrap: wrap; gap: var(--space-1); margin-top: var(--space-1); }
-.msg-image { height: calc(var(--control) * 2); max-width: calc(var(--control) * 5); border-radius: var(--radius-s); object-fit: cover; }
-/* A new turn starts with air above it: the person's message after the last one's end. */
-.msg.user:not(:first-child) { margin-top: var(--space-3); }
-/* Inline code on the dark sheet: a little lighter than it. */
 .md :not(pre) > code { background: var(--surface); }
-/* A tool call: one line, its name and what it works on, small and muted so it reads as a step, not
-   as the agent's words. Calls in a row stay together as one block. */
+.didnt { display: flex; align-items: baseline; gap: var(--mark-gap); min-width: 0; }
+.didnt-words { min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.sheet-part[data-part="steps"] { gap: var(--space-2); }
+.said { min-width: 0; color: var(--muted); }
+.said-answers { display: grid; gap: var(--space-1); min-width: 0; }
+/* A step: one line, its icon, its name and what it works on, small and muted. */
 .tool-row { display: flex; align-items: center; gap: var(--space-2); min-width: 0; color: var(--muted); font-size: var(--text-s); line-height: var(--leading-tight); }
-/* Its icon (D0055): the text's size, and a row that arrives pops its icon in after it. */
 .tool-row .tool-icon { width: var(--text-m); height: var(--text-m); }
-.tool-row.arrive .tool-icon { animation: icon-pop var(--dur-bouncy) var(--ease-bouncy) var(--lag) backwards; }
-@keyframes icon-pop { from { transform: scale(0.5) rotate(-15deg); opacity: 0; } }
 .tool-row .tool-line { font-size: var(--text-s); }
-.tool-row + .tool-row { margin-top: calc(var(--space-2) - var(--space-3)); }
-.stream .approval-input { max-height: calc(var(--control) * 4); white-space: pre-wrap; overflow-wrap: anywhere; }
-.show-all { justify-self: start; }
-/* The end of a turn: quiet text, then a hairline to the edge. */
-.note { display: flex; align-items: center; gap: var(--space-3); min-width: 0; white-space: nowrap; overflow: hidden; }
-.note::after { content: ""; flex: 1; border-top: var(--hairline) solid var(--line); }
-.note.error { color: var(--danger); }
-.error:not(.note) { padding: var(--space-1) var(--space-3); border: var(--hairline) solid var(--danger); border-radius: var(--radius); color: var(--danger); white-space: pre-wrap; overflow-wrap: anywhere; }
+.tool-row .tool-mark { color: var(--rose); }
+.earlier-turn { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; padding-top: var(--space-3); border-top: var(--hairline) solid var(--line); }
+/* Under the sheet: what it asks, the answer field, and the one line for another that waits. */
+.session-foot { flex: none; display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; padding-block: var(--space-2) var(--space-4); }
+.ask-slot { min-width: 0; max-height: calc(var(--control) * 10); margin-inline: calc(var(--space-3) * -1) calc(var(--space-2) * -1); overflow-y: auto; }
+button.others { align-self: flex-start; display: inline-flex; gap: var(--mark-gap); max-width: 100%; min-width: 0; margin-left: calc(var(--space-2) * -1); padding-inline: var(--space-2); color: var(--sand); font-weight: var(--regular); }
+.others-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The panel's foot: what was refused or copied, for a moment, or that the runner is away. */
+.panel-note { flex: none; padding: 0 var(--space-4) var(--space-3) var(--sheet-inset); overflow-wrap: anywhere; }
+/* On a plugin's tab its own last line is the foot. */
+.panel[data-tab="plugin"] > :is(.list, .session) { display: none; }
 
-/* The reply box says what it is for in its placeholder; the line under it shows only when a reply
-   went wrong. Calm, as the dock puts the keyboard in it on every opening: a faint field, no rule
-   above it and no accent ring; focused, only its edge firms up (D0038). */
-.reply { flex: none; padding: var(--space-1) var(--space-3) var(--space-3); }
-.reply textarea { max-height: calc(var(--control) * 4); overflow-x: hidden; border-color: var(--line); background: var(--surface); }
-.reply textarea:focus-visible { border-color: var(--line-strong); outline-color: transparent; }
+/* The one answer field (.tell's look, base.css): words on a hairline, no box. It says what it is for in
+   its placeholder; the line under it shows only when a reply went wrong. */
+.reply { min-width: 0; }
+.reply textarea { display: block; width: 100%; min-height: 0; max-height: calc(var(--control) * 4); padding: 0 0 var(--space-2); overflow-x: hidden; border: 0; border-bottom: var(--hairline) solid var(--line); border-radius: 0; background: transparent; line-height: var(--leading); resize: none; caret-color: var(--accent); transition: border-color var(--motion) var(--ease); }
+.reply textarea:is(:hover, :focus, :focus-visible) { border-color: var(--line-strong); outline: none; }
 .reply textarea::placeholder { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.reply-hint { margin-top: var(--space-1); padding-inline: var(--space-1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.reply-hint { margin-top: var(--space-1); overflow-wrap: anywhere; }
 /* Above the box (reply-box.js, D0066): the replies queued for when the turn ends, then the pictures
-   pasted into this one. A queued reply is a quiet dashed row: what it says on one line, its × at the
-   end; a click takes it back into the box. The pictures are the pop-up's chips, a size smaller. */
+   pasted into this one. A queued reply is a quiet row under a hairline: what it says on one line, its ×
+   at the end; a click takes it back into the box. The pictures are the pop-up's chips, a size smaller. */
 .queue { display: grid; gap: var(--space-1); margin-bottom: var(--space-2); }
 .queued {
   display: flex;
@@ -318,13 +295,12 @@ select.workspace { flex: 0 1 auto; min-width: 0; max-width: 40%; }
   gap: var(--space-2);
   min-width: 0;
   min-height: var(--control-s);
-  padding-inline: var(--space-2) 0;
-  border: var(--hairline) dashed var(--line-strong);
-  border-radius: var(--radius-s);
+  border-bottom: var(--hairline) solid var(--line);
   animation: rise var(--dur-gentle) var(--ease-gentle) backwards, fade-in var(--dur-fade) var(--ease) backwards;
 }
 .queued-mark { flex: none; }
 .queued-text {
+  display: block;
   flex: 1;
   min-width: 0;
   height: auto;
@@ -346,10 +322,10 @@ select.workspace { flex: 0 1 auto; min-width: 0; max-width: 40%; }
 .reply-pictures { display: flex; flex-wrap: wrap; gap: var(--space-1); margin-bottom: var(--space-2); }
 .reply-pictures .chip { height: var(--control-s); margin: 0; }
 .reply-pictures .chip-thumb { height: calc(var(--control-s) - var(--space-2)); }
-/* A picture dragged over the reply: the box lights up, and the picture goes in at the caret. */
+/* A picture dragged over the reply: the field is outlined, and the picture goes in at the caret. */
 .reply[data-drop] textarea { outline: var(--ring) dashed var(--accent); outline-offset: calc(var(--ring) * -2); }
 
-/* Managing a session from the open dock: Stop in the head, the head's "…" and the rows' right-click
+/* Managing a session from the open dock: Stop on its sheet, the band's "…" and the rows' right-click
    menu, which stays inside the panel and so inside the island. */
 .menu {
   position: absolute;
@@ -362,24 +338,19 @@ select.workspace { flex: 0 1 auto; min-width: 0; max-width: 40%; }
 }
 @keyframes menu-in { from { opacity: 0; transform: scale(var(--pop)); } }
 .menu-item { justify-content: flex-start; color: var(--text); font-weight: var(--regular); }
-.row-title.pinned::before { content: "Pinned"; margin-right: var(--space-2); color: var(--accent); font-size: var(--text-s); }
-.session-row .rename { flex: 1; min-width: 0; min-height: var(--control-s); padding-block: 0; padding-inline: var(--space-1); }
 
 /* The keyboard shortcuts (D0046): the whole panel under the notch's band, in the island's own colour,
    the panel held at the open dock's height while it shows (dock.js). */
-.panel > .sheet { inset: var(--notch-h) 0 0 0; border-radius: 0; background: transparent; }
+.panel > .sheet { inset: var(--band) 0 0 0; border-radius: 0; background: transparent; }
 /* The island's own surface is the sheet's ground: what it covers is put out of sight, not dimmed through. */
 .panel[data-sheet] > :not(.sheet, .tip) { visibility: hidden; }
 
 /* The plugins' tabs (D0057, dock-plugins.js): Sessions, then one per plugin that is on, an icon each.
-   Out of a notch they sit in the notch's band, on its left wing, close to the notch; without one they
-   are a quiet row at the panel's top. A plugin's tab puts the sessions' head, list and stream away. */
-.tabs { flex: none; display: flex; align-items: center; gap: var(--hairline); padding: var(--space-1) var(--space-2) 0; }
-.island[data-notch] .tabs { position: absolute; top: 0; left: 0; width: calc((100% - var(--notch-w)) / 2); height: var(--notch-h); padding: 0 var(--space-2); justify-content: flex-end; }
+   In the band's left, its quiet end for who has none. A plugin's tab puts the sessions away. */
+.tabs { position: absolute; z-index: 1; top: 0; left: 0; display: flex; align-items: center; gap: var(--hairline); width: calc((100% - var(--notch-w)) / 2); height: var(--band); padding-inline: var(--space-2); }
 button.tab { flex: none; width: var(--control-s); padding: 0; color: var(--muted); }
 button.tab[aria-selected="true"] { background: var(--hover); color: var(--text); }
 button.tab .tool-icon { width: var(--text-m); height: var(--text-m); }
-.panel[data-tab="plugin"] > :is(.panel-head, .sessions-list, .empty, .session) { display: none; }
 .plugin { flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; }
 .plugin[hidden] { display: none; }
 .plugin-top { flex: none; display: flex; align-items: center; gap: var(--space-2); min-width: 0; padding: var(--space-2) var(--space-3) var(--space-1); }
@@ -399,6 +370,7 @@ a.plugin-row { border: var(--hairline) solid transparent; color: var(--text); }
 .plugin-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .plugin-row-title, .plugin-row-detail { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .plugin-meta { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.plugin-dot:not([data-tone]) { background: transparent; }
 .plugin-dot[data-tone="accent"] { background: var(--accent); }
 /* A row's, a field's and a person's marks (D0070): at a row's or a person's right end, after a field's text. */
 .plugin-marks { margin-left: auto; }
@@ -422,15 +394,15 @@ a.plugin-row { border: var(--hairline) solid transparent; color: var(--text); }
 .timeline-hour { position: absolute; top: calc(var(--at) * var(--hour)); right: 0; left: var(--hour-label); border-top: var(--hairline) solid var(--line); }
 .timeline-label { position: absolute; top: 0; right: 100%; padding-right: var(--space-2); font-size: var(--text-xs); line-height: 1; transform: translateY(-50%); }
 .timeline-bars { position: absolute; inset: 0 0 0 var(--hour-label); }
-/* Behind the bars, so it crosses no title: its dot beside the hours says when it is, and the event on now is lit. */
-.timeline-now { position: absolute; top: calc(var(--at) * var(--hour)); right: 0; left: var(--hour-label); border-top: var(--ring) solid var(--danger); transform: translateY(-50%); pointer-events: none; }
-.timeline-now::before { content: ""; position: absolute; top: calc((var(--dot) + var(--ring)) / -2); right: 100%; width: var(--dot); height: var(--dot); border-radius: 50%; background: var(--danger); }
+/* Behind the bars, so it crosses no title: its dot beside the hours says when it is, and the event on now is the paler one. */
+.timeline-now { position: absolute; top: calc(var(--at) * var(--hour)); right: 0; left: var(--hour-label); border-top: var(--hairline) solid var(--muted); transform: translateY(-50%); pointer-events: none; }
+.timeline-now::before { content: ""; position: absolute; top: calc((var(--dot) + var(--hairline)) / -2); right: 100%; width: var(--dot); height: var(--dot); border-radius: 50%; background: var(--muted); }
 .timeline-now[hidden] { display: none; }
 /* An event: its bar, and, opened, its details under it, the two one card over the others. */
 .event { min-width: 0; border-radius: var(--radius-xs); }
-.timeline-bars > .event { position: absolute; top: calc(var(--at) * var(--hour)); left: calc(100% * var(--column) / var(--columns)); width: calc(100% / var(--columns)); height: calc(var(--span) * var(--hour)); padding: 0 var(--ring) var(--ring) 0; }
-button.event-bar { width: 100%; height: 100%; flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 0; padding: var(--space-1) var(--space-2); border-color: transparent; border-radius: var(--radius-xs); background: var(--accent-soft); color: var(--text); overflow: hidden; text-align: left; line-height: var(--leading-tight); }
-button.event-bar:is(:hover, :active) { border-color: var(--accent); background: var(--accent-soft); transform: none; }
+.timeline-bars > .event { position: absolute; top: calc(var(--at) * var(--hour)); left: calc(100% * var(--column) / var(--columns)); width: calc(100% / var(--columns)); height: calc(var(--span) * var(--hour)); padding: 0 var(--ring) var(--ring) 0; background: var(--notch); }
+button.event-bar { width: 100%; height: 100%; flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 0; padding: var(--space-1) var(--space-2); border-color: transparent; border-radius: var(--radius-xs); background: var(--hover); color: var(--text); overflow: hidden; text-align: left; line-height: var(--leading-tight); }
+button.event-bar:is(:hover, :active) { background: var(--selected); }
 .event[data-line] > .event-bar { flex-direction: row; align-items: center; gap: var(--space-2); padding-block: 0; }
 .timeline-all-day > .event > .event-bar { height: auto; min-height: var(--control-s); }
 .event-title, .event-time, .event-detail { min-width: 0; max-width: 100%; flex: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -438,10 +410,10 @@ button.event-bar:is(:hover, :active) { border-color: var(--accent); background: 
 .event-time, .event-detail { font-size: var(--text-xs); font-weight: var(--regular); }
 .event[data-line] > .event-bar > .event-title { flex: 0 1 auto; }
 .event:is([data-line], [data-short]):not([data-open]) > .event-bar > .event-detail { display: none; }
-/* On now: the accent itself. Over: quiet. Not the person's to attend: an outline. */
-.event[data-when="now"]:not([data-tone]) > .event-bar { background: var(--accent); color: var(--accent-text); }
-.event[data-when="past"] > .event-bar { background: var(--hover); color: var(--muted); }
-.event[data-tone="muted"] > .event-bar { border: var(--hairline) dashed var(--line-strong); background: transparent; color: var(--muted); }
+/* On now: the paler ground. Over: its words alone are quiet. Not the person's to attend: an outline. */
+.event[data-when="now"]:not([data-tone]) > .event-bar { background: var(--selected); }
+.event[data-when="past"] > .event-bar { color: var(--muted); }
+.event[data-tone="muted"] > .event-bar { border: var(--hairline) solid var(--line); background: transparent; color: var(--muted); }
 /* Open: the event's own bar grown to its details, as wide as the day, over its neighbours. */
 .event[data-open] { border: var(--hairline) solid var(--line-strong); border-radius: var(--radius-s); background: var(--bg); }
 .timeline-bars > .event[data-open] { z-index: 2; left: 0; width: 100%; height: auto; min-height: calc(var(--span) * var(--hour)); padding: 0; }
@@ -459,10 +431,13 @@ button.event-bar:is(:hover, :active) { border-color: var(--accent); background: 
 .event-name { flex: 1; min-width: 0; }
 .event-answer { flex: none; }
 .event-text { margin: 0; white-space: pre-line; }
-.event-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.event-actions { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); }
+.event-actions > :is(a.button.small, button.quiet.small) { padding-inline: 0; border-color: transparent; background: transparent; }
+.event-actions > a.button.small { color: var(--accent); }
+.event-actions > a:hover { text-decoration: underline; }
 /* A row that opens (D0062): the row a button, its details under it, the two one card. */
 .plugin-more { flex-direction: column; align-items: stretch; border-radius: var(--radius-s); }
-.plugin-more[data-open] { border: var(--hairline) solid var(--line); background: var(--surface); }
+.plugin-more[data-open] { background: var(--surface); }
 button.plugin-row { flex: none; width: 100%; height: auto; min-height: var(--control); justify-content: flex-start; gap: var(--space-2); padding: var(--space-1) var(--space-2); border-color: transparent; border-radius: var(--radius-s); background: transparent; color: var(--text); font-weight: var(--regular); text-align: left; }
 button.plugin-row:is(:hover, :active) { background: var(--hover); transform: none; }
 .plugin-more[data-open] .plugin-row-title, .plugin-more[data-open] .plugin-row-detail { white-space: normal; overflow-wrap: anywhere; }
@@ -478,7 +453,7 @@ button.plugin-row:is(:hover, :active) { background: var(--hover); transform: non
 .plugin-status:empty { display: none; }
 /* An avatar (D0068, avatar.js): initials in a round or square shape, the picture faded in over them once
    it has loaded. A tone is a small dot on its corner, ringed in the ground's colour. */
-.avatar { position: relative; flex: none; display: inline-grid; place-items: center; width: var(--control); height: var(--control); border-radius: 50%; background: var(--selected); color: var(--muted); font-size: var(--text-xs); font-weight: var(--medium); letter-spacing: var(--track-caps); line-height: 1; user-select: none; }
+.avatar { position: relative; flex: none; display: inline-grid; place-items: center; width: var(--control); height: var(--control); border-radius: 50%; background: var(--selected); color: var(--muted); font-size: var(--text-xs); font-weight: var(--medium); line-height: 1; user-select: none; }
 .avatar[data-shape="square"] { border-radius: var(--radius-xs); }
 .avatar-initials, .avatar-picture { grid-area: 1 / 1; }
 .avatar-picture { width: 100%; height: 100%; border-radius: inherit; object-fit: cover; opacity: 0; transition: opacity var(--dur-gentle) var(--ease); }
@@ -497,7 +472,7 @@ button.plugin-row:is(:hover, :active) { background: var(--hover); transform: non
 /* A row that copies (D0076), such as a sign-in code: its text is read character by character. */
 .plugin-row[data-copy] .plugin-row-title { font-variant-numeric: tabular-nums; }
 /* Opened, the row is the card's head: its picture grows, and its name is the card's title (D0069). */
-.plugin-more[data-open] > .plugin-row .plugin-row-title { font-size: var(--text-l); font-weight: var(--semibold); letter-spacing: var(--track-l); }
+.plugin-more[data-open] > .plugin-row .plugin-row-title { font-size: var(--text-l); font-weight: var(--medium); letter-spacing: var(--track-l); }
 .plugin-more[data-open] > .plugin-row:is(:hover, :active) { background: transparent; }
 .plugin-more[data-open] > .plugin-row > .avatar { width: calc(var(--control) + var(--space-3)); height: calc(var(--control) + var(--space-3)); font-size: var(--text-s); }
 .plugin-more[data-open] > .plugin-row[data-avatar] { padding: var(--space-2) var(--space-3); }

@@ -164,7 +164,7 @@ describe("the dock per OS", () => {
   test("out of a notch, idle is the notch and its wings, peek its line below the notch, and the mouse is taken on the notch alone in idle", () => {
     const notch = { x: 666.5, width: 179, height: 38 };
     expect(sizesFor(null)).toEqual(DOCK_SIZES);
-    expect(sizesFor(notch)).toEqual({ idle: { width: 179 + 2 * NOTCH_WING, height: 38 }, peek: { width: 380, height: 78 }, open: DOCK_SIZES.open, chat: DOCK_SIZES.chat, first: DOCK_SIZES.first, settings: DOCK_SIZES.settings });
+    expect(sizesFor(notch)).toEqual({ idle: { width: 179 + 2 * NOTCH_WING, height: 38 }, peek: { width: 460, height: 86 }, open: DOCK_SIZES.open, chat: DOCK_SIZES.chat, first: DOCK_SIZES.first, settings: DOCK_SIZES.settings });
     expect(dockSizes(notch).chat).toEqual(SMALL);
     // Grown into the chat out of the notch: the chat's whole rectangle takes the mouse, far below the open dock's.
     const chat = chatSize(dockArea("macos", bounds, workArea, notch));
@@ -172,7 +172,7 @@ describe("the dock per OS", () => {
     expect(mouseFor(big, "chat", { x: big.x + 10, y: chat.height - 10 }, notch, chat)).toBe(true);
     expect(mouseFor(big, "open", { x: big.x + 10, y: chat.height - 10 }, notch, chat)).toBe(false);
     expect(islandRect("idle", notch)).toEqual({ x: (460 - 179) / 2, y: 0, width: 179, height: 38 });
-    expect(islandRect("peek", notch)).toEqual({ x: 40, y: 0, width: 380, height: 78 });
+    expect(islandRect("peek", notch)).toEqual({ x: 0, y: 0, width: 460, height: 86 });
     const win = dockBounds(dockArea("macos", bounds, workArea, notch));
     // On the notch: taken. On a wing, over the menu bar: let through to the menu.
     expect(takesMouse(win, "idle", { x: 756, y: 10 }, notch)).toBe(true);
@@ -205,8 +205,8 @@ describe("the dock per OS", () => {
     // Grown into the chat, an opaque dock is the chat's whole rectangle, the transparent window's place.
     const chat = chatSize(bounds);
     expect(opaqueDockBounds(placeFor(bounds, chat), rectFor("chat", null, chat))).toEqual(placeFor(bounds, chat));
-    expect(opaqueDockBounds(place, islandRect("idle"))).toEqual({ x: place.x + 166, y: 0, width: 128, height: 22 });
-    expect(opaqueDockBounds(place, islandRect("peek"))).toEqual({ x: place.x + 40, y: 0, width: 380, height: 40 });
+    expect(opaqueDockBounds(place, islandRect("idle"))).toEqual({ x: place.x + 148, y: 0, width: 164, height: 22 });
+    expect(opaqueDockBounds(place, islandRect("peek"))).toEqual({ x: place.x, y: 0, width: 460, height: 48 });
     expect(opaqueDockBounds(place, islandRect("open"))).toEqual(place);
   });
 });

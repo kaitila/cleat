@@ -122,10 +122,10 @@ describe("the working line (D0051, D0053, D0093)", () => {
   });
 
   test("the chat and the dock both draw it from one template: the living mark's place, the step's icon, the word, the time", () => {
-    for (const [page, script] of [["chat.html", "chat.js"], ["dock.html", "dock.js"]] as const) {
+    for (const [page, script] of [["chat.html", "chat.js"], ["dock.html", "dock-sheet.js"]] as const) {
       expect(source(page)).toMatch(/<template id="working-template"><div class="working" role="status" aria-label="Working"><span class="working-mark"><\/span><span class="working-step" hidden><\/span><span class="working-word"><\/span><span class="working-time" hidden><\/span><\/div><\/template>/);
-      expect(source(script)).toContain('session?.status !== "running"');
-      expect(source(script)).toContain("workingIndicator(document)");
+      expect(source(script)).toMatch(/session\?\.status !== "running"|session\.status === "(?:running|waiting_approval)"/);
+      expect(source(script)).toMatch(/workingIndicator\(doc(?:ument)?\)/);
       // A turn that ends lets it fade away rather than vanish.
       expect(source(script)).toContain("working?.leave()");
     }
