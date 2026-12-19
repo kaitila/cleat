@@ -87,6 +87,6 @@ describe("the dock's preload", () => {
   test("the shell sends only a pressed plugin's id on it", () => {
     const main = readFileSync(join(import.meta.dir, "..", "..", "shell", "src", "main.ts"), "utf8");
     expect(main.match(/DOCK_PLUGIN_CHANNEL/g)?.length).toBeGreaterThanOrEqual(1);
-    expect(main).toContain("dock.webContents.send(DOCK_PLUGIN_CHANNEL, id);");
+    expect(main).toContain("win.webContents.send(DOCK_PLUGIN_CHANNEL, id);");
   });
 });

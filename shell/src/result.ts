@@ -106,6 +106,12 @@ export interface SelfTestResult {
   dockHiddenWithoutRunner: boolean;
   /** The runner answering again, the next check loaded the page and showed the dock, idle. */
   dockShownAgain: boolean;
+  /**
+   * The dock of each display (D0110): where its window is, the displays whose docks took the mouse with the
+   * cursor on this one's island, and those whose docks were open once this one's page said "open".
+   */
+  docks: { display: number; area: Area; workArea: Area; notch: { x: number; width: number; height: number } | null; visible: boolean; bounds: Area | null; taken: number[]; opened: number[] }[];
+  displayCount: number;
   /** The self-test's own snip hotkey registered as a global shortcut. */
   snipHotkeyRegistered: boolean;
   /** The displays the snip covered, in its order: bounds (DIPs) and scale. */

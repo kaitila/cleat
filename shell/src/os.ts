@@ -110,21 +110,23 @@ export function dockArea(os: ShellOs, bounds: Area, workArea: Area, notch: Notch
 
 /**
  * How the shell measures a Mac's notch: osascript runs this JavaScript for Automation, which asks
- * AppKit about the primary display (the first screen, the one with the menu bar). Electron's Display
- * has no notch. It prints the screen's width, the menu bar's areas left and right of the notch (both
- * 0 without one) and the height the notch takes from the top.
+ * AppKit about every screen (D0110). Electron's Display has no notch. It prints a list: each screen's
+ * top left corner as Electron counts it (AppKit's y goes up from the first screen's bottom), its width,
+ * the menu bar's areas left and right of the notch (both 0 without one) and the height the notch takes from the top.
  */
 export const NOTCH_PROBE: readonly string[] = [
   "-l",
   "JavaScript",
   "-e",
-  'ObjC.import("AppKit"); var s = $.NSScreen.screens.objectAtIndex(0); ' +
-    "JSON.stringify({ width: s.frame.size.width, left: s.auxiliaryTopLeftArea.size.width, right: s.auxiliaryTopRightArea.size.width, top: s.safeAreaInsets.top })",
+  'ObjC.import("AppKit"); var all = $.NSScreen.screens, list = []; ' +
+    "for (var i = 0; i < all.count; i++) { var s = all.objectAtIndex(i), f = s.frame; " +
+    "list.push({ x: f.origin.x, y: all.objectAtIndex(0).frame.size.height - f.origin.y - f.size.height, width: f.size.width, " +
+    "left: s.auxiliaryTopLeftArea.size.width, right: s.auxiliaryTopRightArea.size.width, top: s.safeAreaInsets.top }); } JSON.stringify(list)",
 ];
 
 /**
- * The notch from what NOTCH_PROBE printed, or null: no notch, an answer for another display than
- * `bounds` (the primary display Electron sees), or anything that is not a sensible notch.
+ * A display's notch from what NOTCH_PROBE printed, or null: no notch, no screen at `bounds` (the
+ * display as Electron sees it), or anything that is not a sensible notch.
  */
 export function parseNotch(output: string, bounds: Area): Notch | null {
   let v: unknown;
@@ -133,11 +135,13 @@ export function parseNotch(output: string, bounds: Area): Notch | null {
   } catch {
     return null;
   }
-  if (typeof v !== "object" || v === null) return null;
-  const { width: w, left: l, right: r, top: t } = v as Record<string, unknown>;
+  const same = (a: unknown, b: number) => typeof a === "number" && Math.round(a) === Math.round(b);
+  const at = Array.isArray(v) ? v.find((s) => same(s?.x, bounds.x) && same(s?.y, bounds.y) && same(s?.width, bounds.width)) : null;
+  if (typeof at !== "object" || at === null) return null;
+  const { width: w, left: l, right: r, top: t } = at as Record<string, unknown>;
   const num = (n: unknown): n is number => typeof n === "number" && Number.isFinite(n);
   if (!num(w) || !num(l) || !num(r) || !num(t)) return null;
-  if (Math.round(w) !== Math.round(bounds.width) || l <= 0 || r <= 0) return null;
+  if (l <= 0 || r <= 0) return null;
   const notch = { x: l, width: Math.round(w - l - r), height: Math.round(t) };
   // A notch is a small bar at the top: anything else is not one.
   if (notch.width < 40 || notch.width > 400 || notch.height < 16 || notch.height > 64) return null;
@@ -163,7 +167,7 @@ export const STAND_IN_NOTCH_HEIGHT = 30;
 
 /**
  * The notch the dock hangs from on a Mac (D0037): the display's own, or on a display without one (an
- * external screen as the primary, or a measurement that failed) a stand-in drawn by the dock, at the
+ * external screen, or a measurement that failed) a stand-in drawn by the dock, at the
  * top centre of the display and as tall as a menu bar. The dock then looks and works the same on
  * every Mac display.
  */
