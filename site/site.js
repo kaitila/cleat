@@ -18,6 +18,8 @@ const short = () => rooms.some((r) => r.offsetHeight > innerHeight + 1);
 /** The browser scrolls, not us. */
 let native = true;
 let where = 0;
+/** Someone has gone on from the first room: it needn't ask any more. */
+let walked = false;
 
 function modes() {
   const tall = short();
@@ -29,7 +31,7 @@ function modes() {
 modes();
 for (const m of [calm, upright, touch]) m.addEventListener("change", modes);
 
-heavy({
+const { to } = heavy({
   pages: rooms,
   links: [...rail.querySelectorAll("a")],
   native: () => native,
@@ -39,6 +41,7 @@ heavy({
   fit: modes,
   show(now) {
     where = now.where;
+    if (where) walked = true;
     root.style.setProperty("--slip", `${now.slip.toFixed(2)}px`);
     rail.style.setProperty("--depth", String(now.at / (rooms.length - 1)));
     for (const [i, room] of rooms.entries()) {
@@ -49,6 +52,12 @@ heavy({
     }
   },
 });
+const next = /** @type {HTMLElement} */ (document.querySelector(".next"));
+next.addEventListener("click", (e) => (e.preventDefault(), to(1)));
+/** The lead beside "Scroll" sinks once more. */
+function ask() {
+  if (!walked) for (const a of next.getAnimations({ subtree: true })) (a.currentTime = 0), a.play();
+}
 // Decoded before they are walked up to, so none arrives late.
 addEventListener("load", () => {
   for (const img of document.images) img.decode().catch(() => {});
@@ -69,7 +78,11 @@ function dive() {
 const diving = () => (mark?.getAnimations({ subtree: true }) ?? []).some((a) => a.playState === "running" && Number(a.currentTime) < 2900);
 const wake = lean(mark, document.querySelector(".art"), diving);
 mark?.addEventListener("pointerenter", dive);
-setInterval(() => document.hidden || where || dive(), 14000);
+setInterval(() => {
+  if (document.hidden || where) return;
+  dive();
+  ask();
+}, 14000);
 
 // ---------- the install lines ----------
 for (const install of document.querySelectorAll(".install")) {

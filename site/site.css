@@ -50,6 +50,12 @@ html { background: var(--night); --slip: 0%; }
 .title + .what { max-width: calc(var(--text-body) * 21); margin-top: calc(var(--text-body) * 1.5); text-wrap: pretty; }
 .label { position: relative; z-index: 2; font-size: var(--text-code); color: var(--muted); }
 #ash .words { margin-top: calc(var(--foot) * 1.6); }
+/* The way on, at the foot of the first room: the word, and the rail's line with its lead sinking. */
+.next { display: flex; position: relative; align-items: center; align-self: flex-start; gap: var(--text-body); font-size: var(--text-body); font-weight: var(--medium); color: var(--text); text-decoration: none; --fall: calc(var(--text-body) * 2.4); }
+.next:hover { color: var(--accent); text-decoration: none; }
+.next::before { content: ""; order: 1; width: var(--hairline); height: var(--fall); background: var(--line-strong); }
+.next::after { content: ""; order: 2; align-self: flex-end; width: calc(var(--text-body) * 0.44); aspect-ratio: 1; margin-left: calc(var(--text-body) * -1.22 - var(--hairline) * 0.5); border-radius: 50%; background: var(--text); animation: sink calc(var(--dur-surface) * 2) var(--ease-soft) calc(var(--dur-dives) * 0.5) both; }
+@keyframes sink { 0% { transform: none; opacity: 1; } 20% { transform: none; opacity: 0; } 21% { transform: translateY(calc(var(--fall) * -0.85)); opacity: 0; } 40% { transform: translateY(calc(var(--fall) * -0.85)); opacity: 1; } 100% { transform: none; opacity: 1; } }
 /* Its label is on the dark block. */
 #ash .label { color: var(--sea-d); }
 /* The last room: the sphere stands to the right, its light let into the dark on the left, over the words and the line to copy again. */
@@ -86,6 +92,8 @@ html { background: var(--night); --slip: 0%; }
 @media (max-aspect-ratio: 1/1) {
   .words { margin-block: var(--space-6) auto; padding-bottom: var(--rings); }
   #rings .art { object-position: 50% 100%; transform: none; }
+  /* On a small phone this room is taller than the screen: its picture goes with the words, so they never run over the rings. */
+  .lit #rings .work { position: absolute; height: auto; }
   /* A square cut of the picture at the foot of the wall, its top edge let into it. */
   .room:not(#rings) .art { top: auto; height: var(--square); mask-image: linear-gradient(transparent, var(--ink) 30%); }
   #porcelain .art { object-position: 88% 50%; }
@@ -93,9 +101,8 @@ html { background: var(--night); --slip: 0%; }
   #ash .art { object-position: 42% 50%; }
   #stone .art { object-position: 96% 50%; }
   #ash .words { margin-top: var(--space-6); }
-  #rings .label { display: none; }
   /* The links under the water, not across it. */
-  #water .art { left: 0; bottom: calc(var(--foot) + var(--text-code) * 3.4); mask-image: linear-gradient(transparent, var(--ink) 30%, var(--ink) 80%, transparent); }
+  .room#water:not(#rings) .art { left: 0; height: calc(var(--square) * 0.84); bottom: calc(var(--foot) + var(--text-code) * 3.4); mask-image: linear-gradient(transparent, var(--ink) 30%, var(--ink) 80%, transparent); }
   #water .words { margin-block: var(--space-6) auto; }
   /* The line takes two rows here: Copy sits at the end of the first, which is short. */
   .install { position: relative; width: 100%; }
@@ -107,6 +114,7 @@ html { background: var(--night); --slip: 0%; }
 .snaps { scroll-snap-type: y mandatory; }
 .snaps .room { scroll-snap-align: start; scroll-snap-stop: always; }
 
+@media (prefers-reduced-motion: reduce) { .next::after { animation: none; } }
 @media (prefers-reduced-motion: no-preference) {
   /* On to the brand page's cover: the same picture, so only the words change. */
   @view-transition { navigation: auto; }

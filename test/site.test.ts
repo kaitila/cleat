@@ -196,10 +196,10 @@ describe("every colour, font and spring is a token", () => {
 
   test("site.css uses only tokens that tokens.css or base.css defines, its own wall, and what site.js says of a room", () => {
     const used = [...noComments(css).matchAll(/var\((--[a-z0-9-]+)/g)].map((m) => m[1]!);
-    const own = ["--wall", "--slip", "--d", "--wall-in", "--work-in", "--words-in", "--depth"];
+    const own = ["--wall", "--fall", "--slip", "--d", "--wall-in", "--work-in", "--words-in", "--depth"];
     expect(used.length).toBeGreaterThan(25);
     expect(used.filter((token) => !defined.has(token) && !own.includes(token))).toEqual([]);
-    for (const token of own.filter((t) => t !== "--wall")) expect(js).toContain(`"${token}"`);
+    for (const token of own.slice(2)) expect(js).toContain(`"${token}"`);
   });
 
   test("the palette is tokens.css's alone: the brand page's sheets name no colour but black and white", () => {
@@ -231,6 +231,11 @@ describe("the gallery (D0102)", () => {
     expect([...works].sort()).toEqual(["ash", "glass", "porcelain", "rings", "stone", "water"]);
     expect(works.length).toBe(ids.length);
     expect([...html.matchAll(/<li><a href="#([a-z-]+)"><span>[^<]+<\/span><\/a><\/li>/g)].map((m) => m[1]!)).toEqual(ids);
+  });
+
+  test("the first room says there is more, with a link that works without a script, and it holds still under reduced motion", () => {
+    expect(html).toContain(`<a class="label next" href="#${ids[1]}">Scroll</a>`);
+    expect(css).toContain("@media (prefers-reduced-motion: reduce) { .next::after { animation: none; } }");
   });
 
   test("without a script or with reduced motion the rooms are plain pictures: only .lit fixes or fades them", () => {
