@@ -30,8 +30,10 @@
 .group-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--hairline); margin: 0; padding: 0; list-style: none; }
 .sessions-empty { padding: var(--space-3) calc(var(--space-4) + var(--space-1)); }
 .session-item { position: relative; min-width: 0; }
-/* Which agent, and that it began in a terminal: quiet, for the few that aren't the usual. */
-.agent-mark, .terminal-mark { flex: none; display: inline-flex; color: var(--muted); font-size: var(--text-xs); }
+.sessions > .sunk { margin-top: var(--space-3); }
+.sessions > .sunk:first-child { margin-top: var(--space-2); }
+/* Which agent: quiet, for the few that aren't the usual. */
+.agent-mark { flex: none; display: inline-flex; color: var(--muted); font-size: var(--text-xs); }
 .entry .rename { flex: 1; min-width: 0; min-height: 0; height: calc(var(--text-m) * var(--leading-tight)); padding: 0; border: 0; border-bottom: var(--hairline) solid var(--line-strong); border-radius: 0; background: transparent; outline: none; }
 /* "…" takes the time's place under the pointer or with the keyboard on the row. */
 .session-item > .more { position: absolute; top: calc(var(--space-1) / 2); right: var(--space-1); min-width: var(--target); padding: 0; opacity: 0; }
@@ -90,6 +92,9 @@ button.menu-item.danger, button.menu-item.danger:hover { color: var(--danger); }
 /* A form is read and answered whole: it takes the room it needs, and the sheet gives way. */
 .main:has(.ask-questions) > .scroller { min-height: var(--control); }
 .stream { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; padding-block: var(--space-2) var(--space-5); }
+/* Nothing open: still water, a little above the middle, where the eye rests. */
+.calm-place { display: grid; align-content: center; min-height: 100%; padding: var(--space-5) var(--space-5) calc(var(--space-6) * 2); }
+.calm-place[hidden] { display: none; }
 .load-error { padding-block: var(--space-3); }
 .empty { display: grid; gap: var(--space-1); margin-top: 28vh; padding: var(--space-5); text-align: center; }
 
@@ -167,6 +172,9 @@ button.fold-link { height: var(--target); padding: 0; border: 0; border-radius: 
 .ask-place[hidden] { display: none; }
 .ask-place > .ask { min-height: 0; }
 .reply > :not(.ask-place) { flex: none; }
+/* No session is open, but another asks: only its question is here. */
+.reply[data-ask-only] > :not(.ask-place) { display: none; }
+.reply > .next { margin-bottom: var(--space-2); }
 .ask-place > .ask:not([data-over]) { animation: rise var(--dur-soft) var(--ease-soft) backwards, fade-in var(--dur-fade) var(--ease) backwards; }
 .ask[data-arming] .ask-actions { pointer-events: none; }
 /* Allow would lie where the pointer just pressed: the buttons go under what is asked, on the other side (dock-press.js). */

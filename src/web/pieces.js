@@ -251,3 +251,28 @@ export function askRow(doc, ask, { reason = "", from = "" } = {}) {
     },
   };
 }
+
+/**
+ * Calm water (D0098): the still picture and what it says, { el, say({ title, line }) }. The picture is
+ * a mask in the text's own colour (base.css, .calm-water), so it is one file for every theme.
+ */
+export function calmWater(doc) {
+  const el = doc.createElement("div");
+  el.className = "calm";
+  const water = doc.createElement("div");
+  water.className = "calm-water";
+  water.setAttribute("aria-hidden", "true");
+  const title = doc.createElement("p");
+  title.className = "calm-title";
+  const line = doc.createElement("p");
+  line.className = "calm-line";
+  el.append(water, title, line);
+  return {
+    el,
+    say(words) {
+      if (title.textContent !== words.title) title.textContent = words.title;
+      if (line.textContent !== words.line) line.textContent = words.line;
+      line.hidden = !words.line;
+    },
+  };
+}

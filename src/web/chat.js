@@ -1,16 +1,17 @@
 // The chat view (D0093): the sessions in their groups, and the one shown as a sheet, what came of it
 // first, with one place to answer. The contract is docs/protocol.md. Text from the model, from tools
 // and from the person is untrusted: it reaches the page only as text nodes (textContent), never as markup.
-import { backoffMs, isOpenInTerminal, OPEN_IN_TERMINAL_HINT, pagesChanged, pickSession, relativeTime, replyState, resumeCommand, startedInTerminal, TERMINAL_MARK_TITLE } from "./chat-format.js";
+import { backoffMs, isOpenInTerminal, listTitle, OPEN_IN_TERMINAL_HINT, pagesChanged, pickSession, relativeTime, replyState, resumeCommand, startedInTerminal, TERMINAL_MARK_TITLE } from "./chat-format.js";
 import { archivedLine, canStop, deleteConfirm, manage, menuItems, renameInline, sessionMenu, UNDO_MS, visible, workspacesOf } from "./chat-manage.js";
 import { agentMark, agentName, agentOf } from "./agent.js";
 import { askPlace } from "./ask-place.js";
 import { glances } from "./glances.js";
 import { setMove, stillLedges } from "./ledge.js";
-import { entry, fillMeta, setMark } from "./pieces.js";
+import { nextRows, nextSteps } from "./next-steps.js";
+import { calmWater, entry, fillMeta, setMark } from "./pieces.js";
 import { keepReplies } from "./kept-replies.js";
 import { enterFor, replyBox } from "./reply-box.js";
-import { failure, glanceOf, groupSessions, isUnseen, markOf, markSeen, readSeen, SEEN_KEY, seaWord, stateLine, stateOf, STATES, stepText, tellText } from "./states.js";
+import { AFLOAT, calmText, failure, glanceOf, groupSessions, inbox, isUnseen, markOf, markSeen, readSeen, SEEN_KEY, seaWord, stateLine, stateOf, STATES, stepText, sunkText, tellText } from "./states.js";
 import { turnSheet } from "./turn-sheet.js";
 import { turnsOf } from "./turns.js";
 import { commandK, MAC } from "./keys.js";
@@ -31,6 +32,7 @@ const els = {
   scroller: $("scroller"),
   stream: $("stream"),
   said: $("said"),
+  calm: $("calm"),
   empty: $("empty"),
   reply: $("reply"),
   asks: $("asks"),
@@ -52,7 +54,10 @@ const box = replyBox({
   form: els.reply,
   text: els.text,
   session: (id) => sessions.get(id),
-  changed: () => follow(),
+  changed: () => {
+    nextSoon();
+    follow();
+  },
   sent: (id) => {
     if (id === selected) stick = true;
   },
@@ -160,7 +165,9 @@ const glance = glances({
   onChange(id) {
     sidebarSoon();
     asksSoon();
-    if (id === selected) headSoon();
+    if (id !== selected) return;
+    headSoon();
+    nextSoon();
   },
 });
 /** What was seen: a finished session keeps its dot until then (states.js). */
@@ -179,7 +186,11 @@ function look() {
   sidebarSoon();
 }
 window.addEventListener("focus", look);
-document.addEventListener("visibilitychange", look);
+document.addEventListener("visibilitychange", () => {
+  // Come back to: what was read before has sunk by now.
+  if (!EMBED && !document.hidden) settleList();
+  look();
+});
 
 // ---------- the sheet: the selected session's turns ----------
 
@@ -462,6 +473,19 @@ const asks = askPlace(document, {
   },
 });
 els.asks.replaceWith(asks.el, asks.live);
+
+// ---------- what to say next (D0098) ----------
+
+const next = nextRows(document, els.text);
+asks.live.after(next.el);
+/** The agent's closing offer, while nothing else is said or on its way: typed words and a queue come first. */
+function renderNext() {
+  const session = selected ? sessions.get(selected) : undefined;
+  const g = session ? glance.get(session.id) : null;
+  const free = session && !sending && stateOf(session, g) === "tied" && !els.text.value && !box.hasPictures() && !box.queued(session.id);
+  next.show(free ? nextSteps(g?.outcome) : []);
+}
+const nextSoon = soon(renderNext);
 /** A queued reply gone, a longer draft, another window size: whatever changes size around the place may move it. */
 const moved = new ResizeObserver(() => asks.look());
 for (const el of [els.scroller, ...els.reply.children]) moved.observe(el);
@@ -479,6 +503,7 @@ function renderAsks() {
     if (other) request = { sessionId: other.id, ...glance.get(other.id).asks[0], cwd: other.cwd, from: other.title || "Untitled" };
   }
   asks.show(request, asksStill);
+  placeReply();
   renderHint();
 }
 const asksSoon = soon(renderAsks);
@@ -505,11 +530,28 @@ function wantGlances() {
   glance.want([...inSight].map((id) => sessions.get(id)).filter(Boolean));
 }
 
+/** What was afloat since the list was last come back to: it stays, however it has been read (states.js, inbox). */
+const up = new Set();
+/** The sunk sessions are listed too. */
+let unfolded = false;
+const fold = h("button", "sunk");
+fold.type = "button";
+fold.addEventListener("click", () => {
+  unfolded = !unfolded;
+  renderSidebar();
+});
+/** The list as it is when it is opened: what has been read is under the one line. */
+function settleList() {
+  up.clear();
+  unfolded = false;
+  sidebarSoon();
+}
+
 function wanted() {
   return new URLSearchParams(location.search).get("session");
 }
 
-/** The session the URL asks for if there is one (archived too), else the newest the sidebar lists. */
+/** The session the URL asks for if there is one (archived too), else what is going on (pickSession), else none: calm water. */
 function pickFor(wantedId) {
   if (wantedId && sessions.has(wantedId)) return wantedId;
   return pickSession(visible(sessions.values(), { ...view, workspace: "", query: "" }), null);
@@ -541,8 +583,7 @@ function rowFor(session) {
   });
   item.append(link, more);
   row = { item, link, mark: link.querySelector(".state-mark"), title: link.querySelector(".entry-title"), time: link.querySelector(".entry-time"), line: h("span", "entry-line"), more };
-  // Which agent and where it began, for the few that aren't Claude Code's and Cleat's own.
-  if (startedInTerminal(session)) row.time.before(terminalMark());
+  // Which agent, for the few that aren't Claude Code's. Where it began is in the tooltip.
   if (agentOf(session) === "codex") row.time.before(agentMark(document, "codex"));
   rows.set(session.id, row);
   sight.observe(item);
@@ -559,7 +600,7 @@ function setText(el, text) {
 function fillRow(row, session, now) {
   row.mark = setMark(row.mark, markFor(session), { living: true });
   const title = session.title || "Untitled";
-  setText(row.title, title);
+  setText(row.title, listTitle(session));
   const status = stateOf(session);
   // At work, the time is how long, in the line; else when it was last active.
   setText(row.time, status === "running" ? "" : relativeTime(session.updatedAt, now));
@@ -600,15 +641,24 @@ function groupFor({ key, name }) {
 /** The list as it was drawn last, so it glides only when the order changes while the page is watched. */
 let drawnOrder = null;
 
+const calm = calmWater(document);
+els.calm.append(calm.el);
+
 function renderSidebar() {
   const list = visible(sessions.values(), view);
   const now = Date.now();
-  const grouped = groupSessions(list, now);
+  // Looked for, or the archive: all of them by day. Else what is afloat, and the rest behind one line.
+  const all = view.archived || view.query.trim() !== "";
+  const { groups: afloat, sunk } = all ? { groups: groupSessions(list, now), sunk: [] } : inbox(list, { seen, up });
+  const open = unfolded ? undefined : sunk.find((s) => s.id === selected);
+  // The one on the sheet is in the list too, wherever it was opened from.
+  if (open) afloat.splice(afloat.at(-1)?.key === "pinned" ? -1 : afloat.length, 0, { key: "open", name: AFLOAT.open, sessions: [open] });
+  const grouped = unfolded ? [...afloat, ...groupSessions(sunk, now).map((g) => ({ ...g, under: true }))] : afloat;
   const order = grouped.map((g) => `${g.key}:${g.sessions.map((s) => s.id).join()}`).join("|");
-  const scope = `${view.archived} ${view.workspace} ${view.query}`;
+  const scope = `${view.archived} ${view.workspace} ${view.query} ${unfolded}`;
   const moves = drawnOrder !== null && drawnOrder.scope === scope && drawnOrder.order !== order;
   glide(moves, () => {
-    const shown = new Set(list.map((s) => s.id));
+    const shown = new Set(grouped.flatMap((g) => g.sessions.map((s) => s.id)));
     for (const [id, row] of rows) {
       if (shown.has(id)) continue;
       sight.unobserve(row.item);
@@ -618,7 +668,15 @@ function renderSidebar() {
     }
     const named = new Set(grouped.map((g) => g.key));
     for (const [key, group] of groups) if (!named.has(key)) group.el.remove();
-    grouped.forEach((g, n) => {
+    const folded = sunk.length - (open ? 1 : 0);
+    setText(fold, sunkText(folded));
+    fold.setAttribute("aria-expanded", String(unfolded));
+    if (folded === 0) fold.remove();
+    const parts = grouped.map((g) => ({ g, el: groupFor(g).el }));
+    if (folded) parts.splice(afloat.length, 0, { g: null, el: fold });
+    parts.forEach(({ g, el }, n) => {
+      if (els.sessions.children[n] !== el) els.sessions.insertBefore(el, els.sessions.children[n] ?? null);
+      if (!g) return;
       const group = groupFor(g);
       g.sessions.forEach((session, i) => {
         const row = rowFor(session);
@@ -626,7 +684,6 @@ function renderSidebar() {
         // Moved only when the order changed, so a focused row keeps its focus.
         if (group.list.children[i] !== row.item) group.list.insertBefore(row.item, group.list.children[i] ?? null);
       });
-      if (els.sessions.children[n] !== group.el) els.sessions.insertBefore(group.el, els.sessions.children[n] ?? null);
     });
   });
   drawnOrder = { scope, order };
@@ -634,7 +691,9 @@ function renderSidebar() {
   els.sessionsEmpty.textContent = sessions.size === 0 ? "No sessions yet" : view.query || view.workspace ? "Nothing matches" : view.archived ? "No archived sessions" : "Every session is archived";
   els.sessionsEmpty.hidden = list.length > 0;
   els.empty.hidden = sessions.size > 0;
-  els.stream.hidden = sessions.size === 0;
+  els.stream.hidden = sessions.size === 0 || !selected;
+  els.calm.hidden = sessions.size === 0 || Boolean(selected);
+  calm.say(calmText(sessions.values(), seen));
   renderWorkspaces();
   wantGlances();
 }
@@ -854,15 +913,6 @@ document.addEventListener("keydown", (e) => {
   }
 });
 
-/** The quiet glyph of a session started in the terminal, with its words as the tooltip. */
-function terminalMark() {
-  const mark = h("span", "terminal-mark mono", ">_");
-  mark.title = TERMINAL_MARK_TITLE;
-  mark.setAttribute("aria-label", TERMINAL_MARK_TITLE);
-  mark.setAttribute("role", "img");
-  return mark;
-}
-
 // ---------- the head ----------
 
 /** The state the head showed last, so a turn that ties up while it is watched surfaces once. */
@@ -922,10 +972,17 @@ function renderHint() {
   if (els.hint.textContent !== text) els.hint.textContent = text;
 }
 
+/** The foot of the sheet: the answer field with a session open; without one only another session's question, if one asks. */
+function placeReply() {
+  const session = Boolean(selected && sessions.has(selected));
+  els.reply.hidden = !session && !asks.current;
+  els.reply.toggleAttribute("data-ask-only", !session);
+}
+
 function renderReply() {
   const session = selected ? sessions.get(selected) : undefined;
-  const appears = els.reply.hidden && Boolean(session);
-  els.reply.hidden = !session;
+  const appears = (els.reply.hidden || els.reply.hasAttribute("data-ask-only")) && Boolean(session);
+  placeReply();
   if (appears) grow();
   const state = replyState(session);
   // Mid-turn the box stays on: what is sent then is queued.
@@ -939,6 +996,7 @@ function renderReply() {
     els.text.setAttribute("aria-label", words);
   }
   renderHint();
+  renderNext();
   // Back to the box once, at the start and after a turn, unless the person has moved on to something
   // else. Inside the dock, only while it shows the page: else the focus waits for it.
   if (enabled && active) {
@@ -1011,6 +1069,7 @@ els.text.addEventListener("input", () => {
   grow();
   replyError = "";
   renderHint();
+  renderNext();
 });
 els.reply.addEventListener("submit", (e) => e.preventDefault());
 
@@ -1064,7 +1123,7 @@ function select(id, push = false) {
 }
 
 window.addEventListener("popstate", () => {
-  select(pickFor(wanted() ?? selected));
+  select(wanted() ? pickFor(wanted()) : null);
   showPane(wanted() ? "sheet" : "list");
 });
 
@@ -1111,7 +1170,8 @@ function onMessage(message) {
       const before = sessions.get(session.id)?.status;
       sessions.set(session.id, session);
       box.update(session);
-      if (!selected) select(pickFor(wanted()));
+      // Calm water isn't left by itself: only for the one asked for, or the first there ever is.
+      if (!selected && (wanted() === session.id || sessions.size === 1)) select(session.id);
       sidebarSoon();
       asksSoon();
       if (session.id === selected) {
@@ -1240,6 +1300,18 @@ document.addEventListener("keydown", (e) => {
   els.search.select();
 });
 
+// On its own page Esc puts the sheet away, back to calm water; typed words keep it.
+if (!EMBED) {
+  document.addEventListener("keydown", (e) => {
+    if (e.defaultPrevented || e.isComposing || menu.isOpen || els.confirm.open) return;
+    if (e.key === "Escape" && selected && !els.text.value) {
+      e.preventDefault();
+      select(null, true);
+      showPane("list");
+    }
+  });
+}
+
 // ---------- inside the dock (D0042) ----------
 
 if (EMBED) {
@@ -1253,8 +1325,9 @@ if (EMBED) {
     }
   });
   /**
-   * What the dock asks of the page. show: the island grew into it, on a session (its id) or on the
-   * one shown; the keyboard goes to its answer field. hide: it shrank away; the keyboard leaves it.
+   * What the dock asks of the page. show: the island grew into it, on a session (its id) or on what
+   * is going on, else calm water (pickSession), but never away from words typed and not sent; the
+   * keyboard goes to the answer field. hide: it shrank away; the keyboard leaves it.
    * selected: the session shown, for the small dock to step down onto.
    */
   window.cleatEmbed = {
@@ -1262,7 +1335,11 @@ if (EMBED) {
       active = true;
       stillLedges(document, false);
       if (typeof id === "string" && id) showPane("sheet");
-      if (typeof id === "string" && id && id !== selected) select(id);
+      const typing = els.text.value.trim() !== "" || box.hasPictures();
+      const pick = typeof id === "string" && id ? id : typing ? selected : pickFor(null);
+      settleList();
+      if (pick !== selected) select(pick);
+      if (!pick) showPane("list");
       // At work, the sheet at its end; and the keyboard in the answer field.
       if (busyNow()) stick = true;
       follow();

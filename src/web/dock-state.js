@@ -2,7 +2,7 @@
 // dock.js draws what these return. The contract with the shell is docs/protocol.md, "Dock".
 import { byActivity } from "./chat-format.js";
 import { commandDigit, commandK, MAC } from "./keys.js";
-import { askText, seaWord, STATES } from "./states.js";
+import { askText, isNews, seaWord, STATES } from "./states.js";
 
 /**
  * The most the island covers in each state, hanging from the top centre of the window: the same
@@ -246,10 +246,7 @@ export function pillRoom(notch) {
 
 /** Whether a session that didn't finish is still news: it ended after the person last looked. */
 export function failedUnseen(session, seen) {
-  if (session?.status !== "error") return false;
-  const at = seen?.seq?.[session.id];
-  if (typeof at === "number") return session.lastSeq > at;
-  return session.source !== "terminal" && session.updatedAt > (seen?.since ?? "");
+  return session?.status === "error" && isNews(session, seen);
 }
 
 /**
@@ -390,18 +387,16 @@ export function mayClose({ pointerInside, pointerDown, replyFocused, replyText }
 
 /**
  * The session the chat grows on when nothing names one: the one peeking now; else the one that peeked
- * last, since the dock was last open; else the one it was last left on (`remembered`), while it is
- * listed; else the newest that waits for approval; else the newest.
+ * last, since the dock was last open; else the one the chat was closed on (`left`: { id, at }) within
+ * RETURN_MS, unless something waits; else null: the chat's own pick (pickSession), which is calm water
+ * when nothing is going on (D0098).
  */
-export function preselect(sessions, peeking, lastPeeked, remembered = null) {
-  const ordered = byActivity(sessions);
-  const has = (id) => typeof id === "string" && ordered.some((s) => s.id === id);
+export function preselect(sessions, peeking, lastPeeked, left = null, now = Date.now()) {
+  const has = (id) => typeof id === "string" && sessions.some((s) => s.id === id);
   if (has(peeking)) return peeking;
   if (has(lastPeeked)) return lastPeeked;
-  if (has(remembered)) return remembered;
-  const waiting = ordered.find((s) => s.status === "waiting_approval");
-  if (waiting) return waiting.id;
-  return ordered[0]?.id ?? null;
+  if (left && has(left.id) && now - left.at < RETURN_MS && !sessions.some((s) => s.status === "waiting_approval")) return left.id;
+  return null;
 }
 
 /**

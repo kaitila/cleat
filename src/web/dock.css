@@ -219,6 +219,11 @@ button.expand { padding: 0; }
 select.workspace { flex: 0 1 auto; min-width: 0; max-width: 40%; }
 .sessions { display: grid; grid-template-columns: minmax(0, 1fr); margin: 0; padding: var(--space-2) var(--space-2) var(--space-3); list-style: none; }
 .session-item { min-width: 0; border-radius: var(--radius-s); }
+/* What has sunk is one line (D0098), under the rows or the still water. */
+.sessions-scroll > .sunk { width: calc(100% - var(--space-2) * 2); margin: 0 var(--space-2) var(--space-3); }
+.sessions-scroll > .sessions:not([hidden]) + .sunk { margin-top: calc(var(--space-1) * -1); }
+.sessions-scroll > .calm { padding: var(--space-3) var(--space-5) var(--space-5); }
+.sessions-scroll > .calm ~ .sunk { justify-content: center; padding-inline: var(--space-2); }
 .row-pin, .row-key { flex: none; }
 /* ⌘1..9: shown in place of the time while the command key is held. */
 .row-key { display: none; }

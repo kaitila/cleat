@@ -144,7 +144,7 @@ const base = (path) => path.split(/[/\\]/).filter(Boolean).pop() ?? path;
 const GIT_STEPS = { push: "Pushing", commit: "Committing", pull: "Pulling", fetch: "Fetching", merge: "Merging", rebase: "Rebasing", clone: "Cloning" };
 
 /** What an agent's own words for a step begin with. Any other first word is left as it is. */
-const VERBS = new Set("add analyze apply build capture change check clean clone close collect commit compare compile compute confirm convert copy count create debug delete deploy describe diff display download drop dump edit ensure examine execute explore extract fetch filter find fix format generate get grep inspect install investigate kill launch lint list load locate look make measure merge move open parse plan poll preview print probe profile publish pull push query read rebase record regenerate remove rename render replace reproduce rerun research reset resolve restart restore resume review rewrite run save scan search see send serve set ship show simulate stage start stop summarize switch sync tag take test time trace trim try typecheck uninstall unpack update upgrade upload use validate verify view wait watch write zip".split(" "));
+export const VERBS = new Set("add analyze apply build capture change check clean clone close collect commit compare compile compute confirm convert copy count create debug delete deploy describe diff display download drop dump edit ensure examine execute explore extract fetch filter find fix format generate get grep inspect install investigate kill launch lint list load locate look make measure merge move open parse plan poll preview print probe profile publish pull push query read rebase record regenerate remove rename render replace reproduce rerun research reset resolve restart restore resume review rewrite run save scan search see send serve set ship show simulate stage start stop summarize switch sync tag take test time trace trim try typecheck uninstall unpack update upgrade upload use validate verify view wait watch write zip".split(" "));
 const DOUBLED = /^(?:commit|debug|drop|get|grep|plan|reset|rerun|run|scan|set|ship|stop|tag|trim|zip)$/;
 const ing = (verb) => (DOUBLED.test(verb) ? `${verb}${verb.at(-1)}ing` : `${/[^e]e$/.test(verb) ? verb.slice(0, -1) : verb}ing`);
 
@@ -334,6 +334,56 @@ export function groupSessions(sessions, now = Date.now()) {
   return [...groups].filter(([, list]) => list.length).map(([key, list]) => ({ key, name: GROUPS[key], sessions: list }));
 }
 
+// ---------- afloat: what the person is shown before they ask for more (D0098) ----------
+
+/** The groups of what is afloat, in their order. "Open" is a page's own: the one it shows, when that has sunk. */
+export const AFLOAT = { needs: "Needs you", running: "At work", news: "New", open: "Open", pinned: "Pinned" };
+
+/** Whether a session that ended, well or not, did so after the person last looked at it. One from the terminal was seen there, until it is opened here. */
+export function isNews(session, seen) {
+  if (session?.status !== "idle" && session?.status !== "error") return false;
+  const at = seen?.seq?.[session.id];
+  if (typeof at === "number") return session.lastSeq > at;
+  return session.source !== "terminal" && session.updatedAt > (seen?.since ?? "");
+}
+
+/**
+ * The sessions as an inbox: { groups, sunk }. Afloat are those that need the person, are at work, or
+ * ended and weren't looked at yet, and the pinned ones: `groups`, [{ key, name, sessions }]. All the
+ * others have sunk: they are there when asked for, and are otherwise one line.
+ * `up`: the ids that were afloat since the page was opened. They stay until it is opened again, so
+ * nothing sinks while it is read; this adds to it.
+ */
+export function inbox(sessions, { seen, up = new Set() }) {
+  const groups = new Map(Object.keys(AFLOAT).map((key) => [key, []]));
+  const sunk = [];
+  for (const s of inOrder(sessions)) {
+    const state = stateOf(s);
+    const now = state === "needs" ? "needs" : state === "running" ? "running" : isNews(s, seen) ? "news" : null;
+    if (now) up.add(s.id);
+    const key = now === "needs" ? "needs" : s.pinned === true ? "pinned" : (now ?? (up.has(s.id) ? "news" : null));
+    if (key) groups.get(key).push(s);
+    else sunk.push(s);
+  }
+  return { groups: [...groups].filter(([, list]) => list.length).map(([key, list]) => ({ key, name: AFLOAT[key], sessions: list })), sunk };
+}
+
+/** The one line that stands for what has sunk. */
+export const sunkText = (count) => `${count} earlier ${count === 1 ? "session" : "sessions"}`;
+
+/** What calm water says: { title, line }. The line is what goes on without the person, "" when nothing does. */
+export function calmText(sessions, seen) {
+  const all = [...sessions].filter((s) => s.archived !== true);
+  const count = (test) => all.filter(test).length;
+  const needs = count((s) => s.status === "waiting_approval");
+  const running = count((s) => s.status === "running");
+  const news = count((s) => isNews(s, seen));
+  return {
+    title: needs === 0 ? "Nothing needs you" : needs === 1 ? "One session needs you" : `${needs} sessions need you`,
+    line: [running ? `${running} at work` : "", news ? `${news} new` : ""].filter(Boolean).join(" · "),
+  };
+}
+
 // ---------- seen: a finished session keeps its dot until the person has looked ----------
 
 /** Where every page keeps what was seen (localStorage): { since, seq: { id: lastSeq } }. Another page's change comes as a `storage` event. */
@@ -369,8 +419,5 @@ export function markSeen(storage, session, now = Date.now()) {
 
 /** Whether a finished session is news: it ended after the person last looked at it. One from the terminal was seen there, until it is opened here. */
 export function isUnseen(session, seen) {
-  if (stateOf(session) !== "tied") return false;
-  const at = seen.seq[session.id];
-  if (typeof at === "number") return session.lastSeq > at;
-  return session.source !== "terminal" && session.updatedAt > seen.since;
+  return stateOf(session) === "tied" && isNews(session, seen);
 }

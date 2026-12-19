@@ -7,7 +7,7 @@
 // Text from the model, from tools and from the person is untrusted: it reaches the page only as
 // text nodes (textContent), never as markup.
 import { fromText } from "./ask-place.js";
-import { backoffMs, isOpenInTerminal, OPEN_IN_TERMINAL_HINT, pagesChanged, relativeTime, replyState, resumeCommand, startedInTerminal, TERMINAL_MARK_TITLE } from "./chat-format.js";
+import { backoffMs, isOpenInTerminal, listTitle, OPEN_IN_TERMINAL_HINT, pagesChanged, relativeTime, replyState, resumeCommand, startedInTerminal, TERMINAL_MARK_TITLE } from "./chat-format.js";
 import { canStop, manage, menuItems, renameInline, sessionMenu, visible } from "./chat-manage.js";
 import { keepReplies } from "./kept-replies.js";
 import { enterFor, replyBox } from "./reply-box.js";
@@ -16,8 +16,9 @@ import { agentName, agentOf } from "./agent.js";
 import { commandLabel, MAC } from "./keys.js";
 import { guide, tip } from "./shortcuts.js";
 import { shortcutsSheet, tooltips } from "./shortcuts-sheet.js";
-import { askText, isUnseen, markOf, markSeen, readSeen, SEEN_KEY, stateLine, STATES, tellText } from "./states.js";
-import { askFrame, askRest, askRow, entry, fillMeta, setMark } from "./pieces.js";
+import { askText, calmText, inbox, isUnseen, markOf, markSeen, readSeen, SEEN_KEY, stateLine, stateOf, STATES, sunkText, tellText } from "./states.js";
+import { nextRows, nextSteps } from "./next-steps.js";
+import { askFrame, askRest, askRow, calmWater, entry, fillMeta, setMark } from "./pieces.js";
 import { glances } from "./glances.js";
 import {
   asideMove,
@@ -57,7 +58,6 @@ import {
   pillOf,
   pillRoom,
   preselect,
-  savedSession,
   savedWorkspace,
   saveSession,
   saveWorkspace,
@@ -108,6 +108,7 @@ const els = {
   rows: $("sessions-scroll"),
   sessions: $("sessions"),
   sessionsEmpty: $("sessions-empty"),
+  sunk: $("sunk"),
   session: $("session"),
   back: $("back"),
   title: $("title"),
@@ -135,7 +136,17 @@ let pillMark = $("pill-mark");
 let peekMark = $("peek-mark");
 
 /** The box's pictures and its queue (reply-box.js, D0066). */
-const box = replyBox({ form: els.reply, text: els.text, session: (id) => sessions.get(id) });
+const box = replyBox({ form: els.reply, text: els.text, session: (id) => sessions.get(id), changed: () => renderNext() });
+
+/** What the agent offers to do next, over the answer field (D0098, next-steps.js): picked, it is the person's own words. */
+const next = nextRows(document, els.text, () => focusReply(false));
+els.reply.before(next.el);
+function renderNext() {
+  const session = selected ? sessions.get(selected) : undefined;
+  const g = session ? known.get(session.id) : null;
+  const free = session && !sending && stateOf(session, g) === "tied" && !els.text.value && !box.hasPictures() && !box.queued(session.id);
+  next.show(free ? nextSteps(g?.outcome) : []);
+}
 
 /** What the open dock shows: "list", or "session", one session's sheet. */
 let view = "list";
@@ -162,10 +173,24 @@ function renderTips() {
   els.back.title = tip("Back to the list", "dock.close", keys);
 }
 
-/** The sessions of the list in its order (dock-state.js), narrowed by what is typed in its find. */
-function listOrder() {
-  return dockOrder(visible(sessions.values(), { workspace, query: finding ? els.find.value : "" }));
+/** What was afloat since the dock opened: it stays until the next opening, however it has been read (states.js, inbox). */
+const up = new Set();
+/** The sunk sessions are listed too, until the next opening. */
+let unfolded = false;
+
+/**
+ * The list: { order, sunk, calm }. `order` is what it shows: what needs the person, what is at work,
+ * what is new, the pinned, and, asked for, the `sunk` ones too. While one is looked for, all that match,
+ * in dock-state.js's order. `calm`: nothing is going on, so the water is.
+ */
+function listParts() {
+  const all = visible(sessions.values(), { workspace, query: finding ? els.find.value : "" });
+  if (finding) return { order: dockOrder(all), sunk: [], calm: false };
+  const { groups, sunk } = inbox(all, { seen, up });
+  const afloat = groups.flatMap((g) => g.sessions);
+  return { order: unfolded ? [...afloat, ...sunk] : afloat, sunk, calm: !unfolded && all.length > 0 && groups.every((g) => g.key === "pinned") };
 }
+const listOrder = () => listParts().order;
 
 /** The session the open dock is on: the sheet's, or the list's active row. */
 const at = () => (view === "session" ? selected : activeRow);
@@ -205,7 +230,12 @@ function showSession(id, auto = true) {
   guard.look();
   focusReply(auto);
 }
-els.back.addEventListener("click", () => showList(selected));
+/** From the sheet back to the list, where its session is, though it may have sunk. */
+function stepBack() {
+  if (selected && !unfolded) up.add(selected);
+  showList(selected);
+}
+els.back.addEventListener("click", stepBack);
 
 /** When the panel last stepped in or back: what was under the pointer then is something else now. */
 let steppedAt = 0;
@@ -255,6 +285,9 @@ function focusHere() {
 
 /** Moves the list's active row, and the keyboard with it unless it is in the find field. */
 function move(step) {
+  const { order, sunk } = listParts();
+  // Down past the last one: what has sunk comes up.
+  if (step > 0 && !unfolded && sunk.length && (!order.length || order.at(-1).id === activeRow)) unfolded = true;
   activeRow = stepSession(listOrder().map((s) => s.id), activeRow, step);
   els.panel.dataset.keys = "";
   renderList();
@@ -305,7 +338,7 @@ document.addEventListener("keydown", (e) => {
     if (!id) return;
     e.preventDefault();
     showSession(id);
-  } else if (!inFind && activeRow) {
+  } else if (!inFind && activeRow && rows.has(activeRow)) {
     if (types(e)) showSession(activeRow, false);
   }
 });
@@ -1026,9 +1059,20 @@ function renderLine(row, session, g, unseen, now) {
   else delete row.line.dataset.tone;
 }
 
+const calm = calmWater(document);
+/** The line for what has sunk: pressed, they are listed, the keyboard on the first of them. */
+els.sunk.addEventListener("click", () => {
+  const first = listParts().sunk[0]?.id ?? null;
+  unfolded = true;
+  activeRow = first;
+  renderList();
+  rows.get(first)?.link.focus({ preventScroll: true });
+});
+
 function renderList() {
   forgetAsks();
-  let ordered = listOrder();
+  const parts = listParts();
+  let ordered = parts.order;
   const held = heldRow();
   if (held) {
     // The rows stay in the order they are in; what is new comes after them.
@@ -1056,7 +1100,7 @@ function renderList() {
     const g = known.get(session.id);
     const unseen = isUnseen(session, seen);
     row.mark = setMark(row.mark, markOf(session, { glance: g, unseen }));
-    const title = session.title || "Untitled";
+    const title = listTitle(session);
     if (row.title.textContent !== title) row.title.textContent = title;
     row.pin.hidden = session.pinned !== true;
     row.time.dateTime = session.updatedAt;
@@ -1091,7 +1135,14 @@ function renderList() {
   if (focused && document.activeElement === document.body && state === "open") (rows.get(focused) ?? rows.get(activeRow))?.link.focus({ preventScroll: true });
   const none = offline && sessions.size === 0 ? "" : finding && els.find.value.trim() ? "No session matches that" : workspace && shown().length > 0 ? `No sessions in ${workspace}` : "No sessions yet. Start one with New task.";
   els.sessionsEmpty.textContent = none;
-  els.sessionsEmpty.hidden = ordered.length > 0 || none === "";
+  els.sessionsEmpty.hidden = ordered.length > 0 || parts.sunk.length > 0 || none === "";
+  if (parts.calm) {
+    // All of them, whichever workspace is listed: what it says is true of every one.
+    calm.say(calmText(sessions.values(), seen));
+    if (!calm.el.isConnected) els.sessions.before(calm.el);
+  } else calm.el.remove();
+  els.sunk.textContent = sunkText(parts.sunk.length);
+  els.sunk.hidden = unfolded || parts.sunk.length === 0;
   els.sessions.hidden = ordered.length === 0;
   els.top.hidden = !finding && workspace === "";
   els.find.hidden = !finding;
@@ -1428,6 +1479,7 @@ function renderReply() {
     els.hint.textContent = replyError ? `Couldn’t send it: ${replyError}` : "";
     els.hint.hidden = !replyError;
   }
+  renderNext();
   // Back to the box after the turn, unless the person has moved on or the dock has closed.
   if (enabled && wantFocus) {
     wantFocus = false;
@@ -1500,6 +1552,7 @@ els.text.addEventListener("keydown", (e) => {
 });
 els.text.addEventListener("input", () => {
   grow();
+  renderNext();
   if (replyError) {
     replyError = "";
     renderReply();
@@ -1553,7 +1606,7 @@ function select(id) {
   replyError = "";
   openElsewhere = null;
   wantFocus = false;
-  // Remembered: the chat grows on it (preselect).
+  // Remembered: the snip offers it first (D0072).
   saveSession(storage(), id);
   els.text.value = (id && typed.get(id)) || "";
   renderReply();
@@ -1683,6 +1736,8 @@ function open(onto = null) {
   lastPeeked = null;
   left = null;
   limit = ROWS;
+  up.clear();
+  unfolded = false;
   opened = false;
   delete els.panel.dataset.keys;
   delete els.panel.dataset.stepped;
@@ -1707,8 +1762,12 @@ function open(onto = null) {
 function close() {
   stayOpen();
   if (state !== "open" && state !== "chat") return;
-  if (state === "chat") embed()?.hide();
-  else if (view === "session" && deck.current === SESSIONS) left = { id: selected, at: Date.now() };
+  if (state === "chat") {
+    const chat = embed();
+    const id = chat?.selected?.() ?? null;
+    chatLeft = id ? { id, at: Date.now() } : null;
+    chat?.hide();
+  } else if (view === "session" && deck.current === SESSIONS) left = { id: selected, at: Date.now() };
   sheet.close(false);
   steppedDown = false;
   // Closed under the pointer (Esc): it stays closed until the pointer has left.
@@ -1791,7 +1850,7 @@ document.addEventListener("keydown", (e) => {
   // On a plugin's tab the sheet or the find behind it is not what the person looks at.
   if (deck.current !== SESSIONS) return close();
   // One step at a time: the find, then the sheet, then the dock.
-  if (view === "session") return showList(selected);
+  if (view === "session") return stepBack();
   if (finding) return showList();
   close();
 });
@@ -1806,8 +1865,10 @@ document.addEventListener("keydown", (e) => {
   e.preventDefault();
   if ("find" in key) return showList(at(), { find: view === "session" || !finding });
   if ("step" in key && view === "list") return move(key.step);
-  const ids = listOrder().map((s) => s.id);
-  const next = "nth" in key ? ids[key.nth - 1] : stepSession(ids, selected, key.step);
+  // Both go on past what is afloat, into what has sunk.
+  const { order, sunk } = listParts();
+  const every = [...new Set([...order, ...sunk].map((s) => s.id))];
+  const next = "nth" in key ? every[key.nth - 1] : stepSession(every, selected, key.step);
   if (!next || (view === "session" && next === selected)) return;
   showSession(next, document.activeElement !== els.text || autoFocused);
 });
@@ -2036,20 +2097,23 @@ function embed() {
 }
 /** The session to show once the chat's page is there: asked for before it had loaded ("" for its own pick). */
 let chatWanted = null;
+/** The session the chat was closed on, and when: it comes back to it for a minute (preselect). */
+let chatLeft = null;
 
 /**
  * Grows the island into the chat, on a session: the one given, else the one the small dock is
- * on (open), the one peeking, or the dock's usual pick. The chat's page is already laid out in it; it
+ * on (open), the one peeking, or the chat's own pick (calm water when nothing is going on, D0098). The chat's page is already laid out in it; it
  * comes into sight as the shape grows, and the keyboard goes to its reply box.
  */
 function goChat(id = null) {
   clearTimeout(openTimer);
   stayOpen();
   clearTimeout(peekTimer);
-  const pick = id ?? (state === "open" ? at() : preselect(listed(), peeking?.sessionId ?? null, lastPeeked, savedSession(storage())));
+  const pick = id ?? (state === "open" ? at() : preselect(listed(), peeking?.sessionId ?? null, lastPeeked, chatLeft));
   peeking = null;
   queue = [];
   lastPeeked = null;
+  chatLeft = null;
   steppedDown = false;
   drawSheet.pause();
   menu.close();
