@@ -6,7 +6,7 @@ import { toolLabel, toolSummary } from "./chat-format.js";
 import { ledge } from "./ledge.js";
 import { renderMarkdown } from "./markdown.js";
 import { metaParts, STATES } from "./states.js";
-import { moreQuestions, moreText, readableText, saysAll, sizeText, textParts } from "./visible.js";
+import { moreQuestion, moreText, readableText, saysAll, sizeText, textParts } from "./visible.js";
 
 function h(doc, tag, className, text) {
   const el = doc.createElement(tag);
@@ -114,7 +114,7 @@ let frames = 0;
  * The frame of what an agent asks: the sand ring, `say` (the question, why), `body` (what is being
  * allowed) and the buttons. The frame has a limit and `body` scrolls inside it, so the buttons stay
  * in view; while any of it is out of sight a line under it says how much: "61 lines, 45 below", or of
- * a form "1 more question".
+ * a question "More of this question below".
  * Returns { el, row }: `el` takes what the page adds under the buttons.
  */
 export function askFrame(doc, { say = null, body = [], actions = [] }) {
@@ -148,10 +148,10 @@ function sayMore(doc, box, all, more) {
     const { scrollTop, clientHeight, scrollHeight } = box;
     // A line cut through the middle is out of sight; a hair of its leading isn't.
     const away = (px) => (px > 1 ? Math.max(1, Math.ceil(px / line - 0.3)) : 0);
-    // A form counts its questions; with fields under them that it doesn't draw, all of it is counted.
-    const asked = all.querySelector(".ask-rest") ? [] : [...all.querySelectorAll(".question")];
+    // A question says so in words; with fields under it that the form doesn't draw, all of it is counted.
+    const asked = all.querySelector(".ask-rest") ? null : all.querySelector(".question:not([hidden])");
     const from = box.getBoundingClientRect().top - scrollTop;
-    const text = asked.length ? moreQuestions({ ends: asked.map((q) => q.getBoundingClientRect().bottom - from), top: scrollTop, bottom: scrollTop + clientHeight }) : moreText({ lines: Math.round(scrollHeight / line), above: away(scrollTop), below: away(scrollHeight - clientHeight - scrollTop) });
+    const text = asked ? moreQuestion({ end: asked.getBoundingClientRect().bottom - from, top: scrollTop, bottom: scrollTop + clientHeight }) : moreText({ lines: Math.round(scrollHeight / line), above: away(scrollTop), below: away(scrollHeight - clientHeight - scrollTop) });
     if (more.textContent !== text) more.textContent = text;
     more.hidden = text === "";
     // The keyboard must reach the end of it, and a screen reader hears that there is more.

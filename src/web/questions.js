@@ -54,26 +54,46 @@ function h(tag, className, text) {
 }
 
 let forms = 0;
+/** How long a pick is seen before the next question comes (ms). */
+const SEEN_MS = 220;
+/** The second click of a double click this soon after a question came was meant for the one before it (ms). */
+const SETTLE_MS = 700;
 
 /**
- * The questions as a form: a fieldset each, its options as radio buttons (checkboxes for a
- * multiSelect one), then a line for the person's own words. With one option picked, typing there
- * clears it, and picking one clears the words: the answer is one or the other. `onChange` runs on
- * every change, `onSubmit` on Enter in a line of words or on an option (Space picks one, as everywhere).
- * Returns { el, answers() (null until every question has an answer), setDisabled(flag) }.
+ * The questions as a form, one at a time (D0096): a fieldset each, only the current one shown, its
+ * options as radio buttons (checkboxes for a multiSelect one), then a line for the person's own words.
+ * With one option to pick, typing there clears it and picking one clears the words; a click on an
+ * option goes on to the next question by itself. Arrow keys and Space only pick; a digit picks and
+ * goes on as a click does; Enter goes on, and on the last question sends.
+ * `counts(event)`: whether a press that sends may (dock-press.js); without an event it was Enter.
+ * `send(decision)`: "allow" with answers() whole, or "deny". `stepped(last)`: another question is
+ * shown; `last` when the button that was Next is now Answer, so it must stand still again first.
+ * Returns { el, buttons (Back, Next or Answer, Skip), go (Next or Answer), answers() (null until every
+ * question has an answer), setDisabled(flag) }.
  */
-export function questionForm(questions, { onChange = () => {}, onSubmit = () => {} } = {}) {
+export function questionForm(questions, { counts = () => true, send = () => {}, stepped = () => {} } = {}) {
   const el = h("div", "questions");
   const id = ++forms;
-  const reads = [];
-  const sets = [];
-  questions.forEach((q, i) => {
+  const many = questions.length > 1;
+  const end = questions.length - 1;
+  let at = 0;
+  let off = false;
+  let steppedAt = -Infinity;
+  let seen = 0;
+
+  const back = h("button", "ask-back quiet", "Back");
+  const go = h("button", "primary");
+  const skip = h("button", "ask-deny quiet", many ? "Skip all" : "Skip");
+  for (const b of [back, go, skip]) b.type = "button";
+
+  const items = questions.map((q, i) => {
     const set = h("fieldset", "question");
     const legend = h("legend", "question-text");
-    legend.append(h("span", "", readableText(q.question)));
+    legend.append(h("span", "question-words", readableText(q.question)));
+    if (many) legend.append(" ", h("span", "question-at num", `${i + 1} of ${questions.length}`));
     set.append(legend);
     const boxes = [];
-    for (const o of q.options) {
+    q.options.forEach((o, n) => {
       const row = h("label", "option");
       const box = h("input");
       box.type = q.multiSelect ? "checkbox" : "radio";
@@ -83,52 +103,135 @@ export function questionForm(questions, { onChange = () => {}, onSubmit = () => 
       words.append(h("span", "option-label", readableText(o.label)));
       if (o.description) words.append(h("span", "option-description muted small", readableText(o.description)));
       row.append(box, words);
+      if (n < 9) {
+        const key = h("kbd", "option-key", String(n + 1));
+        key.setAttribute("aria-hidden", "true");
+        row.append(key);
+      }
       set.append(row);
       boxes.push(box);
-    }
+      // A click with the pointer; the arrow keys' own clicks have no detail, and only move the pick.
+      row.addEventListener("click", (e) => {
+        if (e.detail > 0 && !q.multiSelect) goOnSoon();
+      });
+    });
     const own = h("input", "input option-own");
     own.type = "text";
     own.maxLength = MAX_ANSWER;
     own.placeholder = q.options.length === 0 ? "Your answer" : q.multiSelect ? "Something else too" : "Or in your own words";
     own.setAttribute("aria-label", `${readableText(q.question)}: your own answer`);
     own.addEventListener("input", () => {
+      clearTimeout(seen);
       if (!q.multiSelect && own.value.trim()) for (const b of boxes) b.checked = false;
-      onChange();
-    });
-    own.addEventListener("keydown", (e) => {
-      if (e.key !== "Enter" || e.isComposing) return;
-      e.preventDefault();
-      if (!e.repeat) onSubmit();
+      draw();
     });
     for (const b of boxes) {
       b.addEventListener("change", () => {
         if (!q.multiSelect && b.checked) own.value = "";
-        onChange();
-      });
-      b.addEventListener("keydown", (e) => {
-        if (e.key !== "Enter" || e.isComposing) return;
-        e.preventDefault();
-        if (!e.repeat) onSubmit();
+        draw();
       });
     }
     set.append(own);
     el.append(set);
-    sets.push(set);
-    reads.push(() => answerOf(boxes.filter((b) => b.checked).map((b) => b.value), own.value));
+    return { q, set, boxes, own, read: () => answerOf(boxes.filter((b) => b.checked).map((b) => b.value), own.value) };
   });
+
+  const answers = () => {
+    const out = {};
+    for (const { q, read } of items) {
+      const answer = read();
+      if (!answer) return null;
+      out[q.question] = answer;
+    }
+    return out;
+  };
+
+  function draw() {
+    items.forEach(({ set }, i) => {
+      set.hidden = i !== at;
+      set.disabled = off;
+    });
+    back.hidden = at === 0;
+    const word = at === end ? "Answer" : "Next";
+    if (go.textContent !== word) go.textContent = word;
+    go.disabled = off || !(at === end ? answers() : items[at].read());
+    back.disabled = skip.disabled = off;
+  }
+
+  function step(to) {
+    clearTimeout(seen);
+    if (off || to === at || to < 0 || to > end) return;
+    // The keyboard goes along: it was on what is now hidden, or on a button that may be off.
+    const held = el.contains(document.activeElement) || [back, go].includes(document.activeElement);
+    el.dataset.to = to > at ? "next" : "back";
+    at = to;
+    steppedAt = performance.now();
+    draw();
+    const { boxes, own } = items[at];
+    if (held) (boxes.find((b) => b.checked) ?? (own.value || boxes.length === 0 ? own : boxes[0])).focus({ preventScroll: true });
+    stepped(at === end);
+  }
+
+  /** On to the next question once the pick has been seen. The last one waits for Answer. */
+  function goOnSoon() {
+    clearTimeout(seen);
+    const from = at;
+    if (from < end) seen = setTimeout(() => at === from && el.isConnected && items[from].read() && step(from + 1), SEEN_MS);
+  }
+
+  /** Next, or on the last question all of it is sent: never with one unanswered, nor by a press that doesn't count. */
+  function goOn(event) {
+    if (off || !items[at].read()) return;
+    if (at < end) step(at + 1);
+    else if (answers() && counts(event)) send("allow");
+  }
+
+  // The second click of a double click on an option would pick in the question that came after it.
+  el.addEventListener("click", (e) => {
+    if (e.detail < 2 || performance.now() - steppedAt >= SETTLE_MS || !e.target.closest(".option")) return;
+    e.preventDefault();
+    e.stopPropagation();
+  }, true);
+  el.addEventListener("keydown", (e) => {
+    if (e.isComposing || e.metaKey || e.ctrlKey || e.altKey) return;
+    const { q, boxes, own } = items[at];
+    if (e.key === "Enter") {
+      e.preventDefault();
+      if (e.repeat) return;
+      const box = boxes.find((b) => b === e.target);
+      // On an option with none picked yet, Enter picks it and goes on; on the last question it only picks.
+      if (box && !q.multiSelect && !items[at].read()) {
+        box.checked = true;
+        box.dispatchEvent(new Event("change", { bubbles: true }));
+        if (at === end) return;
+      }
+      goOn();
+    } else if (/^[1-9]$/.test(e.key) && e.target !== own && boxes[Number(e.key) - 1]) {
+      e.preventDefault();
+      if (e.repeat) return;
+      const box = boxes[Number(e.key) - 1];
+      box.focus({ preventScroll: true });
+      if (q.multiSelect || !box.checked) {
+        box.checked = !box.checked;
+        box.dispatchEvent(new Event("change", { bubbles: true }));
+      }
+      if (!q.multiSelect) goOnSoon();
+    }
+  });
+  back.addEventListener("click", () => step(at - 1));
+  go.addEventListener("click", goOn);
+  skip.addEventListener("click", (e) => counts(e) && send("deny"));
+  draw();
+
   return {
     el,
-    answers() {
-      const out = {};
-      for (let i = 0; i < questions.length; i++) {
-        const answer = reads[i]();
-        if (!answer) return null;
-        out[questions[i].question] = answer;
-      }
-      return out;
-    },
+    buttons: [back, go, skip],
+    go,
+    answers,
     setDisabled(flag) {
-      for (const set of sets) set.disabled = flag;
+      off = flag;
+      clearTimeout(seen);
+      draw();
     },
   };
 }

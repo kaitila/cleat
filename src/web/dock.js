@@ -888,7 +888,7 @@ function putAsk(parent, el) {
 
 /**
  * An approval's element: the question with the exact call, Allow and Deny (pieces.js, askRow), or an
- * agent's own questions as a form, Answer and Skip (questions.js, D0039). The answer goes to the runner;
+ * agent's own questions as a form, one at a time (questions.js, D0039, D0096). The answer goes to the runner;
  * the element goes when its approval_resolved event arrives.
  */
 function askEl(session, ask) {
@@ -901,20 +901,19 @@ function askEl(session, ask) {
   let form = null;
   let row;
   if (questions) {
-    const allow = h("button", "primary", "Answer");
-    const deny = h("button", "ask-deny quiet", "Skip");
-    allow.type = deny.type = "button";
-    form = questionForm(questions, { onChange: () => (allow.disabled = !form.answers()), onSubmit: () => form.answers() && !allow.disabled && void answer("allow") });
-    allow.disabled = true;
-    const { el } = askFrame(document, { body: [form.el, askRest(document, asked.rest)].filter(Boolean), actions: [allow, deny] });
+    form = questionForm(questions, {
+      counts: (e = { detail: 0 }) => guard.takes(row.el, e),
+      send: (decision) => void answer(decision),
+      stepped: (last) => {
+        if (last) guard.watch(row.el, form.go, true);
+        guard.look();
+      },
+    });
+    const { el } = askFrame(document, { body: [form.el, askRest(document, asked.rest)].filter(Boolean), actions: form.buttons });
     el.classList.add("ask-questions");
     el.setAttribute("role", "group");
-    el.setAttribute("aria-label", "Its questions");
-    row = { el, allow, deny, setDisabled(flag) {
-      deny.disabled = flag;
-      allow.disabled = flag || !form.answers();
-      form.setDisabled(flag);
-    } };
+    el.setAttribute("aria-label", questions.length === 1 ? "Its question" : "Its questions");
+    row = { el, setDisabled: form.setDisabled };
   } else row = askRow(document, asked, { reason: ask.reason ?? "" });
   row.el.append(error);
   let sent = false;
@@ -940,8 +939,8 @@ function askEl(session, ask) {
     }
   };
   // Only a press on buttons that have stood still (dock-press.js).
-  row.allow.addEventListener("click", (e) => guard.takes(row.el, e) && void answer("allow"));
-  row.deny.addEventListener("click", (e) => guard.takes(row.el, e) && void answer("deny"));
+  row.allow?.addEventListener("click", (e) => guard.takes(row.el, e) && void answer("allow"));
+  row.deny?.addEventListener("click", (e) => guard.takes(row.el, e) && void answer("deny"));
   // In the list they may be held for the pointer or the keyboard on them (renderList): let go once it leaves.
   row.el.addEventListener("pointerleave", renderSoon);
   row.el.addEventListener("focusout", renderSoon);

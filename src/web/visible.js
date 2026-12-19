@@ -103,17 +103,9 @@ export function moreText({ lines, above, below }) {
   return [`${lines} ${lines === 1 ? "line" : "lines"}`, above ? `${above} above` : "", below ? `${below} below` : ""].filter(Boolean).join(", ");
 }
 
-/**
- * The same under a form of questions: "1 more question". `ends`: where each question ends in the box,
- * in order, `top` and `bottom`: the part in sight. The one being read that is cut says so itself.
- */
-export function moreQuestions({ ends, top, bottom }) {
-  const at = Math.max(0, ends.findIndex((end) => end > top + 1));
-  const count = (n, where) => `${n} ${where} ${n === 1 ? "question" : "questions"}`;
-  const after = ends.slice(at + 1).filter((end) => end > bottom + 1).length;
-  if (after) return count(after, "more");
-  if (ends[at] > bottom + 1) return "More of this question below";
-  return at ? count(at, "earlier") : top > 1 ? "More of this question above" : "";
+/** The same under an agent's question, which is one at a time. `end`: where it ends in the box, `top` and `bottom`: the part in sight. */
+export function moreQuestion({ end, top, bottom }) {
+  return end > bottom + 1 ? "More of this question below" : top > 1 ? "More of this question above" : "";
 }
 
 /** How much a folded text is: "212 lines", with its characters when a line of it is very long. */

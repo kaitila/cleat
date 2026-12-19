@@ -200,9 +200,9 @@ try {
       const form = d.page.locator(".ask-questions");
       await d.page.waitForTimeout(700);
       check((await form.locator(".ask-rest").count()) === 1 && (await form.innerText()).includes("unshown field"), `${where}: the form lists the fields it doesn't show`);
-      check(/below$/.test((await form.locator(".ask-more").textContent().catch(() => "")) ?? ""), `${where}: and says how much of it is below`);
+      check((await form.locator(".question:visible").count()) === 1 && (await form.locator(".question-at:visible").textContent()) === "1 of 4", `${where}: one question of four is shown`);
       const fits = await d.page.evaluate(() => {
-        const a = [...document.querySelectorAll(".ask-questions button.primary, .ask-questions .ask-deny, .ask-questions .ask-more")].map((e) => e.getBoundingClientRect().bottom);
+        const a = [...document.querySelectorAll(".ask-questions button.primary, .ask-questions .ask-deny, .ask-questions .ask-more")].filter((e) => (e as HTMLElement).offsetParent !== null).map((e) => e.getBoundingClientRect().bottom);
         return { a, panel: document.getElementById("panel")!.getBoundingClientRect().bottom };
       });
       check(fits.a.every((b: number) => b > 0 && b <= fits.panel), `${where}: its buttons are in view (${JSON.stringify(fits)})`);

@@ -944,7 +944,9 @@ button.ask-deny { padding: 0 var(--space-2); color: var(--text); }
 .ask-questions .state-mark { align-self: start; margin-top: calc((var(--text-m) * var(--leading) - var(--dot)) / 2); }
 .ask-questions .ask-body { margin-top: 0; font-size: inherit; }
 .ask-questions .ask-row { grid-template-rows: minmax(0, 1fr); }
-.ask-questions .ask-actions { grid-column: 2 / -1; justify-self: end; margin-top: var(--space-2); }
+.ask-questions .ask-actions { grid-column: 2 / -1; justify-content: flex-end; margin-top: var(--space-2); }
+/* Back is at the line's other end, under the options' marks: never where Next or Answer was. */
+button.ask-back { margin-right: auto; margin-left: calc(var(--space-1) * -1); padding: 0 var(--space-2); color: var(--muted); }
 /* Narrow: the question, why, what it will do, and only then the buttons. */
 @container (max-width: 360px) {
   .ask-row > .state-mark { align-self: start; margin-top: calc((var(--text-m) * var(--leading) - var(--dot)) / 2); }
@@ -1160,12 +1162,19 @@ kbd {
 .tool[data-error] .tool-result { border-color: var(--danger); }
 
 /* ---------- an agent's questions ---------- */
-/* An agent's questions in the ask (questions.js, D0039): each a group of options to pick, a row
-   each, the label over its description, then a line for the person's own words. Answered, each
-   question over its answer. */
-.questions { display: grid; gap: var(--space-3); min-width: 0; }
+/* An agent's questions in the ask (questions.js, D0039, D0096), one at a time: the question with where
+   it is among them, its options to pick, a row each, and a line for the person's own words. Going on,
+   the next one comes from the right; going back, from the left. Decided, they are each question over
+   its answer. */
+.questions { min-width: 0; }
 .question { display: grid; gap: var(--hairline); min-width: 0; margin: 0; padding: 0; border: 0; }
-.question-text { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2); padding: 0 0 var(--space-1); font-weight: var(--medium); overflow-wrap: anywhere; }
+.questions[data-to] > .question { --from: var(--rise); animation: question-in var(--dur-gentle) var(--ease-gentle) backwards, question-fade var(--dur-fade) var(--ease) backwards; }
+.questions[data-to="back"] > .question { --from: calc(var(--rise) * -1); }
+@keyframes question-in { from { transform: translateX(var(--from)); } }
+@keyframes question-fade { from { opacity: 0; } }
+.question-text { display: flex; align-items: baseline; gap: var(--space-3); width: 100%; padding: 0 0 var(--space-2); font-weight: var(--medium); }
+.question-words { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.question-at { flex: none; color: var(--muted); font-size: var(--text-s); font-weight: var(--regular); }
 .option { display: flex; align-items: flex-start; gap: var(--space-2); min-width: 0; padding: var(--space-1) var(--space-2); border-radius: var(--radius-s); cursor: pointer; transition: background-color var(--motion) var(--ease); }
 .option:hover { background: var(--hover); }
 .option:has(input:checked) { background: var(--hover); }
@@ -1176,7 +1185,10 @@ kbd {
 .option > input:checked { border-color: var(--ink); background: var(--ink); }
 .option > input:checked::after { content: ""; width: calc(var(--text-m) * 0.36); height: calc(var(--text-m) * 0.36); border-radius: 50%; background: var(--ink-text); }
 .option > input[type="checkbox"]:checked::after { width: calc(var(--text-m) * 0.26); height: calc(var(--text-m) * 0.5); margin-top: calc(var(--text-m) * -0.1); border: solid var(--ink-text); border-width: 0 calc(var(--hairline) * 1.5) calc(var(--hairline) * 1.5) 0; border-radius: 0; background: transparent; transform: rotate(45deg); }
-.option-words { display: grid; min-width: 0; overflow-wrap: anywhere; }
+.option-words { flex: 1; display: grid; min-width: 0; overflow-wrap: anywhere; }
+/* The digit that picks it: shown to who is on the options with the keyboard. */
+.option-key { flex: none; visibility: hidden; }
+.question:has(.option > input:focus-visible) .option-key { visibility: visible; }
 .option-own { margin-top: var(--space-1); }
 .question:disabled .option { cursor: default; opacity: 0.5; }
 .question-answers { display: grid; gap: var(--space-1); min-width: 0; margin: 0; overflow-wrap: anywhere; }
