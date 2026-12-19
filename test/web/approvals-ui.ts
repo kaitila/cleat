@@ -318,9 +318,38 @@ try {
     await page.keyboard.up("Enter");
     await page.waitForTimeout(200);
     check(posts.join() === 'approvals {"decision":"allow"}' && (await field.inputValue()) === "half a thou" && (await queued.count()) === 0, `Enter held on Allow allows once, and doesn't send the half-written reply after it (${posts.join(", ")})`);
+    await page.waitForTimeout(700);
     await field.press("Enter");
     await page.locator(".asked, .turn-asked", { hasText: "half a thou" }).first().waitFor();
     check(true, "a new press of Enter sends it");
+    // Measured before the sessions had come, while nothing showed: it must not stay 0 high.
+    const high = await field.evaluate((el: HTMLTextAreaElement) => {
+      const reply = el.closest(".reply") as HTMLElement;
+      reply.hidden = true;
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+      reply.hidden = false;
+      return el.getBoundingClientRect().height;
+    });
+    check(high > 10, `the answer field is there also when it was measured out of sight (${high})`);
+    // Enter tapped twice on Allow: the second lands in the field, and is the same press.
+    for (const gap of [60, 150, 300]) {
+      const again = await api.startSession("push it");
+      await page.goto(`${api.url}/?session=${again.id}`);
+      await allow.waitFor();
+      await field.fill("half a thou");
+      await page.waitForTimeout(800);
+      await allow.focus();
+      posts.length = 0;
+      await page.keyboard.press("Enter");
+      await page.waitForTimeout(gap);
+      await page.keyboard.press("Enter");
+      await page.waitForTimeout(200);
+      check(posts.join() === 'approvals {"decision":"allow"}' && (await field.inputValue()) === "half a thou" && (await queued.count()) === 0, `Enter tapped twice on Allow, ${gap} ms apart, doesn't send the half-written reply (${posts.join(", ")})`);
+      await page.keyboard.type("ght");
+      await page.keyboard.press("Enter");
+      await page.locator(".asked, .turn-asked", { hasText: "half a thought" }).first().waitFor();
+      check(true, "typed on at once, Enter sends it");
+    }
     await page.setViewportSize({ width: 1100, height: 720 });
   }
   check(errors.length === 0, `the page logged no errors of its own ${errors.join("; ")}`);

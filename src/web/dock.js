@@ -10,7 +10,7 @@ import { fromText } from "./ask-place.js";
 import { backoffMs, isOpenInTerminal, OPEN_IN_TERMINAL_HINT, pagesChanged, relativeTime, replyState, resumeCommand, startedInTerminal, TERMINAL_MARK_TITLE } from "./chat-format.js";
 import { canStop, manage, menuItems, renameInline, sessionMenu, visible } from "./chat-manage.js";
 import { keepReplies } from "./kept-replies.js";
-import { replyBox } from "./reply-box.js";
+import { enterFor, replyBox } from "./reply-box.js";
 import { questionForm, questionsOf } from "./questions.js";
 import { agentName, agentOf } from "./agent.js";
 import { commandLabel, MAC } from "./keys.js";
@@ -1395,7 +1395,8 @@ els.stop.addEventListener("click", async () => {
 
 function grow() {
   els.text.style.height = "auto";
-  els.text.style.height = `${els.text.scrollHeight + els.text.offsetHeight - els.text.clientHeight}px`;
+  // Not in sight, it measures nothing: as tall as its line, never 0.
+  if (els.text.scrollHeight) els.text.style.height = `${els.text.scrollHeight + els.text.offsetHeight - els.text.clientHeight}px`;
 }
 
 function renderReply() {
@@ -1492,10 +1493,11 @@ async function send(force = false) {
   }
 }
 
+const forField = enterFor(document, els.text);
 els.text.addEventListener("keydown", (e) => {
   if (e.key !== "Enter" || e.shiftKey || e.isComposing) return;
   e.preventDefault();
-  if (!e.repeat) void send();
+  if (forField(e)) void send();
 });
 els.text.addEventListener("input", () => {
   grow();
@@ -1829,8 +1831,9 @@ function showStarted(session) {
     if (view === "session" && deck.current === SESSIONS) {
       if (!writing) showSession(session.id);
     }
+    // Nor while the keyboard is on a row: what is typed goes to the row that shows it.
     else {
-      activeRow = session.id;
+      if (!(document.hasFocus() && els.sessions.contains(document.activeElement))) activeRow = session.id;
       renderSoon();
     }
   } else if (state === "chat") {

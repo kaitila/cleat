@@ -9,7 +9,7 @@ import { glances } from "./glances.js";
 import { setMove, stillLedges } from "./ledge.js";
 import { entry, fillMeta, setMark } from "./pieces.js";
 import { keepReplies } from "./kept-replies.js";
-import { replyBox } from "./reply-box.js";
+import { enterFor, replyBox } from "./reply-box.js";
 import { failure, glanceOf, groupSessions, isUnseen, markOf, markSeen, readSeen, SEEN_KEY, seaWord, stateLine, stateOf, STATES, stepText, tellText } from "./states.js";
 import { turnSheet } from "./turn-sheet.js";
 import { turnsOf } from "./turns.js";
@@ -894,7 +894,8 @@ const headSoon = soon(renderHead);
 
 function grow() {
   els.text.style.height = "auto";
-  els.text.style.height = `${els.text.scrollHeight}px`;
+  // Not in sight, it measures nothing: as tall as its line, never 0.
+  if (els.text.scrollHeight) els.text.style.height = `${els.text.scrollHeight}px`;
 }
 
 /** The line under the field: only when there is something to say. The keys are in the shortcuts (?). */
@@ -924,7 +925,9 @@ function renderHint() {
 
 function renderReply() {
   const session = selected ? sessions.get(selected) : undefined;
+  const appears = els.reply.hidden && Boolean(session);
   els.reply.hidden = !session;
+  if (appears) grow();
   const state = replyState(session);
   // Mid-turn the box stays on: what is sent then is queued.
   const enabled = (state.enabled || state.queues === true) && !sending;
@@ -998,11 +1001,12 @@ async function send(force = false) {
   }
 }
 
+const forField = enterFor(document, els.text);
 els.text.addEventListener("keydown", (e) => {
   if (e.key !== "Enter" || e.shiftKey || e.isComposing) return;
   e.preventDefault();
-  // Held since before it came here (on Allow, say): its repeats send nothing.
-  if (!e.repeat) void send();
+  // Not one that began elsewhere (on Allow, say): its repeats, or its second tap, send nothing.
+  if (forField(e)) void send();
 });
 els.text.addEventListener("input", () => {
   grow();

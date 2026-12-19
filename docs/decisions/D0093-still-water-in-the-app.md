@@ -65,7 +65,7 @@ Supersedes [D0033](D0033-sidebar-workspace-groups.md): the sessions are grouped 
 - The sheet has the chat's order, the answer before the steps, at work too: nothing jumps up as a turn ends. The chat fades in while the dock's words fade out, so the shape is never empty between them.
 - A spring back into a Mac's notch is never drawn smaller than the notch, which would show the real one under it.
 - One row in the list is the active one, and only it has a ground: what is typed goes to it. It is the row with the keyboard (Tab, the arrows, a row's Allow), and the pointer takes it along as it moves. Before, Tab could leave the keyboard on one row and the words going to another.
-- A held Enter is one press anywhere in the open dock, so the one that opened a sheet doesn't send the draft kept there.
+- A held Enter is one press anywhere in the open dock, so the one that opened a sheet doesn't send the draft kept there. Nor does the second of two quick ones: an Enter in the answer field within 600 ms of one pressed elsewhere is the same press, unless something was typed in between (`enterFor`, in the chat too).
 - A press that comes before the buttons are live makes them paler until they are; unpressed, nothing shows. A run of clicks counts from the second one that finds them live, if all of it was on this request, so impatience works and a double click meant for something else doesn't. A click without a pointer (a screen reader, voice control) needs only the buttons' wait.
 - A plugin's row that opens keeps its name's size and its time's place (D0069 made the name a title); only a picture still grows.
 - "Paste code" on the pill has the sand ring, not the running dot (D0090): it waits for the person.

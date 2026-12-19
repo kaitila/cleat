@@ -25,6 +25,30 @@ const WAIT = ["a turn is running: wait for it to finish", "an approval is open: 
 /** Why a queue waits while the runner is away; once it is back, "lost" (connected). */
 const UNANSWERED = "Cleat isn’t answering";
 
+/** An Enter in the answer field this soon (ms) after one pressed elsewhere is the same press, tapped twice. */
+const SAME_PRESS_MS = 600;
+
+/**
+ * Whether an Enter in the answer field is meant for it. One held since before isn't, and neither is the
+ * second of two quick ones whose first was made elsewhere: on Allow, or on a row, which put the keyboard
+ * here. Typing something in between makes it the field's own.
+ */
+export function enterFor(doc, field) {
+  let elsewhere = -Infinity;
+  const now = () => doc.defaultView.performance.now();
+  doc.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && e.target !== field) elsewhere = now();
+  }, true);
+  field.addEventListener("input", () => (elsewhere = -Infinity));
+  return (e) => {
+    if (e.repeat) return false;
+    const same = now() - elsewhere < SAME_PRESS_MS;
+    // Tapped on and on: each one is still the same.
+    if (same) elsewhere = now();
+    return !same;
+  };
+}
+
 /** The picture numbers "[Image #n]" names in the text, each once. */
 export function imageNumbers(text) {
   return new Set([...String(text).matchAll(TOKEN)].map((m) => Number(m[1])));

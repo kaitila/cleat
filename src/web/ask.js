@@ -23,7 +23,13 @@ const PATH_KEYS = ["file_path", "path", "notebook_path"];
 /** Programs whose second word says what they do: "git push", not "git". */
 const WITH_VERB = new Set(["git", "gh", "npm", "npx", "bunx", "pnpm", "yarn", "bun", "cargo", "docker", "kubectl", "brew", "pip", "pip3", "uv", "go", "systemctl", "launchctl", "terraform", "aws", "gcloud", "az", "fly", "vercel", "supabase", "sudo", "rails", "make", "just"]);
 /** Programs that run what they are given: naming them alone would hide it. */
-const LAUNCHERS = new Set(["sh", "bash", "zsh", "dash", "fish", "ksh", "eval", "exec", "env", "xargs", "ssh", "nohup", "time", "command", "builtin", "source", ".", "python", "python3", "node", "deno", "perl", "ruby", "php", "osascript", "find", "parallel", "watch", "timeout", "nice", "su", "doas", "awk"]);
+const LAUNCHERS = new Set(["sh", "bash", "zsh", "dash", "fish", "ksh", "eval", "exec", "env", "xargs", "ssh", "nohup", "time", "command", "builtin", "source", ".", "python", "python3", "node", "deno", "perl", "ruby", "php", "osascript", "find", "parallel", "watch", "timeout", "nice", "su", "doas", "awk", "caffeinate", "setsid", "stdbuf", "chroot", "flock", "busybox", "tsx", "ts-node", "entr", "unbuffer", "script", "strace", "ionice", "chrt", "runuser", "pkexec", "screen", "tmux"]);
+/** Programs whose third word says it: "gh pr merge". All of them, or only after these verbs. */
+const WITH_TWO = { gh: null, aws: null, gcloud: null, az: null, docker: ["compose", "container", "image", "volume", "network", "system"], git: ["stash", "worktree", "remote"] };
+/** Verbs that run what follows them. */
+const RUNS = new Set(["git submodule", "git bisect", "docker exec", "kubectl exec"]);
+/** Also under a name with its version: python3.12, bash5. */
+const launches = (word) => ((name) => LAUNCHERS.has(name) || LAUNCHERS.has(name.replace(/[\d.]+$/, "") || name))(word.split("/").pop());
 const KEYWORDS = new Set(["if", "then", "else", "elif", "fi", "for", "while", "until", "do", "done", "case", "esac", "function", "select", "in", "[[", "((", "!", "coproc", "alias", "trap"]);
 /** A plain program or verb: anything else in its place (a variable, a quote, a letter that only looks Latin) is not named. */
 const PLAIN = /^[A-Za-z0-9_][A-Za-z0-9._+/:@-]{0,31}$|^\.{0,2}\/[A-Za-z0-9._+/@-]{1,31}$|^~\/[A-Za-z0-9._+/@-]{1,31}$/;
@@ -85,21 +91,23 @@ export function shellCommands(line) {
 /** What a command is called, "git push", "curl", or null when its name alone would hide something. */
 function commandName(words) {
   const [program, verb] = words;
-  if (!PLAIN.test(program) || program.includes("=") || LAUNCHERS.has(program.split("/").pop()) || KEYWORDS.has(program)) return null;
+  if (!PLAIN.test(program) || program.includes("=") || launches(program) || KEYWORDS.has(program)) return null;
   if (!WITH_VERB.has(program)) return program;
   if (verb === undefined) return program;
   // An option before the verb ("git -c … push") can change what it does.
-  if (!PLAIN.test(verb) || LAUNCHERS.has(verb)) return null;
+  if (!PLAIN.test(verb) || launches(verb) || RUNS.has(`${program} ${verb}`)) return null;
   // Two levels: "sudo git", then what git does.
   if (program === "sudo") return WITH_VERB.has(verb) ? null : `sudo ${verb}`;
   if (["bun", "npm", "pnpm", "yarn"].includes(program) && verb === "run" && words[2] !== undefined) return PLAIN.test(words[2]) ? `${program} run ${words[2]}` : null;
+  const third = words[2];
+  if (third !== undefined && program in WITH_TWO && (WITH_TWO[program] === null || WITH_TWO[program].includes(verb))) return PLAIN.test(third) ? `${program} ${verb} ${third}` : null;
   return `${program} ${verb}`;
 }
 
 const andList = (names) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
 
 /** The question of a shell command: { parts, verbatim }. `names`: only what it runs, never the command itself. */
-function commandQuestion(command, clean, { names: byName = false } = {}) {
+function commandQuestion(command, clean, { names: byName = false, cwd = "" } = {}) {
   const generic = { parts: [{ text: "Allow this command?" }], verbatim: false };
   const line = command.trim();
   if (!line || !clean) return generic;
@@ -108,6 +116,8 @@ function commandQuestion(command, clean, { names: byName = false } = {}) {
   if (!byName && commands.length === 1 && line.length <= ASK_MAX && !/[\n;|&]/.test(line) && /^[\x20-\x7e]+$/.test(line) && !/\s{2}/.test(line)) return { parts: [{ text: "Allow " }, { text: line, mono: true }, { text: "?" }], verbatim: true };
   // "cd" only says where: the rest is what happens, and the whole command stands beside the question.
   const rest = commands.filter((c) => c[0] !== "cd");
+  // With no command beside it, somewhere else has to be said: in general words.
+  if (byName && commands.some((c) => c[0] === "cd" && (!PLAIN.test(c[1] ?? "") || c[1].startsWith("~") || outside(c[1], cwd)))) return generic;
   const names = [...new Set((rest.length ? rest : commands).map(commandName))];
   if (names.includes(null) || names.length > NAMED_MAX) return generic;
   const parts = [{ text: "Allow " }];
@@ -288,7 +298,7 @@ export function askText(toolName, input, { cwd = "" } = {}) {
     const { parts, verbatim } = commandQuestion(command, shown === command);
     const free = fields.dangerouslyDisableSandbox === true;
     const outsideIt = (text) => (free ? text.replace(/\?$/, " outside the sandbox?") : text);
-    const short = brief(outsideIt(sayParts(commandQuestion(command, shown === command, { names: true }).parts)), outsideIt("Allow this command?"));
+    const short = brief(outsideIt(sayParts(commandQuestion(command, shown === command, { names: true, cwd }).parts)), outsideIt("Allow this command?"));
     if (free) parts.splice(-1, 1, { text: outsideIt(parts.at(-1).text) });
     return make("command", parts, shown, free ? ["command", "dangerouslyDisableSandbox"] : ["command"], { short, verbatim: verbatim && !free, says: readableText(str("description").trim()) });
   }

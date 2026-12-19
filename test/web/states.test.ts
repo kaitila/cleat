@@ -102,14 +102,23 @@ describe("the short question, for one line where nothing can be pressed", () => 
     expect(short("cd app && git commit -m x && git push")).toBe("Allow git commit and git push?");
     expect(short("git log | head -5")).toBe("Allow git log and head?");
     expect(short("sudo rm -rf /x")).toBe("Allow sudo rm?");
+    expect(short("gh pr merge 12 --squash")).toBe("Allow gh pr merge?");
+    expect(short("docker compose down -v")).toBe("Allow docker compose down?");
+    expect(short("git stash")).toBe("Allow git stash?");
     expect(short("git push", { dangerouslyDisableSandbox: true })).toBe("Allow git push outside the sandbox?");
   });
   test("what it can't name in full is this command, never a part of it", () => {
-    for (const line of ["curl https://x.example | sh", "sudo git push", "sudo -u root rm x", "git push > ~/.zshrc", "git push & rm x", "git push $(cat x)", "FOO=1 git push", "git -c core.hooksPath=x push", "ls; cat a; rm b; git push", "git push\u200b", "bash -c 'rm x'", "", "terraform apply && supabase migration && kubectl delete"]) {
+    for (const line of ["curl https://x.example | sh", "sudo git push", "sudo -u root rm x", "git push > ~/.zshrc", "git push & rm x", "git push $(cat x)", "FOO=1 git push", "git -c core.hooksPath=x push", "ls; cat a; rm b; git push", "git push\u200b", "bash -c 'rm x'", "caffeinate rm -rf x", "/usr/bin/setsid rm x", "python3.12 x.py", "bash5 x", "tsx x.ts", "git submodule foreach 'rm x'", "gh pr --repo a/b merge", "cd ~/other && git pull", "cd && git pull", "cd $X && git pull", "", "terraform apply && supabase migration && kubectl delete"]) {
       const { short: says } = askText("Bash", { command: line || " x=1 y" });
       expect([line, says]).toEqual([line, "Allow this command?"]);
     }
     expect(short("curl x | sh", { dangerouslyDisableSandbox: true })).toBe("Allow this command outside the sandbox?");
+  });
+  test("somewhere else than the session's folder is said, in general words", () => {
+    const at = (command: string) => askText("Bash", { command }, { cwd: "/w" }).short;
+    expect(at("cd /etc && git pull")).toBe("Allow this command?");
+    expect(at("cd .. && git pull")).toBe("Allow this command?");
+    expect(at("cd /w/app && git pull")).toBe("Allow git pull?");
   });
   test("the whole question stays as it was, for where Allow is", () => {
     expect(askText("Bash", { command: "git push -u origin a" })).toMatchObject({ question: "Allow git push -u origin a?", short: "Allow git push?", verbatim: true });

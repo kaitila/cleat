@@ -662,7 +662,31 @@ try {
     await d.page.keyboard.up("Enter");
     await d.page.waitForTimeout(300);
     check((await d.view()) === "session" && (await d.page.locator("#reply-text").inputValue()) === "a kept draft" && !(await texts(alpha)).includes("a kept draft"), "Enter held on a row opens its sheet and doesn't send the draft there");
+    // Tapped twice, the second lands in the sheet's field.
+    for (const gap of [80, 200]) {
+      await d.page.keyboard.press("Escape");
+      await d.page.waitForTimeout(700);
+      await d.row(alpha).focus();
+      await d.page.keyboard.press("Enter");
+      await d.page.waitForTimeout(gap);
+      await d.page.keyboard.press("Enter");
+      await d.page.waitForTimeout(300);
+      check((await d.view()) === "session" && (await d.page.locator("#reply-text").inputValue()) === "a kept draft" && !(await texts(alpha)).includes("a kept draft"), `nor does Enter tapped twice, ${gap} ms apart`);
+    }
     await d.page.locator("#reply-text").fill("");
+
+    // A session started elsewhere while the keyboard is on a row.
+    await d.page.keyboard.press("Escape");
+    await d.row(alpha).focus();
+    const news = await start("news words");
+    await until(news, "idle");
+    await d.row(news).waitFor();
+    await d.page.waitForTimeout(300);
+    check((await current()) === alpha, "a session that starts meanwhile doesn't take the active row from the keyboard");
+    await d.page.keyboard.type("still alpha");
+    await d.page.keyboard.press("Enter");
+    await d.page.waitForTimeout(500);
+    check((await texts(alpha)).includes("still alpha") && !(await texts(news)).includes("still alpha"), "and what is typed still goes to the row it was on");
     await d.context.close();
   });
 
