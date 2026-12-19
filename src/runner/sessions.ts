@@ -78,8 +78,8 @@ export class Sessions {
     private readonly log: (line: string) => void = (line) => console.log(line),
   ) {}
 
-  /** Records a notification, titled as the session is. */
-  private notify(id: string, kind: Notification["kind"], body: string): void {
+  /** Records a notification, titled as the session is. The sync records those of turns that aren't the runner's. */
+  notify(id: string, kind: Notification["kind"], body: string): void {
     this.notifications?.add({ kind, sessionId: id, title: this.store.get(id)?.title ?? "", body });
   }
 
