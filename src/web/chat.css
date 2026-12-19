@@ -110,8 +110,6 @@ div.asked, .turn-row { position: relative; cursor: pointer; }
 button.text-toggle { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; border: 0; border-radius: var(--radius-xs); background: transparent; }
 .text-toggle ~ * { position: relative; }
 .turn-pictures { margin-top: var(--space-2); }
-.msg-images { display: flex; flex-wrap: wrap; gap: var(--space-1); }
-.msg-image { height: calc(var(--control) * 2); max-width: calc(var(--control) * 5); border-radius: var(--radius-s); object-fit: cover; }
 .turn-held > .outcome, .turn-body > .outcome { margin-top: calc(var(--space-3) + var(--space-1) / 2); }
 .turn-body > .asked[hidden] + .turn-pictures[hidden] + .turn-held + .outcome { margin-top: 0; }
 /* Said on the way to the next step: there to read, but not the end of it. */

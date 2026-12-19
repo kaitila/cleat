@@ -933,6 +933,10 @@ button.go-on[hidden] { display: none; }
 /* What the person asked: one quiet line; opened or short, all of it. */
 .asked { min-width: 0; color: var(--muted); overflow-wrap: anywhere; }
 .asked[data-clip] { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The pictures sent with what was asked (pictures.js): whole and framed by a hairline, so a screenshot
+   reads as a picture and never as a part of the page that came apart. */
+.msg-images { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+.msg-image { display: block; flex: none; box-sizing: border-box; width: auto; max-width: min(100%, calc(var(--control) * 9)); height: auto; max-height: calc(var(--control) * 3); border: var(--hairline) solid var(--line-strong); border-radius: var(--radius-s); background: var(--sunken); }
 /* What came of it, in reading size: plain text, or markdown with .md beside it. */
 .outcome { font-size: var(--text-l); line-height: 1.45; letter-spacing: -0.006em; overflow-wrap: anywhere; }
 /* Words keep a reading width; a table may use all there is, and scrolls when it is wider still. */
