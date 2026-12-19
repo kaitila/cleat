@@ -6,7 +6,7 @@
 // events into one; glances.js keeps them for a page. Titles, commands and outcomes are untrusted text:
 // they reach the page only as textContent.
 import { askText } from "./ask.js";
-import { byActivity, relativeTime, toolLabelText, WORKING_WORDS } from "./chat-format.js";
+import { byActivity, errorParts, relativeTime, toolLabelText, WORKING_WORDS } from "./chat-format.js";
 import { changesOf } from "./changes.js";
 
 export { ASK_MAX, askText, readableText, visibleText } from "./ask.js";
@@ -209,7 +209,7 @@ export function seaWord(session, g = null) {
 
 /** Why a turn didn't finish, inside a line: one line, its capital and full stop dropped. */
 function why(error) {
-  const line = firstLine(error, 100).replace(/\.$/, "");
+  const line = firstLine(errorParts(error).plain, 100).replace(/\.$/, "");
   return /^[A-Z][a-z]/.test(line) ? line[0].toLowerCase() + line.slice(1) : line;
 }
 

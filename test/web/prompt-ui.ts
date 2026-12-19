@@ -221,7 +221,7 @@ try {
   await page.keyboard.press("Enter");
   await page.waitForFunction(() => document.querySelector<HTMLElement>("#status")!.dataset.kind === "error");
   s = await page.evaluate(state);
-  check("an unreachable runner is one line, and the task is kept", s.status === "Couldn't start: the runner is not reachable" && s.task.startsWith("Tidy the notes"), s.status);
+  check("an unreachable runner is one line, and the task is kept", s.status === "Couldn't start: Cleat isn't answering" && s.task.startsWith("Tidy the notes"), s.status);
   check("no scrollbars with the error line", !s.overflow && s.gutter === 0);
   await shot(page, "light-error");
   await page.unroute("**/api/sessions");

@@ -93,7 +93,7 @@ describe("the guide's list", () => {
     expect(tip("Switch session", "dock.switch", { mac: false })).toBe("Switch session (Ctrl+K)");
     expect(tip("Open in the chat", "chatHotkey", { mac: true })).toBe("Open in the chat (⌘⇧J)");
     expect(tip("Open in the chat", "chatHotkey", { mac: false, shell: { chatHotkey: "Alt+Shift+C" } })).toBe("Open in the chat (Alt+Shift+C)");
-    expect(tip("Back to the dock", "chat.down", { mac: true })).toBe("Back to the dock (Esc)");
+    expect(tip("Back to the notch", "chat.down", { mac: true })).toBe("Back to the notch (Esc)");
     expect(tip("Settings")).toBe("Settings");
     expect(keyText("nope")).toBe("");
   });

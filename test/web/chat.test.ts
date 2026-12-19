@@ -31,7 +31,9 @@ import {
   WORKING_WORDS,
   workingWord,
   pagesChanged,
+  costText,
   elapsedLabel,
+  errorParts,
 } from "../../src/web/chat-format.js";
 import { ICON_KEYS, iconKey } from "../../src/web/tool-icons.js";
 import { OPEN_IN_TERMINAL } from "../../src/shared/protocol";
@@ -66,7 +68,7 @@ describe("served by the runner", () => {
 
   test("every module chat.js imports is one the runner serves", async () => {
     const imports = [...source("chat.js").matchAll(/from "\.\/([^"]+)"/g)].map((m) => m[1]!);
-    expect(imports).toEqual(["chat-format.js", "chat-manage.js", "agent.js", "ask-place.js", "glances.js", "ledge.js", "pieces.js", "reply-box.js", "states.js", "turn-sheet.js", "turns.js", "keys.js", "shortcuts.js", "shortcuts-sheet.js"]);
+    expect(imports).toEqual(["chat-format.js", "chat-manage.js", "agent.js", "ask-place.js", "glances.js", "ledge.js", "pieces.js", "kept-replies.js", "reply-box.js", "states.js", "turn-sheet.js", "turns.js", "keys.js", "shortcuts.js", "shortcuts-sheet.js"]);
     expect([...source("working.js").matchAll(/from "\.\/([^"]+)"/g)].map((m) => m[1]!)).toEqual(["chat-format.js", "ledge.js", "states.js", "tool-icons.js"]);
     for (const file of ["ledge.js", "states.js", "ask.js", "changes.js", "turns.js", "glances.js", "pieces.js", "chat-resume.js", "markdown.js", "pictures.js", "questions.js", "tool-icons.js", "visible.js", "working.js"]) expect((await runner.get(`/assets/${file}`)).status).toBe(200);
     expect([...source("tool-icons.js").matchAll(/from "\.\/([^"]+)"/g)]).toEqual([]);
@@ -86,9 +88,9 @@ describe("pages reload when the runner serves new ones (D0054)", () => {
     expect(pagesChanged("abc123", "def456")).toBe(true);
   });
 
-  test("the chat and the dock reload on a hello with another build, before drawing anything", () => {
+  test("the chat and the dock reload on a hello with another build, before drawing anything unless somebody is typing", () => {
     for (const script of ["chat.js", "dock.js"]) {
-      expect(source(script)).toMatch(/case "hello": \{\n(?:\s*\/\/[^\n]*\n)?\s*if \(pagesChanged\(build, message\.build\)\) return location\.reload\(\);\n\s*build \?\?= message\.build \?\? null;/);
+      expect(source(script)).toMatch(/case "hello": \{\n(?:\s*\/\/[^\n]*\n)?\s*if \(pagesChanged\(build, message\.build\) && kept\.reload\([^\n]*\)\) return;\n\s*build \?\?= message\.build \?\? null;/);
     }
   });
 });
@@ -344,11 +346,27 @@ describe("the rest of the helpers", () => {
     expect(resumeCommand({ claudeSessionId: null, cwd: "/home/a/w", agent: "codex" })).toBeNull();
     expect(shellWord("it's $here")).toBe(`'it'\\''s $here'`);
   });
+  test("errorParts: what an API error says, and the whole of it apart", () => {
+    const raw = 'API Error: 529 {"type":"error","error":{"type":"overloaded_error","message":"Overloaded"},"request_id":"req_1"}';
+    expect(errorParts(raw)).toEqual({ plain: "Overloaded (API Error: 529)", raw });
+    expect(errorParts(`${raw}\nstderr: more`)).toEqual({ plain: "Overloaded (API Error: 529)", raw: `${raw}\nstderr: more` });
+    expect(errorParts('{"message":"a \\"b\\"."}').plain).toBe('a "b".');
+    // Cut short or without a message: what stands before it.
+    expect(errorParts('API Error: 500 {"type":"err').plain).toBe("API Error: 500");
+    expect(errorParts('{"type":"error"}')).toEqual({ plain: '{"type":"error"}', raw: "" });
+    expect(errorParts(" No display.\nMore ")).toEqual({ plain: "No display.\nMore", raw: "" });
+    expect(errorParts(undefined)).toEqual({ plain: "", raw: "" });
+  });
+
+  test("costText is in cents, and a tiny cost isn't nothing", () => {
+    expect([0.031, 0.42, 12, 0.005, 0.004, 0, undefined].map(costText)).toEqual(["$0.03", "$0.42", "$12.00", "$0.01", "under $0.01", "", ""]);
+  });
+
   test("resultLine", () => {
     expect(resultLine({ ok: true })).toBe("Done");
-    expect(resultLine({ ok: true, durationMs: 4210, costUsd: 0.0312 })).toBe("Done · 4.2 s · $0.031");
-    expect(resultLine({ ok: true, durationMs: 75_000, costUsd: 0 })).toBe("Done · 1 min 15 s");
-    expect(resultLine({ ok: false, durationMs: 12_400, costUsd: 1.234 })).toBe("Didn’t finish · 12 s · $1.23");
+    expect(resultLine({ ok: true, durationMs: 4210, costUsd: 0.0312 })).toBe("Done · 4s · $0.03");
+    expect(resultLine({ ok: true, durationMs: 75_000, costUsd: 0 })).toBe("Done · 1m 15s");
+    expect(resultLine({ ok: false, durationMs: 12_400, costUsd: 1.234 })).toBe("Didn’t finish · 12s · $1.23");
   });
   test("an unknown event kind is one quiet line", () => {
     expect(unknownNote({ kind: "approval_request", toolName: "Write", input: { file_path: "/x" } })).toBe("approval request: Write");

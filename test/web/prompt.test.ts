@@ -138,7 +138,7 @@ describe("errorText", () => {
     expect(errorText(502, { error: 7 })).toBe("the runner answered 502");
     expect(errorText(400, { error: "  " })).toBe("the runner answered 400");
   });
-  test("the line for a runner that doesn't answer", () => expect(UNREACHABLE).toBe("the runner is not reachable"));
+  test("the line for a runner that doesn't answer", () => expect(UNREACHABLE).toBe("Cleat isn't answering"));
 });
 
 describe("sessionBody", () => {

@@ -16,6 +16,8 @@ declare module "*/web/chat-format.js" {
   export const WORKING_WORDS: string[];
   export function workingWord(random?: number, not?: string): string;
   export function elapsedLabel(ms: number): string;
+  export function costText(usd: number | undefined): string;
+  export function errorParts(error: unknown): { plain: string; raw: string };
   export const APPROVAL_MAX_CHARS: number;
   export const APPROVAL_MAX_LINES: number;
   export function approvalView(toolName: string, input: unknown): { path: string; text: string; full: string };

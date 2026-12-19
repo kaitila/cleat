@@ -142,9 +142,9 @@ describe("inline", () => {
 describe("tables", () => {
   test("a header row, alignment and body rows, with a short row filled", () => {
     expect(md("| Name | Time | N |\n|:-----|:----:|--:|\n| `a` | 17:00 | 1 |\n| b \\| c |")).toBe(
-      '<div class="table"><table><thead><tr><th data-align="left">Name</th><th data-align="center">Time</th><th data-align="right">N</th></tr></thead>' +
-        '<tbody><tr><td data-align="left"><code>a</code></td><td data-align="center">17:00</td><td data-align="right">1</td></tr>' +
-        '<tr><td data-align="left">b | c</td><td data-align="center"></td><td data-align="right"></td></tr></tbody></table></div>',
+      '<div class="table"><table><thead><tr><th data-align="left" data-short="">Name</th><th data-align="center" data-short="">Time</th><th data-align="right" data-short="">N</th></tr></thead>' +
+        '<tbody><tr><td data-align="left" data-short=""><code>a</code></td><td data-align="center" data-short="">17:00</td><td data-align="right" data-short="">1</td></tr>' +
+        '<tr><td data-align="left" data-short="">b | c</td><td data-align="center" data-short=""></td><td data-align="right" data-short=""></td></tr></tbody></table></div>',
     );
   });
   test("without a delimiter row it is a paragraph", () => {

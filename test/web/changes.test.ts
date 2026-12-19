@@ -67,6 +67,7 @@ describe("the files a turn changed", () => {
     expect(shortPath("/w/cleat/src/a.ts", "/w/cleat/")).toBe("src/a.ts");
     expect(shortPath("/w/cleat-2/a.ts", "/w/cleat")).toBe("/w/cleat-2/a.ts");
     expect(shortPath("a.ts")).toBe("a.ts");
+    expect(shortPath("C:\\w\\cleat\\a.ts", "C:\\w\\cleat")).toBe("a.ts");
   });
 });
 

@@ -10,7 +10,8 @@
 // reply. Queued replies are rows above the box, and each goes in as its own turn when the session is
 // free again, in order. A row's × drops it; a click on it takes it back into an empty box to change.
 // Stop, or a turn that failed, pauses a session's queue: nothing more goes in by itself, and its first
-// row offers "Send now". The queue lives in the page (a closed window forgets it), not in the runner.
+// row offers "Send now". The queue lives in the page (kept over its reload, kept-replies.js; a closed
+// window forgets it), not in the runner.
 //
 // "/" first in the reply lists the session's slash commands under the box (slash.js, D0087).
 // The pure part is exported for the tests; replyBox() is the pages'.
@@ -20,6 +21,9 @@ import { slashList } from "./slash.js";
 const TOKEN = /\[Image #(\d+)\]/g;
 /** The runner's 409s that only say "not yet" (sessions.ts BUSY, APPROVAL_OPEN): the reply waits on. */
 const WAIT = ["a turn is running: wait for it to finish", "an approval is open: answer it first"];
+
+/** Why a queue waits while the runner is away; once it is back, "lost" (connected). */
+const UNANSWERED = "Cleat isn’t answering";
 
 /** The picture numbers "[Image #n]" names in the text, each once. */
 export function imageNumbers(text) {
@@ -59,6 +63,8 @@ export function sendable(session) {
 export function queuePausedNote(reason) {
   if (reason === "stopped") return "Paused after Stop.";
   if (reason === "failed") return "Paused: the last turn didn’t finish.";
+  if (reason === "lost") return "Paused: Cleat didn’t answer, so the first one may not have gone in.";
+  if (reason === "away") return "Paused while this page was closed.";
   if (reason) return `Paused: ${reason}`;
   return "";
 }
@@ -226,10 +232,13 @@ export function replyBox({ form, text, session, changed = () => {}, sent = () =>
   }
 
   /** A picture the runner already has (a queued reply taken back into the box). */
-  function addSaved(path) {
+  function savedChip(path) {
     const name = savedName(path);
-    const info = { path, failed: false, pending: null, url: null };
-    const chip = chipFor(info, name ? `/api/images/${name}` : "");
+    return chipFor({ path, failed: false, pending: null, url: null }, name ? `/api/images/${name}` : "");
+  }
+
+  function addSaved(path) {
+    const chip = savedChip(path);
     chips.push(chip);
     tray.append(chip.el);
   }
@@ -335,6 +344,7 @@ export function replyBox({ form, text, session, changed = () => {}, sent = () =>
         now.addEventListener("click", () => {
           q.paused = "";
           void drain(shown, true);
+          text.focus();
         });
         row.append(now);
       }
@@ -348,6 +358,7 @@ export function replyBox({ form, text, session, changed = () => {}, sent = () =>
         q.items.splice(at, 1);
         if (q.items.length === 0) q.paused = "";
         renderQueue();
+        // Its button went with it: the keyboard goes on in the field.
         text.focus();
       });
       row.append(remove);
@@ -400,7 +411,7 @@ export function replyBox({ form, text, session, changed = () => {}, sent = () =>
         if (!(res.status === 409 && WAIT.includes(error))) q.paused = error;
       }
     } catch (e) {
-      q.paused = e instanceof TypeError ? "the runner is not reachable" : String(e?.message ?? e);
+      q.paused = e instanceof TypeError ? UNANSWERED : String(e?.message ?? e);
     } finally {
       q.busy = false;
       if (q.items.length === 0) queues.delete(id);
@@ -447,6 +458,27 @@ export function replyBox({ form, text, session, changed = () => {}, sent = () =>
       queueOf(id).items.push({ key: nextKey++, prompt: item.prompt, images: item.images ?? [] });
       if (id === shown) renderQueue();
       void drain(id);
+    },
+    /** The runner answers again: a reply it didn't answer may have gone in or not, and the queues that can go on. */
+    connected(all) {
+      for (const q of queues.values()) if (q.paused === UNANSWERED) q.paused = "lost";
+      for (const s of all) this.update(s);
+    },
+    /** A picture or a queued reply is on its way to the runner. */
+    busy: () => [...queues.values()].some((q) => q.busy) || chips.some((c) => c.info.path === null && !c.info.failed),
+    /** What it holds, for the page to keep over a reload (kept-replies.js): the pictures' paths (null for one not uploaded) and the queues. */
+    keep() {
+      const all = [...stashed, ...(shown !== null && chips.length ? [[shown, chips]] : [])];
+      return {
+        pictures: Object.fromEntries(all.map(([id, list]) => [id, list.map((c) => c.info.path)])),
+        // One on its way now may have gone in: it waits for the person, and is never sent twice.
+        queues: Object.fromEntries([...queues].filter(([, q]) => q.items.length).map(([id, q]) => [id, { paused: q.busy || q.paused === UNANSWERED ? "lost" : q.paused, items: q.items.map(({ prompt, images }) => ({ prompt, images })) }])),
+      };
+    },
+    /** Puts back what keep() gave, before a session is shown. */
+    restore({ pictures, queues: kept }) {
+      for (const [id, paths] of Object.entries(pictures)) stashed.set(id, paths.map(savedChip));
+      for (const [id, q] of Object.entries(kept)) queues.set(id, { items: q.items.map((item) => ({ key: nextKey++, ...item })), paused: q.paused, busy: false });
     },
     queued: (id) => queues.get(id)?.items.length ?? 0,
     paused: (id) => !!queues.get(id)?.paused,

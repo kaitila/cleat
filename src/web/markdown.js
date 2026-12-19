@@ -207,6 +207,9 @@ function cells(line) {
   return row.split(/(?<!\\)\|/).map((cell) => cell.trim().replace(/\\\|/g, "|"));
 }
 
+/** A table cell of at most this many characters doesn't break. */
+const SHORT_CELL = 24;
+
 function table(ctx, head, aligns, rows) {
   const wrap = el(ctx, "div", "table");
   const tableEl = el(ctx, "table");
@@ -217,6 +220,8 @@ function table(ctx, head, aligns, rows) {
     for (let column = 0; column < columns; column++) {
       const cell = el(ctx, tag);
       if (aligns[column]) cell.setAttribute("data-align", aligns[column]);
+      // A date, a name or a number stays on one line (base.css); a sentence wraps.
+      if ((values[column] ?? "").length <= SHORT_CELL) cell.setAttribute("data-short", "");
       tr.append(leaf(ctx, cell, values[column] ?? ""));
     }
     return tr;

@@ -6,7 +6,7 @@
 import type { ServerMessage, SessionMeta } from "../shared/protocol";
 import { TERMINAL_NOT_DELETED } from "../shared/protocol";
 import { fakeFork } from "./agent-fake";
-import { BUSY, busy, titleOf, type Sessions } from "./sessions";
+import { BUSY, busy, cutTitle, TITLE_MAX, titleOf, type Sessions } from "./sessions";
 import type { Store } from "./store";
 import { hasTranscript, type Sync } from "./sync";
 
@@ -59,7 +59,7 @@ export const DELETING = "the session is being deleted";
 /** A fork's title: the session's, cut so " (fork)" fits in a title's 80 characters. */
 export function forkTitle(title: string): string {
   const suffix = " (fork)";
-  return `${(title || "Untitled").slice(0, 80 - suffix.length).trimEnd()}${suffix}`;
+  return `${cutTitle(title || "Untitled", TITLE_MAX - suffix.length)}${suffix}`;
 }
 
 /** A refusal: the status and the error the route answers with. */

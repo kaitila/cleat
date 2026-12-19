@@ -91,7 +91,7 @@ describe("served by the runner", () => {
 
   test("every module the dock imports is one the runner serves", async () => {
     const imports = (file: string) => [...source(file).matchAll(/from "\.\/([^"]+)"/g)].map((m) => m[1]!);
-    expect(imports("dock.js")).toEqual(["chat-format.js", "chat-manage.js", "reply-box.js", "questions.js", "agent.js", "keys.js", "shortcuts.js", "shortcuts-sheet.js", "states.js", "pieces.js", "glances.js", "dock-state.js", "dock-sheet.js", "dock-first.js", "settings.js", "dock-plugins.js", "ledge.js"]);
+    expect(imports("dock.js")).toEqual(["chat-format.js", "chat-manage.js", "kept-replies.js", "reply-box.js", "questions.js", "agent.js", "keys.js", "shortcuts.js", "shortcuts-sheet.js", "states.js", "pieces.js", "glances.js", "dock-state.js", "dock-sheet.js", "dock-first.js", "settings.js", "dock-plugins.js", "ledge.js"]);
     expect(imports("dock-state.js")).toEqual(["chat-format.js", "keys.js", "states.js"]);
     for (const file of [...imports("dock.js"), ...imports("dock-state.js"), ...imports("dock-sheet.js")]) expect((await runner.get(`/assets/${file}`)).status).toBe(200);
   });
@@ -313,7 +313,7 @@ describe("the chat: the island grown large (D0042)", () => {
     expect(js).toContain('window.parent.postMessage({ cleatEmbed: "down" }, location.origin)');
     expect(js).toMatch(/if \(enabled && active\)/);
     expect(js).toContain("if (push && !EMBED) history.pushState");
-    expect(source("chat.html")).toMatch(/<button id="collapse" class="collapse quiet" type="button" aria-label="Back to the dock" title="Back to the dock \(Esc\)" hidden>/);
+    expect(source("chat.html")).toMatch(/<button id="collapse" class="collapse quiet" type="button" aria-label="Back to the notch" title="Back to the notch \(Esc\)" hidden>/);
   });
 });
 

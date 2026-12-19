@@ -21,8 +21,27 @@ export function busy(session: SessionMeta): string | null {
   return null;
 }
 
+/** A title is at most this long. */
+export const TITLE_MAX = 80;
+
+/** One line cut to `max` characters, "…" and all: after a whole word, unless that leaves less than half of it. */
+export function cutTitle(line: string, max = TITLE_MAX): string {
+  if (line.length <= max) return line;
+  const room = line.slice(0, max - 1);
+  const space = /\s/.test(line[max - 1]!) ? room.length : room.search(/\s\S*$/);
+  // Never half of a character written in two (an emoji).
+  const cut = (space >= max / 2 ? room.slice(0, space) : room).replace(/[\uD800-\uDBFF]$/, "");
+  return `${cut.replace(/[\s,;:.–—-]+$/, "")}…`;
+}
+
+/** A session's title from its task: the first line, cut. */
 export function titleOf(prompt: string): string {
-  return (prompt.trim().split("\n")[0] ?? "").trim().slice(0, 80);
+  return cutTitle((prompt.trim().split("\n")[0] ?? "").trim());
+}
+
+/** Whether `old` is the title `title` as it was cut before: at the 80th character, word or not. */
+export function sameCut(old: string, title: string): boolean {
+  return title.endsWith("…") && old.length >= TITLE_MAX - 1 && old.length <= TITLE_MAX && old !== title && old.startsWith(title.slice(0, -1));
 }
 
 /**
