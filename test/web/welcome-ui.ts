@@ -5,6 +5,7 @@
 // choice and a secret in its row), Esc and the pop-up putting it away, Done, and Reduce Motion. Run it on
 // this machine: `bun test/web/welcome-ui.ts`. It uses the playwright installed globally for bun, and
 // prints "skipped" and exits 0 without one. Screenshots go to a temp folder, named on the last line.
+import { pageContrast, type Seen } from "./page-contrast";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
@@ -88,6 +89,8 @@ interface Options {
 }
 const runners: { stop(): Promise<void> }[] = [];
 const errors: string[] = [];
+/** The faintest texts of each picture, for the one line at the end. */
+const faintest: (Seen & { shot: string })[] = [];
 
 /** A runner of its own, with its own config, data and home, and a page on it: the scenarios run side by side. */
 async function open(o: Options = {}) {
@@ -177,6 +180,12 @@ async function open(o: Options = {}) {
       await page.waitForTimeout(200);
     },
     stopRunner: () => runner.stop(),
+    /** The runner started again, on the port it had. */
+    startRunner: async () => {
+      runner = startServer(loadConfig({ ...env, CLEAT_PORT: new URL(runner.url).port }), undefined, undefined, undefined, undefined, status, {}, {}, home);
+      runners.push(runner);
+      await runner.pluginsLoaded;
+    },
     marked: () => existsSync(mark),
     stored: () => JSON.parse(readFileSync(env.CLEAT_CONFIG, "utf8")) as { agent?: string; permissionMode?: string; workspaces: { name: string; path: string }[]; plugins?: Record<string, { enabled: boolean }> },
     /** As the shell tells the page, once it is loaded. */
@@ -206,6 +215,9 @@ async function open(o: Options = {}) {
       }),
     shot: async (name: string) => {
       await page.waitForTimeout(o.reduce ? 60 : 1000);
+      const seen: Seen[] = await page.evaluate(pageContrast, "#first");
+      faintest.push(...seen.slice(0, 3).map((t) => ({ ...t, shot: name })));
+      check(`${name}: every text has a contrast of 4.5 or more (${seen[0]?.ratio ?? "none shown"}: ${seen[0]?.text ?? ""})`, seen.every((t) => t.ratio >= 4.5), seen.filter((t) => t.ratio < 4.5));
       const v = o.size ?? { width: 960, height: 680 };
       await page.screenshot({ path: join(shots, `${name}.png`), ...(o.browser || o.size ? {} : { clip: { x: (v.width - 560) / 2, y: 0, width: 560, height: 500 } }) });
     },
@@ -547,12 +559,24 @@ async function reduced() {
   await p.close();
 }
 
+/** A list with more than fits ends inside a row, well off its edges, so it shows there is more. */
+async function endsMidRow(p: Page, list: string) {
+  const part = await p.page.evaluate((s: string) => {
+    const l = document.querySelector<HTMLElement>(s)!;
+    const end = l.getBoundingClientRect().bottom - 1;
+    const row = [...l.querySelectorAll("li")].map((e) => e.getBoundingClientRect()).find((r) => r.top < end && r.bottom > end);
+    return { more: l.scrollHeight > l.clientHeight + 1, part: row ? (end - row.top) / row.height : 0 };
+  }, list);
+  check(`${list} ends in the middle of a row when there is more`, part.more && part.part > 0.5 && part.part < 0.7, part);
+}
+
 /** More folders than fit; none at all. */
 async function folders() {
   const p = await open({ claude: "in", many: true });
   await p.offer();
   await fits(p, "workspaces", [0, 3]);
   await p.shot("many-2-workspaces");
+  await endsMidRow(p, "#first-folders");
   const at = await p.page.evaluate(() => {
     const list = document.getElementById("first-folders")!;
     return { rows: list.children.length, scrolls: list.scrollHeight > list.clientHeight, foot: document.getElementById("first-continue")!.getBoundingClientRect().bottom, height: parseFloat(document.getElementById("island")!.style.getPropertyValue("--island-h")) };
@@ -588,12 +612,25 @@ async function folders() {
 /** A small laptop, with a display without a notch; and a window lower than a step. */
 async function small() {
   for (const size of [{ width: 1024, height: 600 }, { width: 420, height: 400 }]) {
-    const p = await open({ claude: "in", many: true, notch: false, size });
+    const p = await open({ claude: "in", many: true, plugins: true, notch: false, size });
     await p.offer();
     await fits(p, "workspaces", [0, 3]);
     const l = await p.look();
     check(`${size.width} by ${size.height}: all of the step is on the screen`, l.island[0]! <= size.width && l.island[1]! <= size.height, l.island);
+    await endsMidRow(p, "#first-folders");
     await p.shot(`small-${size.width}-2-workspaces`);
+    await p.page.click("#first-continue");
+    await p.step("plugins");
+    await p.page.waitForTimeout(300);
+    for (const id of ["calendar", "codes", "mail"]) {
+      await p.page.click(`#first-plugins [data-plugin="${id}"] .first-choice`);
+      await p.page.waitForTimeout(200);
+    }
+    await p.page.evaluate(() => document.querySelector(".first-scroll")!.scrollTo({ top: 0, behavior: "instant" }));
+    if (size.height < 480) await endsMidRow(p, ".first-scroll");
+    const moved = await p.page.evaluate(() => { const out = []; for (let e: Element | null = document.querySelector('[data-step="plugins"]'); e; e = e.parentElement) if (e.scrollTop || e.scrollLeft) out.push(`${e.id || e.className || e.tagName} ${e.scrollLeft},${e.scrollTop}`); return out; });
+    check(`${size.width}: the step itself never scrolls out of place`, moved.length === 0, moved);
+    await p.shot(`small-${size.width}-3-plugins`);
     await p.close();
   }
 }
@@ -607,13 +644,15 @@ async function offline() {
   await p.page.waitForSelector(".inline-code");
   await p.stopRunner();
   await p.page.waitForFunction(() => document.getElementById("first-brand-text")?.textContent === "Reconnecting…");
-  check("the runner away: said beside the mark", true);
-  await lineIs(p, agentLine("claude"), "Didn't sign in: Cleat stopped meanwhile");
-  await p.page.click(agentButton("claude"));
   await p.page.waitForTimeout(300);
-  const error = await p.text("#first-agents .inline-error");
-  check("a sign-in started then says why it can't", error.startsWith("Cleat isn't answering"), error);
+  const away = await p.page.evaluate(() => ({ text: (document.getElementById("first") as HTMLElement).innerText, inert: document.querySelector<HTMLElement>('[data-step="signin"]')!.inert }));
+  check("the runner away: said once, beside the mark, and the step waits", away.inert && away.text.includes("Reconnecting…") && !/stopped|answering|Didn't/.test(away.text), away);
   await p.shot("offline-1-signin");
+  await p.startRunner();
+  await p.page.waitForFunction(() => document.getElementById("first-brand-text")?.textContent === "Cleat", undefined, { timeout: 20000 });
+  await lineIs(p, agentLine("claude"), "Didn't sign in: Cleat stopped meanwhile");
+  check("back: the sign-in lost with it says so in its row, and can be tried again", (await p.text(agentButton("claude"))) === "Try again" && !(await p.page.evaluate(() => document.querySelector<HTMLElement>('[data-step="signin"]')!.inert)));
+  await p.shot("offline-2-back");
   await p.close();
 }
 
@@ -632,6 +671,94 @@ async function signedOut() {
   await q.page.waitForTimeout(500);
   check("nothing due: the notch stays the notch", (await q.state()) === "idle");
   await q.close();
+}
+
+/** What shows as on is what is stored before the step is passed, whatever was refused on the way; and the last step reads the runner's settings. */
+async function unsaved() {
+  const on = (p: Page) => p.page.evaluate(() => [...document.querySelectorAll("#first-folders li")].filter((e) => e.querySelector<HTMLInputElement>(".switch")!.checked).map((e) => e.querySelector(".first-folder-path")!.textContent).join());
+  const names = (p: Page) => p.stored().workspaces.map((w) => w.name).join();
+
+  // A path that isn't there, refused; then on with the folder that was proposed.
+  const a = await open({ claude: "in", path: "/welcome", browser: true });
+  await a.step("workspaces");
+  await a.page.fill("#first-path", "~/nothere");
+  await a.page.keyboard.press("Enter");
+  await a.page.waitForSelector("#first-folders-error", { state: "visible" });
+  check("a refused path leaves the proposed folder on, and unsaved", (await on(a)) === "~/code/app" && names(a) === "", [await on(a), names(a)]);
+  await a.page.fill("#first-path", "");
+  await a.page.click("#first-continue");
+  await a.step("plugins");
+  check("Continue stores it", names(a) === "app", names(a));
+
+  // The page's copy says there is a folder, the runner has none: the last step goes by the runner.
+  await a.page.route("**/api/settings", async (route: Any) => {
+    if (route.request().method() !== "GET") return route.continue();
+    const res = await route.fetch();
+    await route.fulfill({ response: res, json: { ...(await res.json()), workspaces: [] } });
+  });
+  await a.page.click("#first-plugged");
+  await a.step("task");
+  await a.page.waitForSelector('[data-need="workspaces"]');
+  check("the last step reads what the runner has stored", !(await a.page.isVisible("#first-try")) && (await a.text('[data-need="workspaces"] .first-row-name')) === "No folder yet");
+  await a.close();
+
+  // The runner can't be reached while a folder is switched, then while Continue is pressed.
+  const b = await open({ claude: "in", path: "/welcome", browser: true });
+  await b.step("workspaces");
+  let down = true;
+  await b.page.route("**/api/settings", (route: Any) => (down ? route.abort() : route.continue()));
+  await b.page.click('#first-folders li[data-path$="/notes"] .first-folder');
+  await b.page.waitForSelector("#first-folders-error", { state: "visible" });
+  check("a switch that wasn't stored goes back, the proposed one stays", (await on(b)) === "~/code/app" && names(b) === "", await on(b));
+  for (const time of ["once", "twice"]) {
+    await b.page.click("#first-continue");
+    await b.page.waitForTimeout(250);
+    check(`Continue failing ${time}: it stays, the folder still on, and says why`, (await b.look()).steps.join() === "workspaces" && (await on(b)) === "~/code/app" && (await b.text("#first-folders-error")).startsWith("Cleat isn't answering"), [await b.look(), await on(b)]);
+  }
+  down = false;
+  await b.page.click("#first-continue");
+  await b.step("plugins");
+  check("and once it answers, Continue stores the folder and goes on", names(b) === "app", names(b));
+  await b.close();
+
+  // A switch still on its way when Continue is pressed, and refused.
+  const c = await open({ claude: "in", path: "/welcome", browser: true });
+  await c.step("workspaces");
+  await c.page.click('#first-folders li[data-path$="/notes"] .first-folder');
+  await c.page.waitForFunction(() => document.querySelectorAll("#first-folders .switch:checked").length === 2);
+  await c.page.waitForTimeout(200);
+  let held = true;
+  await c.page.route("**/api/settings", async (route: Any) => {
+    if (held && route.request().method() === "PUT") {
+      await new Promise((r) => setTimeout(r, 400));
+      return route.abort();
+    }
+    return route.continue();
+  });
+  await c.page.click('#first-folders li[data-path$="/notes"] .first-folder');
+  await c.page.click("#first-continue");
+  await c.page.waitForTimeout(700);
+  check("Continue waits for a switch on its way, and stays when it is refused", (await c.look()).steps.join() === "workspaces" && (await on(c)) === "~/code/app,~/notes" && names(c) === "app,notes", [await on(c), names(c)]);
+  held = false;
+
+  // The proposed folder switched off is never stored; a half-typed path outlives the page.
+  await c.close();
+  const d = await open({ claude: "in", path: "/welcome", browser: true });
+  await d.step("workspaces");
+  await d.page.click('#first-folders li[data-path$="/app"] .first-folder');
+  await d.page.fill("#first-path", "~/pla");
+  await d.page.reload();
+  await d.step("workspaces");
+  check("a path half typed is still there after the page starts over", (await d.page.inputValue("#first-path")) === "~/pla");
+  await d.page.fill("#first-path", "");
+  await d.page.click('#first-folders li[data-path$="/app"] .first-folder');
+  await d.page.click("#first-continue");
+  await d.step("plugins");
+  check("with every folder off, none is stored", names(d) === "", names(d));
+  await d.page.click("#first-plugged");
+  await d.step("task");
+  check("and the last step says so", (await d.text('[data-need="workspaces"] .first-row-name')) === "No folder yet");
+  await d.close();
 }
 
 /** /welcome in a browser, over ssh say: no shell, no folder dialog, no keys; a task is written on its own page. */
@@ -666,7 +793,7 @@ async function inBrowser(scheme: "light" | "dark") {
   await b.close();
 }
 
-const scenarios: [string, () => Promise<void>][] = [["dark", () => whole("dark")], ["light", () => whole("light")], ["shortest", shortest], ["keyboard", keyboard], ["agents", agentsEach], ["reduced", reduced], ["folders", folders], ["small", small], ["offline", offline], ["signed out", signedOut], ["browser light", () => inBrowser("light")], ["browser dark", () => inBrowser("dark")]];
+const scenarios: [string, () => Promise<void>][] = [["dark", () => whole("dark")], ["light", () => whole("light")], ["shortest", shortest], ["keyboard", keyboard], ["agents", agentsEach], ["reduced", reduced], ["folders", folders], ["small", small], ["offline", offline], ["signed out", signedOut], ["unsaved", unsaved], ["browser light", () => inBrowser("light")], ["browser dark", () => inBrowser("dark")]];
 const only = process.argv[2];
 await Promise.all(
   scenarios.filter(([name]) => !only || name.startsWith(only)).map(([name, run]) => {
@@ -684,5 +811,7 @@ await Promise.all(
 check("no error on the page", errors.length === 0, errors);
 await browser.close();
 for (const r of runners) await r.stop();
+const low = faintest.sort((a, b) => a.ratio - b.ratio)[0];
+if (low) console.log(`the faintest text: ${low.ratio} (${low.text}, ${low.shot})`);
 console.log(`${failures ? `${failures} failed` : "all ok"}; screenshots in ${shots}`);
 process.exit(failures ? 1 : 0);

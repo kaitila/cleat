@@ -17,12 +17,13 @@
 .settings[aria-busy="true"] .settings-section { opacity: 0.5; pointer-events: none; }
 
 /* The head: the section pills, "Saved", and the close button that gathers the island back. */
-.settings-head { flex: none; display: flex; align-items: center; gap: var(--space-2); min-width: 0; padding: var(--space-2) var(--space-2) var(--space-1) var(--space-4); }
-.settings-tabs { flex: 1; display: flex; align-items: center; gap: calc(var(--space-1) / 2); min-width: 0; padding: var(--space-1); margin: calc(var(--space-1) * -1); overflow-x: auto; scrollbar-width: none; }
-.settings-tab {
+.settings-head { flex: none; display: flex; align-items: flex-start; gap: var(--space-2); min-width: 0; padding: var(--space-2) var(--space-2) var(--space-1) var(--space-4); }
+/* In a narrow window they go on in a second row: none is out of sight. */
+.settings-tabs { flex: 1; display: flex; flex-wrap: wrap; align-items: center; gap: calc(var(--space-1) / 2); min-width: 0; }
+button.settings-tab {
   flex: none;
-  height: var(--control-s);
-  padding: 0 var(--space-3);
+  height: calc(var(--control) - var(--space-1));
+  padding: 0 var(--space-2);
   border: 0;
   border-radius: var(--radius-xs);
   background: transparent;
@@ -50,7 +51,7 @@
   pointer-events: none;
 }
 .settings-head .status:empty { display: none; }
-.settings-close { flex: none; width: var(--control-s); height: var(--control-s); padding: 0; justify-content: center; color: var(--muted); }
+.settings-close { flex: none; width: calc(var(--control) - var(--space-1)); height: calc(var(--control) - var(--space-1)); padding: 0; justify-content: center; color: var(--muted); }
 .settings-close svg { flex: none; width: var(--text-m); height: var(--text-m); }
 
 /* The section shown: it scrolls inside the island when it is taller than the island may be. */
@@ -60,6 +61,12 @@
 .settings-section[hidden] { display: none; }
 .settings .section-note, .settings .note, .settings .load-error { margin: 0; }
 .settings .load-error, .settings .note { padding-bottom: var(--space-3); }
+/* Whole sentences, however narrow: dock.css's .note is one line with a rule after it. */
+.settings .note { display: block; overflow: visible; white-space: normal; text-wrap: pretty; user-select: text; }
+.settings .note::after { content: none; }
+.settings .note .mono { color: var(--text); white-space: nowrap; }
+/* Small buttons here are pressed with a pointer in a long list: never under 24 px. */
+.settings button.small:not(.settings-tab), .settings .select.small { height: calc(var(--control) - var(--space-1)); min-height: 0; }
 
 /* A sign-in in its row (D0088, loginInline): what it asks opens under the row's line. */
 .settings .account-slot:has(> :not([hidden])) { display: grid; gap: var(--space-2); padding: 0 0 var(--space-3); }

@@ -2,6 +2,7 @@
 // Chromium, against a stub server that implements the settings contract (docs/protocol.md,
 // "Settings") and serves src/web as the runner does. One section shows at a time: `tab` picks it. Run it on this machine: `bun test/web/settings-ui.ts`.
 // It uses the playwright installed globally for bun, and prints "skipped" and exits 0 without one.
+import { pageContrast } from "./page-contrast";
 import { existsSync, mkdirSync, mkdtempSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { isAbsolute, join, normalize } from "node:path";
@@ -479,6 +480,17 @@ try {
   const fresh = await open("/settings", "light");
   await loaded(fresh);
   check("with no shell values its controls are off, with a note", await fresh.evaluate(() => (document.querySelector('[data-shortcut="hotkey"]') as HTMLButtonElement).disabled && (document.querySelector('[data-switch="dock"]') as HTMLInputElement).disabled && !document.querySelector<HTMLElement>("#shell-missing")!.hidden));
+  for (const width of [960, 390]) {
+    await fresh.setViewportSize({ width, height: 700 });
+    const note = await fresh.evaluate(() => {
+      const n = document.querySelector<HTMLElement>("#shell-missing")!;
+      const c = n.querySelector(".mono")!.getBoundingClientRect();
+      const box = n.getBoundingClientRect();
+      return { whole: n.scrollWidth <= n.clientWidth && c.width > 0 && c.right <= box.right && c.bottom <= box.bottom, text: n.textContent };
+    });
+    check(`${width}px: the note without the app is whole, its command too`, note.whole && note.text!.endsWith("cleat up"), JSON.stringify(note));
+    await shot(fresh, `settings-no-app-${width}`);
+  }
   stored = { ...stored, shell };
 
   // ---------- the theme follows live on an open pop-up ----------
@@ -653,6 +665,10 @@ try {
   await loaded(narrow);
   check("at 400px the island fits the window", await narrow.evaluate(() => { const r = document.querySelector("#settings")!.getBoundingClientRect(); return document.documentElement.scrollWidth <= document.documentElement.clientWidth && r.left >= 0 && r.right <= document.documentElement.clientWidth; }));
   await shot(narrow, "settings-dark-narrow");
+  await narrow.setViewportSize({ width: 390, height: 700 });
+  const pills = await narrow.evaluate(() => [...document.querySelectorAll<HTMLElement>(".settings-tab")].map((t) => { const r = t.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === t; }));
+  check("at 390px every section's pill is in sight", pills.length === 8 && pills.every(Boolean), pills.join());
+  await shot(narrow, "settings-390");
 
   // ---------- every section out of a notch, as the app shows it: nothing sideways, no text cut, calm at rest ----------
   for (const [name, size] of [["notch", { width: 960, height: 680 }], ["small", { width: 960, height: 440 }]] as const) {
@@ -674,6 +690,12 @@ try {
       });
       check(`${name}: ${key} fits the island, rests, and a line shows under the head once it scrolls`, !at.sideways && at.height <= at.high && at.moving === 0 && line, JSON.stringify(at));
       await notched.evaluate(() => document.querySelector(".settings-body")!.scrollTo({ top: 0 }));
+      const seen = await notched.evaluate(pageContrast, "#settings");
+      check(`${name}: ${key}: every text has a contrast of 4.5 or more (${seen[0]?.ratio}: ${seen[0]?.text})`, seen.every((t) => t.ratio >= 4.5), JSON.stringify(seen.filter((t) => t.ratio < 4.5)));
+      const low = await notched.evaluate(() => [...document.querySelectorAll<HTMLElement>("#settings button, #settings select, #settings a, #settings .input")].filter((e) => e.checkVisibility() && !e.parentElement!.closest("select") && e.getBoundingClientRect().height < 24).map((e) => `${e.id || e.className} ${e.getBoundingClientRect().height}`));
+      const rows = await notched.evaluate(() => new Set([...document.querySelectorAll(".settings-tab")].map((t) => t.getBoundingClientRect().top)).size);
+      check(`${name}: ${key}: the pills are one row`, rows === 1, String(rows));
+      check(`${name}: ${key}: nothing to press is under 24 px high`, low.length === 0, low.join(", "));
       await shot(notched, `section-${name}-${key}`);
     }
   }

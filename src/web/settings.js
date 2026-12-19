@@ -84,8 +84,6 @@ export function settingsPanel(doc, layer, { mac = false, resized = () => {}, clo
     const width = SETTINGS_SECTIONS.find((s) => s.key === key)?.width ?? SETTINGS_SECTIONS[0].width;
     layer.style.setProperty("--settings-w", `${width}px`);
     body.scrollTo({ top: 0 });
-    // In a narrow window the pills scroll: the chosen one is in sight.
-    tabs.get(key)?.scrollIntoView({ block: "nearest", inline: "nearest" });
     resized();
   }
 
@@ -435,7 +433,7 @@ export function settingsPanel(doc, layer, { mac = false, resized = () => {}, clo
     }
     const missing = $("shell-missing");
     missing.hidden = Boolean(shell);
-    missing.textContent = "The app isn't running, so its keys, the notch and starting at login can't be changed. In a terminal: cleat up";
+    missing.replaceChildren("The app isn't running, so its keys, the notch and starting at login can't be changed. In a terminal: ", Object.assign(doc.createElement("span"), { className: "mono", textContent: "cleat up" }));
   }
 
   /** What each side of the notch opens. The options follow the plugins; the select's own button stays (its shown choice). */
