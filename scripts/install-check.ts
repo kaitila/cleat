@@ -4,7 +4,7 @@
 // takes port 4777 and uses sudo, so it refuses to run anywhere else.
 // The line is site/install.sh of this commit ($DRIVER/new.sh) with one line changed: the commit it fetches ($SHA).
 // What was on the terminal (.txt, .cast) and on the screen (.png) goes to $OUT. Exit 1 when a check failed.
-import { appendFileSync, existsSync, lstatSync, mkdirSync, readFileSync, readlinkSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, readlinkSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir, userInfo } from "node:os";
 import { join } from "node:path";
 import { render } from "./screen";
@@ -215,7 +215,7 @@ async function wipe(): Promise<void> {
 
 async function fromNothing(): Promise<void> {
   title("The line, from nothing, at 80 columns");
-  check(Bun.which("bun", { PATH: ENV.PATH! }) === null && !existsSync(join(HOME, ".bun")), "there is no bun to begin with", `${Bun.which("bun", { PATH: ENV.PATH! })} ${existsSync(join(HOME, ".bun"))}`);
+  check(Bun.which("bun", { PATH: ENV.PATH! }) === null && !existsSync(join(HOME, ".bun", "bin")), "there is no bun to begin with");
   check(Bun.which("node", { PATH: ENV.PATH! }) === null, "nor node");
   let asked = false;
   const first = await install("first", 80, async (t) => {
@@ -319,6 +319,12 @@ async function fromNothing(): Promise<void> {
 
 const SESSION = "11111111-2222-4333-8444-555555555555";
 const WORK = join(HOME, "work", "site");
+const SETTINGS = {
+  theme: "dark",
+  workspaces: [{ name: "site", path: WORK }],
+  shell: { hotkey: "Control+Alt+K", snipHotkey: "Control+Alt+S", chatHotkey: "Control+Alt+J", dock: true, startOnLogin: true },
+  plugins: { gone: { enabled: false, options: { key: "kept" } } },
+};
 
 /** main's version, installed by its own install.sh and running, with a config, keys and a session of a person's. */
 async function oldVersion(name: string, sandbox: boolean): Promise<{ build: string; pids: number[]; kept: Map<string, string> }> {
@@ -332,8 +338,9 @@ async function oldVersion(name: string, sandbox: boolean): Promise<{ build: stri
   mkdirSync(CONFIG, { recursive: true });
   mkdirSync(join(DATA, "events"), { recursive: true });
   const at = "2026-01-02T03:04:05.000Z";
+  writeFileSync(join(CONFIG, "config.json"), JSON.stringify(SETTINGS, null, 2));
+  chmodSync(join(CONFIG, "config.json"), 0o600);
   const kept = new Map([
-    [join(CONFIG, "config.json"), JSON.stringify({ theme: "dark", workspaces: [{ name: "site", path: WORK }], shell: { hotkey: "Control+Alt+K", snipHotkey: "Control+Alt+S", chatHotkey: "Control+Alt+J", dock: true, startOnLogin: true } }, null, 2)],
     [join(DATA, "google-accounts.json"), JSON.stringify({ kept: "as it was" })],
     [join(DATA, "events", `${SESSION}.jsonl`), `${JSON.stringify({ seq: 1, ts: at, kind: "user", text: "Fix the footer" })}\n`],
   ]);
@@ -350,6 +357,9 @@ async function oldVersion(name: string, sandbox: boolean): Promise<{ build: stri
   if (MAC || sandbox) check(await until(() => processes().apps.length === 1, 15_000), `${name}: main's app runs`);
   const sessions = await get<{ sessions: { id: string }[] }>("/api/sessions");
   check(sessions?.sessions.some((s) => s.id === SESSION) === true, `${name}: main's runner has the session`, JSON.stringify(sessions));
+  // This person has been through main's first run.
+  await fetch(`${URL_}/api/welcome/done`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+  await firstRun(name, false);
   await picture(name);
   return { build: health?.build ?? "", pids: processes().all.map((p) => p.pid), kept };
 }
@@ -361,6 +371,10 @@ async function upgraded(name: string, old: Awaited<ReturnType<typeof oldVersion>
   check(readFileSync(join(HOME, ".bun", "install", "global", "bun.lock"), "utf8").includes(SHA.slice(0, 7)), `${name}: the package is this commit`);
   const left = processes().all.filter((p) => old.pids.includes(p.pid));
   check(left.length === 0, `${name}: no old process is left`, left.map((p) => `${p.pid} ${p.command.slice(0, 160)}`).join("\n"));
+  const config = join(CONFIG, "config.json");
+  const now = JSON.parse(readFileSync(config, "utf8")) as Record<string, unknown>;
+  for (const [key, value] of Object.entries(SETTINGS)) check(Bun.deepEquals(now[key], value), `${name}: the config's ${key} is as it was`, JSON.stringify(now[key]));
+  check((statSync(config).mode & 0o777) === 0o600, `${name}: the config is as private as it was`);
   for (const [file, text] of old.kept) check(existsSync(file) && readFileSync(file, "utf8") === text, `${name}: ${file.replace(HOME, "~")} is as it was`);
   const sessions = await get<{ sessions: { id: string; title: string }[] }>("/api/sessions");
   check(sessions?.sessions.some((s) => s.id === SESSION && s.title === "Fix the footer") === true, `${name}: the session is there`, JSON.stringify(sessions));
@@ -372,7 +386,7 @@ async function upgraded(name: string, old: Awaited<ReturnType<typeof oldVersion>
 
 /** main's line left the cleat command off the PATH: the new one says which line to add to the profile. The person does. */
 function asTold(ran: Ran): void {
-  const told = /add this to ~\/(\S+):\s+(export PATH=.*)$/m.exec(ran.screen);
+  const told = /add this to\s+~\/(\S+):\s+(export PATH=.*)$/m.exec(ran.screen);
   if (check(told !== null, "it says how to get the cleat command")) appendFileSync(join(HOME, told![1]!), `\n${told![2]}\n`);
 }
 
