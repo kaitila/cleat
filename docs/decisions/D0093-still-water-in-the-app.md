@@ -35,6 +35,16 @@ Supersedes [D0033](D0033-sidebar-workspace-groups.md): the sessions are grouped 
 - **Slim windows** show the list or the sheet, not both.
 - Left out of the slide: "Open PR #117" beside the steps. The link is in the outcome, and a page that guessed at actions could guess wrong. Added to it: what was asked, how long it took and what it cost, as the old view showed them.
 
+### The notch
+- **It opens on the list**, since one look at it answers "does anything need me?", and what waits is first. The old dock opened on one session, so the one that waited could be behind a switcher. With exactly one waiting, its whole question is in its row with Allow and Deny: hover, read, press. With several, each row has its question and the buttons are one step in, so that no two Allows sit under each other.
+- **It opens one step in only when the list would be a detour**: on a peek, the sheet that peeked (a single question stays in the list, where it is answered); within a minute of leaving a sheet, or with words typed there, that sheet, unless something waits or another session has had news.
+- **Esc undoes one step at a time**: the find, the sheet, the dock. Typing on a row goes to that session's field, so "reply at once" is as short as it was.
+- **A button that has just appeared takes no press for 400 ms**: a question can arrive under a pointer on its way to something else.
+- **Closed, nothing runs.** The pill's dot is still while a session works. Tickers exist only while the dock is open, the living mark only on a running sheet in sight and for a peek's one move. `dock-ui.ts` counts animations, timers and frames at rest, and what the browser did.
+- **The pill says the question when it fits** ("Allow git push?", 18 characters at most), else "Needs you": a command cut in half says less than nothing. The peek has room for the whole question and stays until it is answered.
+- The wings are 134 pixels (were 76) and a peek 460 by 48 (was 380 by 40), so a sea word and a question fit whole.
+- The find and the workspace filter are out of sight until asked for ("…", ⌘K); a filter that is on stays in sight.
+
 ## Alternatives
 - New token names throughout: every page would have had to change in the same commit, with four surfaces being rebuilt at once.
 - A model writing the question of an approval: it could be wrong, or be talked into it by what it reads.
