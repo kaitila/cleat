@@ -147,6 +147,7 @@
   --ledge-s: 13px;
   /* The workspace's ink pill over the pop-up's field. */
   --pill: 22px;
+  --route: 36px; /* the session a task goes on with, a row in the pop-up */
   /* The pop-up (shell/src/popup.ts has the same numbers): its sheet's width, the most it grows to,
      and the clear room its window keeps around it for the shadow. */
   --popup: 640px;
@@ -701,7 +702,7 @@ button.aim-pill {
 button.aim-pill:hover { background: var(--ink); color: var(--ink-text); }
 button.aim-pill[hidden] { display: none; }
 /* The session a task goes on with, under the field (D0099): offered on a quiet ground, taken on a fuller one with a ring. */
-button.route { display: flex; align-items: center; justify-content: flex-start; gap: var(--space-2); width: 100%; min-width: 0; height: 36px; padding: 0 var(--space-3); border: 0; border-radius: var(--radius-s); background: var(--surface); font-weight: var(--regular); text-align: left; }
+button.route { display: flex; align-items: center; justify-content: flex-start; gap: var(--space-2); width: 100%; min-width: 0; height: var(--route); padding: 0 var(--space-3); border: 0; border-radius: var(--radius-s); background: var(--surface); font-weight: var(--regular); text-align: left; }
 button.route:hover { background: var(--hover); }
 button.route[aria-pressed="true"] { background: var(--selected); box-shadow: inset 0 0 0 var(--hairline) var(--line-strong); }
 button.route[hidden] { display: none; }

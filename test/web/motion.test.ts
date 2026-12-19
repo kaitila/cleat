@@ -128,8 +128,15 @@ describe("the motion tokens", () => {
         for (const [, property] of body!.matchAll(/([a-z-]+)\s*:/g)) expect({ name, property, ok: ["transform", "opacity"].includes(property!) || (name === "fade-in" && property === "filter") }).toEqual({ name, property, ok: true });
       }
       for (const { property, value } of motion.filter((m) => m.property.startsWith("transition") && /var\(--(?:dur|ease)-/.test(m.value))) {
-        for (const what of value.split(",").map((part) => part.trim().split(/\s+/)[0]!)) expect({ property, what, ok: ["transform", "opacity"].includes(what) || /^var\(/.test(what) }).toEqual({ property, what, ok: true });
+        // The pop-up's row for the session a task goes on with (D0099): its height, and that it stays drawn while it fades out.
+        const row = file === "prompt.css" ? ["height", "display", "background-color", "box-shadow"] : [];
+        for (const what of value.split(",").map((part) => part.trim().split(/\s+/)[0]!)) expect({ property, what, ok: ["transform", "opacity", ...row].includes(what) || /^var\(/.test(what) }).toEqual({ property, what, ok: true });
       }
+    });
+
+    test(`${file} animates a height in one place at most: the row under the pop-up's field`, () => {
+      const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter((m) => /transition:[^;]*\bheight\b/.test(m[2]!)).map((m) => m[1]!.trim());
+      expect(rules).toEqual(file === "prompt.css" ? [".onward", ".onward:has(.route:not([hidden]))"] : []);
     });
 
     test(`${file} keeps only plain fades for prefers-reduced-motion`, () => {
