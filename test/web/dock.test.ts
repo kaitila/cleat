@@ -696,7 +696,7 @@ describe("a sign-in in the browser: the island steps aside (D0090)", () => {
 
   test("the pill: Signing in, Paste code while a code is awaited, Not signed in once it ended", () => {
     expect(asidePill(login({}))).toMatchObject({ tone: "running", mark: "run", text: "Signing in" });
-    expect(asidePill(login({ code: true }))).toMatchObject({ text: "Paste code" });
+    expect(asidePill(login({ code: true }))).toMatchObject({ tone: "needs", mark: "ask", text: "Paste code" });
     expect(asidePill(login({}), true)).toMatchObject({ tone: "failed", mark: "fail", text: "Not signed in" });
   });
 

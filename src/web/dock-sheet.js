@@ -47,7 +47,7 @@ export function sheetView(doc, el, { onChat }) {
     el.append(box);
     return box;
   };
-  const parts = Object.fromEntries(["asked", "work", "outcome", "ended", "changed", "links", "steps", "earlier"].map((name) => [name, place(name)]));
+  const parts = Object.fromEntries(["asked", "outcome", "work", "ended", "changed", "links", "steps", "earlier"].map((name) => [name, place(name)]));
   /** What each part was drawn from: it is drawn again only when that is another. */
   let drawn = {};
   let events = [];

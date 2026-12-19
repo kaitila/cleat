@@ -110,7 +110,7 @@ async function dock(notch: { width: number; height: number } | null = null) {
     w.WebSocket = class extends Real { constructor(...a: [string]) { super(...a); w.sockets.push(this); } };
     if (w.top !== w) return;
     w.calls = [];
-    w.cleatDock = { setState: (state: string, wings: boolean, size: Any) => void w.calls.push({ state, wings, size, at: performance.now() }) };
+    w.cleatDock = { setState: (state: string, wings: boolean, size: Any) => void w.calls.push({ state, wings, size, at: performance.now() }), onChatKey: (f: unknown) => void (w.chatKey = f) };
     w.said = [];
     document.addEventListener("DOMContentLoaded", () => new MutationObserver(() => {
       const t = document.getElementById("pill-said")?.textContent ?? "";
@@ -598,6 +598,223 @@ try {
     await end(wide);
     await end(busy);
     await d.page.waitForTimeout(700);
+    await d.context.close();
+  });
+
+  await part("What is typed goes to the session the keyboard is on", async () => {
+    const d = await dock();
+    const alpha = await start("alpha words");
+    await until(alpha, "idle");
+    const beta = await start("beta words");
+    await until(beta, "idle");
+    const texts = async (id: string) => (((await (await api.get(`/api/sessions/${id}/events`)).json()) as { events: Any[] }).events.filter((e) => e.kind === "user").map((e) => e.text)) as string[];
+    const current = () => d.page.locator(".session-row[aria-current=true]").evaluateAll((all: HTMLElement[]) => all.map((e) => e.parentElement!.dataset.id).join()) as Promise<string>;
+    await d.hover();
+    await d.page.waitForTimeout(300);
+    if ((await d.view()) === "session") await d.page.keyboard.press("Escape");
+    await d.page.mouse.move(480, 10);
+    await d.row(beta).click();
+    await d.page.keyboard.press("Escape");
+    await d.page.mouse.move(480, 10);
+    check((await current()) === beta, "beta is the active row");
+    await d.row(beta).focus();
+    await d.page.keyboard.press("Tab");
+    check((await current()) === alpha, "Tab onto alpha's row makes it the active one");
+    await d.page.keyboard.type("for alpha");
+    await d.page.keyboard.press("Enter");
+    await d.page.waitForTimeout(500);
+    check((await texts(alpha)).includes("for alpha") && !(await texts(beta)).includes("for alpha"), `what is typed there goes to alpha (${JSON.stringify([await texts(alpha), await texts(beta)])})`);
+
+    // The arrows go on from where the keyboard is, and the pointer takes the row it moves on.
+    await d.page.keyboard.press("Escape");
+    await d.page.waitForTimeout(200);
+    const order = (await d.page.locator(".sessions .session-item").evaluateAll((all: HTMLElement[]) => all.map((e) => e.dataset.id))) as string[];
+    await d.row(order[2]!).focus();
+    await d.page.keyboard.press("ArrowUp");
+    check((await current()) === order[1], "Up goes to the row above the one with the keyboard");
+    await d.row(order[0]!).hover();
+    check((await current()) === order[0] && (await d.focus()).includes("session-row"), "the row the pointer moves onto is the active one, the keyboard with it");
+    await d.page.keyboard.type("x");
+    check((await d.page.locator("#title").textContent()) === (await list()).find((s) => s.id === order[0])!.title, "and typing goes to it");
+    await d.page.locator("#reply-text").fill("");
+    await d.page.keyboard.press("Escape");
+
+    // From a row's own Allow too.
+    const push = await start("push typed");
+    await until(push, "waiting_approval");
+    const allow = d.page.locator("#sessions .ask button.primary");
+    await allow.waitFor();
+    await d.page.mouse.move(480, 10);
+    await d.row(alpha).focus();
+    await allow.focus();
+    check((await current()) === push, "the keyboard on a row's Allow makes that row the active one");
+    await end(push);
+
+    // ---- a held Enter: one press ----
+    await d.row(alpha).click();
+    await d.page.locator("#reply-text").fill("a kept draft");
+    await d.page.keyboard.press("Escape");
+    await d.row(alpha).focus();
+    for (let i = 0; i < 12; i++) {
+      await d.page.keyboard.down("Enter");
+      await d.page.waitForTimeout(30);
+    }
+    await d.page.keyboard.up("Enter");
+    await d.page.waitForTimeout(300);
+    check((await d.view()) === "session" && (await d.page.locator("#reply-text").inputValue()) === "a kept draft" && !(await texts(alpha)).includes("a kept draft"), "Enter held on a row opens its sheet and doesn't send the draft there");
+    await d.page.locator("#reply-text").fill("");
+    await d.context.close();
+  });
+
+  await part("A press that is meant is taken", async () => {
+    const d = await dock();
+    const allow = d.page.locator("#sessions .ask button.primary");
+    const early = () => d.page.locator("#sessions .ask[data-early]").count();
+    const fresh = async () => {
+      await d.closed();
+      const id = await start("push meant");
+      await until(id, "waiting_approval");
+      await d.page.waitForTimeout(200);
+      d.sent.length = 0;
+      await d.hover();
+      await allow.waitFor();
+      return id;
+    };
+    // Nobody presses: nothing shows that they aren't live yet.
+    let id = await fresh();
+    let flicker = 0;
+    for (let i = 0; i < 10; i++) {
+      flicker += await early();
+      await d.page.waitForTimeout(60);
+    }
+    check(flicker === 0, "unpressed, the buttons look the same while they become live");
+    await end(id);
+
+    // Impatient: eight clicks in two seconds, one every 250 ms, as the browser counts them (1 to 8).
+    id = await fresh();
+    const b = (await allow.boundingBox())!;
+    const [x, y] = [b.x + b.width / 2, b.y + b.height / 2];
+    await d.page.mouse.move(x, y);
+    let seen = 0;
+    let at = 0;
+    for (let i = 1; i <= 8 && d.sent.length === 0; i++) {
+      await d.page.mouse.down({ clickCount: i });
+      await d.page.mouse.up({ clickCount: i });
+      await d.page.waitForTimeout(60);
+      if (i === 1) {
+        seen = await early();
+        await d.shot("early");
+      }
+      await d.page.waitForTimeout(190);
+      at = i;
+    }
+    check(d.sent.join() === "allow" && at > 2, `impatient clicks are taken once the buttons are live (${d.sent.join()}, at the ${at}th)`);
+    check(seen === 1, "and the first one shows that they weren't yet");
+    await end(id);
+
+    // A run of clicks that began on something else never allows.
+    id = await fresh();
+    await d.page.waitForTimeout(900);
+    await d.page.mouse.move(480, 10);
+    await d.page.mouse.down({ clickCount: 1 });
+    await d.page.mouse.move(x, y);
+    await d.page.mouse.up({ clickCount: 1 });
+    for (let i = 2; i <= 5; i++) {
+      await d.page.mouse.down({ clickCount: i });
+      await d.page.mouse.up({ clickCount: i });
+      await d.page.waitForTimeout(150);
+    }
+    check(d.sent.length === 0, "a run of clicks that began elsewhere doesn't");
+    await end(id);
+
+    // A screen reader's or voice control's press: a click with no pointer before it.
+    id = await fresh();
+    const bare = () => allow.evaluate((el: HTMLElement) => el.dispatchEvent(new MouseEvent("click", { detail: 1, bubbles: true, cancelable: true })));
+    await bare();
+    check(d.sent.length === 0, "a click without a pointer waits for the buttons too");
+    await d.page.waitForTimeout(900);
+    await bare();
+    await d.page.waitForTimeout(150);
+    check(d.sent.join() === "allow", `and counts once they have stood still (${d.sent.join()})`);
+    await end(id);
+    await d.context.close();
+  });
+
+  await part("The seams between the notch, the sheet and the chat", async () => {
+    const d = await dock(NOTCH);
+    // ---- the sheet: the answer before the work, as in the chat, and one left edge ----
+    const slow = await start("slow push");
+    await until(slow, "waiting_approval");
+    await d.hover();
+    await d.row(slow).click();
+    await d.page.locator("#stream .outcome").waitFor();
+    await d.page.waitForTimeout(700);
+    const sheet = await d.page.evaluate(() => {
+      const r = (q: string) => document.querySelector(q)!.getBoundingClientRect();
+      return { title: r("#title").left, outcome: r("#stream .outcome").left, outcomeTop: r("#stream .outcome").top, workTop: r("#stream .trail").top };
+    });
+    check(sheet.outcomeTop < sheet.workTop, `a working sheet has its answer above its steps (${JSON.stringify(sheet)})`);
+    check(Math.abs(sheet.title - sheet.outcome) < 0.5, `the title starts where everything under it does (${sheet.title}, ${sheet.outcome})`);
+    await d.shot("seams-sheet");
+    await d.page.locator("#ask button.primary").click();
+    await until(slow, "idle");
+
+    // ---- the list: one ground, the pointer's or the keys' ----
+    if ((await d.view()) === "session") await d.page.keyboard.press("Escape");
+    const grounds = () => d.page.evaluate(() => [...document.querySelectorAll(".sessions .session-row")].filter((e) => getComputedStyle(e).backgroundColor !== "rgba(0, 0, 0, 0)").map((e) => (e.parentElement as HTMLElement).dataset.id)) as Promise<string[]>;
+    const rows = (await d.page.locator(".sessions .session-item").evaluateAll((all: HTMLElement[]) => all.map((e) => e.dataset.id))) as string[];
+    await d.row(rows[1]!).hover();
+    await d.page.waitForTimeout(400);
+    check((await grounds()).join() === rows[1], "with the pointer on a row, only that row has a ground");
+    await d.page.keyboard.press("ArrowDown");
+    await d.page.waitForTimeout(400);
+    const keyed = await grounds();
+    const active = await d.page.locator(".session-row[aria-current=true]").evaluate((e: HTMLElement) => e.parentElement!.dataset.id);
+    check(keyed.join() === active, `after a key, only the keys' row (${keyed.length})`);
+    await d.page.mouse.move(480, 12);
+
+    // ---- into the chat: something is always in the shape; and back into the notch: never less than it ----
+    const faintest = await d.page.evaluate(async () => {
+      const seen: number[] = [];
+      let on = true;
+      const tick = () => {
+        const panel = document.getElementById("panel")!;
+        const chat = document.querySelector<HTMLElement>(".chat")!;
+        const of = (e: HTMLElement) => (getComputedStyle(e).visibility === "hidden" || e.hidden ? 0 : Number(getComputedStyle(e).opacity));
+        seen.push(Math.max(of(panel), of(chat)));
+        if (on) requestAnimationFrame(tick);
+      };
+      document.getElementById("expand")!.click();
+      tick();
+      await new Promise((r) => setTimeout(r, 700));
+      on = false;
+      return Math.min(...seen);
+    });
+    check(faintest > 0.1, `growing into the chat, the shape is never empty (${faintest.toFixed(2)})`);
+    await d.leave();
+    await d.page.waitForTimeout(500);
+    const least = await d.page.evaluate(async (notch: { width: number; height: number }) => {
+      const island = document.getElementById("island")!;
+      const mid = innerWidth / 2;
+      const on = (x: number, y: number) => island.contains(document.elementFromPoint(x, y));
+      let short = 0;
+      let frames = 0;
+      let run = true;
+      const tick = () => {
+        frames += 1;
+        if (!on(mid, notch.height - 0.75) || !on(mid - notch.width / 2 + 0.75, 1) || !on(mid + notch.width / 2 - 0.75, 1)) short += 1;
+        if (run) requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+      const raw: number[] = [];
+      const read = setInterval(() => raw.push(parseFloat(getComputedStyle(island).getPropertyValue("--island-h"))), 8);
+      (window as Any).chatKey();
+      await new Promise((r) => setTimeout(r, 1200));
+      run = false;
+      clearInterval(read);
+      return { frames, short, state: island.dataset.state, spring: Math.min(...raw) };
+    }, NOTCH);
+    check(least.short === 0 && least.state === "idle", `closing the chat, no frame is drawn smaller than the notch (${JSON.stringify(least)})`);
     await d.context.close();
   });
 

@@ -98,6 +98,9 @@ export function pluginDeck(doc, panel, { onTab, onTask }) {
   let current = SESSIONS;
   /** Each plugin's last GET /api/plugins/:id/view answer. */
   const views = new Map();
+  /** When each plugin's view here was asked for or sent, in order (`clock`): an answer asked for before it is older, and dropped. */
+  const viewAt = new Map();
+  let clock = 0;
   /**
    * Each plugin's last search: its query and answer (or error), and the one under way (`running`, its
    * query, and `ticket`, so an answer for an older search of the same words isn't taken for it).
@@ -234,14 +237,20 @@ export function pluginDeck(doc, panel, { onTab, onTask }) {
   }
 
   async function loadView(id, fresh = false) {
+    const asked = ++clock;
+    let answer;
+    let error = null;
     try {
       const res = await fetch(`/api/plugins/${encodeURIComponent(id)}/view${fresh ? "?fresh=1" : ""}`);
-      const answer = await res.json();
-      if (res.ok) views.set(id, answer);
-      else views.set(id, { ...(views.get(id) ?? { view: null, at: null }), loading: false, error: answer?.error ?? `Cleat answered ${res.status}. Try again, or in a terminal: cleat restart` });
+      answer = await res.json();
+      if (!res.ok) error = answer?.error ?? `Cleat answered ${res.status}. Try again, or in a terminal: cleat restart`;
     } catch {
-      views.set(id, { ...(views.get(id) ?? { view: null, at: null }), loading: false, error: "Cleat isn't answering" });
+      error = "Cleat isn't answering";
     }
+    // A quick plugin's finished view comes on the socket before this answer, which still says "loading".
+    if ((viewAt.get(id) ?? 0) > asked) return;
+    viewAt.set(id, asked);
+    views.set(id, error === null ? answer : { ...(views.get(id) ?? { view: null, at: null }), loading: false, error });
     if (current === id) render();
   }
 
@@ -396,6 +405,7 @@ export function pluginDeck(doc, panel, { onTab, onTask }) {
     /** A 'plugin_view' message: the plugin's new view. */
     onView(id, response) {
       if (!response) return;
+      viewAt.set(id, ++clock);
       views.set(id, response);
       if (current === id) render();
     },
