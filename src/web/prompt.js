@@ -1,5 +1,5 @@
 // The pop-up prompt (/prompt): type a task, Enter starts the session. Over the field is where it goes,
-// the workspace (a click opens the list), and under it the agent (a click flips it).
+// the workspaces side by side (a click or ⌘1..9 picks one), and under it the agent (a click flips it).
 // When the task plainly goes on from a session of that workspace (continue.js), a row under the field
 // offers it, "↳ Continue <session>": ⌘K (Ctrl+K off a Mac) or a click takes it and Enter then sends
 // the task there. Not taken, Enter starts a new task as ever (D0099).
@@ -99,7 +99,9 @@ function start() {
   const form = document.getElementById("prompt");
   const task = document.getElementById("task");
   const status = document.getElementById("status");
-  const word = document.getElementById("workspace");
+  const where = document.getElementById("where");
+  const pills = document.getElementById("pills");
+  const more = document.getElementById("more");
   const list = document.getElementById("workspaces");
   const agentButton = document.getElementById("agent");
   const route = document.getElementById("route");
@@ -309,11 +311,57 @@ function start() {
       lookSoon();
     }
     for (const radio of radios()) radio.checked = radio.value === name;
-    const i = listed.findIndex((w) => w.name === name);
-    word.textContent = name ?? "No workspace";
-    word.title = i < 0 ? "" : `${listed[i].path}\n${listed.length > 1 ? `Workspace ${i + 1} of ${listed.length}${i < 9 ? ` (${commandLabel()}${i + 1})` : ""}` : "The only workspace"}`;
-    word.setAttribute("aria-label", `Workspace: ${name ?? "none"}`);
+    for (const pill of pills.children) {
+      const on = pill.value === name;
+      pill.setAttribute("aria-checked", String(on));
+      // One stop for Tab, as radio buttons have; the arrows go on from there.
+      pill.tabIndex = on ? 0 : -1;
+    }
+    fillRow();
     drawAgent();
+  }
+
+  /** A workspace's pill: its name, and its key when there is another to switch to. */
+  function pillFor(w, i) {
+    const pill = document.createElement("button");
+    pill.type = "button";
+    pill.className = "aim-pill";
+    pill.value = w.name;
+    pill.title = w.path;
+    pill.setAttribute("role", "radio");
+    pill.setAttribute("aria-label", w.name);
+    pill.append(Object.assign(document.createElement("span"), { className: "pill-name", textContent: w.name }));
+    if (i < 9 && listed.length > 1) {
+      pill.setAttribute("aria-keyshortcuts", `${commandAria()}+${i + 1}`);
+      pill.append(Object.assign(document.createElement("span"), { className: "pill-key", textContent: `${commandLabel()}${i + 1}` }));
+    }
+    return pill;
+  }
+
+  /** As many pills as the line has room for, in their order, the chosen one always among them; the rest are behind "2 more". */
+  function fillRow() {
+    const all = [...pills.children];
+    const chosen = all.find((p) => p.value === workspace);
+    const count = (shown) => {
+      more.hidden = shown === listed.length;
+      more.textContent = shown === 0 ? "Workspaces" : `${listed.length - shown} more`;
+    };
+    const style = getComputedStyle(where);
+    const room = where.clientWidth - parseFloat(style.paddingRight);
+    const fits = () => {
+      const last = more.hidden ? all.findLast((p) => !p.hidden) : more;
+      return !last || last.offsetLeft + last.offsetWidth <= room;
+    };
+    // Those with a key, and the chosen one: past nine there is nothing to press.
+    let shown = all.filter((p) => p === chosen || p.querySelector(".pill-key") || listed.length === 1);
+    for (const p of all) p.hidden = !shown.includes(p);
+    count(shown.length);
+    while (shown.length > 1 && !fits()) {
+      const out = shown.findLast((p) => p !== chosen);
+      out.hidden = true;
+      shown = shown.filter((p) => p !== out);
+      count(shown.length);
+    }
   }
 
   function draw({ workspaces, lastUsed }) {
@@ -345,8 +393,9 @@ function start() {
         return row;
       }),
     );
-    word.hidden = workspaces.length === 0;
-    document.getElementById("where").hidden = word.hidden;
+    // One whose folder is missing can't be picked: the list says so.
+    pills.replaceChildren(...workspaces.map((w, i) => (w.exists ? pillFor(w, i) : null)).filter(Boolean));
+    where.hidden = workspaces.length === 0;
     loaded = true;
     // Read again for a task that was put away: where it goes stays, while that folder is there.
     const selected = workspaces.some((w) => w.name === workspace && w.exists) ? workspace : initialWorkspace(workspaces, lastUsed);
@@ -356,11 +405,11 @@ function start() {
     fit();
   }
 
-  /** The list of workspaces under their pill; closed, the keyboard goes back to the task (unless it went elsewhere by itself). */
+  /** The list of all the workspaces, under the pills; closed, the keyboard goes back to the task (unless it went elsewhere by itself). */
   function openList() {
     if (listed.length === 0) return;
     list.hidden = false;
-    word.setAttribute("aria-expanded", "true");
+    more.setAttribute("aria-expanded", "true");
     const row = radios().find((r) => r.checked) ?? radios().find((r) => !r.disabled);
     row?.focus();
     row?.closest(".place").scrollIntoView({ block: "nearest" });
@@ -370,7 +419,7 @@ function start() {
   function closeList(back = true) {
     if (list.hidden) return;
     list.hidden = true;
-    word.setAttribute("aria-expanded", "false");
+    more.setAttribute("aria-expanded", "false");
     escape();
     fit();
     if (back) box.focus();
@@ -538,14 +587,21 @@ function start() {
       fit();
     }
   });
-  word.addEventListener("click", () => (list.hidden ? openList() : closeList()));
+  more.addEventListener("click", () => (list.hidden ? openList() : closeList()));
+  pills.addEventListener("click", (e) => {
+    const pill = e.target.closest(".aim-pill");
+    if (!pill) return;
+    choose(pill.value);
+    closeList(false);
+    box.focus();
+  });
   list.addEventListener("change", (e) => choose(e.target.value));
   // A click on a row takes it and goes back to typing. Keyboard changes (arrows) keep their focus.
   list.addEventListener("click", (e) => {
     if (e.detail > 0 && !e.target.closest(".place")?.querySelector("input").disabled) closeList();
   });
   list.addEventListener("focusout", (e) => {
-    if (e.relatedTarget && !list.contains(e.relatedTarget) && e.relatedTarget !== word) closeList(false);
+    if (e.relatedTarget && !list.contains(e.relatedTarget) && e.relatedTarget !== more) closeList(false);
   });
   agentButton.addEventListener("click", (e) => {
     flip();
@@ -571,7 +627,7 @@ function start() {
       return;
     }
     // Enter on a link or a word of the line does what that one does; in the list it takes the workspace.
-    if (e.key === "Enter" && !e.shiftKey && !e.isComposing && !(e.target instanceof HTMLAnchorElement) && e.target !== word && e.target !== agentButton && e.target !== route && !status.contains(e.target)) {
+    if (e.key === "Enter" && !e.shiftKey && !e.isComposing && !(e.target instanceof HTMLAnchorElement) && !where.contains(e.target) && e.target !== agentButton && e.target !== route && !status.contains(e.target)) {
       e.preventDefault();
       if (list.contains(e.target)) closeList();
       else if (!e.repeat) void submit();
@@ -588,10 +644,11 @@ function start() {
       flip();
       return;
     }
-    // On the workspace's word the arrows step through them, as they do in the list.
-    if (e.target === word && /^Arrow(?:Left|Right|Up|Down)$/.test(e.key)) {
+    // On a pill the arrows step through the workspaces, as they do in the list.
+    if (pills.contains(e.target) && /^Arrow(?:Left|Right|Up|Down)$/.test(e.key)) {
       e.preventDefault();
-      if (list.hidden) choose(nextWorkspace(listed, workspace, /Right|Down/.test(e.key) ? 1 : -1));
+      choose(nextWorkspace(listed, workspace, /Right|Down/.test(e.key) ? 1 : -1));
+      [...pills.children].find((p) => p.value === workspace)?.focus();
       return;
     }
     const position = workspaceDigit(e);
@@ -620,7 +677,10 @@ function start() {
   });
 
   // A status line, a font arriving, the list: the window follows.
-  void document.fonts?.ready.then(fit);
+  void document.fonts?.ready.then(() => {
+    if (loaded) fillRow();
+    fit();
+  });
   new ResizeObserver(fit).observe(form);
   new ResizeObserver(fit).observe(task);
   ownKeys();
