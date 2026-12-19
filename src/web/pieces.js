@@ -161,8 +161,8 @@ function sayMore(doc, box, all, more) {
     const { scrollTop, clientHeight, scrollHeight } = box;
     // A line cut through the middle is out of sight; a hair of its leading isn't.
     const away = (px) => (px > 1 ? Math.max(1, Math.ceil(px / line - 0.3)) : 0);
-    // A question says so in words; with fields under it that the form doesn't draw, all of it is counted.
-    const asked = all.querySelector(".ask-rest") ? null : all.querySelector(".question:not([hidden])");
+    // A question says so in words.
+    const asked = all.querySelector(".question:not([hidden])");
     const from = box.getBoundingClientRect().top - scrollTop;
     const text = asked ? moreQuestion({ end: asked.getBoundingClientRect().bottom - from, top: scrollTop, bottom: scrollTop + clientHeight }) : moreText({ lines: Math.round(scrollHeight / line), above: away(scrollTop), below: away(scrollHeight - clientHeight - scrollTop) });
     if (more.textContent !== text) more.textContent = text;
@@ -182,7 +182,7 @@ function sayMore(doc, box, all, more) {
 }
 
 /** The fields of a call that its question and command don't show, as a list; null for none. */
-export function askRest(doc, rest) {
+function askRest(doc, rest) {
   if (!rest.length) return null;
   const list = h(doc, "dl", "ask-rest");
   for (const { name, value } of rest) list.append(h(doc, "dt", "", name), fillText(doc, h(doc, "dd", "mono"), value));

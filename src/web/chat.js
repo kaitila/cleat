@@ -602,7 +602,7 @@ function fillRow(row, session, now, named) {
   row.mark = setMark(row.mark, markFor(session), { living: true });
   const title = session.title || "Untitled";
   setText(row.title, listTitle(session));
-  // Which workspace, beside the time, while the list holds more than one (D0105).
+  // Which workspace, beside the time, while the list holds more than one (D0106).
   const where = named ? session.workspace || "" : "";
   setText(row.where, where);
   if (where) {

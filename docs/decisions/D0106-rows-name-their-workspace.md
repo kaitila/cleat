@@ -1,4 +1,4 @@
-# D0105: The chat list's rows name their workspace
+# D0106: The chat list's rows name their workspace
 
 Date: 2026-12-19. Changes a part of D0093 (the list's rows) and brings back what D0033's group headings told.
 

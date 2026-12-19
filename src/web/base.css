@@ -1246,7 +1246,7 @@ kbd {
 .question-at { flex: none; color: var(--muted); font-size: var(--text-s); font-weight: var(--regular); }
 .option { display: flex; align-items: flex-start; gap: var(--space-2); min-width: 0; padding: var(--space-1) var(--space-2); border-radius: var(--radius-s); cursor: pointer; transition: background-color var(--motion) var(--ease); }
 .option:hover { background: var(--hover); }
-.option:has(input:checked) { background: var(--hover); }
+.option:is([data-shown], :has(input:checked)) { background: var(--hover); }
 /* A choice, drawn like the switch: a hairline, and the ink when it is on; a dot for one of them, a check for any. */
 .option > input { appearance: none; flex: none; display: grid; place-content: center; width: var(--text-m); height: var(--text-m); margin: calc((var(--text-m) * var(--leading) - var(--text-m)) / 2) 0 0; border: var(--hairline) solid var(--line-strong); border-radius: calc(var(--radius-xs) / 2); background: transparent; cursor: inherit; transition: background-color var(--motion) var(--ease), border-color var(--motion) var(--ease); }
 .option > input[type="radio"] { border-radius: 50%; }
@@ -1258,6 +1258,10 @@ kbd {
 /* The digit that picks it: shown to who is on the options with the keyboard. */
 .option-key { flex: none; visibility: hidden; }
 .question:has(.option > input:focus-visible) .option-key { visibility: visible; }
+/* What an option would look like: one block for all of them, as high as the longest, the shown one in it. */
+.option-previews { display: grid; min-width: 0; margin-top: var(--space-1); }
+.option-previews > pre { grid-area: 1 / 1; min-width: 0; margin: 0; overflow-wrap: anywhere; }
+.option-previews > pre:not([data-shown]) { visibility: hidden; }
 .option-own { margin-top: var(--space-1); }
 .question:disabled .option { cursor: default; opacity: 0.5; }
 .question-answers { display: grid; gap: var(--space-1); min-width: 0; margin: 0; overflow-wrap: anywhere; }

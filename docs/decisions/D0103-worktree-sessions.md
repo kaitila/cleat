@@ -11,6 +11,7 @@ The owner had five Claude Code sessions working in one repo and Cleat showed non
 - **A worktree that is a workspace of its own keeps its sessions.**
 - **A terminal session's `cwd` follows its transcript**, so a reply and the copied resume command use the folder it is in now.
 - **A session whose last entry called a tool stays `running`** (until its result, or the 10 minutes). D0015 made it idle 5 seconds after any assistant entry, so a session waiting on a build or its tests looked finished.
+- **A turn in a terminal doesn't hold back a restart or an update.** It is another process's and goes on without the runner; with worktrees listed, one is nearly always running.
 - **A reply to a session whose folder is gone is a 400** that names the folder: worktrees are removed when their work is merged.
 
 ## Not done here

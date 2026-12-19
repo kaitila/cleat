@@ -33,7 +33,7 @@ export function workspacesOf(sessions) {
 }
 
 /**
- * True when a list's rows name their workspace (D0105): no workspace is chosen in the filter and the
+ * True when a list's rows name their workspace (D0106): no workspace is chosen in the filter and the
  * sessions in this view (archived or not) are in more than one. With one, the name says nothing.
  */
 export function namesWorkspace(sessions, { archived = false, workspace = "" } = {}) {

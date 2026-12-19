@@ -49,7 +49,7 @@ describe("every field of the input is shown", () => {
     const calls: [string, Record<string, unknown>][] = [
       ["Bash", { command: "git push" }], ["Edit", { file_path: "/w/a", old_string: "a", new_string: "b" }], ["MultiEdit", { file_path: "/w/a", edits: [] }], ["Write", { file_path: "/w/a", content: "x" }], ["NotebookEdit", { notebook_path: "/w/a", new_source: "x" }], ["Read", { file_path: "/w/a" }],
       ["Edit", { changes: [{ path: "/w/a", kind: "add" }] }], ["Grep", { pattern: "x" }], ["Glob", { pattern: "x" }], ["LS", { path: "/w" }], ["LS", {}], ["WebFetch", { url: "https://a.example", prompt: "p" }], ["WebSearch", { query: "x" }], ["Agent", { description: "d", prompt: "p" }], ["Task", { prompt: "p" }], ["Task", {}],
-      ["Skill", { skill: "ship" }], ["ExitPlanMode", { plan: "p" }], ["ExitPlanMode", {}], ["EnterPlanMode", {}], ["AskUserQuestion", { questions: [{ question: "Q?", options: [] }] }], ["AskUserQuestion", { questions: [{ question: "Q?" }, { question: "Q?" }] }], ["mcp__a__b", { x: 1 }], ["Future", { x: 1 }],
+      ["Skill", { skill: "ship" }], ["ExitPlanMode", { plan: "p" }], ["ExitPlanMode", {}], ["EnterPlanMode", {}], ["AskUserQuestion", { questions: [{ question: "Q?" }, { question: "Q?" }] }], ["mcp__a__b", { x: 1 }], ["Future", { x: 1 }],
     ];
     for (const [tool, input] of calls) {
       const ask = askText(tool, { ...input, some_new_field: "SURPRISE" }, { cwd: "/w" });
@@ -72,7 +72,10 @@ describe("every field of the input is shown", () => {
 
   test("questions the page can't draw as a form show all of what was sent", () => {
     expect(askText("AskUserQuestion", { questions: [{ question: "Same?", options: [{ label: "One" }] }, { question: "Same?", options: [] }] }).full).toContain("One");
-    expect(askText("AskUserQuestion", { questions: [{ question: "Q?", options: [{ label: "A", preview: "the preview" }] }] }).rest).toEqual([{ name: "questions[0].options[0].preview", value: "the preview" }]);
+  });
+
+  test("questions drawn as a form list no fields under it", () => {
+    expect(askText("AskUserQuestion", { questions: [{ question: "Q?", header: "H", options: [{ label: "A", preview: "the preview", later: 1 }], later: 2 }], metadata: { source: "x" } }).rest).toEqual([]);
   });
 });
 
