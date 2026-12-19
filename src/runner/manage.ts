@@ -99,15 +99,18 @@ export class Manage {
     if (!cut) return { status: 400, error: "title is empty" };
     const session = this.store.mark(id, { title: cut });
     this.send({ type: "session", session });
-    const claudeId = hasTranscript(session) ? session.claudeSessionId : null;
-    if (claudeId) {
-      try {
-        await this.sync.own(id, () => this.ops.rename(claudeId, cut, session.cwd));
-      } catch (e) {
-        this.log(`manage: renaming the transcript ${claudeId} failed: ${(e as Error).message}`);
-      }
-    }
+    await this.retitle(session);
     return this.store.get(id) ?? session;
+  }
+
+  /** Gives the transcript the session's title. One that can't be renamed is logged. */
+  async retitle({ id, agent, claudeSessionId, title, cwd }: SessionMeta): Promise<void> {
+    if (!claudeSessionId || !hasTranscript({ agent })) return;
+    try {
+      await this.sync.own(id, () => this.ops.rename(claudeSessionId, title, cwd));
+    } catch (e) {
+      this.log(`manage: renaming the transcript ${claudeSessionId} failed: ${(e as Error).message}`);
+    }
   }
 
   /** Archived sessions leave the default lists and stay on disk, any session, from the terminal too. */

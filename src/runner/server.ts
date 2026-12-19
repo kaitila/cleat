@@ -46,6 +46,7 @@ import { Clipboard, defaultImageRule, type ImageRule, NOT_AN_IMAGE, imagePathOf 
 import { Commands } from "./commands";
 import { BAD_IMAGES, IMAGE_NAME, imagesFolder, imagesOf, keep, savePasted } from "./images";
 import { DELETING, Manage, fakeOps, sdkOps, type Refused, type TranscriptOps } from "./manage";
+import { Naming } from "./naming";
 import { agentFor, applySettings, DEFAULT_AGENT, permissionModeFor, type Config } from "./config";
 import { GoogleAccounts, scopeName, type Fetch } from "./google-accounts";
 import { agentLogin, fakeAgentLogin, Logins, type AgentLogin } from "./logins";
@@ -630,6 +631,7 @@ const SHELL_TOPIC = "shell";
  * `logins.agent` replaces the agents' login commands (with the fake agent: login-fake.ts, which signs nothing in).
  * `welcomeHome` is where the first run's suggested folders are looked for (D0079).
  * `updates` replaces how new versions are asked for and installed (D0098); with the fake agent nothing is asked by itself.
+ * `naming.agent` is what names sessions (D0104); with the fake agent nothing does.
  * `google.fetcher` is how the Google accounts reach Google (D0081): tests pass a fake token endpoint.
  */
 export function startServer(
@@ -644,6 +646,7 @@ export function startServer(
   welcomeHome: string = homedir(),
   google: { fetcher?: Fetch } = {},
   updates: Pick<UpdatesOptions, "current" | "latest" | "install"> = {},
+  naming: { agent?: Pick<PluginAgent, "ask"> } = {},
 ): Runner {
   const store = new Store(config.dataDir);
   const send = (message: ServerMessage) => void server.publish(TOPIC, JSON.stringify(message));
@@ -656,8 +659,17 @@ export function startServer(
     ...(config.fakeAgent ? { transcripts: noTranscripts(), codex: noThreads() } : {}),
     ...sync,
   });
-  sessions.watcher = transcriptSync;
   const manage = new Manage(store, sessions, transcriptSync, ops, send);
+  const namer = naming.agent ?? (config.fakeAgent ? null : claudePluginAgent());
+  const names = namer && new Naming({ dataDir: config.dataDir, store, sessions, agent: namer, send, task: (id) => transcriptSync.taskOf(id), write: (session) => manage.retitle(session) });
+  transcriptSync.naming = names;
+  sessions.watcher = {
+    turnStarted(id) {
+      transcriptSync.turnStarted(id);
+      void names?.look();
+    },
+    turnEnded: (id) => transcriptSync.turnEnded(id),
+  };
   // An account linked, removed or imported: the pages hear it, and the plugins that use Google look again.
   const googleSet: GoogleAccounts = new GoogleAccounts({
     dataDir: config.dataDir,
@@ -758,6 +770,7 @@ export function startServer(
       updateSet.stop();
       commands.stop();
       pluginSet.stop();
+      await names?.stop();
       await transcriptSync.stop();
       await sessions.stop();
       await server.stop(true);
