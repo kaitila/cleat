@@ -382,8 +382,22 @@ export function inbox(sessions, { seen, up = new Set() }) {
   return { groups: [...groups].filter(([, list]) => list.length).map(([key, list]) => ({ key, name: AFLOAT[key], sessions: list })), sunk };
 }
 
-/** The one line that stands for what has sunk. */
-export const sunkText = (count) => `${count} earlier ${count === 1 ? "session" : "sessions"}`;
+/**
+ * How much of what has sunk is listed: { shown, under }. `depth` is how often it was asked for: 0 none,
+ * 1 today's, 2 all. On a day with none yet, the last day that has some stands in for today.
+ * `sunk` is inbox's, the newest first.
+ */
+export function surface(sunk, depth, now = Date.now()) {
+  if (depth <= 0 || sunk.length === 0) return { shown: [], under: sunk };
+  if (depth >= 2) return { shown: sunk, under: [] };
+  const day = new Date(Math.min(now, Date.parse(sunk[0].updatedAt)));
+  day.setHours(0, 0, 0, 0);
+  const shown = sunk.filter((s) => !(Date.parse(s.updatedAt) < day.getTime()));
+  return { shown, under: sunk.filter((s) => !shown.includes(s)) };
+}
+
+/** The one line that stands for what has sunk; `older`: for what is left of it under the ones listed. */
+export const sunkText = (count, older = false) => `${count} ${older ? "older" : "earlier"} ${count === 1 ? "session" : "sessions"}`;
 
 /** What calm water says: { title, line }. The line is what goes on without the person, "" when nothing does. */
 export function calmText(sessions, seen) {
