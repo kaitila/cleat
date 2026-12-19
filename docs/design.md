@@ -145,7 +145,7 @@ The styles are in base.css, with the markup in a comment over each. The scripts 
 
 ## The surfaces
 - **The notch** (`dock.html`). Black, with a sheet in the theme below it when it is open, hanging from the top edge, out of a Mac's own notch where there is one. At rest it is the notch itself, and nothing runs. At work it has a mark on one side and a few words on the other, as wide as the words need. A peek is one line; one that needs you stays until it is answered. Open, it is the list, with what waits first; a session's sheet is one step in, and Esc undoes one step at a time. The same shape grows into Settings, the first run and the chat: never a window of its own.
-- **The chat** (`chat.html`). The sessions beside one sheet, grouped by what needs you and then by day. On a narrow window, one or the other.
+- **The chat** (`chat.html`). In the notch, under a black strip with the living mark, the name, New task and the way back ([D0097](decisions/D0097-the-strip-is-cleats.md)). The sessions beside one sheet, grouped by what needs you and then by day. On a narrow window, one or the other.
 - **The pop-up** (`prompt.html`). One field on one line. Where the task goes and which agent does it are words under it. It lets go upwards, towards the notch, when the task has started and not before. Closing it doesn't lose what was typed.
 - **The snip** (`snip.html`). The frozen screen, dimmed, with the selection cut clear. Its marks are white and neutral, the same in both themes (the `--snip-` tokens), and its box is the pop-up's, smaller.
 - **The first run** ([D0085](decisions/D0085-first-run-in-the-island.md)). In the island, at most four steps, one at a time: a line, what there is to answer, one primary button. What is already answered is left out.

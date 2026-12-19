@@ -69,7 +69,6 @@ const box = replyBox({
 const EMBED = new URLSearchParams(location.search).get("embed") === "dock";
 /** False while the dock does not show the page: it puts the keyboard nowhere. Always true on its own. */
 let active = !EMBED;
-const collapse = $("collapse");
 /** Tells the dock to step back down to its small open view. */
 function stepDown() {
   try {
@@ -93,8 +92,6 @@ if (EMBED) {
       }
     });
   }
-  collapse.hidden = false;
-  collapse.addEventListener("click", stepDown);
   // Laid out but not shown yet: its living marks hold still.
   stillLedges(document, true);
 }
@@ -1221,7 +1218,6 @@ function renderTips() {
   const keys = { mac: MAC, shell: shellKeys };
   document.querySelector(".sidebar .new-task").title = tip("New task", "hotkey", keys);
   els.search.title = tip("Find a session", "chat.find", keys);
-  if (EMBED) collapse.title = `${tip("Back to the notch", "chat.down", keys)}. ${tip("Close the chat", "chatHotkey", keys)}`;
 }
 renderTips();
 void fetch("/api/settings")
