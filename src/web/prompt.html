@@ -15,14 +15,15 @@
   <form id="prompt" class="prompt glass-float" autocomplete="off">
     <!-- Where the task goes: the workspaces side by side, each with its key (a click, or ⌘1..9). Those
          without room there, or without their folder, are in the list "2 more" opens under them. -->
-    <div id="where" class="where" hidden><div id="pills" class="pills" role="radiogroup" aria-label="Workspace"></div><button id="more" class="pill-more quiet" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="workspaces" hidden></button></div>
+    <div id="where" class="where"><div id="pills" class="pills" role="radiogroup" aria-label="Workspace"></div><button id="more" class="pill-more quiet" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="workspaces" hidden></button></div>
     <div id="workspaces" class="places" role="radiogroup" aria-label="All workspaces" hidden></div>
     <!-- The task (composer.js, D0056): plain text, and what is pasted or dropped goes in at the caret,
          a picture as its thumbnail, a long paste as a chip. Empty until typed into: its placeholder is drawn by prompt.css. -->
     <div id="task" class="task empty" role="textbox" aria-multiline="true" aria-label="Task" data-placeholder="What should Claude do?" spellcheck="false" tabindex="0"></div>
     <!-- What went wrong, or what is missing: a line of its own, only while there is something to say. -->
     <p id="status" class="status small" role="status" aria-live="polite"></p>
-    <!-- The session the task plainly goes on with (continue.js, D0099): offered, and taken with ⌘K or a click. -->
+    <!-- The session the task plainly goes on with (continue.js, D0099), or the workspace it is plainly about
+         (whereabouts.js, D0107): offered, and taken with ⌘K or a click. -->
     <div id="onward" class="onward" aria-live="polite"><div class="onward-row"><button id="route" class="route" type="button" aria-pressed="false" hidden></button></div></div>
     <!-- Who does it, in words: the agent (the workspace's own until flipped: a click, or Alt+A). -->
     <div class="aim small">
