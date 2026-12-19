@@ -409,26 +409,6 @@ async function fromMain(): Promise<void> {
   asTold(up);
   await upgraded("upgrade-line", one);
 
-  if (!MAC) { // TEMPORARY: how long is the panel up and not painted, from a cold disk?
-    for (let i = 1; i <= 12; i++) {
-      newTerminal("cleat shell stop");
-      await stopped(`cold ${i}`);
-      sudo("sysctl", "-w", "vm.drop_caches=3");
-      const from = Date.now();
-      const start = Bun.spawn([ENV.SHELL!, "-lic", "cleat shell start"], { env: ENV, stdin: "ignore", stdout: "ignore", stderr: "ignore" });
-      let up = 0;
-      let drawn = 0;
-      while (!drawn && Date.now() - from < 45_000) {
-        const pixel = sh(["import", "-window", "root", "-crop", "1x1+720+200", "+repage", "-format", "%[hex:p{0,0}]", "info:"]).out.trim();
-        if (!up && /F6F5F4/i.test(pixel)) up = Date.now() - from;
-        if (colours() > 1) drawn = Date.now() - from;
-        await Bun.sleep(50);
-      }
-      await start.exited;
-      console.log(`cold ${i}: blank window at ${up} ms, drawn at ${drawn} ms`);
-    }
-  }
-
   title("main's version, then cleat update");
   const two = await oldVersion("main-2", true);
   // `cleat update` fetches main's newest commit; here that is the one being checked.
