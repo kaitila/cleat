@@ -275,6 +275,21 @@ export function plainError(e: unknown, home: string = homedir()): string {
   }
 }
 
+/** What to do about a failure the disk gave, which no connection mends: undefined for any other. */
+export function diskHint(e: unknown): string | undefined {
+  switch ((e as NodeJS.ErrnoException)?.code) {
+    case "EACCES":
+    case "EPERM":
+      return "Change who may write there (ls -ld shows it).";
+    case "EROFS":
+      return "Cleat needs to write there.";
+    case "ENOSPC":
+      return "Make some room on it.";
+    default:
+      return undefined;
+  }
+}
+
 /** An error's whole text for the details: its stack when it has one. */
 export function detailsOf(e: unknown): string {
   return e instanceof Error ? (e.stack ?? e.message) : String(e);
@@ -289,12 +304,14 @@ function sentence(text: string): string {
  * A failure as a step's end says it: the headline, what happened, what to do. `again`: the command that tries it
  * again is said too (setup leaves it out, as it says once how to go on).
  */
-export function failureLines(f: Failure, options: { home?: string; again?: boolean } = {}): { text: string; more: string[] } {
+export function failureLines(f: Failure, options: { home?: string; again?: boolean; env?: Record<string, string | undefined> } = {}): { text: string; more: string[] } {
   const { title, hint, again } = CODES[f.code];
   const what = f.hint ?? hint;
+  // From the install line `cleat` may not be a command in this terminal yet, and the line does it all again.
+  const once = (options.env ?? process.env).CLEAT_INSTALLER ? "run the install line again" : `run ${again}`;
   return {
     text: title,
-    more: [...(f.message ? [sentence(f.message.split(options.home ?? homedir()).join("~"))] : []), options.again && again ? `${what} Then run ${again}` : what],
+    more: [...(f.message ? [sentence(f.message.split(options.home ?? homedir()).join("~"))] : []), options.again && again ? `${what} Then ${once}` : what],
   };
 }
 

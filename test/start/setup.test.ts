@@ -5,12 +5,13 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, w
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type Actions, type Ask, CANCEL, CANCELLED, commandNote, DEFAULTS, firstRun, MAX_SUGGESTIONS, NO_TERMINAL, nameFor, parseSetupArgs, parseWorkspaceFlag, runnerProblem, setup, type SetupOptions, shellOsOf, shellProgress, suggestWorkspaces, unanswered, workspacesFor } from "../../src/cli/setup";
-import { CleatError, decodeReport } from "../../src/cli/errors";
+import { CleatError, decodeReport, failureLines } from "../../src/cli/errors";
 import { makeUi } from "../../src/cli/ui";
 import { accountsLine, parsePluginsFlag, pluginOffers } from "../../src/cli/setup-plugins";
 import { FIRST_RUN_FILE } from "../../src/runner/welcome";
 import { parseUninstallArgs, uninstall, type UninstallActions } from "../../src/cli/uninstall";
 import { removeShell, startProblem } from "../../src/shell/install";
+import { MACHINE, sandboxError } from "../../src/shell/sandbox";
 import { platformFor, type Platform } from "../../src/shell/platform";
 
 const REPO = join(import.meta.dir, "..", "..");
@@ -516,14 +517,42 @@ describe("setup", () => {
 
   test("an app that ends as it starts is a failure, with why and the line that fixes it; start at login that won't take isn't", async () => {
     const said = "FATAL: The SUID sandbox helper binary was found, but is not configured correctly.";
-    const [message, details, hint, fix] = startProblem(said, "SIGTRAP", "/x/chrome-sandbox");
-    const { a } = actions({ startShell: async () => Promise.reject(new CleatError("shell-start", message, details, hint, fix)) });
+    const paths = { home: "/x", app: "/x/shell", electronExe: "/x/shell/electron" };
+    const machine = { ...MACHINE, uid: 501, stat: () => ({ file: true, uid: 501, mode: 0o755, links: 1 }) };
+    expect(sandboxError(paths, said, machine).run).toBeUndefined(); // nothing is there to resolve: no command is given
+    const { a } = actions({ startShell: async () => Promise.reject(new CleatError("shell-start", "this Linux blocks the sandbox the app keeps its pages in", said, "The command below", 'sudo chown root "/x/chrome-sandbox" && sudo chmod 4755 "/x/chrome-sandbox"')) });
     const r = await run({ yes: true }, DEFAULTS, { actions: a, interactive: false });
     expect(r.code).toBe(1);
     expect(r.text).toContain("✗ Couldn't start the app\n  This Linux blocks the sandbox the app keeps its pages in\n");
     expect(r.text).toContain('\nsudo chown root "/x/chrome-sandbox" && sudo chmod 4755 "/x/chrome-sandbox"\n');
-    expect(startProblem("electron: error while loading shared libraries: libnss3.so: cannot open shared object file", 127, "/x")[0]).toBe("this machine has no libnss3.so, which the app needs");
-    expect(startProblem("", 1, "/x")[0]).toBe("it ended at once (1)");
+    expect(startProblem("electron: error while loading shared libraries: libnss3.so: cannot open shared object file", 127)[0]).toBe("this machine has no libnss3.so, which the app needs");
+    expect(startProblem("", 1)[0]).toBe("it ended at once (1)");
+  });
+
+  test("the sandbox is asked about after the app is there and before it starts; where it isn't there, nothing is asked", async () => {
+    const { a, calls } = actions({ allowSandbox: async () => void calls.push("allowSandbox") });
+    await run({ yes: true }, DEFAULTS, { actions: a, interactive: false });
+    expect(calls).toEqual(["link default", "installShell", "allowSandbox", "startRunner", "startShell quiet", "login on"]);
+    const none = actions({ installShell: async () => Promise.reject(Object.assign(new Error("EACCES: permission denied"), { code: "EACCES", path: "/x/shell" })), allowSandbox: async () => void none.calls.push("allowSandbox") });
+    const r = await run({ yes: true }, DEFAULTS, { actions: none.a, interactive: false });
+    expect(none.calls).not.toContain("allowSandbox");
+    // A folder that can't be written is not a connection that failed.
+    expect(r.text).toContain("✗ Couldn't install the app\n  Permission denied (/x/shell)\n  Change who may write there (ls -ld shows it).\n");
+  });
+
+  test("a broken config: its path once, in plain words; from the install line, no command that may not be there", async () => {
+    for (const [text, why] of [["{ \"port\": 4777,, }", "it isn't valid JSON, so a comma, quote or bracket is probably missing"], ['{ "port": "x", "workspaces": [] }', 'its "port" isn\'t something Cleat can use'], ['{ "workspaces": [{ "name": "a", "path": "/a" }, { "name": "a", "path": "/b" }] }', 'two of its workspaces are called "a"']] as const) {
+      const f = folders();
+      mkdirSync(join(f.env.CLEAT_CONFIG, ".."), { recursive: true });
+      writeFileSync(f.env.CLEAT_CONFIG, text);
+      const r = await run({ yes: true }, DEFAULTS, { f, interactive: false });
+      const shown = r.text.slice(0, r.text.indexOf("Why, and"));
+      expect(r.code).toBe(1);
+      expect(shown).toContain(`✗ Couldn't read your settings\n  ${f.env.CLEAT_CONFIG} can't be used: ${why}\n  Fix the file, or move it away. Then run cleat setup\n`);
+      expect(shown.split(f.env.CLEAT_CONFIG).length).toBe(2);
+    }
+    const failure = { code: "config-read", message: "" } as const;
+    expect(failureLines(failure, { again: true, env: { CLEAT_INSTALLER: "1" } }).more).toEqual(["Fix the file, or move it away. Then run the install line again"]);
   });
 
   test("Codex isn't run or mentioned while Claude Code is signed in (cleat doctor shows it)", async () => {
@@ -633,11 +662,14 @@ describe("uninstall", () => {
     mkdirSync(env.CLEAT_DATA_DIR, { recursive: true });
     const { calls, a } = fake();
     const lines: string[] = [];
-    expect(await uninstall({ purge: false }, linux, a, env, (l) => lines.push(l))).toBe(0);
+    expect(await uninstall({ purge: false }, linux, a, env, (l) => lines.push(l), { kind: "package", name: "cleat" })).toBe(0);
     expect(calls).toEqual(["loginOff", "stopShell", "removeShell", "stopRunner", "unlink default"]);
     expect(existsSync(env.CLEAT_CONFIG)).toBe(true);
     expect(existsSync(env.CLEAT_DATA_DIR)).toBe(true);
-    expect(lines.join("\n")).toContain("`cleat uninstall --purge` removes them too");
+    // The command is gone: nothing said after it names it, and a clone only where there is one.
+    expect(lines.slice(-2)).toEqual([`kept your settings (${env.CLEAT_CONFIG}) and sessions (${env.CLEAT_DATA_DIR}): delete them by hand if you don't want them`, "uninstalled. To remove the rest, run: bun remove --global cleat"]);
+    await uninstall({ purge: false }, linux, a, env, (l) => lines.push(l), { kind: "git", folder: "/code/cleat" });
+    expect(lines.at(-1)).toBe("uninstalled. To remove the rest, delete /code/cleat");
   });
 
   test("--purge removes the config and the data folder", async () => {

@@ -40,7 +40,7 @@ To work on cleat itself, clone it instead: `git clone https://github.com/kaitila
 
 Then it installs the app (the first time, a download of Electron of about 110 MB, from its own release), starts Cleat and opens the pop-up, so you can send a first task. A step that fails says what happened and what to do, with a link to its page at `cleat.kaitila.dev/error/<code>` (the details ride in the link's `#fragment`, never sent to a server) and a full log in the data folder. Running it again goes on from there, and the install line again changes none of your settings ([D0094](docs/decisions/D0094-seamless-install.md)).
 
-On Ubuntu 23.10 and later the app's sandbox is blocked until you allow it: setup says so and prints the one `sudo` line that does.
+On Ubuntu 23.10 and later the app's sandbox is blocked until you allow it: setup asks once, with your password, to let one file (`chrome-sandbox`) run as root. So may `cleat update`, when it brings a new Electron.
 
 Esc or Ctrl+C at any question stops it with nothing written. For scripts: `bun run setup --yes` takes every default, and `--workspace [name=]<folder>` (repeatable), `--hotkey`, `--snip-hotkey`, `--chat-hotkey` (optional), `--permission-mode auto|default`, `--no-login` and `--plugins calendar,codes` (optional; empty for none) give the answers; without a terminal, setup needs `--yes` or all of them. Running `setup` again changes the answers; running plain `cleat` before there is any configuration starts it too. `cleat help` lists every command, and `cleat doctor --json` is the check for scripts.
 
@@ -94,7 +94,7 @@ Sessions sync with Claude Code both ways ([D0015](docs/decisions/D0015-transcrip
 ## Commands
 | Command | What it does |
 |---|---|
-| `cleat setup [--yes]` | Check requirements, ask for workspaces and hotkeys, install and start everything. With `--yes` it asks nothing; on a new config the app's first run, in the notch, asks the rest |
+| `cleat setup [--yes]` | Check requirements, ask for workspaces and hotkeys, install and start everything. With `--yes` it asks nothing (but the sandbox, on Ubuntu); on a new config the app's first run, in the notch, asks the rest |
 | `cleat up`, or `cleat` alone | Start the runner and the tray app, installing or updating the tray app if needed |
 | `cleat login [claude\|codex]` | Log the agent in: Claude Code's own login, or Codex's |
 | `cleat update` | Get the newest version, then `up` |

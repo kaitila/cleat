@@ -695,6 +695,12 @@ try {
       const low = await notched.evaluate(() => [...document.querySelectorAll<HTMLElement>("#settings button, #settings select, #settings a, #settings .input")].filter((e) => e.checkVisibility() && !e.parentElement!.closest("select") && e.getBoundingClientRect().height < 24).map((e) => `${e.id || e.className} ${e.getBoundingClientRect().height}`));
       const rows = await notched.evaluate(() => new Set([...document.querySelectorAll(".settings-tab")].map((t) => t.getBoundingClientRect().top)).size);
       check(`${name}: ${key}: the pills are one row`, rows === 1, String(rows));
+      // Another system draws the same type a little wider: a few pixels too few, and one pill alone is on a second row.
+      const spare = await notched.evaluate(() => {
+        const room = document.querySelector(".settings-tabs")!.getBoundingClientRect();
+        return room.right - document.querySelector(".settings-tab:last-child")!.getBoundingClientRect().right;
+      });
+      check(`${name}: ${key}: with room to spare`, spare >= 12, String(spare));
       check(`${name}: ${key}: nothing to press is under 24 px high`, low.length === 0, low.join(", "));
       await shot(notched, `section-${name}-${key}`);
     }

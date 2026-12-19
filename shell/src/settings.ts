@@ -74,6 +74,11 @@ export function withWsl(text: string | null, wsl: WslSettings): string {
   return JSON.stringify({ ...(object(text) ?? DEFAULT_SETTINGS), wsl }, null, 2) + "\n";
 }
 
+/** The settings file's text with the runner's address changed and everything else in it kept. */
+export function withRunnerUrl(text: string | null, url: string): string {
+  return JSON.stringify({ ...object(text), runnerUrl: new URL(url).origin }, null, 2) + "\n";
+}
+
 /** The file's text after the migration: runnerUrl, wsl and runner, as they were, and nothing else. */
 export function withoutLegacy(text: string | null): string {
   const o = object(text) ?? DEFAULT_SETTINGS;

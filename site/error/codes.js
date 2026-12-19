@@ -15,6 +15,15 @@ export const CODES = {
     what: "The install line was run with sudo. Cleat lives in your own home folder and runs as you, so it needs no sudo.",
     fixes: ["Run the install line again without <code>sudo</code>. If it needs unzip on Debian or Ubuntu, it asks for your password itself."],
   },
+  "install-home": {
+    title: "Your home folder can't be written to",
+    what: "Cleat, and bun that it runs on, install into your home folder (<code>~/.bun</code>). You may not write to that folder, or the disk it is on is read-only.",
+    fixes: [
+      "See who owns it: <code>ls -ld ~ ~/.bun</code>. If root owns <code>~/.bun</code>, from an earlier install with sudo: <code>sudo chown -R $(whoami) ~/.bun</code>.",
+      "If you own it but can't write to it: <code>chmod u+w ~</code>.",
+      "Then run the install line again.",
+    ],
+  },
   "install-curl": {
     title: "curl is missing",
     what: "The install script downloads bun with curl.",
@@ -93,7 +102,8 @@ export const CODES = {
     title: "Couldn't start the app",
     what: "The app was installed, but it ended as soon as it started. On Linux that is most often the sandbox its pages run in, which Ubuntu 23.10 and later block for apps they don't know, or a library the system doesn't have.",
     fixes: [
-      "If the terminal said the sandbox is blocked, run the <code>sudo chown … chrome-sandbox</code> line it printed. It lets that one file run as root, to make the sandbox, as Electron's own packages do.",
+      "If the terminal said the sandbox is blocked, run the install line (or <code>cleat up</code>) in a terminal and answer yes: it lets one file, chrome-sandbox, run as root to make the sandbox, as Electron's own packages do. Or run the <code>sudo chown … chrome-sandbox</code> line it printed.",
+      "If that line is done already and it says the same, your home folder is on a disk mounted <code>nosuid</code>. An administrator can allow the app with an AppArmor profile that has <code>userns</code>.",
       "If it named a missing library, on Ubuntu 24.04 and later: <code>sudo apt install libgtk-3-0t64 libnss3 libgbm1 libasound2t64</code> (on Debian and older Ubuntu, without <code>t64</code>).",
       "On Linux, the app needs a desktop: run the line in a terminal there, not over ssh.",
       "Then run the install line again, or <code>cleat shell start</code>.",

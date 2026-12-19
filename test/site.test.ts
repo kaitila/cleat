@@ -319,7 +319,7 @@ describe("the install script, run with everything it calls faked (D0094)", () =>
   test("with bun there: three calm lines, the newest commit, then setup, with the person's own PATH passed on; no log is left", () => {
     const r = go({ cleat, bun, curl });
     expect(r).toMatchObject({ code: 0, err: "", log: "" });
-    expect(r.out).toBe("\n  Installing Cleat\n  A minute or two, and nothing to answer here.\n\n  ✓ bun 1.4.5 · Cleat runs on it\n  ✓ Cleat downloaded · with its own Claude Code and Codex\n");
+    expect(r.out).toBe("\n  Installing Cleat\n  It takes a minute or two.\n\n  ✓ bun 1.4.5 · Cleat runs on it\n  ✓ Cleat downloaded · with its own Claude Code and Codex\n");
     expect(r.did).toStartWith(`bun install -g github:kaitila/cleat#${"a".repeat(40)}\ncleat setup --yes path=`);
     expect(r.did).not.toContain(".bun/bin");
   });
@@ -352,6 +352,20 @@ describe("the install script, run with everything it calls faked (D0094)", () =>
     expect(root.code).toBe(1);
     expect(root.err).toContain("✗ Cleat installs for you, not for root\n    Run the line again without sudo.");
     expect(root.did).toBe("");
+  });
+
+  test("a home that can't be written to: it says so before anything is downloaded, not that the connection failed", () => {
+    const r = go({ cleat, curl, bun, mkdir: "exit 1" }, { HOME: "/dev/null/home", BUN_INSTALL: "/usr/lib/.bun" });
+    expect(r.code).toBe(1);
+    expect(r.err).toStartWith("  ✗ Your home folder can't be written to\n    Cleat installs there. Change the permissions of /usr/lib, then run the line again.\n");
+    expect(r.err).toContain("cleat.kaitila.dev/error/install-home");
+    expect(r.did).toBe("");
+  });
+
+  test("Ctrl+C says the same in the script and in setup", () => {
+    const line = "Stopped. Run the install line again to go on from here.";
+    expect(readFileSync(join(SITE, "install.sh"), "utf8")).toContain(`printf "  \${FOG}${line}$OFF\\n\\n"`);
+    expect(readFileSync(join(SITE, "..", "src", "cli.ts"), "utf8")).toContain(`line: "${line}"`);
   });
 
   test("a script that arrives cut short does nothing", () => {

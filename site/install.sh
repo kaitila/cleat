@@ -101,10 +101,10 @@ unzip_too() {
 # All of it is one function, called on the last line: a script that arrives cut short runs nothing.
 main() {
   LOG="$(mktemp "${TMPDIR:-/tmp}/cleat-install.XXXXXX")"
-  trap 'still; printf "  Stopped. Run the line again to go on from here.\n\n"; rm -f "$LOG"; exit 130' INT TERM HUP
+  trap 'still; printf "  ${FOG}Stopped. Run the install line again to go on from here.$OFF\n\n"; rm -f "$LOG"; exit 130' INT TERM HUP
   trap still EXIT
 
-  printf "\\n  ${BOLD}Installing Cleat$OFF\\n  ${FOG}A minute or two, and nothing to answer here.$OFF\\n\\n"
+  printf "\\n  ${BOLD}Installing Cleat$OFF\\n  ${FOG}It takes a minute or two.$OFF\\n\\n"
   case "$(uname -s)" in
     Darwin | Linux) ;;
     *) fail install-os "Cleat doesn't run on this system" "Use macOS or Linux, or on Windows a WSL terminal (wsl --install)." ;;
@@ -119,6 +119,10 @@ main() {
   BUN_INSTALL="${BUN_INSTALL:-$HOME/.bun}"
   PATH="$BUN_INSTALL/bin:$PATH"
   export BUN_INSTALL PATH CLEAT_INSTALLER CLEAT_USER_PATH
+  # A home that can't be written fails every download after it, as if the connection did.
+  place="$BUN_INSTALL"
+  while [ ! -e "$place" ]; do place="$(dirname "$place")"; done
+  [ -w "$place" ] || fail install-home "Your home folder can't be written to" "Cleat installs there. Change the permissions of $place, then run the line again."
 
   if ! bun --version >/dev/null 2>&1; then
     command -v unzip >/dev/null 2>&1 || unzip_too

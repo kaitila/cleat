@@ -12,13 +12,13 @@ import { existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { defaultHotkeys, type ShellOs } from "../../shell/src/os";
-import { configPath, dataDirOf, DEFAULT_CONFIG, expandHome, loadConfig, SettingsSchema, type StoredSettings } from "../runner/config";
+import { ConfigError, configPath, dataDirOf, DEFAULT_CONFIG, expandHome, loadConfig, SettingsSchema, type StoredSettings } from "../runner/config";
 import { writeSettings } from "../runner/settings";
 import { clearFirstRun, isFirstRun, markFirstRun, MAX_SUGGESTIONS, suggestWorkspaces } from "../runner/welcome";
 import type { AgentKind, PermissionMode } from "../shared/protocol";
 import type { Platform } from "../shell/platform";
 import { claudeCommand, codexChecks, commandsFor, firstLine, prerequisites, type Check, type Probes } from "./doctor";
-import { CleatError, detailsOf, explain, failureLines, plainError, type Failure } from "./errors";
+import { CleatError, detailsOf, diskHint, explain, failureLines, plainError, type Failure } from "./errors";
 import { acceleratorError, keyWords, makeUi, type Outcome, type Ui } from "./ui";
 import { accountsLine, parsePluginsFlag, pluginChoices, pluginOffers, unknownPlugins, writePlugins } from "./setup-plugins";
 
@@ -220,6 +220,8 @@ export interface Actions {
   link(dir: string | undefined, log: (line: string) => void): number;
   /** Installs the shell, or installs it again when it is older than the repo's, and writes where the runner lives. */
   installShell(log: (line: string) => void): Promise<void>;
+  /** Where Linux blocks the app's sandbox: asks once to allow the one file that makes it (src/shell/sandbox.ts). Refused, startShell says why it can't start. */
+  allowSandbox?(ui: Ui): Promise<unknown>;
   /** Starts the runner; returns start's exit code. */
   startRunner(log: (line: string) => void): Promise<number>;
   /** The URL of the runner that answers, for the outro. */
@@ -255,6 +257,8 @@ export interface SetupContext {
   ui?: Ui;
   /** Whether `cleat` can be typed in a terminal now: commandNote's, from the machine; tests give their own. */
   command?: () => string[];
+  /** Called once the config has been read: what it warned about is said then, as lines of the list. */
+  noted?: () => void;
   /** The version in the intro: package.json's. */
   version?: string;
   /** Whether questions can be asked: a terminal (ui.term.interactive), or --yes. Tests pass true with a scripted Ask. */
@@ -314,10 +318,14 @@ export async function setup(options: SetupOptions, platform: Platform, actions: 
   try {
     current = fresh ? SettingsSchema.parse(DEFAULT_CONFIG) : loadConfig(env).settings;
   } catch (e) {
-    failures.push({ code: "config-read", message: `${tilde(path, home)}: ${plainError(e, home)}`, step: "setup: reading the settings", details: detailsOf(e) });
+    const hint = diskHint(e);
+    const message = e instanceof ConfigError ? `${tilde(path, home)} can't be used: ${e.plain}` : plainError(e, home);
+    failures.push({ code: "config-read", message, ...(hint ? { hint } : {}), step: "setup: reading the settings", details: detailsOf(e) });
     explainAlone();
     return 1;
   }
+
+  context.noted?.();
 
   // The agent: one line, with whether it is signed in.
   let agent: AgentKind = current.agent;
@@ -499,9 +507,10 @@ export async function setup(options: SetupOptions, platform: Platform, actions: 
         return true;
       },
       () => ({ state: "ok", text: "App installed" }),
-      (e) => failed({ code: "shell-install", message: plainError(e, home), step: "setup: installing the app", details: [...shellLines, detailsOf(e)].join("\n") }),
+      (e) => failed({ code: "shell-install", message: plainError(e, home), ...(diskHint(e) ? { hint: diskHint(e) } : {}), step: "setup: installing the app", details: [...shellLines, detailsOf(e)].join("\n") }),
     );
     shellReady = done === true;
+    if (shellReady) await actions.allowSandbox?.(ui);
   }
 
   // The runner, the app and start at login: to the person, one thing starting.

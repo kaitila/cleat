@@ -79,6 +79,8 @@ const NOTCH = parseNotch(location.search);
 const CHAT = parseChat(location.search) ?? DOCK_SIZES.chat;
 /** The most the island covers in each state, out of the notch or not (docs/protocol.md, "Dock"). */
 const SIZES = dockSizes(NOTCH, CHAT);
+/** The room the island has in the app: the most its window takes (--room-w, --room-h). */
+const ROOM = dockWindow(CHAT);
 /** The shell's window: as large as the largest state, for the page's whole life. */
 const WINDOW = dockWindow(CHAT);
 
@@ -1702,6 +1704,8 @@ const settings = settingsPanel(document, els.settings, {
   mac: MAC,
   resized: () => state === "settings" && resize(),
   close: () => hideSettings(),
+  // In the app, never the window's own width: an opaque dock's window is as wide as what is asked for here.
+  room: () => (BROWSER ? document.documentElement.clientWidth || Infinity : ROOM.width),
 });
 els.settings.style.setProperty("--settings-h", `${SIZES.settings.height}px`);
 // A select's list opening or closing in Settings changes what the shell takes the mouse on (tellShell).
@@ -2151,6 +2155,10 @@ go("idle");
 connect();
 void loadKeys();
 // The two pages that stand alone in a browser (no shell): the island hangs from a page of its own (dock.css).
+if (!BROWSER) {
+  document.documentElement.style.setProperty("--room-w", `${ROOM.width}px`);
+  document.documentElement.style.setProperty("--room-h", `${ROOM.height}px`);
+}
 document.documentElement.toggleAttribute("data-browser", BROWSER && location.pathname !== "/dock");
 // In a browser: the address cleat setup gives where there is no shell (D0085).
 if (location.pathname === "/welcome") void first.start(true);

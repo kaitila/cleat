@@ -217,14 +217,13 @@ describe("cleat doctor", () => {
   test("a needed prerequisite missing: exit 1, with its fix on the next line", async () => {
     for (const [what, probes, name] of [
       ["no claude", all({ output: (cmd) => (cmd[0] === "claude" ? null : all().output(cmd)) }), "Claude Code"],
-      ["logged out", all({ output: (cmd) => (cmd[1] === "auth" ? '{ "loggedIn": false }' : all().output(cmd)) }), "Claude Code login"],
       ["broken config", all({ config: () => ({ ok: false, error: "/c/config.json is not valid JSON" }) }), "config"],
     ] as const) {
       const lines: string[] = [];
       expect(`${what}: ${await doctor(display, (l) => lines.push(l), platformFor("linux"), probes, {}, ui)}`).toBe(`${what}: 1`);
       const at = has(lines, "✗", name);
       expect(at).toBeGreaterThan(0);
-      expect(lines[at + 1]).toMatch(/^ +fix: /);
+      expect(lines[at + 1]).toMatch(/^ +(fix|next): /);
       expect(lines.at(-1)).toBe(`✗ missing: ${name}`);
     }
   });
@@ -241,6 +240,16 @@ describe("cleat doctor", () => {
     expect(text).toMatch(/start at login +the shell is not installed/);
   });
 
+  test("signed in to nothing yet is the next step, not a fault: no ✗, exit 0 (D0094)", async () => {
+    const lines: string[] = [];
+    const out = all({ run: (cmd) => runFrom(all(), cmd, cmd[1] === "auth" ? { code: 1, stdout: '{ "loggedIn": false }' } : cmd[0] === "/c/codex" && cmd[1] === "login" ? { code: 1, stderr: "Not logged in\n" } : undefined) });
+    expect(await doctor(display, (l) => lines.push(l), platformFor("linux"), out, {}, ui)).toBe(0);
+    expect(lines.join("\n")).not.toContain("✗");
+    const at = lines.findIndex((l) => /^– Claude Code login +not signed in yet$/.test(l));
+    expect(lines[at + 1]).toMatch(/^ +next: sign in from the notch, or with `cleat login`$/);
+    expect(lines.at(-1)).toBe("✓ everything needed is there. Next, sign in");
+  });
+
   test("Codex is optional: not installed, or logged out, is shown with its fix and is not a failure", async () => {
     const missing = await checks(platformFor("linux"), all({ codex: () => null }), display);
     expect(missing.find((c) => c.name === "Codex")).toMatchObject({ ok: false, needed: false, detail: "not installed" });
@@ -249,7 +258,7 @@ describe("cleat doctor", () => {
     const out = all({ run: (cmd) => runFrom(all(), cmd, cmd[0] === "/c/codex" && cmd[1] === "login" ? { code: 1, stderr: "Not logged in\n" } : undefined) });
     const lines: string[] = [];
     expect(await doctor(display, (l) => lines.push(l), platformFor("linux"), out, {}, ui)).toBe(0);
-    const at = lines.findIndex((l) => /^– Codex login +not logged in/.test(l));
+    const at = lines.findIndex((l) => /^– Codex login +not signed in yet/.test(l));
     expect(at).toBeGreaterThan(0);
     expect(lines[at + 1]).toContain("cleat login codex");
   });
@@ -259,7 +268,7 @@ describe("cleat doctor", () => {
 
     test("Claude Code exits 1 with loggedIn false when it is logged out: that is \"not logged in\"", async () => {
       const list = await checks(platformFor("linux"), claudeAuth({ code: 1, stdout: '{ "loggedIn": false, "authMethod": "none" }' }), display);
-      expect(list.find((c) => c.name === "Claude Code login")).toMatchObject({ ok: false, needed: true, detail: "not logged in", fix: "log in: `cleat login`" });
+      expect(list.find((c) => c.name === "Claude Code login")).toMatchObject({ ok: false, needed: false, later: true, detail: "not signed in yet", fix: "sign in from the notch, or with `cleat login`" });
     });
 
     test("a timeout or a failure without an answer: couldn't check, with why, and not \"log in\"", async () => {
@@ -279,7 +288,7 @@ describe("cleat doctor", () => {
       const run = (keychain: Partial<CommandRun>) =>
         all({ run: (cmd) => runFrom(all(), cmd, cmd[0] === "claude" && cmd[1] === "auth" ? logout : cmd[0] === "/usr/bin/security" ? keychain : undefined) });
       const reachable = await checks(platformFor("macos"), run({ code: 0, stdout: "login.keychain-db" }), {});
-      expect(reachable.find((c) => c.name === "Claude Code login")!.detail).toBe("not logged in");
+      expect(reachable.find((c) => c.name === "Claude Code login")!.detail).toBe("not signed in yet");
       const gone = await checks(platformFor("macos"), run({ code: 1, stderr: "security: SecKeychainCopySearchList: One or more parameters passed to a function were not valid.\n" }), {});
       expect(gone.find((c) => c.name === "Claude Code login")!.detail).toContain("couldn't check: the macOS keychain can't be reached from here");
     });
@@ -329,7 +338,7 @@ describe("cleat doctor", () => {
     expect(lines[0]).toBe("layout: linux (the runner and the shell on this machine)");
     expect(lines.some((l) => /^– shell installed +not in /.test(l))).toBe(true);
     lines.forEach((l, i) => {
-      if (/^[✗–] (?!missing:)\S/.test(l)) expect(lines[i + 1]).toMatch(/^ +fix: /);
+      if (/^[✗–] (?!missing:)\S/.test(l)) expect(lines[i + 1]).toMatch(/^ +(fix|next): /);
     });
     expect(p.exitCode).toBe(lines.some((l) => l.startsWith("✗ missing")) ? 1 : 0);
 

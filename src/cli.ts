@@ -13,12 +13,13 @@ import { doctor, machineProbes, parseDoctorArgs } from "./cli/doctor";
 import { clackAsk, commandNote, DEFAULTS, firstRun, parseSetupArgs, setup } from "./cli/setup";
 import { parseUninstallArgs, uninstall } from "./cli/uninstall";
 import { installCurrentShell } from "./cli/up";
-import { agentLogin, installKind, packageName, parseLoginAgent, update } from "./cli/update";
+import { agentLogin, APP, installKind, packageName, parseLoginAgent, update } from "./cli/update";
 import { CleatError, detailsOf, explain, failureLines, plainError, type ErrorCode, type Failure } from "./cli/errors";
-import { errorText, makeUi, promptOutput, stripAnsi, termOf, type Spinner, type State } from "./cli/ui";
-import { dataDirOf } from "./runner/config";
-import { install, isInstalled, login, pidFile, removeShell, startAndWait, stop, stopAndWait, writeRunnerLocation } from "./shell/install";
+import { errorText, makeUi, promptOutput, stripAnsi, termOf, type Spinner, type State, type Ui } from "./cli/ui";
+import { dataDirOf, onConfigWarning } from "./runner/config";
+import { followRunner, install, isInstalled, login, pidFile, removeShell, startAndWait, stop, stopAndWait, writeRunnerLocation } from "./shell/install";
 import { currentPlatform } from "./shell/platform";
+import { allowSandbox } from "./shell/sandbox";
 import { adoptLegacyEnv } from "./shared/legacy";
 
 // The environment variables' names from before the renames, for one release (D0043, D0048, shared/legacy.ts). Before anything reads the environment.
@@ -110,6 +111,16 @@ function usageError(why?: string): never {
 
 type Log = (line: string) => void;
 
+/** What Ctrl+C in setup says: the install script's words (site/install.sh) when that is what runs. */
+const STOPPED = { line: "Stopped. Run the install line again to go on from here.", setup: "Stopped. Run cleat setup again to go on from here." };
+
+/** What the config warned about, kept until no spinner has the line: then said once, as a line of the list. */
+const notes: string[] = [];
+onConfigWarning((l) => notes.push(l));
+function sayNotes(to: Pick<Ui, "line" | "mark"> = ui): void {
+  for (const n of notes.splice(0)) to.line(`${ui.mark("warn")} ${n.split(homedir()).join("~").replace(/\s+/g, " ").replace("✖ ", "")}`);
+}
+
 /** Explains a failure (src/cli/errors.ts): what happened, what to try (unless `said`), the page's link and the local log. */
 function explainFailure(failure: Failure, said = false): void {
   ui.line();
@@ -162,7 +173,36 @@ async function stepped(title: string, run: (log: Log) => Promise<number | void> 
   return code;
 }
 
-const startShell = () => stepped("Starting the app", () => startAndWait(false), (code) => (code === 0 ? "App started: its icon is in the tray" : undefined), {}, "shell-start");
+/**
+ * Points the app at the runner that runs now, whose address the config's port decides; returns whether a running app was
+ * stopped for it. `explicit`: the command is about the app (up, setup). Else only for the person's own runner: one that
+ * the environment gives a config, data or port of its own (a test, a second one) is not the app's.
+ */
+async function follow(explicit = true): Promise<boolean> {
+  if (!explicit && (process.env.CLEAT_CONFIG || process.env.CLEAT_DATA_DIR || process.env.CLEAT_PORT)) return false;
+  const url = await runner.runnerUrl();
+  return url ? followRunner(url) : false;
+}
+
+/** After `start` and `restart`: an app that runs follows the runner to its new port at once. The runner is up either way. */
+async function followed(code: number): Promise<number> {
+  if (code !== 0 && code !== runner.KEPT) return code;
+  try {
+    if (await follow(false)) await startAndWait(false);
+  } catch (e) {
+    notes.push(`The app didn't follow the runner to its address: ${errorText(e)}. cleat up tries again`);
+  }
+  return code;
+}
+
+const startShell = async () => {
+  const platform = currentPlatform();
+  // It says what is wrong itself when it can't start: asked here is only what a yes can mend.
+  if (!platform.unavailable()) await allowSandbox(ui, platform.shellPaths(), platform);
+  return starting();
+};
+
+const starting = () => stepped("Starting the app", async () => (await follow(), startAndWait(false)), (code) => (code === 0 ? "App started: its icon is in the tray" : undefined), {}, "shell-start");
 
 const shellInstall = (platform = currentPlatform()) =>
   stepped("Installing the shell", (log) => installCurrentShell(platform, log), (code) => (code === 0 ? "shell installed" : undefined), {}, "shell-install");
@@ -171,11 +211,11 @@ const shellInstall = (platform = currentPlatform()) =>
 const commands: Record<string, (rest: string[]) => Promise<number | void> | number | void> = {
   start: (rest) => {
     if (rest.some((a) => a !== "--login-env")) usageError(`start takes --login-env, not ${rest.join(" ")}`);
-    return stepped("Starting the runner", (log) => runner.start(process.env, log, { loginEnv: rest.includes("--login-env") }), undefined, {}, "runner-start");
+    return stepped("Starting the runner", async (log) => followed(await runner.start(process.env, log, { loginEnv: rest.includes("--login-env") })), undefined, {}, "runner-start");
   },
   restart: (rest) => {
     if (rest.some((a) => a !== "--force")) usageError(`restart takes --force, not ${rest.join(" ")}`);
-    return stepped("Restarting the runner", (log) => runner.restart(process.env, log, { force: rest.includes("--force") }), undefined, {}, "runner-start");
+    return stepped("Restarting the runner", async (log) => followed(await runner.restart(process.env, log, { force: rest.includes("--force") })), undefined, {}, "runner-start");
   },
   stop: () => stepped("Stopping the runner", (log) => runner.stop(process.env, log)),
   status: () => stepped("Asking the runner", (log) => runner.status(process.env, log), undefined, { 1: "skip" }),
@@ -202,6 +242,7 @@ const commands: Record<string, (rest: string[]) => Promise<number | void> | numb
     const platform = currentPlatform();
     const ask = !options.yes && term.interactive ? await clackAsk(promptOutput(term)) : DEFAULTS;
     const version = ((await Bun.file(join(import.meta.dir, "..", "package.json")).json()) as { version?: string }).version;
+    const listed = makeUi({ term, ...(options.yes ? { margin: true } : { guide: true }), stopped: STOPPED[process.env.CLEAT_INSTALLER ? "line" : "setup"] });
     return setup(
       options,
       platform,
@@ -210,18 +251,23 @@ const commands: Record<string, (rest: string[]) => Promise<number | void> | numb
         installShell: (log) => installCurrentShell(platform, log),
         startRunner: (log) => runner.start(process.env, log),
         runnerUrl: () => runner.runnerUrl(),
-        startShell: (open) => startAndWait(open, platform),
+        allowSandbox: (u) => allowSandbox(u, platform.shellPaths(), platform),
+        startShell: async (open) => {
+          await follow();
+          await startAndWait(open, platform);
+        },
         login: async (on) => (await login(on ? "on" : "off", undefined, platform)).openAtLogin === true,
         agentLogin: (agent) => agentLogin(agent),
       },
       ask,
-      { ui: makeUi({ term, ...(options.yes ? { margin: true } : { guide: true }), stopped: process.env.CLEAT_INSTALLER ? "Stopped. Run the install line again to go on from here." : "Stopped. Run cleat setup again to go on from here." }), probes: machineProbes(platform), version, command: () => commandNote(process.env, homedir()) },
+      { ui: listed, probes: machineProbes(platform), version, noted: () => sayNotes(listed), command: () => commandNote(process.env, homedir()) },
     );
   },
   uninstall: (rest) => {
     const options = parseUninstallArgs(rest);
     if (!options) usageError(`uninstall takes --purge and --link-dir <folder>, not ${rest.join(" ")}`);
     const platform = currentPlatform();
+    const kind = installKind();
     const installed = () => {
       try {
         return isInstalled(platform.shellPaths());
@@ -238,11 +284,7 @@ const commands: Record<string, (rest: string[]) => Promise<number | void> | numb
       removeShell: () => removeShell(undefined, platform),
       stopRunner: () => runner.stop(),
       unlink: (dir) => unlink(dir),
-    }).then((code) => {
-      // Installed by `bun install -g`: the package itself is bun's to remove.
-      if (installKind() === "package") ui.line(`  the app itself: ${c.cyan(`bun remove --global ${packageName()}`)}`);
-      return code;
-    });
+    }, process.env, undefined, kind === "package" ? { kind, name: packageName() } : { kind, folder: APP });
   },
   "shell install": () =>
     stepped("Installing the shell", async (log) => {
@@ -344,5 +386,7 @@ try {
 } catch (e) {
   // Nothing expected this: said in plain words, with the stack in the link and the log rather than on the screen.
   explainFailure({ code: "unexpected", message: plainError(e), step: `cleat ${name}`, details: detailsOf(e) });
+  sayNotes();
   process.exit(1);
 }
+sayNotes();

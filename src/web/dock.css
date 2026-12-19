@@ -508,8 +508,8 @@ button.plugin-row:is(:hover, :active) { background: var(--hover); transform: non
   flex-direction: column;
   gap: var(--space-4);
   width: var(--first-w);
-  max-width: 100vw;
-  max-height: min(var(--first-h), 100vh);
+  max-width: var(--room-w);
+  max-height: min(var(--first-h), var(--room-h));
   padding: calc(var(--first-band) + var(--space-3)) var(--space-5) var(--space-5);
   outline: none;
   transform-origin: 50% 0;
@@ -520,11 +520,11 @@ button.plugin-row:is(:hover, :active) { background: var(--hover); transform: non
 .first-line + .muted { margin-top: var(--space-1); text-wrap: pretty; }
 /* The band: every step's island is about as wide, so the two stay where they are from step to step. */
 .first-brand, .first-dots { position: absolute; z-index: 1; top: 0; display: flex; align-items: center; height: calc(var(--first-band) + var(--space-1)); }
-.first-brand { left: calc(50% - min(var(--first-half), 50vw) + var(--space-5)); gap: var(--space-2); animation: layer-fade var(--dur-gentle) var(--ease-gentle) calc(var(--lag) * 4) backwards; }
+.first-brand { left: calc(50% - min(var(--first-half), var(--room-w) / 2) + var(--space-5)); gap: var(--space-2); animation: layer-fade var(--dur-gentle) var(--ease-gentle) calc(var(--lag) * 4) backwards; }
 .first-brand .mark { display: inline-flex; }
 .first-brand[data-bare] .ledge-dot { opacity: 0; }
 .first-brand .ledge { width: var(--ledge); height: var(--ledge); }
-.first-dots { right: calc(50% - min(var(--first-half), 50vw) + var(--space-5)); gap: var(--space-1); }
+.first-dots { right: calc(50% - min(var(--first-half), var(--room-w) / 2) + var(--space-5)); gap: var(--space-1); }
 .first:has(.first-step[data-step="done"]:not([hidden], .leaving)) .first-brand { visibility: hidden; }
 .first-dot { width: var(--space-1); height: var(--space-1); border-radius: var(--radius-pill); background: var(--line-strong); transition: width var(--dur-bouncy) var(--ease-bouncy), background-color var(--dur-gentle) var(--ease); }
 .first-dot[data-past] { background: var(--muted); }

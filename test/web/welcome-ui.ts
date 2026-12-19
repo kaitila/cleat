@@ -11,6 +11,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, w
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { loadConfig } from "../../src/runner/config";
+import { DOCK_SIZES } from "../../shell/src/dock";
 import { startServer } from "../../src/runner/server";
 import { FIRST_RUN_FILE } from "../../src/runner/welcome";
 
@@ -143,6 +144,7 @@ async function open(o: Options = {}) {
       setState: (state: string, _wings: boolean, size?: object) => void w.__calls.push({ state, size }),
       onFirstRun: (f: () => void) => void (w.__first = f),
       onAway: (f: () => void) => void (w.__away = f),
+      onSettings: (f: (section?: string) => void) => void (w.__settings = f),
       pickFolder: async () => w.__pick ?? null,
     };
     // The shell opens the pop-up for a link to /prompt, and tells the dock to step away.
@@ -612,8 +614,9 @@ async function folders() {
 /** A small laptop, with a display without a notch; and a window lower than a step. */
 async function small() {
   for (const size of [{ width: 1024, height: 600 }, { width: 420, height: 400 }]) {
-    const p = await open({ claude: "in", many: true, plugins: true, notch: false, size });
-    await p.offer();
+    // The app's window is never smaller than the largest step: so small a one is a browser's.
+    const p = await open({ claude: "in", many: true, plugins: true, notch: false, size, ...(size.width < 480 ? { browser: true, path: "/welcome" } : {}) });
+    if (size.width >= 480) await p.offer();
     await fits(p, "workspaces", [0, 3]);
     const l = await p.look();
     check(`${size.width} by ${size.height}: all of the step is on the screen`, l.island[0]! <= size.width && l.island[1]! <= size.height, l.island);
@@ -633,6 +636,62 @@ async function small() {
     await p.shot(`small-${size.width}-3-plugins`);
     await p.close();
   }
+}
+
+/**
+ * Without a compositor the dock's window is opaque and only as large as the island (shell main.ts, fitOpaqueDock): here
+ * the viewport follows each size the page asks for, from the idle pill's. Every step, and Settings, comes to the size it
+ * has in the large window: nothing is measured by the window it decides.
+ */
+async function opaque() {
+  const sizes = async (small: boolean) => {
+    const p = await open({ many: true, plugins: true, notch: false });
+    const out: Record<string, number[]> = {};
+    if (small) {
+      let last = Promise.resolve();
+      await p.page.exposeFunction("__resize", (width: number, height: number) => (last = last.then(() => p.page.setViewportSize({ width: Math.round(width), height: Math.round(height) }).catch(() => {}))));
+      await p.page.evaluate((most: Any) => {
+        const bridge = (window as Any).cleatDock;
+        const tell = bridge.setState;
+        bridge.setState = (state: string, wings: boolean, size?: { width: number; height: number }) => {
+          tell(state, wings, size);
+          const s = size ?? most[state];
+          void (window as Any).__resize(s.width, s.height);
+        };
+      }, DOCK_SIZES);
+      await p.page.setViewportSize(DOCK_SIZES.idle);
+    }
+    const at = async (name: string) => {
+      await p.page.waitForTimeout(900);
+      const l = await p.page.evaluate(() => {
+        const island = document.getElementById("island")!;
+        return { island: ["--island-w", "--island-h"].map((v) => parseFloat(island.style.getPropertyValue(v))), view: [innerWidth, innerHeight] };
+      });
+      out[name] = l.island;
+      if (small) check(`opaque: ${name}: the window is the island's size`, l.view[0] === l.island[0] && l.view[1] === l.island[1], l);
+      if (small) await p.page.screenshot({ path: join(shots, `opaque-${name}.png`) });
+    };
+    await p.offer();
+    await p.step("signin");
+    await at("signin");
+    await p.page.click("#first-later");
+    await p.step("workspaces");
+    await at("workspaces");
+    await p.page.click("#first-continue");
+    await p.step("plugins");
+    await at("plugins");
+    await p.page.click("#first-plugged");
+    await p.step("task");
+    await at("task");
+    await p.page.evaluate(() => (window as Any).__settings("general"));
+    await p.page.waitForFunction(() => document.getElementById("island")!.dataset.state === "settings");
+    await at("settings");
+    await p.close();
+    return out;
+  };
+  const large = await sizes(false);
+  const small = await sizes(true);
+  check("opaque: every step and Settings is as large as in the large window", JSON.stringify(small) === JSON.stringify(large) && Object.values(small).every(([w, h]) => w! >= 440 && h! > 150), { large, small });
 }
 
 /** The runner goes away while a sign-in waits: the island says so, and the row can be tried again once it is back. */
@@ -793,7 +852,7 @@ async function inBrowser(scheme: "light" | "dark") {
   await b.close();
 }
 
-const scenarios: [string, () => Promise<void>][] = [["dark", () => whole("dark")], ["light", () => whole("light")], ["shortest", shortest], ["keyboard", keyboard], ["agents", agentsEach], ["reduced", reduced], ["folders", folders], ["small", small], ["offline", offline], ["signed out", signedOut], ["unsaved", unsaved], ["browser light", () => inBrowser("light")], ["browser dark", () => inBrowser("dark")]];
+const scenarios: [string, () => Promise<void>][] = [["dark", () => whole("dark")], ["light", () => whole("light")], ["shortest", shortest], ["keyboard", keyboard], ["agents", agentsEach], ["reduced", reduced], ["folders", folders], ["small", small], ["opaque", opaque], ["offline", offline], ["signed out", signedOut], ["unsaved", unsaved], ["browser light", () => inBrowser("light")], ["browser dark", () => inBrowser("dark")]];
 const only = process.argv[2];
 await Promise.all(
   scenarios.filter(([name]) => !only || name.startsWith(only)).map(([name, run]) => {

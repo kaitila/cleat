@@ -216,6 +216,9 @@
   /* The most it is drawn at, in open and the chat (dock.js sets both there, D0042): elsewhere nothing holds it. */
   --cap-w: 100vw;
   --cap-h: 100vh;
+  /* The room the first run and Settings have: the window in a browser. In the app dock.js sets the most its window takes, never its size now, which an opaque dock makes of what they ask for. */
+  --room-w: 100vw;
+  --room-h: 100vh;
   /* A Mac's notch and the wings beside it, as dock.js measures them (?notch=WxH); 0 without one. */
   --notch-w: 0px;
   --notch-h: 0px;
