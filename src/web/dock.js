@@ -8,7 +8,7 @@
 // text nodes (textContent), never as markup.
 import { fromText } from "./ask-place.js";
 import { backoffMs, isOpenInTerminal, listTitle, OPEN_IN_TERMINAL_HINT, pagesChanged, relativeTime, replyState, resumeCommand, startedInTerminal, TERMINAL_MARK_TITLE } from "./chat-format.js";
-import { canStop, manage, menuItems, renameInline, sessionMenu, visible } from "./chat-manage.js";
+import { canStop, manage, menuItems, namesWorkspace, renameInline, sessionMenu, visible } from "./chat-manage.js";
 import { keepReplies } from "./kept-replies.js";
 import { enterFor, replyBox } from "./reply-box.js";
 import { questionForm, questionsOf } from "./questions.js";
@@ -1045,7 +1045,7 @@ function makeRow(session) {
     const current = sessions.get(session.id);
     if (current) menu.open(menuItems(current, false), { x: e.clientX, y: e.clientY }, (action) => void act(session.id, action));
   });
-  const row = { item, link, mark: link.querySelector(".state-mark"), title: link.querySelector(".entry-title"), time: link.querySelector(".entry-time"), pin: h("span", "row-pin muted small", "Pinned"), key: h("kbd", "row-key"), line: null, lineFor: "" };
+  const row = { item, link, mark: link.querySelector(".state-mark"), title: link.querySelector(".entry-title"), time: link.querySelector(".entry-time"), where: h("span", "entry-where"), pin: h("span", "row-pin muted small", "Pinned"), key: h("kbd", "row-key"), line: null, lineFor: "" };
   row.time.before(row.pin);
   row.time.after(row.key);
   item.append(link);
@@ -1108,6 +1108,7 @@ function renderList() {
   // Exactly one waits: it is answered here, without opening it. With more, each is opened to be answered.
   const waiting = shown().filter((s) => s.status === "waiting_approval");
   const asks = held ?? (waiting.length === 1 ? waiting[0].id : null);
+  const named = namesWorkspace(sessions.values(), { workspace });
   drawn.forEach((session, i) => {
     let row = rows.get(session.id);
     if (!row) rows.set(session.id, (row = makeRow(session)));
@@ -1117,6 +1118,12 @@ function renderList() {
     const title = listTitle(session);
     if (row.title.textContent !== title) row.title.textContent = title;
     row.pin.hidden = session.pinned !== true;
+    // Which workspace, beside the time, while the list holds more than one (D0106).
+    const where = named ? session.workspace || "" : "";
+    if (row.where.textContent !== where) row.where.textContent = where;
+    if (where) {
+      if (row.where.parentNode !== row.pin.parentNode) row.pin.before(row.where);
+    } else row.where.remove();
     row.time.dateTime = session.updatedAt;
     row.time.textContent = relativeTime(session.updatedAt, now);
     renderLine(row, session, g, unseen, now);
@@ -1822,7 +1829,7 @@ window.addEventListener("pointerdown", (e) => {
   const on = track(e) || (e.target instanceof Element && els.workspace.contains(e.target));
   point(on);
   // A press beside the open dock or the chat puts it away at once, whatever is typed in it: the draft is kept.
-  // Not the chat when the person keeps it open (D0107).
+  // Not the chat when the person keeps it open (D0108).
   if ((state === "open" || (state === "chat" && !chatStays())) && !on) close();
   else down = true;
 });
@@ -2156,7 +2163,7 @@ function stepDown() {
   steppedDown = true;
 }
 
-/** The person keeps the chat open when they click elsewhere (Settings, General; D0107). Esc, its button, its hotkey and the pop-up still put it away. */
+/** The person keeps the chat open when they click elsewhere (Settings, General; D0108). Esc, its button, its hotkey and the pop-up still put it away. */
 const chatStays = () => shellKeys?.chatStaysOpen === true;
 
 /** The window lost the keyboard to another app (not to the chat's own frame): the chat is put away, as a press beside it would. */

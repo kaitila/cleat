@@ -459,7 +459,7 @@ try {
   await tab(page, "general");
   await page.click('label.setting:has([data-switch="dock"])');
   await until("Dock: off is saved", () => stored.shell?.dock === false);
-  check("the chat staying open is off before it was ever set (D0107)", await page.evaluate(() => !document.querySelector<HTMLInputElement>('[data-switch="chatStaysOpen"]')!.checked));
+  check("the chat staying open is off before it was ever set (D0108)", await page.evaluate(() => !document.querySelector<HTMLInputElement>('[data-switch="chatStaysOpen"]')!.checked));
   await page.click('label.setting:has([data-switch="chatStaysOpen"])');
   await until("Chat: staying open is saved", () => stored.shell?.chatStaysOpen === true);
   await page.click('label.setting:has([data-switch="startOnLogin"])');

@@ -107,7 +107,7 @@ export interface SelfTestResult {
   /** The runner answering again, the next check loaded the page and showed the dock, idle. */
   dockShownAgain: boolean;
   /**
-   * The dock of each display (D0107): where its window is, the displays whose docks took the mouse with the
+   * The dock of each display (D0108): where its window is, the displays whose docks took the mouse with the
    * cursor on this one's island, and those whose docks were open once this one's page said "open".
    */
   docks: { display: number; area: Area; workArea: Area; notch: { x: number; width: number; height: number } | null; visible: boolean; bounds: Area | null; taken: number[]; opened: number[] }[];

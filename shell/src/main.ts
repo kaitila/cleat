@@ -348,7 +348,7 @@ function openExternal(url: string): void {
  * The pop-up is opening: an open dock or its chat is put away (to the pill), so the island does not
  * cover the pop-up. The dock's window sits on a higher level than the pop-up's on a Mac (setDockLevel),
  * and a dock the pointer is still on, or one opened by a key, holds itself open when only the
- * keyboard leaves it. The page decides, it knows its state. A chat the person keeps open (D0107) on
+ * keyboard leaves it. The page decides, it knows its state. A chat the person keeps open (D0108) on
  * another display than the pop-up's covers nothing, and stays.
  */
 function dockAway(): void {
@@ -553,7 +553,7 @@ function chatInDock(d: Dock, sessionId?: string): boolean {
   if (!win) return false;
   if (args.selfTest) chatsInDock.push(sessionId ?? "");
   win.webContents.send(DOCK_CHAT_CHANNEL, sessionId ?? null);
-  // A chat kept open (D0107) already shows, perhaps without the keyboard, and its page reports no new state.
+  // A chat kept open (D0108) already shows, perhaps without the keyboard, and its page reports no new state.
   if (d.state === "chat") focusDock(win);
   return true;
 }
@@ -990,7 +990,7 @@ function snipEvents(): void {
 // --- Dock ---
 
 /**
- * The dock on one display (D0107): its own window, page, state and place, so the pointer on one opens
+ * The dock on one display (D0108): its own window, page, state and place, so the pointer on one opens
  * that one alone. There is one for every display, its window made when it is first shown.
  */
 interface Dock {
@@ -2254,7 +2254,7 @@ async function selfTest(): Promise<SelfTestResult> {
     await checkDock();
     const again = current();
     r.dockShownAgain = again !== null && again.isVisible() && again.webContents.getURL() === r.dockUrl && !again.isFocusable();
-    // Every display has its own (D0107): the cursor on one's island is taken by that one alone, and one opened leaves the others closed.
+    // Every display has its own (D0108): the cursor on one's island is taken by that one alone, and one opened leaves the others closed.
     r.docks = [];
     for (const one of placedDocks()) {
       const screenOf = screen.getAllDisplays().find(({ id }) => id === one.display);

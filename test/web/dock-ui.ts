@@ -1587,7 +1587,7 @@ try {
       await c.settle("idle");
       check((await c.lastCall()).state === "idle", `${where}: pressed again, the chat's hotkey puts it away`);
 
-      // ---- clicking elsewhere: the chat goes, or stays when Settings says so (D0107) ----
+      // ---- clicking elsewhere: the chat goes, or stays when Settings says so (D0108) ----
       const keys = { hotkey: "Control+Alt+Space", snipHotkey: "Control+Alt+S", chatHotkey: "Control+Alt+K", dock: true, startOnLogin: false };
       for (const stays of [false, true]) {
         const said = p.waitForResponse((r: Any) => r.url().endsWith("/api/settings"));

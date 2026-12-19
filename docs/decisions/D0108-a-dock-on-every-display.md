@@ -1,4 +1,4 @@
-# D0107: A dock on every display, and a chat that can stay open
+# D0108: A dock on every display, and a chat that can stay open
 
 Date: 2026-12-19. Status: active. Changes a part of D0010, D0035, D0037 and D0042.
 
