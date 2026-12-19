@@ -42,7 +42,7 @@ describe("the queue", () => {
   test("why a queue waits", () => {
     expect(queuePausedNote("")).toBe("");
     expect(queuePausedNote("stopped")).toBe("Paused after Stop.");
-    expect(queuePausedNote("failed")).toBe("Paused: the last turn failed.");
+    expect(queuePausedNote("failed")).toBe("Paused: the last turn didn’t finish.");
     expect(queuePausedNote("the runner is not reachable")).toBe("Paused: the runner is not reachable");
   });
 });

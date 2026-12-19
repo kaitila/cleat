@@ -17,56 +17,63 @@
   <!-- The island is as large as the window and never changes size: what is seen of it is its clip. -->
   <main id="island" class="island" data-state="idle" data-tone="none">
     <div class="surface">
-    <div id="pill" class="pill layer small" role="status" data-tone="none">
-      <span id="pill-dot" class="dot"></span>
-      <span id="pill-text" class="pill-text" hidden>Cleat</span>
-      <span id="pill-failed" class="dot" data-status="error" title="The last one failed" hidden></span>
+    <!-- Idle: the notch. At work or needing the person, a mark on its left and a few words on its right. -->
+    <div id="pill" class="pill layer small" role="status" aria-label="Cleat" data-tone="none">
+      <span id="pill-mark" class="state-mark" data-mark="none" aria-hidden="true"></span>
+      <span id="pill-text" class="pill-text" aria-hidden="true" hidden></span>
     </div>
 
     <div id="peek" class="peek layer" role="status" hidden>
-      <span id="peek-dot" class="dot"></span>
-      <span id="peek-title" class="peek-title strong"></span>
-      <span id="peek-body" class="peek-body muted small"></span>
-      <span id="peek-label" class="peek-label small"></span>
+      <span id="peek-mark" class="state-mark" data-mark="none"></span>
+      <span id="peek-strong" class="peek-strong strong"></span>
+      <span id="peek-rest" class="peek-rest muted"></span>
     </div>
 
-    <section id="panel" class="panel layer" aria-label="Sessions" hidden>
-      <!-- The head: the session shown, which is also the switch to the others; the other sessions at
-           work, a dot each; what applies to the one shown now; its "…"; and New task. The switch opens
-           under it only when asked for (a click, or ⌘K). -->
+    <!-- Open (D0093): the list first, and one session's sheet one step in (data-view). Over both, beside
+         the notch or on the first line without one, "…", New task and the chat. -->
+    <section id="panel" class="panel layer" aria-label="Sessions" data-view="list" hidden>
       <header class="panel-head">
-        <button id="switcher" class="switcher quiet" type="button" aria-expanded="false" aria-controls="sessions-list" title="Switch session (⌘K)">
-          <span id="switcher-dot" class="dot"></span>
-          <span id="title" class="switcher-title"></span>
-          <svg class="chevron" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5 6 7.5 9 4.5" /></svg>
-        </button>
-        <span id="live" class="live" role="group" aria-label="Other sessions at work" hidden></span>
-        <span id="connection" class="connection muted small" role="status" hidden>reconnecting</span>
-        <button id="more" class="more quiet small" type="button" aria-label="More" aria-haspopup="menu" title="More">…</button>
+        <button id="more" class="more quiet small" type="button" aria-label="More" aria-haspopup="menu" aria-expanded="false" title="More">…</button>
         <a class="button quiet small new-task" href="/prompt" target="_blank" rel="noopener">New task</a>
         <!-- The chat, the island grown large (D0042): as a click on the notch's band or the head does. -->
         <button id="expand" class="expand quiet small" type="button" aria-label="Open the chat" title="Open the chat"><svg class="expand-mark" viewBox="0 0 16 16" stroke="currentColor" aria-hidden="true"><path d="M10 2.5h3.5V6M13.5 2.5 9 7M6 13.5H2.5V10M2.5 13.5 7 9" /></svg></button>
       </header>
-      <div id="sessions-list" class="sessions-list" hidden>
-        <div class="sessions-top">
+      <div id="list" class="list">
+        <!-- Only when asked for (⌘K, "…"), or while a workspace is chosen: then the list isn't all of them. -->
+        <div id="sessions-top" class="sessions-top" hidden>
           <input id="find" class="input find small" type="search" placeholder="Find a session" aria-label="Find a session by title or workspace" aria-controls="sessions" autocomplete="off" spellcheck="false">
           <select id="workspace" class="select quiet small workspace" aria-label="Workspace">
             <button><selectedcontent></selectedcontent></button>
             <option value="">All workspaces</option>
           </select>
         </div>
-        <ul id="sessions" class="sessions"></ul>
+        <div id="sessions-scroll" class="sessions-scroll scroller">
+          <ul id="sessions" class="sessions" aria-label="Sessions"></ul>
+          <p id="sessions-empty" class="empty muted" hidden></p>
+        </div>
       </div>
-      <p id="sessions-empty" class="empty muted small" hidden>No sessions yet. Start one with New task.</p>
       <div id="session" class="session" hidden>
+        <header class="session-head">
+          <button id="back" class="back quiet small" type="button" aria-label="Back to the list" title="Back to the list"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M7.5 3 4.5 6 7.5 9" /></svg></button>
+          <div class="lead">
+            <h2 id="title" class="lead-title"></h2>
+            <p id="meta" class="lead-meta"></p>
+          </div>
+          <button id="stop" class="stop quiet small" type="button" hidden>Stop</button>
+        </header>
         <div id="scroller" class="scroller">
           <div id="stream" class="stream" role="log" aria-label="Session"></div>
         </div>
-        <form id="reply" class="reply">
-          <textarea id="reply-text" class="input" rows="1" placeholder="Reply" aria-label="Reply" aria-describedby="reply-hint" disabled></textarea>
-          <p id="reply-hint" class="reply-hint muted small" role="status" hidden></p>
-        </form>
+        <div class="session-foot">
+          <div id="ask" class="ask-slot" hidden></div>
+          <form id="reply" class="reply">
+            <textarea id="reply-text" rows="1" placeholder="Tell Claude something" aria-label="Tell Claude something" aria-describedby="reply-hint" disabled></textarea>
+            <p id="reply-hint" class="reply-hint muted small" role="status" hidden></p>
+          </form>
+          <button id="others" class="others quiet small" type="button" hidden><span class="state-mark" data-mark="ask" aria-hidden="true"></span><span id="others-text" class="others-text"></span></button>
+        </div>
       </div>
+      <p id="note" class="panel-note muted small" role="status" hidden></p>
     </section>
 
     <!-- The first run (D0085, dock-first.js): one step at a time, the island as large as the step, tiny

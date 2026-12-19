@@ -69,7 +69,7 @@ export function pluginRows(doc, { safeUrl, onTask, load, copy = (text) => naviga
     // Closed, or another row opened, meanwhile: these details are nobody's to see.
     if (open !== mine) return;
     if (answer.error) {
-      status.textContent = `Failed: ${answer.error}`;
+      status.textContent = `Couldn’t load: ${answer.error}`;
       return;
     }
     box.replaceChildren(detailsEl(doc, withRow(answer.details, row), { safeUrl, onTask, picture: (key) => pictureUrl(plugin, key) }));
@@ -107,7 +107,7 @@ export function pluginRows(doc, { safeUrl, onTask, load, copy = (text) => naviga
       await copy(row.copy);
       say.textContent = "Copied";
     } catch {
-      say.textContent = "Couldn't copy";
+      say.textContent = "Couldn’t copy";
     }
     clearTimeout(s.timer);
     s.timer = setTimeout(() => {

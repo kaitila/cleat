@@ -14,7 +14,8 @@ import {
   PEEK_MAX,
   PEEK_MS,
   QUIET_HEIGHT,
-  RECENT_EVENTS,
+  ASK_GUARD_MS,
+  RETURN_MS,
   asPeek,
   clickAction,
   dockSizes,
@@ -31,9 +32,10 @@ import {
   onIsland,
   showsWings,
   parseNotch,
-  peekLabel,
   peekOver,
-  peekStatus,
+  peekWords,
+  opening,
+  failedUnseen,
   pillOf,
   asideMove,
   asidePill,
@@ -41,18 +43,18 @@ import {
   SESSION_KEY,
   dockKey,
   dockOrder,
-  liveOthers,
+  othersWaiting,
   justStarted,
   STARTED_MS,
   savedSession,
   saveSession,
   stepSession,
-  recentEvents,
   savedWorkspace,
   saveWorkspace,
   WORKSPACE_KEY,
   type Peek,
 } from "../../src/web/dock-state.js";
+import { glanceOf } from "../../src/web/states.js";
 import { testRunner } from "../runner/helpers";
 
 const WEB = join(import.meta.dir, "..", "..", "src", "web");
@@ -89,9 +91,9 @@ describe("served by the runner", () => {
 
   test("every module the dock imports is one the runner serves", async () => {
     const imports = (file: string) => [...source(file).matchAll(/from "\.\/([^"]+)"/g)].map((m) => m[1]!);
-    expect(imports("dock.js")).toEqual(["chat-format.js", "chat-manage.js", "markdown.js", "reply-box.js", "pictures.js", "questions.js", "agent.js", "keys.js", "shortcuts.js", "shortcuts-sheet.js", "dock-state.js", "dock-first.js", "settings.js", "dock-plugins.js", "tool-icons.js", "ledge.js", "working.js"]);
-    expect(imports("dock-state.js")).toEqual(["chat-format.js", "keys.js"]);
-    for (const file of [...imports("dock.js"), ...imports("dock-state.js")]) expect((await runner.get(`/assets/${file}`)).status).toBe(200);
+    expect(imports("dock.js")).toEqual(["chat-format.js", "chat-manage.js", "reply-box.js", "questions.js", "agent.js", "keys.js", "shortcuts.js", "shortcuts-sheet.js", "states.js", "pieces.js", "glances.js", "dock-state.js", "dock-sheet.js", "dock-first.js", "settings.js", "dock-plugins.js", "ledge.js"]);
+    expect(imports("dock-state.js")).toEqual(["chat-format.js", "keys.js", "states.js"]);
+    for (const file of [...imports("dock.js"), ...imports("dock-state.js"), ...imports("dock-sheet.js")]) expect((await runner.get(`/assets/${file}`)).status).toBe(200);
   });
 
   test("the page passes the port's guard like every route: another origin is refused", async () => {
@@ -106,7 +108,7 @@ describe("the contract with the shell", () => {
     expect(DOCK_SIZES).toEqual(SHELL_SIZES);
     expect(DOCK_WINDOW).toEqual({ ...SHELL_WINDOW });
     expect(DOCK_WINDOW).toEqual({ width: 960, height: 680 });
-    expect(DOCK_SIZES).toEqual({ idle: { width: 128, height: 22 }, peek: { width: 380, height: 40 }, open: { width: 460, height: 480 }, chat: { width: 960, height: 680 }, first: { width: 460, height: 480 }, settings: { width: 580, height: 640 } });
+    expect(DOCK_SIZES).toEqual({ idle: { width: 164, height: 22 }, peek: { width: 460, height: 48 }, open: { width: 460, height: 480 }, chat: { width: 960, height: 680 }, first: { width: 460, height: 480 }, settings: { width: 580, height: 640 } });
     // The owner's limits: a pill of at most 24, a peek of at most 52, and nothing larger than the window.
     expect(DOCK_SIZES.idle.height).toBeLessThanOrEqual(24);
     expect(QUIET_HEIGHT).toBeLessThan(DOCK_SIZES.idle.height);
@@ -138,8 +140,8 @@ describe("the contract with the shell", () => {
     const notch = { width: 179, height: 38 };
     expect(islandSize("idle", { pill: 30, quiet: true }, notch)).toEqual(notch);
     expect(islandSize("idle", { pill: 30 }, notch)).toEqual({ width: 179 + 2 * NOTCH_WING, height: 38 });
-    expect(islandSize("peek", {}, notch)).toEqual({ width: 380, height: 78 });
-    expect(islandSize("open", { panel: 0 }, notch)).toEqual({ width: 460, height: 78 });
+    expect(islandSize("peek", {}, notch)).toEqual({ width: 460, height: 86 });
+    expect(islandSize("open", { panel: 0 }, notch)).toEqual({ width: 460, height: 86 });
     const wings = { width: 179 + 2 * NOTCH_WING, height: 38 };
     expect(onIsland("idle", wings, 0, 20, notch)).toBe(true);
     // On a wing while it shows (something running): the island, as the shell takes the mouse there too.
@@ -156,34 +158,34 @@ describe("the contract with the shell", () => {
     expect(showsWings("idle", null, false)).toBe(false);
     expect(islandRect("idle", notch, undefined, true).width).toBe(islandSize("idle", { pill: 30 }, notch).width);
     expect(islandRect("idle", notch, undefined, false).width).toBe(islandSize("idle", { pill: 30, quiet: true }, notch).width);
-    expect(onIsland("peek", { width: 380, height: 78 }, 0, 70, notch)).toBe(true);
+    expect(onIsland("peek", { width: 460, height: 86 }, 0, 80, notch)).toBe(true);
   });
 
   test("the island is drawn no larger than its state's rectangle: idle as wide as its words, open as tall as its content", () => {
     expect(islandSize("idle", { pill: 90.2 })).toEqual({ width: 91, height: 22 });
-    expect(islandSize("idle", { pill: 500 })).toEqual({ width: 128, height: 22 });
+    expect(islandSize("idle", { pill: 500 })).toEqual({ width: 164, height: 22 });
     // Nothing going on: shorter still, and never narrower than it is tall.
     expect(islandSize("idle", { pill: 31, quiet: true })).toEqual({ width: 31, height: QUIET_HEIGHT });
     expect(islandSize("idle", { pill: 0, quiet: true })).toEqual({ width: QUIET_HEIGHT, height: QUIET_HEIGHT });
     expect(islandSize("idle")).toEqual({ width: 22, height: 22 });
-    expect(islandSize("peek", { pill: 5, panel: 5 })).toEqual({ width: 380, height: 40 });
+    expect(islandSize("peek", { pill: 5, panel: 5 })).toEqual({ width: 460, height: 48 });
     expect(islandSize("open", { panel: 353.4 })).toEqual({ width: 460, height: 354 });
     expect(islandSize("open", { panel: 2000 })).toEqual({ width: 460, height: 480 });
     // Before the panel has a height (or with one that is not a number) it is at least a peek tall.
-    expect(islandSize("open", { panel: 0 })).toEqual({ width: 460, height: 40 });
-    expect(islandSize("open", { panel: Number.NaN })).toEqual({ width: 460, height: 40 });
+    expect(islandSize("open", { panel: 0 })).toEqual({ width: 460, height: 48 });
+    expect(islandSize("open", { panel: Number.NaN })).toEqual({ width: 460, height: 48 });
   });
 
   test("the pointer is on the island where it is drawn, and, closed, anywhere in the rectangle the shell takes the mouse in", () => {
     const dot = { width: 31, height: 16 };
     expect(onIsland("idle", dot, 0, 5)).toBe(true);
-    // Beside and below the dot, still in the idle rectangle (128x22): the handle.
+    // Beside and below the dot, still in the idle rectangle (164x22): the handle.
     expect(onIsland("idle", dot, 60, 20)).toBe(true);
-    expect(onIsland("idle", dot, 65, 5)).toBe(false);
+    expect(onIsland("idle", dot, 83, 5)).toBe(false);
     expect(onIsland("idle", dot, 0, 22)).toBe(false);
     expect(onIsland("idle", dot, 0, -1)).toBe(false);
-    expect(onIsland("peek", { width: 380, height: 40 }, -190, 39)).toBe(true);
-    expect(onIsland("peek", { width: 380, height: 40 }, 0, 40)).toBe(false);
+    expect(onIsland("peek", { width: 460, height: 48 }, -230, 47)).toBe(true);
+    expect(onIsland("peek", { width: 460, height: 48 }, 0, 48)).toBe(false);
     // Open, only what is drawn: under a short panel the window is clear, and a press there puts the dock away.
     const short = { width: 460, height: 354 };
     expect(onIsland("open", short, 0, 353)).toBe(true);
@@ -196,11 +198,11 @@ describe("the contract with the shell", () => {
     expect(OPEN_MS).toBeLessThanOrEqual(120);
   });
 
-  test("a change of state animates the island's own size (its clip) and the content's opacity, transform and clearing blur, and nothing else", () => {
+  test("a change of state animates the island's own size (its clip) and the content's opacity and transform, and nothing else; none repeats", () => {
     const css = noComments(source("dock.css"));
     // Every transition names what it moves: the island's size as drawn, which only its clip reads, and its opacity.
     // The first run's dots apart (D0085): a few pixels of their own, out of the flow, the current one widening into a pill.
-    const transitions = [...css.replace(/\.first-dot \{[^}]*\}/, "").matchAll(/transition:([^;}]*)/g)].map((m) => m[1]!.trim());
+    const transitions = [...css.replace(/(?:\.first-dot|\.reply textarea) \{[^}]*\}/g, "").matchAll(/transition:([^;}]*)/g)].map((m) => m[1]!.trim());
     expect(transitions.length).toBeGreaterThan(0);
     for (const t of transitions) for (const part of t.split(/,(?![^(]*\))/)) expect(part.trim()).toMatch(/^(--island-w|--island-h|opacity) /);
     // The two sizes are registered lengths, read by the clip-path alone, and inherited by nothing.
@@ -211,17 +213,15 @@ describe("the contract with the shell", () => {
       expect(value!.replace(/var\(--(?:ease|ease-gentle|ease-bouncy|ease-soft|ease-snappy|ease-drop|dur-drop|dur-gentle|dur-bouncy|dur-soft|dur-snappy|dur-fade|dur-out|motion|lag|stagger)\)/g, "")).not.toMatch(/\d(?:ms|s)\b|cubic-bezier|linear\(|\b(?:ease|ease-in|ease-out|ease-in-out|linear)\b/);
     }
     expect(css).not.toMatch(/transition-property|transition:\s*all\b/);
-    // The keyframes move opacity and transform only, and the fade in clears a blur (the content coming into focus).
+    // The keyframes move opacity and transform only: nothing blurs (D0093), and nothing repeats, so an idle dock draws nothing.
     const frames = [...css.matchAll(/@keyframes [\w-]+ \{((?:[^{}]*\{[^{}]*\})*)\s*\}/g)].map((m) => m[1]!);
     expect(frames.length).toBeGreaterThan(0);
-    for (const body of frames) for (const prop of body.matchAll(/([\w-]+)\s*:/g)) expect(["opacity", "transform", "filter"]).toContain(prop[1]!);
-    expect(css).toMatch(/@keyframes layer-fade \{ from \{ opacity: 0; filter: var\(--blur-in\); \} \}/);
+    for (const body of frames) for (const prop of body.matchAll(/([\w-]+)\s*:/g)) expect(["opacity", "transform"]).toContain(prop[1]!);
+    expect(css).not.toMatch(/\binfinite\b|iteration-count/);
     // No shadow and no backdrop-filter on the dock: the window is the island's size (a shadow would be
-    // cut off) and the frost is the OS's, behind the see-through window (D0028). No filter outside a
-    // fade: in, the blur clears; out, it gathers again.
-    expect(css).not.toMatch(/box-shadow|backdrop-filter/);
-    expect(css).toMatch(/@keyframes layer-out \{ to \{ opacity: 0; transform: scale\(var\(--pop\)\); filter: var\(--blur-in\); \} \}/);
-    expect(css.replace(/@keyframes layer-(?:fade|out) \{[^}]*\}/g, "")).not.toMatch(/\bfilter\b/);
+    // cut off) and the frost is gone: it is opaque.
+    expect(css.replace(/box-shadow: none/g, "")).not.toMatch(/box-shadow|backdrop-filter/);
+    expect(css).not.toMatch(/\bfilter\b/);
     expect(css).toMatch(/prefers-reduced-motion: reduce/);
     // The page never asks the shell for anything but the state: no size, and no call that waits for an animation.
     expect(noComments(source("dock.js"))).not.toMatch(/resizeTo|resizeBy|innerWidth|innerHeight/);
@@ -318,30 +318,45 @@ describe("the chat: the island grown large (D0042)", () => {
 });
 
 describe("what the pill says", () => {
-  test("nothing going on: 'cleat', without a dot", () => {
-    expect(pillOf([])).toEqual({ tone: "none", text: "Cleat", status: null, failed: false });
-    expect(pillOf([session("a", "idle")])).toEqual({ tone: "none", text: "Cleat", status: null, failed: false });
+  const asks = (command: string) => () => glanceOf([
+    { seq: 1, ts: at(1), kind: "user", text: "go" },
+    { seq: 2, ts: at(1), kind: "approval_request", approvalId: "a", toolName: "Bash", input: { command } },
+  ]);
+  const seen = { since: at(60), seq: {} };
+
+  test("nothing going on: nothing at all, the notch itself", () => {
+    expect(pillOf([])).toEqual({ tone: "none", mark: "none", text: "", label: "Cleat" });
+    expect(pillOf([session("a", "idle")])).toMatchObject({ tone: "none", text: "" });
   });
 
-  test("running sessions are counted, with the running dot", () => {
-    expect(pillOf([session("a", "running"), session("b", "idle", 5)])).toMatchObject({ tone: "running", text: "1 running", status: "running" });
-    expect(pillOf([session("a", "running"), session("b", "running"), session("c", "idle")])).toMatchObject({ tone: "running", text: "2 running" });
+  test("running: a fog dot and one sea word, however many run; a screen reader hears how many", () => {
+    const one = pillOf([session("a", "running"), session("b", "idle", 5)]);
+    expect(one).toMatchObject({ tone: "running", mark: "run" });
+    expect(one.text).toMatch(/^[A-Z][a-z]+ (?:the )?[a-z]+…$/);
+    expect(pillOf([session("a", "running"), session("b", "running")]).label).toStartWith("2 running: ");
+    // The same word while nothing changes: it doesn't flicker.
+    expect(pillOf([session("a", "running")]).text).toBe(pillOf([session("a", "running")]).text);
   });
 
-  test("a session that waits for approval wins over running ones", () => {
-    expect(pillOf([session("a", "running"), session("b", "waiting_approval"), session("c", "running")])).toMatchObject({ tone: "needs", text: "needs you", status: "waiting_approval" });
+  test("a session that waits wins over running ones: the question itself when it is short, the number when several wait", () => {
+    const waits = session("b", "waiting_approval");
+    expect(pillOf([session("a", "running"), waits], { glance: asks("git push") })).toMatchObject({ tone: "needs", mark: "ask", text: "Allow git push?", label: "Needs you: Allow git push?" });
+    expect(pillOf([waits], { glance: asks("git push origin a-long-branch-name") })).toMatchObject({ text: "Needs you", label: "Needs you: Allow git push origin a-long-branch-name?" });
+    expect(pillOf([waits])).toMatchObject({ text: "Needs you", label: "Needs you" });
+    expect(pillOf([waits, session("c", "waiting_approval")], { glance: asks("ls") })).toMatchObject({ text: "2 need you" });
   });
 
-  test("the newest finished one failed: an error mark, alone or beside what is going on", () => {
-    expect(pillOf([session("a", "error", 1), session("b", "idle", 9)])).toEqual({ tone: "failed", text: "failed", status: "error", failed: true });
-    expect(pillOf([session("a", "error", 9), session("b", "idle", 1)])).toMatchObject({ tone: "none", failed: false });
-    expect(pillOf([session("a", "error", 1), session("b", "running")])).toMatchObject({ tone: "running", text: "1 running", failed: true });
-    expect(pillOf([session("a", "error", 1), session("b", "waiting_approval")])).toMatchObject({ tone: "needs", failed: true });
-  });
-
-  test("it takes any iterable, as the page's Map gives", () => {
-    const map = new Map([["a", session("a", "running")]]);
-    expect(pillOf(map.values()).text).toBe("1 running");
+  test("the newest one didn't finish: said until the person has looked, and only when nothing else goes on", () => {
+    const failed = { ...session("a", "error", 1), title: "Draw it", lastSeq: 4 };
+    expect(pillOf([failed, session("b", "idle", 9)], { seen })).toEqual({ tone: "failed", mark: "fail", text: "Didn’t finish", label: "Didn’t finish: Draw it" });
+    expect(pillOf([failed], { seen: { ...seen, seq: { a: 4 } } }).tone).toBe("none");
+    expect(pillOf([{ ...failed, updatedAt: at(9) }, session("b", "idle", 1)], { seen }).tone).toBe("none");
+    expect(pillOf([failed, session("b", "running")], { seen }).tone).toBe("running");
+    // From before the person first had the dock, or from a terminal: not news.
+    expect(failedUnseen({ ...failed, updatedAt: at(90) }, seen)).toBe(false);
+    expect(failedUnseen({ ...failed, source: "terminal" }, seen)).toBe(false);
+    // A later failure of a session already looked at is.
+    expect(failedUnseen({ ...failed, lastSeq: 9 }, { ...seen, seq: { a: 4 } })).toBe(true);
   });
 });
 
@@ -401,9 +416,14 @@ describe("the peek queue", () => {
     expect(peekOver(waiting, [], 0)).toBe(true);
   });
 
-  test("the word and the dot of each kind", () => {
-    expect(["finished", "needs_approval", "error"].map(peekLabel)).toEqual(["done", "needs you", "failed"]);
-    expect(["finished", "needs_approval", "error"].map(peekStatus)).toEqual(["idle", "waiting_approval", "error"]);
+  test("a peek's one line: the question and whose it is, or the session and what came of it", () => {
+    const ask = { toolName: "Bash", input: { command: "git push" } };
+    expect(peekWords(peek("a", "needs_approval", "Allow git push?"), ask)).toEqual({ mark: "ask", strong: "Allow git push?", rest: "title a" });
+    // Before the event has come, the notification's own words.
+    expect(peekWords(peek("a", "needs_approval", "Allow this command? x"))).toMatchObject({ strong: "Allow this command? x" });
+    expect(peekWords(peek("a", "needs_approval", ""))).toMatchObject({ strong: "Needs you" });
+    expect(peekWords(peek("a", "finished", "All done"))).toEqual({ mark: "done", strong: "title a", rest: "All done" });
+    expect(peekWords(peek("a", "error", "Didn’t finish: no display"))).toEqual({ mark: "fail", strong: "title a", rest: "Didn’t finish: no display" });
   });
 });
 
@@ -428,7 +448,43 @@ describe("when the dock may close", () => {
   });
 });
 
-describe("the session the dock opens on", () => {
+describe("what the dock opens on (D0093)", () => {
+  const calm = [session("a", "idle", 1), session("b", "idle", 5)];
+  const waits = session("w", "waiting_approval", 3);
+  const now = Date.parse(at(0));
+
+  test("the list, on nothing in particular, when there is no news", () => {
+    expect(opening(calm)).toEqual({ view: "list", id: null });
+    expect(opening([])).toEqual({ view: "list", id: null });
+    expect(opening(calm, { lastPeeked: "b" })).toEqual({ view: "list", id: "b" });
+  });
+
+  test("on a peek: a result is its sheet; the one question is in the list, where it is answered; one of several is its sheet", () => {
+    expect(opening(calm, { peeking: peek("b") })).toEqual({ view: "session", id: "b" });
+    expect(opening(calm, { peeking: peek("b", "error") })).toEqual({ view: "session", id: "b" });
+    expect(opening([waits, ...calm], { peeking: peek("w", "needs_approval") })).toEqual({ view: "list", id: "w" });
+    expect(opening([waits, session("w2", "waiting_approval"), ...calm], { peeking: peek("w2", "needs_approval") })).toEqual({ view: "session", id: "w2" });
+    expect(opening(calm, { peeking: peek("gone") })).toEqual({ view: "list", id: null });
+  });
+
+  test("what waits beats the sheet it was left on; else that sheet comes back within a minute, or with words in it", () => {
+    const left = { id: "b", at: now - 10_000 };
+    expect(opening([waits, ...calm], { left, now })).toEqual({ view: "list", id: "w" });
+    expect(opening(calm, { left, now })).toEqual({ view: "session", id: "b" });
+    expect(opening(calm, { left: { id: "b", at: now - RETURN_MS }, now })).toEqual({ view: "list", id: null });
+    expect(opening(calm, { left: { id: "b", at: 0, draft: true }, now })).toEqual({ view: "session", id: "b" });
+    // Another session's news since: the list, on it.
+    expect(opening(calm, { left, lastPeeked: "a", now })).toEqual({ view: "list", id: "a" });
+    expect(opening(calm, { left: { id: "gone", at: now }, now })).toEqual({ view: "list", id: null });
+  });
+
+  test("a new question takes no press for a moment, shorter than anyone answers on purpose", () => {
+    expect(ASK_GUARD_MS).toBeGreaterThanOrEqual(300);
+    expect(ASK_GUARD_MS).toBeLessThanOrEqual(600);
+  });
+});
+
+describe("the session the chat grows on when none is named", () => {
   const sessions = [session("old", "idle", 30), session("waits", "waiting_approval", 20), session("peeked", "idle", 10), session("new", "running", 1)];
 
   test("the one peeking now", () => {
@@ -476,7 +532,7 @@ describe("the session the dock opens on", () => {
 });
 
 describe("the open dock's hotkeys", () => {
-  test("⌘K opens the switch, ⌘1..9 picks a row of it, Ctrl+Tab and Alt+arrows step; Alt+digit is the person's", () => {
+  test("⌘K opens the list's find, ⌘1..9 opens a row, Ctrl+Tab and Alt+arrows step; Alt+digit is the person's", () => {
     expect(dockKey({ key: "k", code: "KeyK", metaKey: true }, true)).toEqual({ find: true });
     expect(dockKey({ key: "k", code: "KeyK", ctrlKey: true }, false)).toEqual({ find: true });
     expect(dockKey({ key: "3", code: "Digit3", metaKey: true }, true)).toEqual({ nth: 3 });
@@ -507,10 +563,11 @@ describe("the open dock's hotkeys", () => {
     expect(dockOrder([])).toEqual([]);
   });
 
-  test("the head's other sessions at work leave out the one shown and the idle ones, at most two", () => {
-    const order = dockOrder([session("a", "waiting_approval"), session("b", "running"), session("c", "idle"), session("d", "running"), session("e", "running"), session("f", "running"), session("g", "error")]);
-    expect(liveOthers(order, "b").map((s) => s.id)).toEqual(["a", "d"]);
-    expect(liveOthers(order, null, 4).map((s) => s.id)).toEqual(["a", "b", "d", "e"]);
+  test("the line under a sheet is about the other sessions that wait, and no others", () => {
+    const order = dockOrder([session("a", "waiting_approval"), session("b", "running"), session("c", "idle"), session("d", "waiting_approval"), session("g", "error")]);
+    expect(othersWaiting(order, "b").map((s) => s.id)).toEqual(["a", "d"]);
+    expect(othersWaiting(order, "a").map((s) => s.id)).toEqual(["d"]);
+    expect(othersWaiting(order, null)).toHaveLength(2);
   });
 
   test("a session the person just started is one the dock hadn't seen, made here in the last 30 seconds", () => {
@@ -538,7 +595,7 @@ describe("the open dock's hotkeys", () => {
   });
 });
 
-describe("the workspace switch", () => {
+describe("the workspace filter", () => {
   const at = (workspace: string, archived = false) => ({ workspace, archived });
 
   test("each workspace with a session the dock lists, by name, once", () => {
@@ -579,29 +636,21 @@ describe("the workspace switch", () => {
   });
 });
 
-describe("the last few events", () => {
-  test("only the newest are drawn", () => {
-    const events = Array.from({ length: 100 }, (_, i) => i + 1);
-    expect(RECENT_EVENTS).toBe(30);
-    expect(recentEvents(events)).toEqual(events.slice(70));
-    expect(recentEvents([1, 2, 3])).toEqual([1, 2, 3]);
-    expect(recentEvents([])).toEqual([]);
-  });
-});
-
 describe("the sources", () => {
   test("dock-state.js touches no DOM and no network", () => {
     expect(noComments(source("dock-state.js"))).not.toMatch(/\b(?:document|window|fetch|WebSocket|localStorage|navigator|location)\b/);
   });
 
   test("untrusted text never becomes markup: no innerHTML, no HTML strings, no eval", () => {
-    const js = noComments(source("dock.js"));
+    for (const file of ["dock.js", "dock-sheet.js"]) {
+    const js = noComments(source(file));
     expect(js).not.toMatch(/innerHTML|outerHTML|insertAdjacentHTML|document\.write|DOMParser|createContextualFragment|\beval\(|new Function/);
     expect(js).not.toMatch(/["'`]\s*<[a-z]/i);
     expect(js).not.toMatch(/setAttribute\(\s*["'](?:on|href|src|style)/i);
     // Every element is made by h(), which sets its text as textContent.
-    expect(js.match(/document\.createElement\(/g)).toHaveLength(1);
-    expect(js).toContain("el.textContent = text");
+    expect(js.match(/\b(?:document|doc)\.createElement\(/g)).toHaveLength(1);
+    expect(js).toMatch(/\b(?:el|made)\.textContent = text/);
+    }
   });
 
   test("the page is dark in both schemes: .dark in base.css has the dark scheme's own values", () => {
@@ -636,9 +685,9 @@ describe("a sign-in in the browser: the island steps aside (D0090)", () => {
   });
 
   test("the pill: Signing in, Paste code while a code is awaited, Not signed in once it ended", () => {
-    expect(asidePill(login({}))).toMatchObject({ tone: "running", text: "Signing in", status: "running" });
+    expect(asidePill(login({}))).toMatchObject({ tone: "running", mark: "run", text: "Signing in" });
     expect(asidePill(login({ code: true }))).toMatchObject({ text: "Paste code" });
-    expect(asidePill(login({}), true)).toMatchObject({ tone: "failed", text: "Not signed in", status: "error" });
+    expect(asidePill(login({}), true)).toMatchObject({ tone: "failed", mark: "fail", text: "Not signed in" });
   });
 
   test("the dock steps aside from its login messages, only in the shell with the dock on", async () => {

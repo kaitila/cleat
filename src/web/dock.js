@@ -1,90 +1,73 @@
-// The dock: a pill that says what the sessions are doing, a peek when one finishes or needs the
-// person, and, on hover, an open view where a session is read, approved and continued.
+// The dock (D0093): the notch with nothing going on; a mark and one sea word while something runs; a
+// peek when a session finishes or needs the person; and, on hover, the list of what matters, where the
+// one that waits is answered, with each session's sheet one step in.
 // The contract with the shell is docs/protocol.md, "Dock": the page picks one of six states (chat is the chat view grown out of the notch: D0042; first is the first run: D0085, dock-first.js; settings is Settings: D0088, settings.js) and
 // tells the shell through window.cleatDock.setState, which is absent in a normal browser.
 // The shell's window never changes size: the page draws the island inside it and animates it alone.
 // Text from the model, from tools and from the person is untrusted: it reaches the page only as
 // text nodes (textContent), never as markup.
-import {
-  approvalView,
-  backoffMs,
-  decidedLabel,
-  isOpenInTerminal,
-  OPEN_IN_TERMINAL_HINT,
-  pagesChanged,
-  relativeTime,
-  replyState,
-  resumeCommand,
-  resultLine,
-  sessionStatus,
-  startedInTerminal,
-  TERMINAL_MARK_TITLE,
-  toolLabel,
-  toolSummary,
-  unknownNote,
-} from "./chat-format.js";
+import { backoffMs, isOpenInTerminal, OPEN_IN_TERMINAL_HINT, pagesChanged, relativeTime, replyState, resumeCommand, startedInTerminal, TERMINAL_MARK_TITLE } from "./chat-format.js";
 import { canStop, manage, menuItems, renameInline, sessionMenu, visible } from "./chat-manage.js";
-import { renderMarkdown } from "./markdown.js";
 import { replyBox } from "./reply-box.js";
-import { messagePictures } from "./pictures.js";
-import { answersList, questionDecidedLabel, questionForm, questionsOf } from "./questions.js";
-import { agentMark, agentName, agentOf, agentSvg, setAgentMark } from "./agent.js";
+import { questionForm, questionsOf } from "./questions.js";
+import { agentName, agentOf } from "./agent.js";
 import { commandLabel, MAC } from "./keys.js";
 import { guide, tip } from "./shortcuts.js";
 import { shortcutsSheet, tooltips } from "./shortcuts-sheet.js";
+import { askText, isUnseen, markOf, markSeen, readSeen, SEEN_KEY, stateLine, tellText } from "./states.js";
+import { askRow, entry, fillMeta, setMark, stateMark } from "./pieces.js";
+import { glances } from "./glances.js";
 import {
-  CLOSE_MS,
-  clickAction,
-  DOCK_SIZES,
-  dockWindow,
-  OPEN_MS,
-
-  PEEK_MS,
-  RECENT_EVENTS,
+  asideMove,
+  asidePill,
+  ASIDE_DELAY_MS,
+  ASIDE_MAX_MS,
+  ASK_GUARD_MS,
   asPeek,
+  clickAction,
+  CLOSE_MS,
+  DOCK_SIZES,
   dockKey,
   dockOrder,
   dockSizes,
+  dockWindow,
   dockWorkspaces,
   enqueue,
   ENTRY_FRESH_MS,
   entrySide,
+  failedUnseen,
   inWorkspace,
   islandRect,
   islandSize,
   isLive,
   justStarted,
-  liveOthers,
-  LIVE_MAX,
   mayClose,
   nextPeek,
   onIsland,
+  OPEN_MS,
+  opening,
+  othersWaiting,
   parseChat,
   parseNotch,
-  peekLabel,
+  PEEK_MS,
   peekOver,
-  peekStatus,
+  peekWords,
   pillOf,
-  asideMove,
-  asidePill,
-  ASIDE_DELAY_MS,
-  ASIDE_MAX_MS,
   preselect,
-  recentEvents,
   savedSession,
   savedWorkspace,
   saveSession,
   saveWorkspace,
+  SHEET_EVENTS,
   showsWings,
   sideTab,
   stepSession,
 } from "./dock-state.js";
+import { sheetView } from "./dock-sheet.js";
 import { firstRun } from "./dock-first.js";
 import { settingsPanel } from "./settings.js";
 import { pluginDeck, POLL_MS, SESSIONS } from "./dock-plugins.js";
-import { toolIcon } from "./tool-icons.js";
-import { dressLedges } from "./ledge.js";
-import { workingIndicator } from "./working.js";
+import { dressLedges, ledge } from "./ledge.js";
 
 // The mark beside the name in the first run (<span data-ledge>).
 dressLedges(document);
@@ -103,32 +86,33 @@ const els = {
   island: $("island"),
   surface: document.querySelector("#island > .surface"),
   pill: $("pill"),
-  pillDot: $("pill-dot"),
   pillText: $("pill-text"),
-  pillFailed: $("pill-failed"),
   peek: $("peek"),
-  peekDot: $("peek-dot"),
-  peekTitle: $("peek-title"),
-  peekLabel: $("peek-label"),
-  peekBody: $("peek-body"),
+  peekStrong: $("peek-strong"),
+  peekRest: $("peek-rest"),
   panel: $("panel"),
-  connection: $("connection"),
-  workspace: $("workspace"),
-  switcher: $("switcher"),
-  switcherDot: $("switcher-dot"),
-  live: $("live"),
+  more: $("more"),
+  list: $("list"),
+  top: $("sessions-top"),
   find: $("find"),
-  sessionsList: $("sessions-list"),
+  workspace: $("workspace"),
+  rows: $("sessions-scroll"),
   sessions: $("sessions"),
   sessionsEmpty: $("sessions-empty"),
   session: $("session"),
+  back: $("back"),
   title: $("title"),
-  more: $("more"),
+  meta: $("meta"),
+  stop: $("stop"),
   scroller: $("scroller"),
   stream: $("stream"),
+  ask: $("ask"),
   reply: $("reply"),
   text: $("reply-text"),
   hint: $("reply-hint"),
+  others: $("others"),
+  othersText: $("others-text"),
+  note: $("note"),
   expand: $("expand"),
   chat: $("chat"),
   chatFrame: $("chat-frame"),
@@ -136,34 +120,23 @@ const els = {
   settings: $("settings"),
 };
 
-/** The box's pictures and its queue (reply-box.js, D0066). */
-const box = replyBox({
-  form: els.reply,
-  text: els.text,
-  session: (id) => sessions.get(id),
-  changed: () => {
-    if (stick) follow();
-  },
-  sent: (id) => {
-    if (id === selected) stick = true;
-  },
-});
-/** In the switch, before the title: the agent the session runs on, its glyph, its name as the tooltip. */
-const headAgent = h("span", "session-agent");
-headAgent.setAttribute("role", "img");
-els.title.before(headAgent);
-/** In the head: "in terminal" while a turn arrives from a terminal, or a refusal for a moment, else nothing. */
-const headStatus = h("span", "session-status muted small");
-/** While the runner runs a turn of the session shown: it stops it. */
-const stopButton = h("button", "stop quiet small", "Stop");
-stopButton.type = "button";
-stopButton.hidden = true;
-els.more.before(headStatus, stopButton);
+/** The marks on the pill and the peek: each is put in anew when it changes (pieces.js, setMark). */
+let pillMark = $("pill-mark");
+let peekMark = $("peek-mark");
 
-/** True while the list of sessions is open under the head. Each opening of the dock starts with it closed. */
-let listOpen = false;
-/** The row Up, Down and Enter in the find field work on: the first that matches, until moved. */
+/** The box's pictures and its queue (reply-box.js, D0066). */
+const box = replyBox({ form: els.reply, text: els.text, session: (id) => sessions.get(id) });
+
+/** What the open dock shows: "list", or "session", one session's sheet. */
+let view = "list";
+/** The session of the sheet, kept while the list is shown: its draft and its events are still its own. */
+let selected = null;
+/** The list's row that Enter opens and typing answers; the arrow keys move it. */
 let activeRow = null;
+/** True while the list's find field is asked for. */
+let finding = false;
+/** The sheet the dock was closed on, and when (opening, dock-state.js). */
+let left = null;
 const COMMAND = commandLabel();
 const newTaskLink = els.panel.querySelector(".new-task");
 
@@ -176,64 +149,107 @@ function renderTips() {
   const keys = { mac: MAC, shell: shellKeys };
   els.expand.title = tip("Open in the chat", "chatHotkey", keys);
   newTaskLink.title = tip("New task", "hotkey", keys);
-  els.more.title = "More: the session's actions, keyboard shortcuts";
+  els.back.title = tip("Back to the list", "dock.close", keys);
 }
 
-/**
- * Opens or closes the switch under the head; the island follows its height. Open, the keyboard is in
- * its find field, so typing narrows the rows at once; closed, the find is empty again.
- */
-function showList(on) {
-  listOpen = on;
-  els.sessionsList.hidden = !on;
-  els.switcher.setAttribute("aria-expanded", String(on));
-  els.panel.toggleAttribute("data-list", on);
-  els.find.value = "";
-  activeRow = on ? selected : null;
+/** The sessions of the list in its order (dock-state.js), narrowed by what is typed in its find. */
+function listOrder() {
+  return dockOrder(visible(sessions.values(), { workspace, query: finding ? els.find.value : "" }));
+}
+
+/** The session the open dock is on: the sheet's, or the list's active row. */
+const at = () => (view === "session" ? selected : activeRow);
+
+/** Shows the list, on a session (its active row). `find`: with its find field, which then has the keyboard. */
+function showList(id = activeRow, { find = false, focus = true } = {}) {
+  if (state === "open") els.panel.dataset.stepped = "";
+  view = "list";
+  finding = find;
+  if (!find) els.find.value = "";
+  activeRow = id;
+  els.panel.dataset.view = view;
+  els.list.hidden = false;
+  els.session.hidden = true;
+  drawSheet.pause();
   renderList();
-  if (!on) return;
-  // The session shown is one of the rows in view.
-  if (selected) rows.get(selected)?.item.scrollIntoView({ block: "nearest" });
-  els.find.focus({ preventScroll: true });
+  if (activeRow) rows.get(activeRow)?.item.scrollIntoView({ block: "nearest" });
+  if (focus) focusHere();
 }
-els.switcher.addEventListener("click", () => {
-  showList(!listOpen);
-  // Closed again from its own button: the keyboard goes back to the reply.
-  if (!listOpen) focusReply(true);
-});
 
-/** Picks a session from the switch or the head: it is shown, the switch closes, typing goes to its reply. */
-function pick(id) {
+/** Shows a session's sheet, the keyboard in its answer field. `auto`: that focus is the dock's own, not the person's (focusReply). */
+function showSession(id, auto = true) {
+  if (state === "open") els.panel.dataset.stepped = "";
+  view = "session";
+  finding = false;
+  els.find.value = "";
+  activeRow = id;
+  els.panel.dataset.view = view;
+  els.list.hidden = true;
+  els.session.hidden = false;
   select(id);
-  if (listOpen) showList(false);
-  focusReply(true);
+  renderSheet();
+  focusReply(auto);
+}
+els.back.addEventListener("click", () => showList(selected));
+
+/** Puts the keyboard where this view takes it: the answer field, the find field, or the list's active row. */
+function focusHere() {
+  if (state !== "open" || deck.current !== SESSIONS) return;
+  if (view === "session") focusReply(true);
+  else if (finding) els.find.focus({ preventScroll: true });
+  else (rows.get(activeRow)?.link ?? els.panel).focus({ preventScroll: true });
 }
 
-/** The sessions of the switch as it shows them: the dock's order (dock-state.js), narrowed by the find while open. */
-function switchOrder() {
-  return dockOrder(visible(sessions.values(), { workspace, query: listOpen ? els.find.value : "" }));
+/** Moves the list's active row, and the keyboard with it unless it is in the find field. */
+function move(step) {
+  activeRow = stepSession(listOrder().map((s) => s.id), activeRow, step);
+  els.panel.dataset.keys = "";
+  renderList();
+  if (!activeRow) return;
+  rows.get(activeRow)?.item.scrollIntoView({ block: "nearest" });
+  if (document.activeElement !== els.find) rows.get(activeRow)?.link.focus({ preventScroll: true });
 }
 
 els.find.addEventListener("input", () => {
-  activeRow = switchOrder()[0]?.id ?? null;
+  activeRow = listOrder()[0]?.id ?? null;
+  els.rows.scrollTop = 0;
   renderList();
 });
-els.find.addEventListener("keydown", (e) => {
-  if (e.isComposing) return;
-  const ids = switchOrder().map((s) => s.id);
-  if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+
+/**
+ * Keys in the list: Up and Down move the active row and Enter opens it, from the find field too.
+ * Anything typed goes straight to the active session: its sheet opens with the words in its answer
+ * field, as a reply typed at once always did (D0036), and a paste goes the same way.
+ */
+document.addEventListener("keydown", (e) => {
+  if (state !== "open" || view !== "list" || deck.current !== SESSIONS || e.isComposing || e.defaultPrevented || menu.isOpen || sheet.isOpen || renaming) return;
+  const on = document.activeElement;
+  const inFind = on === els.find;
+  if (!inFind && on?.matches("input, textarea, select, summary, pre")) return;
+  const plain = !e.metaKey && !e.ctrlKey && !e.altKey;
+  if ((e.key === "ArrowDown" || e.key === "ArrowUp") && plain && !e.shiftKey) {
     e.preventDefault();
-    activeRow = stepSession(ids, activeRow, e.key === "ArrowDown" ? 1 : -1);
-    renderList();
-    if (activeRow) rows.get(activeRow)?.item.scrollIntoView({ block: "nearest" });
-  } else if (e.key === "Enter") {
-    e.preventDefault();
+    move(e.key === "ArrowDown" ? 1 : -1);
+  } else if (e.key === "Enter" && plain) {
+    // On a row or a button, Enter is its own click.
+    if (!inFind && on?.matches("a, button")) return;
+    const ids = listOrder().map((s) => s.id);
     const id = ids.includes(activeRow) ? activeRow : ids[0];
-    if (id) pick(id);
+    if (!id) return;
+    e.preventDefault();
+    showSession(id);
+  } else if (!inFind && activeRow) {
+    // With Alt too: on many layouts it is how @ and | are typed.
+    const typed = !e.metaKey && !e.ctrlKey && ([...e.key].length === 1 ? e.key !== " " : e.key === "Dead" || e.key === "Process");
+    const pasted = (MAC ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey) && !e.altKey && e.key.toLowerCase() === "v";
+    // The field has the focus before the key's own action, so the character lands in it.
+    if (typed || pasted) showSession(activeRow, false);
   }
 });
+document.addEventListener("keydown", (e) => (e.key === "Tab" || e.key.startsWith("Arrow")) && (els.panel.dataset.keys = ""), true);
+window.addEventListener("pointermove", () => delete els.panel.dataset.keys, { passive: true });
 
-/** While the command key is held, the switch's first nine rows show the digit that picks them. */
+/** While the command key is held, the list's first nine rows show the digit that opens them. */
 function commandHeld(on) {
   els.panel.toggleAttribute("data-command", on);
 }
@@ -242,8 +258,8 @@ document.addEventListener("keyup", () => commandHeld(false));
 window.addEventListener("blur", () => commandHeld(false));
 
 /**
- * The list rows' right-click menu (Rename, Pin, Archive) and the head's "…" (Open in chat, Continue
- * in terminal, then the same three). It lives in the panel, inside the island.
+ * The list rows' right-click menu (Rename, Pin, Archive) and "…": on a sheet Open in chat, Continue in
+ * terminal and the same three; on the list its find. It lives in the panel, inside the island.
  */
 const menu = sessionMenu(document, els.panel);
 
@@ -261,7 +277,7 @@ const sheet = shortcutsSheet(document, els.panel, {
     if (!on) scheduleClose();
   },
 });
-// No shadow in the dock (its window is the island): the sheet is the panel's own colour (dock.css).
+// No shadow in the dock (its window is the island): the guide is the panel's own colour (dock.css).
 sheet.el.classList.remove("glass-float");
 // Tooltips drawn inside the island, where the shell takes the mouse (an OS tooltip may not show for the dock at all).
 tooltips(document, els.panel, { enabled: () => state === "open" });
@@ -270,17 +286,16 @@ let renaming = false;
 
 /**
  * The plugins' tabs (D0057, dock-plugins.js): Sessions, then one per plugin that is on. Back on
- * Sessions the keyboard goes to the reply box; a row's Ask starts a session and grows into the chat on it.
+ * Sessions the keyboard goes where its view takes it; a row's Ask starts a session and grows into the chat on it.
  */
 const deck = pluginDeck(document, els.panel, {
   onTab: (id) => {
     if (id !== SESSIONS) {
-      if (listOpen) showList(false);
+      drawSheet.pause();
       return;
     }
-    renderHead();
-    renderReply();
-    focusReply(true);
+    render();
+    focusHere();
   },
   onTask: (prompt) => void startTask(prompt),
 });
@@ -297,10 +312,10 @@ async function loadPlugins() {
 
 /** A plugin row's Ask: a new session on its prompt, in the workspace last used (else the first there is), shown in the chat. */
 async function startTask(prompt) {
-  // A refusal is said in the sessions' head, so that tab comes back to say it.
+  // A refusal is said under the sessions, so that tab comes back to say it.
   const refused = (text) => {
     deck.show(SESSIONS);
-    sayInHead(text);
+    say(text);
   };
   try {
     const { workspaces = [], lastUsed = null } = await (await fetch("/api/workspaces")).json();
@@ -332,9 +347,11 @@ function pluginKey(id) {
   // After the opening, which starts on Sessions: the tab loads its view and its find field gets the keyboard.
   deck.show(id, true);
 }
-/** A refusal of Stop, Rename, Pin or Archive, said in the head for a few seconds. */
-let manageError = "";
-let manageErrorTimer = 0;
+/** A refusal of Stop, Rename, Pin or Archive, or "Copied": said at the panel's foot for a few seconds. */
+let saying = "";
+let sayingTimer = 0;
+/** The runner can't be reached: said at the panel's foot until it can. */
+let offline = false;
 
 /** An element with a class and text. The text is set as textContent, so it is never parsed. */
 function h(tag, className, text) {
@@ -346,6 +363,16 @@ function h(tag, className, text) {
 
 /** id -> SessionMeta, as last told by the runner. */
 const sessions = new Map();
+/** What each session's events say about it now: the question it asks, the step it is on, what came of it. */
+const known = glances({ onChange: (id) => glanced(id) });
+/** What the person has looked at (states.js): shared with the chat view, whose changes come as a storage event. */
+let seen = readSeen(storage());
+window.addEventListener("storage", (e) => {
+  if (e.key !== SEEN_KEY) return;
+  seen = readSeen(storage());
+  renderPill();
+  renderSoon();
+});
 /** The sessions the dock counts: archived ones are out of the way here too. */
 const shown = () => [...sessions.values()].filter((s) => s.archived !== true);
 /** The workspace the open dock lists ("" for all), remembered for the next time (dock-state.js). */
@@ -457,16 +484,6 @@ function replay(el) {
   }
 }
 
-/** One gentle nudge of a dot (dock.css, [data-nudge]); it is taken off when the nudge is over. */
-function nudge(el) {
-  delete el.dataset.nudge;
-  void el.offsetWidth;
-  el.dataset.nudge = "";
-}
-els.pillDot.addEventListener("animationend", (e) => {
-  if (e.animationName === "nudge") delete els.pillDot.dataset.nudge;
-});
-
 /**
  * The most the island is drawn at (dock.css, --cap-w and --cap-h): open and chat are held inside
  * their rectangles, so a spring's overshoot flattens there; idle and peek are not held (null).
@@ -489,11 +506,31 @@ function ms(name) {
 }
 
 let fromTimer = 0;
+let restTimer = 0;
+
+/**
+ * What an open dock does now and then: the rows' times, a timeline's now, and the plugin tab's view
+ * asked for again (D0076). Both stop with it: a closed dock has no timer at all.
+ */
+const OPEN_TIMERS = [[30_000, () => {
+  render();
+  deck.tick();
+}], [POLL_MS, () => deck.poll()]];
+let ticking = [];
+function tickWhileOpen(on) {
+  for (const t of ticking) clearInterval(t);
+  ticking = on ? OPEN_TIMERS.map(([every, run]) => setInterval(run, every)) : [];
+}
 
 /** Changes the state: the content swaps and the island's shape follows. */
 function go(next) {
   const before = state;
   state = next;
+  if (before !== next) tickWhileOpen(next === "open");
+  // Arrived, an open dock follows its content without the drop's overshoot (dock.css, data-rest).
+  clearTimeout(restTimer);
+  delete els.island.dataset.rest;
+  if (next === "open") restTimer = setTimeout(() => (els.island.dataset.rest = ""), ms("--dur-drop") + ms("--lag"));
   if (next !== "open") deck.closed();
   // Back on the open dock (from the chat, say): the tab shown is looked at again, and kept fresh.
   else if (before !== "open") deck.opened();
@@ -536,25 +573,20 @@ sized.observe(els.panel);
 // ---------- idle: the pill ----------
 
 /**
- * Draws the pill. `quiet`: what the runner said on connecting, not news: a "needs you" in it doesn't
- * nudge.
+ * Draws the pill: a mark and a few words, or nothing at all. `quiet`: what the runner said on
+ * connecting, not news: its mark is simply there. Else a mark that changes makes its one small move.
  */
 function renderPill(quiet = false) {
   // Aside for a sign-in in the browser (D0090): the pill says so, unless a session waits for the person.
-  const sessionsPill = pillOf(shown());
+  const sessionsPill = pillOf(shown(), { glance: known.get, seen });
   const pill = aside && sessionsPill.tone !== "needs" ? asidePill(aside.login, aside.ended) : sessionsPill;
-  const news = !quiet && pill.tone === "needs" && els.pill.dataset.tone !== "needs" && state === "idle";
   els.pill.dataset.tone = pill.tone;
   els.island.dataset.tone = pill.tone;
-  els.pillText.textContent = pill.text;
-  els.pill.setAttribute("aria-label", pill.text);
-  // Nothing going on: the dot alone, dimmed. The words come with something to say.
-  els.pillText.hidden = pill.tone === "none";
-  if (pill.status) els.pillDot.dataset.status = pill.status;
-  else delete els.pillDot.dataset.status;
-  // Beside "2 running" or "needs you": the newest one that finished failed.
-  els.pillFailed.hidden = !pill.failed || pill.tone === "failed";
-  if (news) nudge(els.pillDot);
+  // Only what changed is written: the pill is a live region, and it must not be read out again and again.
+  if (els.pillText.textContent !== pill.text) els.pillText.textContent = pill.text;
+  els.pillText.hidden = pill.text === "";
+  if (els.pill.getAttribute("aria-label") !== pill.label) els.pill.setAttribute("aria-label", pill.label);
+  pillMark = setMark(pillMark, pill.mark, { arrive: !quiet && state === "idle" });
   // With nothing going on the sliver is shorter still.
   els.pill.style.height = `${islandSize("idle", { quiet: pill.tone === "none" }, NOTCH).height}px`;
   resize();
@@ -573,6 +605,33 @@ let peekTimer = 0;
 /** The session that peeked last, since the dock was last open: it is preselected on opening. */
 let lastPeeked = null;
 
+/** The peek's one line (dock-state.js, peekWords): the question in full words once its event has come. */
+function renderPeek() {
+  const session = sessions.get(peeking.sessionId);
+  const { mark, strong, rest } = peekWords(peeking, known.get(peeking.sessionId)?.asks[0] ?? null, session?.cwd);
+  els.peek.dataset.kind = peeking.kind;
+  peekMark = setMark(peekMark, mark, { arrive: true });
+  if (els.peekStrong.textContent !== strong) els.peekStrong.textContent = strong;
+  if (els.peekRest.textContent !== rest) els.peekRest.textContent = rest;
+}
+
+/** The living mark's one move as a peek comes up: what needs the person is the Buoy, a result surfaces. Then the still mark. */
+const PEEK_MOVE = { needs_approval: "buoy", finished: "surface" };
+function playPeek() {
+  const move = PEEK_MOVE[peeking.kind];
+  peekMark.replaceChildren();
+  if (!move || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const living = ledge(document, move);
+  const mark = peekMark;
+  living.addEventListener("animationend", (e) => {
+    if (!e.target.classList.contains("ledge-dot")) return;
+    living.remove();
+    mark.setAttribute("data-in", "");
+  });
+  mark.removeAttribute("data-in");
+  mark.append(living);
+}
+
 /** Shows the next peek that waits, or goes back to the pill when none does. */
 function showPeek() {
   clearTimeout(peekTimer);
@@ -585,11 +644,8 @@ function showPeek() {
   }
   lastPeeked = peeking.sessionId;
   peekShownAt = Date.now();
-  els.peek.dataset.kind = peeking.kind;
-  els.peekDot.dataset.status = peekStatus(peeking.kind);
-  els.peekTitle.textContent = peeking.title;
-  els.peekLabel.textContent = peekLabel(peeking.kind);
-  els.peekBody.textContent = peeking.body;
+  renderPeek();
+  playPeek();
   // One peek after another: the island is already its size, the new line pops in all the same.
   if (state === "peek") replay(els.peek);
   go("peek");
@@ -610,23 +666,419 @@ function onNotification(notification) {
   if (!peeking) showPeek();
 }
 
-// ---------- open: the selected session's stream ----------
+// ---------- open: what it knows, and when it is drawn ----------
 
-let selected = null;
+/** A session's glance changed (glances.js): whatever shows it is drawn again. */
+function glanced(id) {
+  if (isLive(sessions.get(id))) renderPill(true);
+  if (state === "peek" && peeking?.sessionId === id) renderPeek();
+  renderSoon();
+}
+
+let renderQueued = false;
+/** Draws the open dock again at the next frame, once however much changed. */
+function renderSoon() {
+  if (renderQueued || state !== "open") return;
+  renderQueued = true;
+  requestAnimationFrame(() => {
+    renderQueued = false;
+    if (state === "open") render();
+  });
+}
+
+/** Draws what the open dock shows. */
+function render() {
+  renderNote();
+  if (deck.current !== SESSIONS) return;
+  if (view === "session") renderSheet();
+  else renderList();
+}
+
+/** The line at the panel's foot: what was refused or copied, for a moment; else that the runner is away. */
+function renderNote() {
+  const text = saying || (offline ? "Reconnecting…" : "");
+  if (els.note.textContent !== text) els.note.textContent = text;
+  els.note.hidden = text === "";
+}
+
+function say(text) {
+  clearTimeout(sayingTimer);
+  saying = text;
+  renderNote();
+  sayingTimer = setTimeout(() => {
+    saying = "";
+    renderNote();
+  }, 4000);
+}
+
+async function errorText(res) {
+  try {
+    const body = await res.json();
+    if (typeof body?.error === "string" && body.error) return body.error;
+  } catch {
+    // Not JSON: the status says enough.
+  }
+  return `the runner answered ${res.status}`;
+}
+
+const unreachable = (e) => (e instanceof TypeError ? "the runner is not reachable" : e.message);
+
+// ---------- open: what a session asks ----------
+
+/** approvalId -> { el, session }: one element for each open approval, moved between the list and the sheet with whatever was picked or typed in it. */
+const asking = new Map();
+
+/** The question a session waits on, when its events have come; its oldest one first. */
+const askOf = (session) => (session?.status === "waiting_approval" ? (known.get(session.id)?.asks[0] ?? null) : null);
+
+/** Forgets the approvals that are no longer open. */
+function forgetAsks() {
+  for (const [approvalId, { el, session }] of asking) {
+    const open = known.get(session)?.asks;
+    if (sessions.has(session) && (!open || open.some((a) => a.approvalId === approvalId))) continue;
+    el.remove();
+    asking.delete(approvalId);
+  }
+}
+
+/**
+ * An approval's element: the question with the exact call, Allow and Deny (pieces.js, askRow), or an
+ * agent's own questions as a form, Answer and Skip (questions.js, D0039). The answer goes to the runner;
+ * the element goes when its approval_resolved event arrives.
+ */
+function askEl(session, ask) {
+  const kept = asking.get(ask.approvalId);
+  if (kept) return kept.el;
+  const questions = questionsOf(ask.toolName, ask.input);
+  const error = h("p", "ask-error muted small");
+  error.setAttribute("role", "status");
+  let form = null;
+  let row;
+  if (questions) {
+    const el = h("div", "ask ask-questions");
+    el.setAttribute("role", "group");
+    el.setAttribute("aria-label", "Its questions");
+    const allow = h("button", "primary", "Answer");
+    const deny = h("button", "ask-deny quiet", "Skip");
+    allow.type = deny.type = "button";
+    form = questionForm(questions, { onChange: () => (allow.disabled = !form.answers()), onSubmit: () => form.answers() && !allow.disabled && void answer("allow") });
+    allow.disabled = true;
+    const actions = h("div", "ask-actions");
+    actions.append(allow, deny);
+    el.append(stateMark(document, "ask", { arrive: true }), form.el, actions);
+    row = { el, allow, deny, setDisabled(flag) {
+      deny.disabled = flag;
+      allow.disabled = flag || !form.answers();
+      form.setDisabled(flag);
+    } };
+  } else {
+    row = askRow(document, askText(ask.toolName, ask.input, { cwd: session.cwd }), { reason: ask.reason ?? "" });
+    // It has just come up under the pointer, maybe: a press meant for what was there must not answer it.
+    row.setDisabled(true);
+    setTimeout(() => !sent && row.setDisabled(false), ASK_GUARD_MS);
+  }
+  row.el.append(error);
+  let sent = false;
+  const answer = async (decision) => {
+    const answers = decision === "allow" && form ? form.answers() : null;
+    if (sent || (decision === "allow" && form && !answers)) return;
+    sent = true;
+    row.setDisabled(true);
+    error.textContent = "";
+    try {
+      const res = await fetch(`/api/sessions/${encodeURIComponent(session.id)}/approvals/${encodeURIComponent(ask.approvalId)}`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(answers ? { decision, answers } : { decision }),
+      });
+      if (res.status === 404) throw new Error("it is no longer waiting for this");
+      if (!res.ok) throw new Error(await errorText(res));
+      // The buttons stay off: approval_resolved follows on the WebSocket and takes the question away.
+    } catch (e) {
+      sent = false;
+      error.textContent = `Couldn’t send it: ${unreachable(e)}`;
+      row.setDisabled(false);
+    }
+  };
+  row.allow.addEventListener("click", () => void answer("allow"));
+  row.deny.addEventListener("click", () => void answer("deny"));
+  asking.set(ask.approvalId, { el: row.el, session: session.id });
+  return row.el;
+}
+
+// ---------- open: the list ----------
+
+/** id -> { item, link, mark, time, key, ... } in the list. */
+const rows = new Map();
+/** A long list is drawn this many rows at a time, more as it is scrolled. */
+const ROWS = 60;
+let limit = ROWS;
+/** True while the list is drawn for an opening: its rows are simply there; one that comes later rises in. */
+let opened = false;
+
+/** The rows on show have their lines asked for; the rest when they are scrolled to. */
+const onShow = new IntersectionObserver((entries) => {
+  known.want(entries.filter((e) => e.isIntersecting).map((e) => sessions.get(e.target.dataset.id)).filter(Boolean));
+}, { root: els.rows });
+els.rows.addEventListener("scroll", () => {
+  edgesSoon();
+  if (els.rows.scrollTop + els.rows.clientHeight * 2 < els.rows.scrollHeight || limit >= sessions.size) return;
+  limit += ROWS;
+  renderSoon();
+}, { passive: true });
+
+/** A new row: a link to the chat view on its session. A plain click opens its sheet here instead. */
+function makeRow(session) {
+  const item = h("li", "session-item");
+  item.dataset.id = session.id;
+  const mark = markOf(session, { glance: known.get(session.id), unseen: isUnseen(session, seen) });
+  const link = entry(document, { mark, title: "" });
+  link.classList.add("session-row");
+  link.href = `/?session=${encodeURIComponent(session.id)}`;
+  link.target = "_blank";
+  link.rel = "noopener";
+  link.addEventListener("click", (e) => {
+    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    showSession(session.id);
+  });
+  link.addEventListener("contextmenu", (e) => {
+    e.preventDefault();
+    const current = sessions.get(session.id);
+    if (current) menu.open(menuItems(current, false), { x: e.clientX, y: e.clientY }, (action) => void act(session.id, action));
+  });
+  const row = { item, link, mark: link.querySelector(".state-mark"), title: link.querySelector(".entry-title"), time: link.querySelector(".entry-time"), pin: h("span", "row-pin muted small", "Pinned"), key: h("kbd", "row-key"), line: null, lineFor: "" };
+  row.time.before(row.pin);
+  row.time.after(row.key);
+  item.append(link);
+  if (opened) item.classList.add("arrive");
+  onShow.observe(item);
+  return row;
+}
+
+/** What a row says under its title: kept as it was while its events are asked for again after a reconnect. */
+function renderLine(row, session, g, unseen, now) {
+  if (!g && row.line && row.lineFor === `${session.status}:${session.lastSeq}`) return;
+  row.lineFor = `${session.status}:${session.lastSeq}`;
+  const { text, tone } = stateLine(session, { glance: g, unseen, now });
+  if (!text) {
+    row.line?.remove();
+    row.line = null;
+    return;
+  }
+  if (!row.line) {
+    row.line = h("span", "entry-line");
+    row.link.append(row.line);
+  }
+  if (row.line.textContent !== text) row.line.textContent = text;
+  if (tone) row.line.dataset.tone = tone;
+  else delete row.line.dataset.tone;
+}
+
+function renderList() {
+  const ordered = listOrder();
+  if (!ordered.some((s) => s.id === activeRow)) activeRow = ordered[0]?.id ?? null;
+  limit = Math.max(limit, ordered.findIndex((s) => s.id === activeRow) + 1);
+  const drawn = ordered.slice(0, limit);
+  const ids = new Set(drawn.map((s) => s.id));
+  const focused = document.activeElement?.closest?.(".session-item")?.dataset.id ?? null;
+  for (const [id, row] of rows) {
+    if (ids.has(id)) continue;
+    onShow.unobserve(row.item);
+    row.item.remove();
+    rows.delete(id);
+  }
+  forgetAsks();
+  const now = Date.now();
+  // Exactly one waits: it is answered here, without opening it. With more, each is opened to be answered.
+  const waiting = shown().filter((s) => s.status === "waiting_approval");
+  const only = waiting.length === 1 ? askOf(waiting[0]) : null;
+  drawn.forEach((session, i) => {
+    let row = rows.get(session.id);
+    if (!row) rows.set(session.id, (row = makeRow(session)));
+    const g = known.get(session.id);
+    const unseen = isUnseen(session, seen);
+    row.mark = setMark(row.mark, markOf(session, { glance: g, unseen }));
+    const title = session.title || "Untitled";
+    if (row.title.textContent !== title) row.title.textContent = title;
+    row.pin.hidden = session.pinned !== true;
+    row.time.dateTime = session.updatedAt;
+    row.time.textContent = relativeTime(session.updatedAt, now);
+    renderLine(row, session, g, unseen, now);
+    // What a row doesn't show: where it runs and on what, for who asks; a tooltip only where the title is cut off.
+    const about = [session.workspace, agentName(agentOf(session)), startedInTerminal(session) ? TERMINAL_MARK_TITLE : ""].filter(Boolean).join(" · ");
+    const tipped = title.length > 40 ? `${title}\n${about}` : "";
+    if (row.tipped !== tipped) {
+      row.tipped = tipped;
+      row.link.title = tipped;
+      delete row.link.dataset.tip;
+    }
+    if (row.about !== about) {
+      row.about = about;
+      row.link.setAttribute("aria-description", about);
+    }
+    row.key.textContent = i < 9 ? `${COMMAND}${i + 1}` : "";
+    row.key.hidden = i >= 9;
+    const active = session.id === activeRow;
+    row.item.toggleAttribute("data-active", active);
+    if (active) row.link.setAttribute("aria-current", "true");
+    else row.link.removeAttribute("aria-current");
+    const ask = only && session.id === waiting[0].id ? askEl(session, only) : null;
+    row.item.toggleAttribute("data-asks", ask !== null);
+    if (ask && ask.parentNode !== row.item) row.item.append(ask);
+    // Moved only when the order changed.
+    if (els.sessions.children[i] !== row.item) els.sessions.insertBefore(row.item, els.sessions.children[i] ?? null);
+  });
+  // A row that moved, or a question answered, took the keyboard with it: back to the row.
+  if (focused && document.activeElement === document.body && state === "open") (rows.get(focused) ?? rows.get(activeRow))?.link.focus({ preventScroll: true });
+  const none = offline && sessions.size === 0 ? "" : finding && els.find.value.trim() ? "No session matches that" : workspace && shown().length > 0 ? `No sessions in ${workspace}` : "No sessions yet. Start one with New task.";
+  els.sessionsEmpty.textContent = none;
+  els.sessionsEmpty.hidden = ordered.length > 0 || none === "";
+  els.sessions.hidden = ordered.length === 0;
+  els.top.hidden = !finding && workspace === "";
+  els.find.hidden = !finding;
+  renderWorkspaces();
+  edgesSoon();
+}
+
+/** The workspace filter: "All workspaces", then each workspace that has a session, and the one chosen. */
+function renderWorkspaces() {
+  const names = dockWorkspaces(sessions.values(), workspace);
+  const have = [...els.workspace.options].slice(1).map((o) => o.value);
+  if (have.join("\n") !== names.join("\n")) {
+    // Keep the first option ("All workspaces") and the select's <button> (base.css, .select).
+    while (els.workspace.options.length > 1) els.workspace.options[1].remove();
+    for (const name of names) {
+      const o = h("option", "", name);
+      o.value = name;
+      els.workspace.append(o);
+    }
+  }
+  if (els.workspace.value !== workspace) els.workspace.value = workspace;
+}
+
+els.workspace.addEventListener("change", () => {
+  workspace = els.workspace.value;
+  saveWorkspace(storage(), workspace);
+  activeRow = null;
+  renderList();
+});
+
+/** The list has been read: what didn't finish is no longer news to the pill. */
+function lookedAtList() {
+  for (const s of shown()) if (failedUnseen(s, seen)) seen = markSeen(storage(), s);
+  renderPill(true);
+}
+
+async function run(verb, id, action, body) {
+  try {
+    return await manage(id, action, body);
+  } catch (e) {
+    say(`Couldn’t ${verb}: ${e.message}`);
+    return null;
+  }
+}
+
+/** The menu's choice. Archived, a session leaves the list; the chat view's Archived view brings it back. */
+async function act(id, action) {
+  const session = sessions.get(id);
+  if (!session) return;
+  // The chat is the island grown large, on this session (D0042), not a window.
+  if (action === "chat") goChat(id);
+  else if (action === "resume") await copyResume(session);
+  else if (action === "pin") await run(session.pinned ? "unpin" : "pin", id, "pin", { pinned: !session.pinned });
+  else if (action === "archive") await run(session.archived ? "unarchive" : "archive", id, "archive", { archived: !session.archived });
+  else if (action === "rename") {
+    // The title is edited where it stands: on the sheet, or in its row.
+    const title = view === "session" ? els.title : rows.get(id)?.title;
+    if (!title) return;
+    renaming = true;
+    await renameInline(document, title, session.title || "", (text) => run("rename", id, "rename", { title: text }));
+    renaming = false;
+    focusHere();
+    scheduleClose();
+  }
+}
+
+/** Copies the command that continues the session in a terminal, and says so for a moment. */
+async function copyResume(session) {
+  const command = resumeCommand(session);
+  if (!command) return;
+  try {
+    await navigator.clipboard.writeText(command);
+    say("Copied");
+  } catch {
+    say("Couldn’t copy");
+  }
+}
+
+/**
+ * True when the press that makes this click landed on "…" while its menu was open: the menu closed on
+ * the press (chat-manage.js), and the click must not open it again. Seen first, in the capture phase.
+ */
+let moreWasOpen = false;
+window.addEventListener("pointerdown", (e) => {
+  moreWasOpen = menu.isOpen && e.target instanceof Node && els.more.contains(e.target);
+}, true);
+
+/** "…": on a sheet, what the person may do with its session; on the list, its find. A second press puts it away. */
+els.more.addEventListener("click", () => {
+  if (moreWasOpen || menu.isOpen) {
+    moreWasOpen = false;
+    menu.close();
+    return;
+  }
+  const onSessions = deck.current === SESSIONS;
+  const session = onSessions && view === "session" && selected ? sessions.get(selected) : undefined;
+  const items = [];
+  if (session) {
+    items.push({ action: "chat", label: "Open in chat" });
+    if (resumeCommand(session)) items.push({ action: "resume", label: "Continue in terminal" });
+    items.push(...menuItems(session, false));
+  } else if (onSessions && shown().length > 0) items.push({ action: "find", label: "Find a session" });
+  // Settings grows out of the same island (D0088): never a window of its own.
+  items.push({ action: "keys", label: "Keyboard shortcuts" }, { action: "settings", label: "Settings" });
+  els.more.setAttribute("aria-expanded", "true");
+  menu.open(items, els.more, (action) => {
+    if (action === "keys") sheet.open();
+    else if (action === "settings") showSettings();
+    else if (action === "find") showList(activeRow, { find: true });
+    else if (session) void act(session.id, action);
+  });
+});
+new MutationObserver(() => {
+  if (!menu.isOpen) els.more.setAttribute("aria-expanded", "false");
+}).observe(menu.el, { attributes: true, attributeFilter: ["hidden"] });
+
+let edgesQueued = false;
+/**
+ * Marks a scrolling box's edges that have more past them (dock.css draws a hairline there): above it
+ * when it is scrolled down, under it when there is more below.
+ */
+function edgesSoon() {
+  if (edgesQueued) return;
+  edgesQueued = true;
+  requestAnimationFrame(() => {
+    edgesQueued = false;
+    for (const s of [els.rows, els.scroller]) {
+      s.toggleAttribute("data-above", s.scrollTop > 1);
+      s.toggleAttribute("data-below", s.scrollHeight - s.scrollTop - s.clientHeight > 1);
+    }
+  });
+}
+els.scroller.addEventListener("scroll", edgesSoon, { passive: true });
+
+// ---------- open: one session's sheet ----------
+
+const drawSheet = sheetView(document, els.stream, { onChat: () => goChat(selected) });
 /** Goes up with every selection, so an answer that arrives for an earlier one is dropped. */
 let generation = 0;
-/** seq of the newest event of the selected session that is on the page. */
+/** seq of the newest event of the sheet's session that it has. */
 let lastSeq = 0;
 let loading = false;
 let loadAgain = false;
-/** toolUseId -> the mark of its row, to say that it failed. */
-const tools = new Map();
-/** approvalId -> its card in the stream: { el, actions, state }. */
-const approvals = new Map();
 /** sessionId -> assistant text streamed so far and not yet replaced by its assistant_text event. */
 const streamed = new Map();
-let streamedEl = null;
-let loadErrorEl = null;
 /** sessionId -> a reply typed but not sent, kept while another session is looked at. */
 const typed = new Map();
 let sending = false;
@@ -642,314 +1094,8 @@ let wantFocus = false;
  */
 let autoFocused = false;
 let pendingAuto = false;
-/** True while the person is at the bottom of the stream: new events keep it there. */
-let stick = true;
-let followQueued = false;
 
-function follow() {
-  if (!stick || followQueued) return;
-  followQueued = true;
-  requestAnimationFrame(() => {
-    followQueued = false;
-    if (stick) els.scroller.scrollTop = els.scroller.scrollHeight;
-  });
-}
-
-els.scroller.addEventListener("scroll", () => {
-  stick = els.scroller.scrollHeight - els.scroller.scrollTop - els.scroller.clientHeight < 32;
-  edgesSoon();
-});
-
-let edgesQueued = false;
-
-/**
- * Marks the stream's edges that have text past them (dock.css draws a hairline there): under the
- * head when it is scrolled down, above the reply box when there is more below.
- */
-function edgesSoon() {
-  if (edgesQueued) return;
-  edgesQueued = true;
-  requestAnimationFrame(() => {
-    edgesQueued = false;
-    const s = els.scroller;
-    s.toggleAttribute("data-above", s.scrollTop > 1);
-    s.toggleAttribute("data-below", s.scrollHeight - s.scrollTop - s.clientHeight > 1);
-  });
-}
-
-/**
- * What arrives together (a session's events as it is opened): null when events arrive one by one.
- * Its last few rise in one after the other (dock.css, data-stagger).
- */
-let batch = null;
-/** How many of a batch's last events rise one after the other: about what the stream shows. */
-const STAGGERED = 6;
-
-/**
- * Adds to the end of the stream, above the text that is still streaming. Only the last few stay.
- * It rises in (dock.css, .arrive), except `still`: text that takes the place of the same text streamed.
- */
-function add(el, still = false) {
-  if (!still) el.classList.add("arrive");
-  if (batch && !still) batch.push(el);
-  els.stream.insertBefore(el, tail());
-  while (els.stream.childElementCount > RECENT_EVENTS + 10) els.stream.firstElementChild.remove();
-  follow();
-  edgesSoon();
-  return el;
-}
-
-function renderText(el, text, streaming = false) {
-  el.replaceChildren(renderMarkdown(text, document, { streaming }));
-}
-
-/** The working indicator at the stream's end while the selected session's turn runs (renderWorking), and its element. */
-let working = null;
-let workingEl = null;
-/** toolUseId -> tool name of the calls still waiting for their result, oldest first. */
-const openSteps = new Map();
-/** When the selected session's latest turn began: its newest user message's time (ms), or null when it isn't among the events shown. */
-let turnStart = null;
-
-/** What stays at the stream's end: the streaming text, then the working mark. Null when neither is there. */
-function tail() {
-  if (streamedEl?.parentNode === els.stream) return streamedEl;
-  return workingEl?.parentNode === els.stream ? workingEl : null;
-}
-
-/**
- * While the selected session's turn runs, the working indicator sits at the stream's end, as in the
- * chat (D0051, D0055, working.js): the step under way or a sea word, and the time since the turn
- * began. When the turn ends it fades away.
- */
-function renderWorking() {
-  const session = selected ? sessions.get(selected) : undefined;
-  if (session?.status !== "running") {
-    working?.leave();
-    working = null;
-    workingEl = null;
-    return;
-  }
-  if (!working) {
-    working = workingIndicator(document);
-    workingEl = working.el;
-  }
-  working.update({ ...[...openSteps.values()].at(-1), since: turnStart });
-  if (els.stream.lastElementChild !== workingEl) {
-    els.stream.append(workingEl);
-    follow();
-    edgesSoon();
-  }
-}
-
-let streamQueued = false;
-
-/** Deltas come faster than frames: the streaming text is drawn again at most once a frame. */
-function streamSoon() {
-  if (streamQueued) return;
-  streamQueued = true;
-  requestAnimationFrame(() => {
-    streamQueued = false;
-    renderStreamed();
-  });
-}
-
-/** Shows (or removes) the selected session's streaming text as the last thing in the stream. */
-function renderStreamed() {
-  const text = selected ? streamed.get(selected) : undefined;
-  if (!text) {
-    streamedEl?.remove();
-    streamedEl = null;
-    return;
-  }
-  if (!streamedEl) streamedEl = h("div", "msg assistant md streaming arrive");
-  renderText(streamedEl, text, true);
-  if (streamedEl.parentNode !== els.stream) els.stream.insertBefore(streamedEl, workingEl?.parentNode === els.stream ? workingEl : null);
-  follow();
-  edgesSoon();
-}
-
-/** A tool call as one line: its name and what it works on. The chat view has its input and result. */
-function toolRow(event) {
-  const row = h("div", "tool-row");
-  const mark = h("span", "tool-mark small");
-  const label = toolLabel(event.name);
-  row.append(toolIcon(document, event.name), h("span", "tool-name", label.source));
-  if (label.action) row.append(h("span", "tool-action", label.action));
-  row.append(h("span", event.name === "Bash" ? "tool-line mono" : "tool-line", toolSummary(event.name, event.input)), mark);
-  tools.set(event.toolUseId, mark);
-  add(row);
-}
-
-async function errorText(res) {
-  try {
-    const body = await res.json();
-    if (typeof body?.error === "string" && body.error) return body.error;
-  } catch {
-    // Not JSON: the status says enough.
-  }
-  return `the runner answered ${res.status}`;
-}
-
-const unreachable = (e) => (e instanceof TypeError ? "the runner is not reachable" : e.message);
-
-/**
- * A tool call that waits for the person: what it is about to do, and Allow and Deny. The answer is
- * sent to the runner; the card changes when the runner's approval_resolved event arrives.
- */
-function approvalCard(event) {
-  const sessionId = selected;
-  const el = h("section", "approval");
-  el.dataset.state = "open";
-  el.setAttribute("aria-label", "Approval needed");
-  const head = h("div", "approval-head");
-  // An agent's questions: the card is a form to answer them, Answer and Skip (questions.js, D0039).
-  const questions = questionsOf(event.toolName, event.input);
-  const stateEl = h("span", "approval-state small", questions ? "Needs your answer" : "Needs your approval");
-  head.append(h("span", "approval-tool", questions ? "Question" : String(event.toolName ?? "Tool")), stateEl);
-  el.append(head);
-  const view = questions ? { path: "", text: "", full: "" } : approvalView(event.toolName, event.input);
-  if (view.path) el.append(h("div", "approval-path mono", view.path));
-  if (view.text) {
-    const pre = h("pre", "approval-input well", view.text);
-    el.append(pre);
-    if (view.text.length < view.full.length) {
-      const all = h("button", "show-all quiet small", "Show all");
-      all.type = "button";
-      all.addEventListener("click", () => {
-        pre.textContent = view.full;
-        all.remove();
-      });
-      el.append(all);
-    }
-  }
-  if (typeof event.reason === "string" && event.reason) el.append(h("div", "approval-reason muted small", event.reason));
-  const actions = h("div", "approval-actions");
-  const allow = h("button", "primary", questions ? "Answer" : "Allow");
-  const deny = h("button", "", questions ? "Skip" : "Deny");
-  const form = questions ? questionForm(questions, { onChange: () => (allow.disabled = !form.answers()), onSubmit: () => form.answers() && !allow.disabled && void answer("allow") }) : null;
-  if (form) {
-    el.append(form.el);
-    allow.disabled = true;
-  }
-  const error = h("span", "approval-error muted small");
-  error.setAttribute("role", "status");
-  const buttons = [allow, deny];
-  const answer = async (decision) => {
-    const answers = decision === "allow" && form ? form.answers() : null;
-    if (decision === "allow" && form && !answers) return;
-    for (const b of buttons) b.disabled = true;
-    form?.setDisabled(true);
-    error.textContent = "";
-    try {
-      const res = await fetch(`/api/sessions/${encodeURIComponent(sessionId)}/approvals/${encodeURIComponent(event.approvalId)}`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(answers ? { decision, answers } : { decision }),
-      });
-      if (res.status === 404) throw new Error("this approval is no longer open");
-      if (!res.ok) throw new Error(await errorText(res));
-      // The buttons stay off: approval_resolved follows on the WebSocket and replaces them.
-    } catch (e) {
-      error.textContent = `Couldn't send: ${unreachable(e)}`;
-      for (const b of buttons) b.disabled = false;
-      form?.setDisabled(false);
-      if (form) allow.disabled = !form.answers();
-    }
-  };
-  allow.type = deny.type = "button";
-  allow.addEventListener("click", () => void answer("allow"));
-  deny.addEventListener("click", () => void answer("deny"));
-  actions.append(allow, deny, error);
-  el.append(actions);
-  approvals.set(event.approvalId, { el, actions, state: stateEl, questions, form });
-  // It arrives on its spring (dock.css, .approval.arrive).
-  add(el);
-}
-
-/**
- * The card after its answer: what was decided, and no buttons. `decision` undefined: nobody answered.
- * A question card shows each question with the answer given, in the place of its form.
- */
-function approvalDecided(card, decision, answers) {
-  if (card.el.dataset.state !== "open") return;
-  card.el.dataset.state = decision === "allow" || decision === "deny" ? decision : "unanswered";
-  card.el.removeAttribute("aria-label");
-  card.state.textContent = card.questions ? questionDecidedLabel(decision) : decidedLabel(decision);
-  card.actions.remove();
-  if (card.form) card.form.el.replaceWith(answersList(card.questions, decision === "allow" ? answers : null));
-  card.el.querySelector(".show-all")?.remove();
-  follow();
-}
-
-/** A turn that ended leaves no approval to answer. */
-function endOpenApprovals() {
-  for (const card of approvals.values()) approvalDecided(card, undefined);
-}
-
-/** Draws one stored event. Events arrive in seq order; one already on the page is skipped. */
-function apply(event) {
-  if (!event || typeof event.seq !== "number" || event.seq <= lastSeq) return;
-  lastSeq = event.seq;
-  switch (event.kind) {
-    case "user": {
-      const el = add(h("div", "msg user card"));
-      el.append(h("div", "user-text", event.text));
-      const pics = messagePictures(event);
-      if (pics) el.append(pics);
-      // The turn this message starts: the working indicator counts from here.
-      const at = Date.parse(event.ts);
-      turnStart = Number.isFinite(at) ? at : null;
-      openSteps.clear();
-      renderWorking();
-      break;
-    }
-    case "assistant_text":
-      // The streamed text is on the page already: the complete text takes its place without rising again.
-      renderText(add(h("div", "msg assistant md"), streamedEl?.parentNode === els.stream), event.text);
-      break;
-    case "tool_use":
-      toolRow(event);
-      openSteps.set(event.toolUseId, { step: String(event.name ?? "Tool"), input: event.input });
-      renderWorking();
-      break;
-    case "tool_result": {
-      const mark = tools.get(event.toolUseId);
-      if (mark && event.isError) mark.textContent = "failed";
-      openSteps.delete(event.toolUseId);
-      renderWorking();
-      break;
-    }
-    case "approval_request":
-      approvalCard(event);
-      break;
-    case "approval_resolved": {
-      const card = approvals.get(event.approvalId);
-      if (card) approvalDecided(card, event.decision, event.answers);
-      break;
-    }
-    case "result":
-      endOpenApprovals();
-      openSteps.clear();
-      add(h("div", event.ok ? "note num muted small" : "note num error small", resultLine(event)));
-      if (!event.ok && event.text) add(h("div", "error small", event.text));
-      break;
-    case "error":
-      endOpenApprovals();
-      openSteps.clear();
-      add(h("div", "error small", event.message));
-      break;
-    case "stopped":
-      endOpenApprovals();
-      openSteps.clear();
-      add(h("div", "note muted small", "Stopped"));
-      break;
-    default:
-      add(h("div", "note muted small", unknownNote(event)));
-  }
-}
-
-/** Fetches the selected session's events after the newest one on the page: at first, its last few. */
+/** Fetches the sheet's events after the newest one it has: at first, the newest turn and some before it. */
 async function catchUp() {
   if (!selected) return;
   if (loading) {
@@ -959,31 +1105,27 @@ async function catchUp() {
   loading = true;
   const id = selected;
   const mine = generation;
-  try {
-    const res = await fetch(`/api/sessions/${encodeURIComponent(id)}/events${lastSeq ? `?after=${lastSeq}` : ""}`);
-    if (mine !== generation) return;
+  const read = async (after) => {
+    const res = await fetch(`/api/sessions/${encodeURIComponent(id)}/events${after ? `?after=${after}` : ""}`);
     if (!res.ok) throw new Error(await errorText(res));
-    const body = await res.json();
+    const { events } = await res.json();
+    return Array.isArray(events) ? events : [];
+  };
+  try {
+    let after = lastSeq || Math.max(0, (sessions.get(id)?.lastSeq ?? 0) - SHEET_EVENTS);
+    let events = await read(after);
+    // A turn longer than that: from the start, so its question is there.
+    if (!lastSeq && after && !events.some((e) => e.kind === "user")) events = await read((after = 0));
     if (mine !== generation) return;
-    loadErrorEl?.remove();
-    loadErrorEl = null;
-    const events = recentEvents(Array.isArray(body.events) ? body.events : []);
-    // The older ones are the chat view's: here they count as drawn.
-    if (lastSeq === 0 && typeof events[0]?.seq === "number") lastSeq = events[0].seq - 1;
-    batch = [];
-    try {
-      for (const event of events) apply(event);
-    } finally {
-      arrived(batch);
-      batch = null;
-    }
-    renderStreamed();
+    events = events.filter((e) => e.seq > lastSeq);
+    drawSheet.add(events, lastSeq ? undefined : after === 0);
+    lastSeq = events.at(-1)?.seq ?? lastSeq;
   } catch (e) {
     if (mine !== generation) return;
-    loadErrorEl?.remove();
-    loadErrorEl = add(h("div", "note muted small", `Couldn't load this session: ${unreachable(e)}`));
+    drawSheet.error(`Couldn’t read this session: ${unreachable(e)}`);
   } finally {
     loading = false;
+    renderSoon();
     if (loadAgain) {
       loadAgain = false;
       void catchUp();
@@ -991,297 +1133,83 @@ async function catchUp() {
   }
 }
 
-/** The end of a batch: its last few rise one after the other. */
-function arrived(added) {
-  const shown = added.filter((el) => el.isConnected);
-  shown.forEach((el, i) => {
-    const at = i - (shown.length - STAGGERED);
-    if (at >= 0) el.dataset.stagger = String(at);
-  });
-}
-
-// ---------- open: the list, the head, the reply box ----------
-
-/** id -> { item, link, dot, title, workspace, time } in the list. */
-const rows = new Map();
-
-function renderList() {
-  const ordered = switchOrder();
-  const ids = new Set(ordered.map((s) => s.id));
-  for (const id of [...rows.keys()]) {
-    if (!ids.has(id)) {
-      rows.get(id).item.remove();
-      rows.delete(id);
-    }
-  }
-  const now = Date.now();
-  ordered.forEach((session, i) => {
-    let row = rows.get(session.id);
-    if (!row) {
-      const item = h("li");
-      // A link to the chat view on this session: a plain click selects it here instead.
-      const link = h("a", "session-row row");
-      link.href = `/?session=${encodeURIComponent(session.id)}`;
-      link.target = "_blank";
-      link.rel = "noopener";
-      link.addEventListener("click", (e) => {
-        if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-        e.preventDefault();
-        // Picked: the list makes way for the session, and typing goes to its reply.
-        pick(session.id);
-      });
-      link.addEventListener("contextmenu", (e) => {
-        e.preventDefault();
-        const current = sessions.get(session.id);
-        if (current) menu.open(menuItems(current, false), { x: e.clientX, y: e.clientY }, (action) => void act(session.id, action));
-      });
-      row = {
-        item,
-        link,
-        dot: h("span", "dot"),
-        agent: agentMark(document, agentOf(session)),
-        title: h("span", "row-title"),
-        mark: h("span", "terminal-mark mono muted small", ">_"),
-        workspace: h("span", "row-workspace muted small"),
-        time: h("time", "row-time muted small"),
-        key: h("kbd", "row-key"),
-      };
-      row.mark.title = TERMINAL_MARK_TITLE;
-      row.mark.setAttribute("aria-label", TERMINAL_MARK_TITLE);
-      row.mark.setAttribute("role", "img");
-      link.append(row.dot, row.agent, row.title, row.mark, row.workspace, row.time, row.key);
-      item.append(link);
-      rows.set(session.id, row);
-    }
-    row.dot.dataset.status = session.status;
-    row.dot.title = sessionStatus(session);
-    setAgentMark(row.agent, agentOf(session));
-    row.title.textContent = session.title || "Untitled";
-    row.title.classList.toggle("pinned", session.pinned === true);
-    row.mark.hidden = !startedInTerminal(session);
-    row.workspace.textContent = session.workspace;
-    // One workspace chosen: every row is in it, so none says so.
-    row.workspace.hidden = workspace !== "";
-    row.time.dateTime = session.updatedAt;
-    row.time.textContent = relativeTime(session.updatedAt, now);
-    row.key.textContent = i < 9 ? `${COMMAND}${i + 1}` : "";
-    row.key.hidden = i >= 9;
-    row.link.toggleAttribute("data-active", listOpen && session.id === activeRow);
-    if (session.id === selected) row.link.setAttribute("aria-current", "true");
-    else row.link.removeAttribute("aria-current");
-    // Moved only when the order changed, so a focused row keeps its focus.
-    if (els.sessions.children[i] !== row.item) els.sessions.insertBefore(row.item, els.sessions.children[i] ?? null);
-  });
-  els.sessionsEmpty.textContent =
-    listOpen && els.find.value.trim() ? "No session matches that." : workspace && shown().length > 0 ? `No sessions in ${workspace}.` : "No sessions yet. Start one with New task.";
-  els.sessionsEmpty.hidden = ordered.length > 0;
-  els.sessions.hidden = ordered.length === 0;
-  renderWorkspaces();
-  renderLive();
-}
-
-/** The waiting sessions the head has shown, so one that newly waits nudges its dot once. */
-let liveWaiting = new Set();
-
-/**
- * Beside the switch: the other sessions at work (waiting for the person first, then running), a
- * small chip each with its status's dot and the start of its title, the whole title and status the
- * tooltip. A press shows it. More than fit say "+n", which opens the switch.
- */
-function renderLive() {
-  const all = dockOrder(visible(sessions.values(), { workspace })).filter((s) => s.id !== selected && isLive(s));
-  const others = liveOthers(all, null);
-  const waiting = new Set(all.filter((s) => s.status === "waiting_approval").map((s) => s.id));
-  els.live.replaceChildren();
-  for (const session of others) {
-    const button = h("button", "live-session quiet");
-    button.type = "button";
-    const label = `${session.title || "Untitled"}: ${sessionStatus(session)}`;
-    button.title = label;
-    button.setAttribute("aria-label", label);
-    const dot = h("span", "dot");
-    dot.dataset.status = session.status;
-    if (waiting.has(session.id) && !liveWaiting.has(session.id) && state === "open") {
-      dot.dataset.nudge = "";
-      dot.addEventListener("animationend", () => delete dot.dataset.nudge, { once: true });
-    }
-    button.append(dot, h("span", "live-title", session.title || "Untitled"));
-    button.addEventListener("click", () => pick(session.id));
-    els.live.append(button);
-  }
-  if (all.length > LIVE_MAX) {
-    const more = h("button", "live-more quiet small", `+${all.length - LIVE_MAX}`);
-    more.type = "button";
-    more.title = `${all.length - LIVE_MAX} more at work`;
-    more.addEventListener("click", () => showList(true));
-    els.live.append(more);
-  }
-  liveWaiting = waiting;
-  els.live.hidden = all.length === 0;
-}
-
-/** The workspace switch: "All workspaces", then each workspace that has a session, and the one chosen. */
-function renderWorkspaces() {
-  const names = dockWorkspaces(sessions.values(), workspace);
-  const have = [...els.workspace.options].slice(1).map((o) => o.value);
-  if (have.join("\n") !== names.join("\n")) {
-    // Keep the first option ("All workspaces") and the select's <button> (base.css, .select).
-    while (els.workspace.options.length > 1) els.workspace.options[1].remove();
-    for (const name of names) {
-      const o = h("option", "", name);
-      o.value = name;
-      els.workspace.append(o);
-    }
-  }
-  els.workspace.value = workspace;
-}
-
-els.workspace.addEventListener("change", () => {
-  workspace = els.workspace.value;
-  saveWorkspace(storage(), workspace);
-  renderList();
-  // The session shown stays when it is in the workspace; else the dock opens on one that is.
-  const current = selected ? sessions.get(selected) : undefined;
-  if (!current || (workspace && current.workspace !== workspace)) select(preselect(listed(), null, null));
-});
-
-/** A refusal (or "Copied") said in the head, for a few seconds. */
-function sayInHead(text) {
-  clearTimeout(manageErrorTimer);
-  manageError = text;
-  renderHead();
-  manageErrorTimer = setTimeout(() => {
-    manageError = "";
-    renderHead();
-  }, 4000);
-}
-
-async function run(verb, id, action, body) {
-  try {
-    return await manage(id, action, body);
-  } catch (e) {
-    sayInHead(`Couldn't ${verb}: ${e.message}`);
-    return null;
-  }
-}
-
-/** The menu's choice. Archived, a session leaves the list; the chat view's Archived view brings it back. */
-async function act(id, action) {
-  const session = sessions.get(id);
-  if (!session) return;
-  // The chat is the island grown large, on this session (D0042), not a window.
-  if (action === "chat") goChat(id);
-  else if (action === "keys") sheet.open();
-  else if (action === "resume") await copyResume(session);
-  else if (action === "pin") await run(session.pinned ? "unpin" : "pin", id, "pin", { pinned: !session.pinned });
-  else if (action === "archive") await run(session.archived ? "unarchive" : "archive", id, "archive", { archived: !session.archived });
-  else if (action === "rename") {
-    const row = rows.get(id);
-    if (!row) return;
-    // The title is edited in its row: the list opens for it.
-    showList(true);
-    renaming = true;
-    await renameInline(document, row.title, session.title || "", (title) => run("rename", id, "rename", { title }));
-    renaming = false;
-    scheduleClose();
-  }
-}
-
-/** Copies the command that continues the session in a terminal, and says so in the head for a moment. */
-async function copyResume(session) {
-  const command = resumeCommand(session);
-  if (!command) return;
-  try {
-    await navigator.clipboard.writeText(command);
-    sayInHead("Copied");
-  } catch {
-    sayInHead("Couldn't copy");
-  }
-}
-
-/**
- * True when the press that makes this click landed on "…" while its menu was open: the menu closed on
- * the press (chat-manage.js), and the click must not open it again. Seen first, in the capture phase.
- */
-let moreWasOpen = false;
-window.addEventListener("pointerdown", (e) => {
-  moreWasOpen = menu.isOpen && e.target instanceof Node && els.more.contains(e.target);
-}, true);
-
-/** The head's "…": what the person may do with the session shown. A second press puts it away. */
-els.more.addEventListener("click", () => {
+/** Draws the sheet: its head, what its events say, and the one place to answer. */
+function renderSheet() {
   const session = selected ? sessions.get(selected) : undefined;
-  if (moreWasOpen || menu.isOpen) {
-    moreWasOpen = false;
-    menu.close();
-    return;
+  if (!session || view !== "session") return;
+  const title = session.title || "Untitled";
+  if (els.title.textContent !== title) {
+    els.title.textContent = title;
+    // Its tooltip is for a title that is cut off.
+    delete els.title.dataset.tip;
+    if (els.title.scrollHeight > els.title.clientHeight + 1) els.title.title = title;
+    else els.title.removeAttribute("title");
   }
-  const keysItem = { action: "keys", label: "Keyboard shortcuts" };
-  // Settings grows out of the same island (D0088): never a window of its own.
-  const settingsItem = { action: "settings", label: "Settings" };
-  els.more.setAttribute("aria-expanded", "true");
-  if (!session) {
-    menu.open([keysItem, settingsItem], els.more, (action) => (action === "keys" ? sheet.open() : action === "settings" && showSettings()));
-    return;
+  const g = known.get(selected);
+  const meta = JSON.stringify([session.workspace, session.agent, session.status, session.terminalTurn, session.updatedAt, g?.end, g?.since, Math.floor(Date.now() / 30_000)]);
+  if (els.meta.dataset.for !== meta) {
+    els.meta.dataset.for = meta;
+    fillMeta(els.meta, session, { glance: g });
   }
-  const items = [{ action: "chat", label: "Open in chat" }];
-  if (resumeCommand(session)) items.push({ action: "resume", label: "Continue in terminal" });
-  menu.open([...items, ...menuItems(session, false), keysItem, settingsItem], els.more, (action) => (action === "settings" ? showSettings() : void act(session.id, action)));
+  els.stop.hidden = !canStop(session);
+  els.stop.disabled = stopping === session.id;
+  els.stop.textContent = stopping === session.id ? "Stopping…" : "Stop";
+  drawSheet.stream(streamed.get(selected) ?? "");
+  drawSheet.render(session);
+  // How long it took and what it cost: for who asks.
+  const about = [drawSheet.result(), startedInTerminal(session) ? TERMINAL_MARK_TITLE : ""].filter(Boolean).join("\n");
+  if (els.meta.dataset.about !== about) {
+    els.meta.dataset.about = about;
+    els.meta.title = about;
+    delete els.meta.dataset.tip;
+  }
+  renderAsk(session);
+  renderReply();
+  lookedAt(session);
+  edgesSoon();
+}
+
+/** Over the answer field: what this session asks. Under it: that another one waits too. */
+function renderAsk(session) {
+  forgetAsks();
+  const asks = session.status === "waiting_approval" ? (known.get(session.id)?.asks ?? []) : [];
+  const el = asks.length ? askEl(session, asks[0]) : null;
+  if (el && el.parentNode !== els.ask) els.ask.replaceChildren(el);
+  else if (!el) els.ask.replaceChildren();
+  els.ask.hidden = el === null;
+  const others = othersWaiting(dockOrder(shown()), session.id);
+  els.others.hidden = others.length === 0;
+  if (!others.length) return;
+  const ask = askOf(others[0]);
+  const asked = ask && askText(ask.toolName, ask.input, { cwd: others[0].cwd });
+  const text = others.length > 1 ? `${others.length} others are waiting for you` : asked ? `${others[0].title || "Untitled"} asks: ${asked.verbatim && asked.kind === "command" ? asked.full : asked.question}` : `${others[0].title || "Untitled"} is waiting for you`;
+  if (els.othersText.textContent !== text) els.othersText.textContent = text;
+}
+els.others.addEventListener("click", () => {
+  const others = othersWaiting(dockOrder(shown()), selected);
+  if (others.length === 1) showSession(others[0].id);
+  else showList(others[0]?.id);
 });
-new MutationObserver(() => {
-  if (!menu.isOpen) els.more.setAttribute("aria-expanded", "false");
-}).observe(menu.el, { attributes: true, attributeFilter: ["hidden"] });
+
+/** The sheet is in front of the person: what it shows is seen. */
+function lookedAt(session) {
+  if (state !== "open" || isLive(session) || seen.seq[session.id] === session.lastSeq) return;
+  seen = markSeen(storage(), session);
+  renderPill(true);
+}
 
 let stopping = null;
-stopButton.addEventListener("click", async () => {
+els.stop.addEventListener("click", async () => {
   const id = selected;
   if (!id || stopping) return;
   stopping = id;
   // What was queued waits for the person: Stop means stop.
   box.pause(id, "stopped");
-  renderHead();
+  renderSheet();
   await run("stop", id, "stop");
   stopping = null;
-  renderHead();
+  renderSheet();
 });
-
-function renderHead() {
-  const session = selected ? sessions.get(selected) : undefined;
-  renderWorking();
-  els.session.hidden = !session;
-  // With no session at all there is nothing to switch to (the line under the head says so).
-  els.switcher.hidden = shown().length === 0;
-  // With no session the "…" still has the keyboard shortcuts.
-  els.more.hidden = false;
-  if (!session) {
-    els.title.textContent = "Sessions";
-    els.switcher.title = tip("Switch session", "dock.switch");
-    delete els.switcherDot.dataset.status;
-    headAgent.hidden = true;
-    headStatus.hidden = !manageError;
-    headStatus.textContent = manageError;
-    stopButton.hidden = true;
-    return;
-  }
-  els.title.textContent = session.title || "Untitled";
-  els.switcher.title = `${session.title || "Untitled"}\n${tip("Switch session", "dock.switch")}`;
-  els.switcherDot.dataset.status = session.status;
-  els.switcherDot.title = sessionStatus(session);
-  const kind = agentOf(session);
-  headAgent.hidden = false;
-  if (headAgent.dataset.agent !== kind) {
-    headAgent.dataset.agent = kind;
-    headAgent.replaceChildren(agentSvg(document, kind));
-    headAgent.title = agentName(kind);
-    headAgent.setAttribute("aria-label", agentName(kind));
-  }
-  const status = sessionStatus(session);
-  headStatus.textContent = manageError || (status === "in terminal" ? status : "");
-  headStatus.hidden = !headStatus.textContent;
-  stopButton.hidden = !canStop(session);
-  stopButton.disabled = stopping === session.id;
-  stopButton.textContent = stopping === session.id ? "Stopping" : "Stop";
-}
 
 function grow() {
   els.text.style.height = "auto";
@@ -1299,24 +1227,30 @@ function renderReply() {
     pendingAuto = autoFocused;
   }
   els.text.disabled = !enabled;
-  // What the box is for now is its placeholder; the line under it is only for what went wrong.
-  els.text.placeholder = replying.hint || "Reply";
+  // One place to answer, the same words whatever the session does: mid-turn, for when the turn ends.
+  const tell = `${tellText(session)}${replying.queues ? " for after this" : ""}`;
+  if (els.text.placeholder !== tell) {
+    els.text.placeholder = tell;
+    els.text.setAttribute("aria-label", tell);
+  }
   if (!sending && openElsewhere === selected && selected) {
     // Refused as open in a terminal: say so, and offer to send it all the same.
-    const anyway = h("button", "send-anyway quiet small", "Send anyway");
-    anyway.type = "button";
-    anyway.addEventListener("click", () => void send(true));
-    els.hint.replaceChildren(`${OPEN_IN_TERMINAL_HINT} `, anyway);
+    if (!els.hint.querySelector(".send-anyway")) {
+      const anyway = h("button", "send-anyway quiet small", "Send anyway");
+      anyway.type = "button";
+      anyway.addEventListener("click", () => void send(true));
+      els.hint.replaceChildren(`${OPEN_IN_TERMINAL_HINT} `, anyway);
+    }
     els.hint.hidden = false;
   } else {
-    els.hint.textContent = replyError ? `Couldn't send: ${replyError}` : "";
+    els.hint.textContent = replyError ? `Couldn’t send it: ${replyError}` : "";
     els.hint.hidden = !replyError;
   }
   // Back to the box after the turn, unless the person has moved on or the dock has closed.
   if (enabled && wantFocus) {
     wantFocus = false;
     const active = document.activeElement;
-    if (state === "open" && (active === null || active === document.body || active === els.text)) {
+    if (state === "open" && view === "session" && (active === null || active === document.body || active === els.text)) {
       els.text.focus({ preventScroll: true });
       autoFocused = pendingAuto;
     }
@@ -1360,13 +1294,13 @@ async function send(force = false) {
         throw new Error(error);
       }
     }
-    // The reply itself arrives as a user event on the WebSocket, like everything else in the stream.
+    // The reply itself arrives as a user event on the WebSocket, like everything else on the sheet.
     typed.delete(id);
     if (selected === id) {
       els.text.value = "";
       box.clear();
       grow();
-      stick = true;
+      els.scroller.scrollTop = 0;
     }
   } catch (e) {
     if (selected === id) replyError = unreachable(e);
@@ -1404,7 +1338,7 @@ els.text.addEventListener("pointerdown", () => {
  * comes back on.
  */
 function focusReply(auto) {
-  if (state !== "open" || deck.current !== SESSIONS) return;
+  if (state !== "open" || view !== "session" || deck.current !== SESSIONS) return;
   if (els.text.disabled) {
     wantFocus = true;
     pendingAuto = auto;
@@ -1415,12 +1349,12 @@ function focusReply(auto) {
 }
 els.reply.addEventListener("submit", (e) => e.preventDefault());
 
-/** Shows a session in the open dock. The one already shown only fetches what it missed. */
+/** Makes a session the sheet's. The one it already is only fetches what it missed. */
 function select(id) {
+  const session = sessions.get(id);
+  if (session) known.want([session]);
   if (id === selected && id !== null) {
-    stick = true;
     void catchUp();
-    follow();
     return;
   }
   if (selected) {
@@ -1431,31 +1365,16 @@ function select(id) {
   box.show(id);
   generation += 1;
   lastSeq = 0;
-  tools.clear();
-  approvals.clear();
-  streamedEl = null;
-  // The stream is emptied below: the old indicator goes with it, its clock stopped.
-  working?.leave();
-  working = null;
-  workingEl = null;
-  openSteps.clear();
-  turnStart = null;
-  loadErrorEl = null;
-  els.stream.replaceChildren();
-  stick = true;
+  drawSheet.show();
+  els.scroller.scrollTop = 0;
   replyError = "";
   openElsewhere = null;
   wantFocus = false;
-  // Remembered for the next opening (preselect).
+  // Remembered: the chat grows on it (preselect).
   saveSession(storage(), id);
   els.text.value = (id && typed.get(id)) || "";
-  renderList();
-  // The list, when open, shows about four rows: the one shown is one of them.
-  if (id && listOpen) rows.get(id)?.item.scrollIntoView({ block: "nearest" });
-  renderHead();
   renderReply();
   grow();
-  renderStreamed();
   void catchUp();
 }
 
@@ -1552,54 +1471,61 @@ function holds() {
   return {
     pointerInside: inside,
     pointerDown: down,
-    // A row's menu, its title being edited, or a find being typed holds it open as a focused reply box does.
-    replyFocused: (document.hasFocus() && document.activeElement === els.text && !autoFocused) || deck.holds() || menu.isOpen || sheet.isOpen || renaming || picking() || (document.hasFocus() && listOpen && els.find.value !== "") || steppedDown,
+    // A row's menu, a title being edited, a find being typed or an answer to its questions holds it open as a focused reply box does.
+    replyFocused: (document.hasFocus() && ((document.activeElement === els.text && !autoFocused) || (finding && els.find.value !== "") || document.activeElement?.matches(".questions input[type=text]"))) || deck.holds() || menu.isOpen || sheet.isOpen || renaming || picking() || steppedDown,
     // A draft holds it open only while the dock has the keyboard: once the person has gone to another
     // app, nothing they could press reaches the dock (not Esc, not a press beside it), so it closes
     // when the pointer is away, and the draft is kept for when it opens again.
-    replyText: document.hasFocus() ? els.text.value : "",
+    replyText: document.hasFocus() && view === "session" ? els.text.value : "",
   };
 }
 
 /**
- * Opens the small dock. `onto`: on that session (stepping down from the chat), else on the dock's own
- * pick (preselect).
+ * Opens the small dock on what matters now (dock-state.js, opening). `onto`: on that session's sheet
+ * (stepping down from the chat).
  */
 function open(onto = null) {
   if (state === "open") return;
   clearTimeout(peekTimer);
-  // Each opening starts on the workspace the person chose. A session that peeked from another one is
-  // shown all the same: this time the list shows them all, and the choice stays for the next.
+  const draft = selected !== null && els.text.value.trim() !== "";
+  const all = dockOrder(visible(sessions.values()));
+  const on = onto && sessions.has(onto) ? { view: "session", id: onto } : opening(all, { peeking, lastPeeked, left: left ? { ...left, draft } : draft ? { id: selected, at: 0, draft } : null });
+  // Each opening starts on the workspace the person chose, unless what it opens on, or a session that
+  // waits for them, is in another: this time the list shows them all, and the choice stays for the next.
   workspace = savedWorkspace(storage());
-  const peeked = onto ?? peeking?.sessionId ?? null;
-  if (workspace && peeked && sessions.has(peeked) && sessions.get(peeked).workspace !== workspace) workspace = "";
-  const pick = onto && sessions.has(onto) ? onto : preselect(listed(), peeked, lastPeeked, savedSession(storage()));
-  // Opened, the peeks are answered by the list.
+  if (workspace && all.some((s) => s.workspace !== workspace && (s.id === on.id || s.status === "waiting_approval"))) workspace = "";
+  // Opened, the peeks are answered by what it shows.
   peeking = null;
   queue = [];
   lastPeeked = null;
-  showList(false);
+  left = null;
+  limit = ROWS;
+  opened = false;
+  delete els.panel.dataset.keys;
+  delete els.panel.dataset.stepped;
   // Every opening starts on Sessions. A plugin's hotkey (pluginKey) and a side of the notch that is
   // given a plugin (openFromSide) switch to its tab after this.
   deck.show(SESSIONS);
+  // Drawn before it is shown, so the island springs to its height once.
+  renderNote();
+  if (on.view === "session") showSession(on.id);
+  else showList(on.id, { focus: false });
+  els.rows.scrollTop = 0;
   go("open");
-  renderList();
-  // The rows rise in one after the other as the panel comes in; one added later rises on its own.
-  [...els.sessions.children].forEach((item, i) => {
-    item.dataset.stagger = String(Math.min(i, STAGGERED - 1));
-  });
-  select(pick);
-  renderHead();
-  renderReply();
-  grow();
-  // The keyboard is the dock's while it is open (the shell focuses the window): typing goes straight into the reply.
-  focusReply(true);
+  opened = true;
+  if (on.view === "session") {
+    renderSheet();
+    grow();
+  } else lookedAtList();
+  // The keyboard is the dock's while it is open (the shell focuses the window): typing answers at once.
+  focusHere();
 }
 
 function close() {
   clearTimeout(closeTimer);
   if (state !== "open" && state !== "chat") return;
   if (state === "chat") embed()?.hide();
+  else if (view === "session" && deck.current === SESSIONS) left = { id: selected, at: Date.now() };
   sheet.close(false);
   steppedDown = false;
   // Closed under the pointer (Esc): it stays closed until the pointer has left.
@@ -1609,6 +1535,7 @@ function close() {
   // The shell gives the keyboard back to the window below when it hears "idle".
   if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
   go("idle");
+  drawSheet.pause();
 }
 
 /** Closes the open dock a moment from now, if nothing holds it open then either. */
@@ -1671,47 +1598,31 @@ document.addEventListener("keydown", (e) => {
   e.preventDefault();
   // An event open on a plugin's timeline: Esc closes it, and a second one the dock.
   if (deck.escape()) return;
-  // The list open: Esc puts the list away, and a second one the dock.
-  if (listOpen) {
-    showList(false);
-    focusReply(true);
-    return;
-  }
+  // One step at a time: the find, then the sheet, then the dock.
+  if (view === "session") return showList(selected);
+  if (finding) return showList();
   close();
 });
 
-// ⌘K: the switch, open or closed. ⌘1..9: the session in that row of the switch. Ctrl+Tab and
-// Alt+Down, Ctrl+Shift+Tab and Alt+Up: the next one or the one before (dock-state.js, dockKey, D0040).
-// Picked by a key, the keyboard goes to the reply box.
+// ⌘K: the list's find, open or closed. ⌘1..9: the sheet of the session in that row. Ctrl+Tab and
+// Alt+Down, Ctrl+Shift+Tab and Alt+Up: the next one or the one before (dock-state.js, dockKey, D0040):
+// on a sheet its sheet, in the list the active row.
 document.addEventListener("keydown", (e) => {
   if (state !== "open" || deck.current !== SESSIONS || picking() || menu.isOpen || sheet.isOpen || renaming) return;
   const key = dockKey(e);
   if (!key) return;
   e.preventDefault();
-  if ("find" in key) {
-    showList(!listOpen);
-    if (!listOpen) focusReply(true);
-    return;
-  }
-  const ids = switchOrder().map((s) => s.id);
-  const next = "nth" in key ? ids[key.nth - 1] : stepSession(ids, listOpen ? activeRow : selected, key.step);
-  if (!next) return;
-  if (listOpen && "step" in key) {
-    // In the open switch a step only moves the highlight, as Up and Down do in its find.
-    activeRow = next;
-    renderList();
-    rows.get(next)?.item.scrollIntoView({ block: "nearest" });
-    return;
-  }
-  const auto = document.activeElement !== els.text || autoFocused;
-  if (next !== selected) select(next);
-  if (listOpen) showList(false);
-  focusReply(auto);
+  if ("find" in key) return showList(at(), { find: view === "session" || !finding });
+  if ("step" in key && view === "list") return move(key.step);
+  const ids = listOrder().map((s) => s.id);
+  const next = "nth" in key ? ids[key.nth - 1] : stepSession(ids, selected, key.step);
+  if (!next || (view === "session" && next === selected)) return;
+  showSession(next, document.activeElement !== els.text || autoFocused);
 });
 
 /**
  * A task the person just started (the pop-up, the snip, New task) becomes the notch's session: the
- * next opening shows it, an open dock or chat switches to it at once, and the choice is remembered.
+ * next opening is on it, an open sheet or chat switches to it at once, and the choice is remembered.
  * News that arrives after it (a peek) still wins, as for any session.
  */
 function showStarted(session) {
@@ -1721,9 +1632,12 @@ function showStarted(session) {
     // In a workspace the dock is not filtering on: this time the list shows them all.
     if (workspace && session.workspace !== workspace) {
       workspace = "";
-      renderList();
     }
-    select(session.id);
+    if (view === "session" && deck.current === SESSIONS) showSession(session.id);
+    else {
+      activeRow = session.id;
+      renderSoon();
+    }
   } else if (state === "chat") {
     embed()?.show(session.id);
   }
@@ -1798,7 +1712,7 @@ function showSettings(section = null) {
   clearTimeout(peekTimer);
   peeking = null;
   queue = [];
-  if (listOpen) showList(false);
+  drawSheet.pause();
   menu.close();
   sheet.close(false);
   if (state === "chat") embed()?.hide();
@@ -1925,20 +1839,20 @@ function embed() {
 let chatWanted = null;
 
 /**
- * Grows the island into the chat, on a session: the one given, else the one the small dock shows
- * (open), the one peeking, or the dock's usual pick. The chat's page is already laid out in it; it
+ * Grows the island into the chat, on a session: the one given, else the one the small dock is
+ * on (open), the one peeking, or the dock's usual pick. The chat's page is already laid out in it; it
  * comes into sight as the shape grows, and the keyboard goes to its reply box.
  */
 function goChat(id = null) {
   clearTimeout(openTimer);
   clearTimeout(closeTimer);
   clearTimeout(peekTimer);
-  const pick = id ?? (state === "open" ? selected : preselect(listed(), peeking?.sessionId ?? null, lastPeeked, savedSession(storage())));
+  const pick = id ?? (state === "open" ? at() : preselect(listed(), peeking?.sessionId ?? null, lastPeeked, savedSession(storage())));
   peeking = null;
   queue = [];
   lastPeeked = null;
   steppedDown = false;
-  if (listOpen) showList(false);
+  drawSheet.pause();
   menu.close();
   sheet.close(false);
   if (pick) saveSession(storage(), pick);
@@ -1990,7 +1904,7 @@ window.addEventListener("click", (e) => {
   if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || !over(e.clientX, e.clientY)) return;
   const target = e.target instanceof Element ? e.target : null;
   const control = target?.closest("button, a, input, select, textarea, label, summary, .menu, [contenteditable]") != null;
-  const head = target?.closest(".panel-head") != null;
+  const head = target?.closest(".panel-head, .session-head") != null;
   const action = clickAction(state, { y: e.clientY - els.island.getBoundingClientRect().top, head, control }, NOTCH);
   // Aside for a sign-in (D0090): the click brings it back, unless the pill says a session needs the person.
   if (action === "chat" && aside && els.pill.dataset.tone !== "needs") comeBack(false);
@@ -1998,7 +1912,7 @@ window.addEventListener("click", (e) => {
   else if (action === "chat") goChat(state === "peek" ? peeking?.sessionId ?? null : null);
   else if (action === "down") stepDown();
 });
-els.expand.addEventListener("click", () => goChat(selected));
+els.expand.addEventListener("click", () => goChat());
 
 // The shell asks for the chat (its tray's Open chat, a link to the chat view anywhere): the island grows into it.
 try {
@@ -2051,6 +1965,8 @@ try {
 // ---------- the connection ----------
 
 let attempt = 0;
+/** About as many rows as the open dock shows at once. */
+const FIRST_ROWS = 12;
 
 /** The runner's build id from the first hello; another one later means new pages: reload (D0054). */
 let build = null;
@@ -2069,26 +1985,30 @@ function onMessage(message) {
       if (pagesChanged(build, message.build)) return location.reload();
       build ??= message.build ?? null;
       attempt = 0;
-      els.connection.hidden = true;
+      offline = false;
       sessions.clear();
       for (const session of message.sessions ?? []) sessions.set(session.id, session);
+      // What was kept may have missed events: asked for again, and the first rows before the dock opens.
+      known.reset();
+      asking.clear();
+      known.want([...shown().filter(isLive), ...dockOrder(visible(sessions.values())).slice(0, FIRST_ROWS)]);
       renderPill(true);
       checkPeek();
       // A runner that restarted may have other plugins.
       void loadPlugins();
+      if (selected && !sessions.has(selected)) select(null);
       if (state !== "open") break;
-      renderList();
-      // Connected again: fetch what was missed while away, or pick one if the selected is gone.
-      if (selected && sessions.has(selected)) select(selected);
-      else select(preselect(listed(), null, null));
-      renderHead();
-      renderReply();
+      // Connected again: fetch what was missed while away; with its session gone, back to the list.
+      if (view === "session" && selected) void catchUp();
+      else if (view === "session") showList(null);
+      render();
       break;
     }
     case "session": {
       const session = message.session;
       if (!session?.id) break;
       const started = justStarted(session, sessions.has(session.id), Date.now());
+      const putAway = session.archived === true && sessions.get(session.id)?.archived !== true;
       sessions.set(session.id, session);
       // Its queue moves on even while the dock is closed.
       box.update(session);
@@ -2096,12 +2016,10 @@ function onMessage(message) {
       checkPeek();
       if (started) showStarted(session);
       if (state !== "open") break;
-      if (!selected && (!workspace || session.workspace === workspace)) select(session.id);
-      renderList();
-      if (session.id === selected) {
-        renderHead();
-        renderReply();
-      }
+      // Archived, here or in the chat: its sheet is done with too.
+      if (putAway && view === "session" && session.id === selected) showList(null);
+      known.want([session]);
+      renderSoon();
       break;
     }
     case "removed": {
@@ -2110,11 +2028,14 @@ function onMessage(message) {
       streamed.delete(id);
       typed.delete(id);
       box.forget(id);
+      known.drop(id);
       renderPill();
       checkPeek();
-      if (state !== "open") break;
-      if (id === selected) select(preselect(listed(), null, null));
-      renderList();
+      if (id !== selected) renderSoon();
+      else {
+        select(null);
+        if (state === "open" && view === "session") showList(null);
+      }
       break;
     }
     case "event": {
@@ -2122,21 +2043,23 @@ function onMessage(message) {
       if (!event) break;
       // The complete text (or the turn's end) replaces what was streamed.
       if (event.kind === "assistant_text" || event.kind === "result" || event.kind === "error" || event.kind === "stopped") streamed.delete(message.sessionId);
-      // Closed, nothing is drawn: opening fetches what was missed.
-      if (state !== "open" || message.sessionId !== selected) break;
+      known.event(message.sessionId, event);
+      // Out of sight, the sheet isn't drawn: showing it fetches what was missed.
+      if (state !== "open" || view !== "session" || message.sessionId !== selected) break;
       if (loading || event.seq > lastSeq + 1) {
         // Still loading, or one was missed: take it from the stored events, in order.
         void catchUp();
       } else {
-        apply(event);
-        renderStreamed();
+        drawSheet.add([event]);
+        lastSeq = Math.max(lastSeq, event.seq);
+        renderSoon();
       }
       break;
     }
     case "delta":
       if (typeof message.text !== "string") break;
       streamed.set(message.sessionId, (streamed.get(message.sessionId) ?? "") + message.text);
-      if (state === "open" && message.sessionId === selected) streamSoon();
+      if (state === "open" && view === "session" && message.sessionId === selected) renderSoon();
       break;
     case "notification":
       onNotification(message.notification);
@@ -2183,30 +2106,19 @@ function connect() {
   });
   ws.addEventListener("close", () => {
     // Deltas aren't stored, so a half-streamed text can't be completed: the stored text follows.
-    // Quietly: the pill keeps saying what it last knew, and only the open dock says "reconnecting".
+    // Quietly: the pill keeps saying what it last knew, and only the open dock says so.
     streamed.clear();
-    renderStreamed();
+    offline = true;
+    renderNote();
+    renderSoon();
     settings.offline();
     first.offline();
     // The runner went away with the sign-in: nothing will say it ended (D0090).
     endAside();
-    els.connection.hidden = false;
     setTimeout(connect, backoffMs(attempt));
     attempt += 1;
   });
 }
-
-setInterval(() => {
-  if (state !== "open") return;
-  const now = Date.now();
-  for (const [id, row] of rows) row.time.textContent = relativeTime(sessions.get(id)?.updatedAt ?? "", now);
-  deck.tick();
-}, 30_000);
-
-// The plugin tab shown is asked for its view again while the dock is open (D0076).
-setInterval(() => {
-  if (state === "open") deck.poll();
-}, POLL_MS);
 
 // The contract's sizes (docs/protocol.md, "Dock"). The island's box is the window; each state's
 // content has its own size and never changes with the island's shape.
