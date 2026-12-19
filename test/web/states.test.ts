@@ -144,6 +144,7 @@ describe("a turn that didn't finish, in the same words everywhere", () => {
   test("one line, and what it leaves out", () => {
     expect(failure("No display.")).toEqual({ line: "Didn’t finish: no display", more: "", raw: "" });
     expect(failure("No display.\nMore")).toEqual({ line: "Didn’t finish: no display", more: "More", raw: "" });
+    expect(["Cleat restarted", "GitHub said no.", "Claude Code exited", "Nothing came"].map((e) => failure(e).line)).toEqual(["Didn’t finish: Cleat restarted", "Didn’t finish: GitHub said no", "Didn’t finish: Claude Code exited", "Didn’t finish: nothing came"]);
     expect(failure("")).toEqual({ line: "Didn’t finish", more: "", raw: "" });
     expect(failure("x".repeat(150)).more).toHaveLength(150);
     expect(failure('API Error: 529 {"error":{"message":"Overloaded"}}')).toMatchObject({ line: "Didn’t finish: overloaded (API Error: 529)", more: "" });

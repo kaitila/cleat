@@ -526,7 +526,7 @@ try {
   const waiting = (await slowly.evaluate(state)).status;
   await slowly.waitForFunction(() => document.querySelector<HTMLElement>("#status")!.dataset.kind === "error", undefined, { timeout: 3000 }).catch(() => {});
   s = await slowly.evaluate(state);
-  check("only a slow start says Starting…, and one that is refused says why, the task kept", early === "" && waiting === "Starting…" && s.status === 'Couldn\'t start: the folder of workspace "alpha" is missing: /code/alpha' && s.task === "Wait for it" && !(await slowly.evaluate<boolean>("document.querySelector('#prompt').hasAttribute('data-leaving')")), JSON.stringify([early, waiting, s.status, s.task]));
+  check("only a slow start says Starting…, and one that is refused says why, the task kept", early === "" && waiting === "Starting…" && s.status === 'Couldn’t start: the folder of workspace "alpha" is missing: /code/alpha' && s.task === "Wait for it" && !(await slowly.evaluate<boolean>("document.querySelector('#prompt').hasAttribute('data-leaving')")), JSON.stringify([early, waiting, s.status, s.task]));
   await slowly.close();
 
   // Put away with a task in it: the shell keeps the page as it is while `keep` is true (shell/src/main.ts), and shows it again.

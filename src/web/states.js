@@ -226,10 +226,13 @@ export function seaWord(session, g = null) {
   return `${WORKING_WORDS[hash % WORKING_WORDS.length]}…`;
 }
 
+/** A first word that keeps its capital inside a line: a name, or one with a capital in it ("GitHub"). */
+const NAME = /^(?:Anthropic|Bash|Claude|Cleat|Codex|Docker|Electron|Git|Google|Linux|Node|Notion|Python|Slack|Windows)\b|^[A-Z][a-z]+[A-Z]/;
+
 /** Why a turn didn't finish, inside a line: one line, its capital and full stop dropped. "" when nothing says. */
 export function why(error) {
   const line = firstLine(errorParts(error).plain, 100).replace(/\.$/, "");
-  return /^[A-Z][a-z]/.test(line) ? line[0].toLowerCase() + line.slice(1) : line;
+  return /^[A-Z][a-z]/.test(line) && !NAME.test(line) ? line[0].toLowerCase() + line.slice(1) : line;
 }
 
 /**
