@@ -341,8 +341,16 @@ describe("live transcripts", () => {
       const r = runner(t);
       t.write("term-1", workPath(r), [user("hello")], Date.now() - 5 * 60_000);
       const { id } = await terminalSession(r);
-      const status = async () => (await sessionsOf(r)).find((s) => s.id === id)!.status;
-      const reach = (wanted: string) => until(wanted, async () => ((await status()) === wanted ? true : undefined));
+      // From the socket, which hears every status: asked for, a "running" of idleMs can come and go between two answers.
+      const { messages } = await socketOf(r);
+      let seen = messages.length;
+      const reach = (wanted: string) =>
+        until(wanted, () => {
+          const at = messages.findIndex((m, i) => i >= seen && m.type === "session" && m.session.id === id && m.session.status === wanted);
+          if (at < 0) return undefined;
+          seen = at + 1;
+          return true;
+        });
       return { r, id, reach };
     }
 
