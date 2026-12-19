@@ -4,7 +4,7 @@
 // takes port 4777 and uses sudo, so it refuses to run anywhere else.
 // The line is site/install.sh of this commit ($DRIVER/new.sh) with one line changed: the commit it fetches ($SHA).
 // What was on the terminal (.txt, .cast) and on the screen (.png) goes to $OUT. Exit 1 when a check failed.
-import { existsSync, lstatSync, mkdirSync, readFileSync, readlinkSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, lstatSync, mkdirSync, readFileSync, readlinkSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir, userInfo } from "node:os";
 import { join } from "node:path";
 import { render } from "./screen";
@@ -119,7 +119,9 @@ async function terminal(name: string, cols: number, command: string[], act?: (t:
   writeFileSync(join(OUT, `${name}.txt`), screen);
   writeFileSync(join(OUT, `${name}.cast`), `${cast.join("\n")}\n`);
   console.log(`-- ${name}: exit ${code}, ${seconds} s, ${cols} columns\n${screen.replace(/^/gm, "  | ")}`);
-  check(broken.length === 0, `${name}: every line fits ${cols} columns`, JSON.stringify(broken[0]));
+  // The command to copy stays one line, whatever the width: broken by us it couldn't be pasted.
+  const cut = broken.filter((l) => !l.startsWith('sudo chown root "$HOME/'));
+  check(cut.length === 0, `${name}: every line fits ${cols} columns`, JSON.stringify(cut[0]));
   return { code, seconds, screen, raw };
 }
 interface Typing { sees(what: RegExp, ms?: number): Promise<boolean>; type(text: string): void }
@@ -213,7 +215,7 @@ async function wipe(): Promise<void> {
 
 async function fromNothing(): Promise<void> {
   title("The line, from nothing, at 80 columns");
-  check(Bun.which("bun", { PATH: ENV.PATH! }) === null && !existsSync(join(HOME, ".bun")), "there is no bun to begin with");
+  check(Bun.which("bun", { PATH: ENV.PATH! }) === null && !existsSync(join(HOME, ".bun")), "there is no bun to begin with", `${Bun.which("bun", { PATH: ENV.PATH! })} ${existsSync(join(HOME, ".bun"))}`);
   check(Bun.which("node", { PATH: ENV.PATH! }) === null, "nor node");
   let asked = false;
   const first = await install("first", 80, async (t) => {
@@ -271,6 +273,11 @@ async function fromNothing(): Promise<void> {
     check(!allowed(), "chrome-sandbox is left alone");
     check(processes().apps.length === 0, "the app was not started");
     await picture("answered-no");
+    const quit = await install("ctrl-c-at-question", 80, async (t) => {
+      if (await t.sees(QUESTION)) await Bun.sleep(300);
+      t.type("\x03");
+    });
+    check(quit.code === 130 && /Stopped\. Run the install line again/.test(quit.screen), "Ctrl+C at the question stops, exit 130", String(quit.code));
     const asksAgain = await install("after-no", 80, answer(true));
     check(QUESTION.test(asksAgain.raw) && asksAgain.code === 0, "the next run asks again, and goes on", String(asksAgain.code));
     check(allowed(), "chrome-sandbox is root's, with 4755");
@@ -318,13 +325,15 @@ async function oldVersion(name: string, sandbox: boolean): Promise<{ build: stri
   await wipe();
   const old = await install(name, 120, undefined, line("main.sh", null));
   console.log(`main's own line exits ${old.code}`);
-  newTerminal("cleat shell stop; cleat stop");
+  // main's own line leaves bun's folder off the person's PATH: they have to name it.
+  const withBun = (command: string) => newTerminal(`PATH="$HOME/.bun/bin:$PATH"; ${command}`).out;
+  console.log(withBun("cleat shell stop; cleat stop"));
   mkdirSync(WORK, { recursive: true });
   mkdirSync(CONFIG, { recursive: true });
   mkdirSync(join(DATA, "events"), { recursive: true });
   const at = "2026-01-02T03:04:05.000Z";
   const kept = new Map([
-    [join(CONFIG, "config.json"), JSON.stringify({ theme: "dark", workspaces: [{ name: "site", path: WORK }], shell: { hotkey: "Control+Alt+J" } }, null, 2)],
+    [join(CONFIG, "config.json"), JSON.stringify({ theme: "dark", workspaces: [{ name: "site", path: WORK }], shell: { hotkey: "Control+Alt+K", snipHotkey: "Control+Alt+S", chatHotkey: "Control+Alt+J", dock: true, startOnLogin: true } }, null, 2)],
     [join(DATA, "google-accounts.json"), JSON.stringify({ kept: "as it was" })],
     [join(DATA, "events", `${SESSION}.jsonl`), `${JSON.stringify({ seq: 1, ts: at, kind: "user", text: "Fix the footer" })}\n`],
   ]);
@@ -335,7 +344,7 @@ async function oldVersion(name: string, sandbox: boolean): Promise<{ build: stri
     sudo("chown", "root", SANDBOX);
     sudo("chmod", "4755", SANDBOX);
   }
-  console.log(newTerminal("cleat start; cleat shell start").out);
+  console.log(withBun("cleat start; cleat shell start"));
   const health = await get<{ build: string }>("/health");
   check(health !== null, `${name}: main's runner answers`);
   if (MAC || sandbox) check(await until(() => processes().apps.length === 1, 15_000), `${name}: main's app runs`);
@@ -361,16 +370,24 @@ async function upgraded(name: string, old: Awaited<ReturnType<typeof oldVersion>
   await picture(name);
 }
 
+/** main's line left the cleat command off the PATH: the new one says which line to add to the profile. The person does. */
+function asTold(ran: Ran): void {
+  const told = /add this to ~\/(\S+):\s+(export PATH=.*)$/m.exec(ran.screen);
+  if (check(told !== null, "it says how to get the cleat command")) appendFileSync(join(HOME, told![1]!), `\n${told![2]}\n`);
+}
+
 async function fromMain(): Promise<void> {
   title("main's version, then the new line");
   const one = await oldVersion("main-1", false);
   const up = await install("upgrade-line", 80, answer(true));
   check(up.code === 0, "it exits 0", String(up.code));
+  asTold(up);
   await upgraded("upgrade-line", one);
 
   title("main's version, then cleat update");
   const two = await oldVersion("main-2", true);
   // `cleat update` fetches main's newest commit; here that is the one being checked.
+  appendFileSync(join(HOME, MAC ? ".zshrc" : ".bashrc"), '\nexport PATH="$HOME/.bun/bin:$PATH"\n');
   const file = join(PACKAGE, "src", "cli", "update.ts");
   const text = readFileSync(file, "utf8");
   const asks = "return (await latestFromApi()) ?? (await latestFromGit());";

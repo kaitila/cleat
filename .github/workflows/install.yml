@@ -68,7 +68,9 @@ jobs:
           sudo apt-get update -q && sudo apt-get install -qy xvfb openbox xdotool x11-utils imagemagick dbus-x11 libnotify4 >/dev/null
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=1
           PASSWORD="$(openssl rand -hex 8)"
-          sudo useradd --create-home --shell /bin/bash --groups sudo sam
+          # An Ubuntu's own home files: GitHub's image has its tools in /etc/skel too.
+          mkdir "$RUNNER_TEMP/skel" && cp /etc/skel/.bashrc /etc/skel/.profile "$RUNNER_TEMP/skel/"
+          sudo useradd --create-home --skel "$RUNNER_TEMP/skel" --shell /bin/bash --groups sudo sam
           echo "sam:$PASSWORD" | sudo chpasswd
           sudo chown -R sam "$DRIVER" "$OUT"
           sudo Xvfb :99 -ac -screen 0 1440x900x24 -nolisten tcp >/dev/null 2>&1 &

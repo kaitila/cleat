@@ -23,7 +23,7 @@ export function render(raw: string, cols: number, cut: (line: string) => void = 
   for (let i = 0; i < raw.length; i++) {
     const ch = raw[i]!;
     if (ch === "\x1b") {
-      const csi = /^\x1b\[([?0-9;]*)([A-Za-z])/.exec(raw.slice(i, i + 16));
+      const csi = /^\x1b\[([?0-9;]*)([A-Za-z])/.exec(raw.slice(i, i + 40));
       if (csi) {
         i += csi[0].length - 1;
         const n = Number(csi[1]?.replace("?", "").split(";")[0] || 1);
