@@ -270,7 +270,8 @@ async function fromNothing(): Promise<void> {
   await wipe();
   const cut = await install("ctrl-c", 80, async (t) => {
     await t.sees(/Getting Cleat/);
-    await Bun.sleep(1500);
+    // Soon: on a fast machine the download is over in a second, and this is about the middle of it.
+    await Bun.sleep(200);
     t.type("\x03");
   });
   check(cut.code === 130 && /Stopped\. Run the install line again/.test(cut.screen), "it stops, says so, exit 130", String(cut.code));
