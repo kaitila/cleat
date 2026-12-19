@@ -244,6 +244,8 @@ select.workspace { flex: 0 1 auto; min-width: 0; max-width: 40%; }
 .session-item[data-asks] > .session-row { background: transparent; }
 .session-item[data-asks] .entry-line { display: none; }
 .session-item > .ask { max-height: calc(var(--control) * 10); margin: 0 var(--mark-gap); padding: 0 0 var(--space-3) calc(var(--dot) + var(--mark-gap)); border-radius: 0; background: transparent; box-shadow: none; }
+/* An agent's questions take what the panel has under its strip and the row's title: options, a preview and the buttons. */
+.session-item > .ask.ask-questions { max-height: calc(var(--control) * 13); }
 /* Its row has the ring: the ask's own column for it is closed. */
 .session-item > .ask > .ask-row > .state-mark { display: none; }
 .session-item > .ask > .ask-row { grid-template-columns: 0 minmax(0, 1fr) auto; margin-left: calc(var(--space-3) * -1); }
