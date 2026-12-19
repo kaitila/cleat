@@ -442,7 +442,7 @@ describe("settings from the runner", () => {
     // Settings from before the chat's hotkey (D0046): its default.
     const { chatHotkey: _, ...older } = shell;
     expect(parseShellPrefs(older)).toEqual({ ...shell, chatHotkey: SHELL_DEFAULTS.chatHotkey });
-    // And from before the chat could stay open (D0108): it is put away, as it was.
+    // And from before the chat could stay open (D0110): it is put away, as it was.
     const { chatStaysOpen: __, ...before } = shell;
     expect(parseShellPrefs(before)).toEqual({ ...shell, chatStaysOpen: false });
     expect(parseShellPrefs({ ...shell, chatStaysOpen: "yes" })).toBeNull();
@@ -879,7 +879,7 @@ describe("the dock", () => {
     expect(body("createDock")).toContain("win.setIgnoreMouseEvents(true, { forward: true })");
   });
 
-  test("a hotkey or the tray means one dock: one already in that state, else the one under the cursor (D0108)", () => {
+  test("a hotkey or the tray means one dock: one already in that state, else the one under the cursor (D0110)", () => {
     const dock = (display: number | null, state: DockState | null = "idle", focused = false) => ({ display, state, focused });
     expect(pickDock([dock(1), dock(2), dock(3)], "chat", 2)).toBe(1);
     // The chat kept open on another display is the one its hotkey closes.
@@ -892,7 +892,7 @@ describe("the dock", () => {
     expect(pickDock([], "chat", 1)).toBe(-1);
   });
 
-  test("main.ts: every display has its own dock, and one whose display is gone is hidden with its page, not closed (D0108)", () => {
+  test("main.ts: every display has its own dock, and one whose display is gone is hidden with its page, not closed (D0110)", () => {
     const main = readFileSync(join(REPO, "shell", "src", "main.ts"), "utf8");
     const body = (name: string) => main.match(new RegExp("function " + name + "\\([^)]*\\)[^{]*\\{[\\s\\S]*?\\n\\}"))?.[0] ?? "";
     expect(body("layoutDocks")).toContain("for (const display of screen.getAllDisplays()) {");
@@ -961,7 +961,7 @@ describe("the dock", () => {
     // The chat's size (D0042) from the same area the dock hangs in, worked out again with the notch.
     expect(dockCode).toContain("return chatSize(dockArea(OS, display.bounds, display.workArea, notch));");
     expect(dockCode).toContain("d.chat = currentChat(display, d.notch);");
-    // Every display has a dock (D0108): the primary one matters only for the first run, as the last
+    // Every display has a dock (D0110): the primary one matters only for the first run, as the last
     // resort of dockFor, and for the corner the Mac's keyboard sink sits in.
     expect(dockCode.match(/getPrimaryDisplay\(\)/g)).toHaveLength(2);
     // Displays that changed while the notches were measured: measured again.

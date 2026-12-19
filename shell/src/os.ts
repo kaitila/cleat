@@ -110,7 +110,7 @@ export function dockArea(os: ShellOs, bounds: Area, workArea: Area, notch: Notch
 
 /**
  * How the shell measures a Mac's notch: osascript runs this JavaScript for Automation, which asks
- * AppKit about every screen (D0108). Electron's Display has no notch. It prints a list: each screen's
+ * AppKit about every screen (D0110). Electron's Display has no notch. It prints a list: each screen's
  * top left corner as Electron counts it (AppKit's y goes up from the first screen's bottom), its width,
  * the menu bar's areas left and right of the notch (both 0 without one) and the height the notch takes from the top.
  */

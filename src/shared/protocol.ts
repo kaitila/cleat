@@ -154,7 +154,7 @@ export interface ShellSettings {
   /** Absent from settings written before it: the shell and the pages then use its default (⌘⇧J on a Mac, Ctrl+Alt+J elsewhere). */
   chatHotkey?: string;
   dock: boolean;
-  /** The chat in the island stays when the person clicks elsewhere or another app takes the keyboard (D0108). Absent: false, it is put away. */
+  /** The chat in the island stays when the person clicks elsewhere or another app takes the keyboard (D0110). Absent: false, it is put away. */
   chatStaysOpen?: boolean;
   startOnLogin: boolean;
 }

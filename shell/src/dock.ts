@@ -243,7 +243,7 @@ export function toldSize(state: DockState, value: unknown, chat: Size = DOCK_SIZ
 }
 
 /**
- * Which of the docks (one per display, D0108) a hotkey or the tray means, as its index: one already in
+ * Which of the docks (one per display, D0110) a hotkey or the tray means, as its index: one already in
  * the state asked for, the one with the keyboard first, then the one on the display under the cursor
  * (`here`), then any; else the dock on that display. -1 when there is none.
  */

@@ -46,7 +46,7 @@ const isMode = (v: unknown): v is PermissionMode => v === "auto" || v === "defau
 /**
  * The shell's part, or null when it is not one. Hotkeys are trimmed; an empty one is not a hotkey.
  * The chat's hotkey may be missing (settings from before it, D0046), and whether the chat stays open
- * (D0108): each is then the default.
+ * (D0110): each is then the default.
  */
 export function parseShellPrefs(v: unknown): ShellPrefs | null {
   if (!isObject(v)) return null;

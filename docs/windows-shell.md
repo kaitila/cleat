@@ -25,7 +25,7 @@ What the shell applies, from the runner's settings:
 - `shell.hotkey`: an [Electron accelerator](https://www.electronjs.org/docs/latest/api/accelerator) that captures the clipboard and opens the pop-up. `Control+Alt+Space` by default.
 - `shell.snipHotkey`: an Electron accelerator for the snip (below). `Control+Alt+S` by default.
 - `shell.dock`: whether the dock is shown. On by default.
-- `shell.chatStaysOpen`: whether the chat stays open when you click elsewhere. `false` by default ([D0108](decisions/D0108-a-dock-on-every-display.md)).
+- `shell.chatStaysOpen`: whether the chat stays open when you click elsewhere. `false` by default ([D0110](decisions/D0110-a-dock-on-every-display.md)).
 - `shell.startOnLogin`: whether Windows starts the shell at login (see "Start on login").
 - `theme` (`system`, `light` or `dark`): the theme of the shell's windows, through `nativeTheme.themeSource`. Their title bars, scrollbars and the pages' `prefers-color-scheme` follow it.
 

@@ -162,7 +162,7 @@ describe("the dock per OS", () => {
     for (const bad of ["", "nope", "null", "[]", "{}", "[null]", '{"width":1512}', one({ width: 1512 }), one({ width: 1512, left: 10, right: 10, top: 38 }), one({ width: 1512, left: 666, right: 666, top: 300 })]) expect(parseNotch(bad, bounds)).toBeNull();
   });
 
-  test("with several displays, each is given its own screen's notch, found by its place (D0108)", () => {
+  test("with several displays, each is given its own screen's notch, found by its place (D0110)", () => {
     // The external display is the primary; the MacBook's own is to its left and lower, with the same width as a third.
     const output = JSON.stringify([
       { x: 0, y: 0, width: 2560, left: 0, right: 0, top: 0 },

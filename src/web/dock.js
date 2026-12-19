@@ -1829,7 +1829,7 @@ window.addEventListener("pointerdown", (e) => {
   const on = track(e) || (e.target instanceof Element && els.workspace.contains(e.target));
   point(on);
   // A press beside the open dock or the chat puts it away at once, whatever is typed in it: the draft is kept.
-  // Not the chat when the person keeps it open (D0108).
+  // Not the chat when the person keeps it open (D0110).
   if ((state === "open" || (state === "chat" && !chatStays())) && !on) close();
   else down = true;
 });
@@ -2163,7 +2163,7 @@ function stepDown() {
   steppedDown = true;
 }
 
-/** The person keeps the chat open when they click elsewhere (Settings, General; D0108). Esc, its button, its hotkey and the pop-up still put it away. */
+/** The person keeps the chat open when they click elsewhere (Settings, General; D0110). Esc, its button, its hotkey and the pop-up still put it away. */
 const chatStays = () => shellKeys?.chatStaysOpen === true;
 
 /** The window lost the keyboard to another app (not to the chat's own frame): the chat is put away, as a press beside it would. */
