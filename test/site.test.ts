@@ -1,6 +1,6 @@
 // The landing page (site/, built by scripts/build-site.ts): it loads nothing from another host, its
 // links work from any folder, every colour, length, font and spring is a token (site/tokens.css, then the
-// app's base.css), and it is one picture, the living mark and the install line (D0092). Beside it, the brand
+// app's base.css), and it is a gallery of six pictures, the first with the living mark and the install line (D0092, D0102). Beside it, the brand
 // page (site/brand/: the sixteen live slides), and the privacy policy and the terms, pages of text (D0080).
 import { afterAll, describe, expect, test } from "bun:test";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -38,8 +38,8 @@ const pages = ["index.html", "brand/index.html", ...LEGAL, "error/index.html"];
 
 describe("the build", () => {
   test("writes the page, its stylesheets and script, the app's base.css, fonts and mark, and the pictures", () => {
-    for (const file of ["index.html", "site.css", "site.js", "tokens.css", "mark.css", "base.css", "fonts.css", "mark.svg", "fonts/geist-latin.woff2", "fonts/geist-mono-latin.woff2", "fonts/geist-LICENSE.txt"]) expect(files).toContain(file);
-    for (const file of ["index.html", "brand.css", "brand.js", "fit.js", "glide.js", "deck.css", "phone.css"]) expect(files).toContain(`brand/${file}`);
+    for (const file of ["index.html", "site.css", "site.js", "gallery.js", "lean.js", "tokens.css", "mark.css", "base.css", "fonts.css", "mark.svg", "fonts/geist-latin.woff2", "fonts/geist-mono-latin.woff2", "fonts/geist-LICENSE.txt"]) expect(files).toContain(file);
+    for (const file of ["index.html", "brand.css", "brand.js", "fit.js", "glide.js", "scroll.js", "deck.css", "phone.css"]) expect(files).toContain(`brand/${file}`);
     expect(files.filter((f) => /\.(png|jpe?g|webp|gif|avif)$/.test(f))).toEqual(["ash", "glass", "porcelain", "rings-tall", "rings", "stone", "water"].map((n) => `img/${n}.jpg`).concat("water.webp"));
   });
 
@@ -70,8 +70,8 @@ describe("the build", () => {
     expect(read("mark.css")).toContain("@media (prefers-reduced-motion: reduce) { .lq .a { animation: none; } }");
   });
 
-  test("the page is one screen, and a window too short for it scrolls rather than cutting the words (D0092)", () => {
-    expect(css).toMatch(/\.cover \{[^}]*min-height: 100svh;/);
+  test("a room is one screen, and a window too short for its words makes it taller rather than cutting them (D0102)", () => {
+    expect(css).toMatch(/\.room \{[^}]*min-height: 100svh;/);
     expect(css).not.toMatch(/(?:html|body)[^{]*\{[^}]*overflow: hidden/);
   });
 
@@ -128,8 +128,8 @@ describe("it loads nothing from outside its own folder", () => {
   });
 
   test("no import, fetch or module from elsewhere in the script", () => {
-    for (const script of [js, read("lean.js"), read("brand/brand.js"), read("brand/glide.js"), read("brand/fit.js")]) {
-      expect(/\bimport\s*\(|\bimport\s.+from\s+["'](?!\.\/[a-z]+\.js["'])|\bfetch\s*\(/.test(script)).toBe(false);
+    for (const script of [js, read("lean.js"), read("gallery.js"), read("brand/scroll.js"), read("brand/brand.js"), read("brand/glide.js"), read("brand/fit.js")]) {
+      expect(/\bimport\s*\(|\bimport\s.+from\s+["'](?!\.\/(?:[a-z]+\/)?[a-z]+\.js["'])|\bfetch\s*\(/.test(script)).toBe(false);
     }
   });
 });
@@ -194,10 +194,12 @@ describe("every colour, font and spring is a token", () => {
     expect(used.filter((token) => !defined.has(token))).toEqual([]);
   });
 
-  test("site.css uses only tokens that tokens.css or base.css defines (and mark.css's one)", () => {
+  test("site.css uses only tokens that tokens.css or base.css defines, its own wall, and what site.js says of a room", () => {
     const used = [...noComments(css).matchAll(/var\((--[a-z0-9-]+)/g)].map((m) => m[1]!);
+    const own = ["--wall", "--slip", "--d", "--wall-in", "--work-in", "--words-in", "--depth"];
     expect(used.length).toBeGreaterThan(25);
-    expect(used.filter((token) => !defined.has(token))).toEqual([]);
+    expect(used.filter((token) => !defined.has(token) && !own.includes(token))).toEqual([]);
+    for (const token of own.filter((t) => t !== "--wall")) expect(js).toContain(`"${token}"`);
   });
 
   test("the palette is tokens.css's alone: the brand page's sheets name no colour but black and white", () => {
@@ -218,6 +220,29 @@ describe("every colour, font and spring is a token", () => {
       expect(read(page)).toContain('<meta name="color-scheme" content="light">');
       expect(read(page)).not.toMatch(/\bbackdrop\b|class="[^"]*\bglass\b/);
     }
+  });
+});
+
+describe("the gallery (D0102)", () => {
+  const ids = [...html.matchAll(/<section id="([a-z-]+)" class="room">/g)].map((m) => m[1]!);
+
+  test("hangs every rendered work once, and the rail names each room in order", () => {
+    const works = [...html.matchAll(/<img class="art" src="img\/([a-z]+)\.jpg"/g)].map((m) => m[1]!);
+    expect([...works].sort()).toEqual(["ash", "glass", "porcelain", "rings", "stone", "water"]);
+    expect(works.length).toBe(ids.length);
+    expect([...html.matchAll(/<li><a href="#([a-z-]+)"><span>[^<]+<\/span><\/a><\/li>/g)].map((m) => m[1]!)).toEqual(ids);
+  });
+
+  test("without a script or with reduced motion the rooms are plain pictures: only .lit fixes or fades them", () => {
+    for (const [, rule] of noComments(css).matchAll(/([^{}]+)\{[^{}]*(?:position: fixed|opacity: var\(--(?:wall|work|words)-in)/g)) expect(rule).toMatch(/\.(?:lit|heavy) /);
+    expect(html).not.toMatch(/class="[^"]*\b(?:lit|heavy|far)\b/);
+    expect(js).toContain('classList.toggle("lit", !calm.matches)');
+  });
+
+  test("no title ends in a full stop", () => {
+    const titles = [...html.matchAll(/<h[12][^>]*>([^<]+)<\/h[12]>/g)].map((m) => m[1]!);
+    expect(titles.length).toBe(ids.length);
+    expect(titles.filter((t) => t.endsWith("."))).toEqual([]);
   });
 });
 
@@ -385,8 +410,10 @@ describe("what it says", () => {
     const line = /## Install[\s\S]*?```sh\n([^\n]+)\n/.exec(readme)?.[1];
     expect(line).toBe(`curl -fsSL ${INSTALL_SCRIPT} | sh`);
     expect(line).not.toContain("git clone");
-    expect(html).toContain(`<code id="install-line" class="install-line">${line!.replace(/&/g, "&amp;")}</code>`);
-    expect(js).toContain("navigator.clipboard.writeText(text)");
+    // In the first room and again in the last, each with its own Copy.
+    const lines = [...html.matchAll(/<code id="([a-z-]+)" class="install-line">([^<]+)<\/code>\s*<button class="copy" type="button" aria-describedby="([a-z-]+)">/g)];
+    expect(lines.map((m) => [m[1], m[2], m[3]])).toEqual(["install-line", "install-again"].map((id) => [id, line!.replace(/&/g, "&amp;"), id]));
+    expect(js).toContain('navigator.clipboard.writeText(line?.textContent ?? "")');
   });
 });
 

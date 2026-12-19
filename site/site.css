@@ -1,22 +1,34 @@
-/* The landing page (D0092): the brand deck's cover as a page. One picture, the living mark, the name,
-   what it is, and the install line. Colours and sizes are tokens: tokens.css, then the app's base.css. */
+/* The landing page: a gallery of the brand's rendered works, one to a room, from daylight to night (D0102).
+   The first room is the brand deck's cover (D0092): one picture, the living mark, the name, what it is, and
+   the install line. Colours and sizes are tokens: tokens.css, then the app's base.css. */
 
-/* One screen. It never scrolls at a usual size; a window too short for the words scrolls rather than cutting them. */
-.cover {
+html { background: var(--night); --slip: 0%; }
+
+/* A room is one screen. A window too short for its words makes it taller rather than cutting them. */
+.room {
   position: relative;
   display: flex;
   flex-direction: column;
   min-height: 100svh;
   padding: var(--foot) var(--margin);
   overflow: hidden;
-  background: var(--plaster);
+  background: var(--wall);
+  --wall: var(--plaster);
   --muted: var(--slate);
 }
+#porcelain { --wall: var(--wall-porcelain); }
+#sea-glass { --wall: var(--wall-glass); }
+#ash { --wall: var(--wall-ash); }
+#stone { --wall: var(--wall-stone); }
+#water { --wall: var(--wall-water); }
+#stone, #water { color: var(--ice); --text: var(--ice); --muted: var(--sea-d); --accent: var(--link-d); --line-strong: var(--fog-d); }
 
-/* The rings: bleeding off the right, calm plaster on the left. */
-.art { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 0 50%; transform-origin: 0 45%; transform: scale(1.16); }
+/* The work fills the room. The rings bleed off the right, with calm plaster on the left. */
+.work { position: absolute; z-index: 1; inset: 0; }
+.art { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+#rings .art { object-position: 0 50%; transform-origin: 0 45%; transform: scale(1.16); }
 
-.words { position: relative; max-width: var(--column); margin-block: auto; }
+.words { position: relative; z-index: 2; max-width: var(--column); margin-block: auto; }
 .lq { --lq-times: 1; display: block; margin-left: calc(var(--text-mark) * -0.07); font-size: var(--text-mark); }
 .name { margin-top: calc(var(--text-mark) * 0.22); font-size: var(--text-name); font-weight: var(--display); line-height: 0.9; letter-spacing: var(--track-name); }
 .tag { margin-top: calc(var(--text-tag) * 1.1); font-size: var(--text-tag); font-weight: var(--medium); line-height: var(--leading-tight); letter-spacing: var(--track-l); text-wrap: balance; }
@@ -29,20 +41,71 @@
 .copy:hover { background: none; color: var(--accent); }
 .runs { margin-top: calc(var(--text-body) * 0.7); font-size: var(--text-code); color: var(--muted); }
 
-.foot { position: relative; display: flex; flex-wrap: wrap; gap: var(--space-1) calc(var(--text-code) * 1.8); font-size: var(--text-code); }
+.foot { position: relative; z-index: 2; display: flex; flex-wrap: wrap; gap: var(--space-1) calc(var(--text-code) * 1.8); font-size: var(--text-code); }
 .foot a { color: var(--muted); text-decoration: none; }
 .foot a:hover { color: var(--text); text-decoration: none; }
 
-/* Taller than wide (a phone, a tablet held upright): the words above, the rings below them. */
+/* A work's own words, hung where its picture is calm. */
+.title { max-width: calc(var(--text-work) * 6); font-size: var(--text-work); font-weight: var(--display); line-height: 1; letter-spacing: var(--track-work); text-wrap: balance; }
+.title + .what { max-width: calc(var(--text-body) * 21); margin-top: calc(var(--text-body) * 1.5); text-wrap: pretty; }
+.label { position: relative; z-index: 2; font-size: var(--text-code); color: var(--muted); }
+#ash .words { margin-top: calc(var(--foot) * 1.6); }
+/* Its label is on the dark block. */
+#ash .label { color: var(--sea-d); }
+/* The last room: the sphere stands to the right, its light let into the dark on the left, over the words and the line to copy again. */
+#water .art { left: 16%; mask-image: linear-gradient(to right, transparent, var(--ink) 34%); }
+#water .words { margin-block: auto calc(var(--foot) * 1.5); }
+
+/* Lit: the pictures stand still behind the page, and scrolling changes which one is in the light. site.js
+   turns this on and says, for each room, how far it is (--d: 1 a screen below, 0 here, -1 gone by), how
+   much of its wall is up (--wall-in) and how clearly its work and its words are seen (--work-in, --words-in). */
+.lit .room { background: none; }
+.lit .room::before, .lit .work { position: fixed; inset: 0; height: 100lvh; }
+.lit .room::before { content: ""; z-index: 0; background: var(--wall); opacity: var(--wall-in, 0); }
+.lit .work { opacity: var(--work-in, 0); transform: translateY(calc(var(--d, 0) * 9%)) scale(calc(1.08 - var(--d, 0) * 0.08)); transform-origin: 60% 50%; will-change: opacity, transform; }
+.lit #rings .work { transform: translateY(calc(var(--d, 0) * 5%)) scale(calc(1 - var(--d, 0) * 0.1)); transform-origin: 0 50%; }
+/* The last one comes to a stop: it settles back to its own size. */
+.lit #water .work { transform: translateY(calc(var(--d, 0) * 9%)) scale(calc(1 + var(--d, 0) * 0.1)); transform-origin: 50% 50%; }
+.lit .far { visibility: hidden; }
+.lit :is(.words, .label, .foot) { opacity: var(--words-in, 1); }
+/* With our own scrolling the words are heavy too: they go slower than the page. */
+.heavy :is(.words, .label, .foot) { transform: translateY(calc(var(--d, 0) * -55svh + var(--slip))); }
+
+/* Where you are: the brand page's line, with the lead that sinks along it. Drawn as a difference, it reads on every wall. */
+.rail { display: none; }
+.heavy .rail { display: block; position: fixed; z-index: 3; top: 50%; right: calc(var(--margin) * 0.32); width: calc(var(--u) * 1.7); translate: 0 -50%; color: var(--ice); mix-blend-mode: difference; }
+.rail ol { position: relative; height: calc(var(--u) * 11); margin: 0; padding: 0; list-style: none; }
+.rail ol::before { content: ""; position: absolute; left: 50%; top: 0; bottom: 0; width: var(--hairline); background: var(--ice); opacity: 0.4; }
+.rail ol::after { content: ""; position: absolute; left: 50%; top: calc(var(--depth, 0) * 100%); width: calc(var(--u) * 0.6); aspect-ratio: 1; border-radius: 50%; background: var(--ice); translate: -50% -50%; }
+.rail li { height: 20%; translate: 0 -50%; }
+.rail a { display: flex; position: relative; align-items: center; height: 100%; color: inherit; text-decoration: none; }
+.rail span { position: absolute; right: calc(100% + var(--space-1)); font-size: var(--text-code); white-space: nowrap; opacity: 0; transition: opacity var(--dur-snappy) var(--ease-snappy); pointer-events: none; }
+.rail a:is(:hover, :focus-visible) span { opacity: 1; }
+
+/* Taller than wide (a phone, a tablet held upright): the words above, the work below them. */
 @media (max-aspect-ratio: 1/1) {
-  .art { object-position: 50% 100%; transform: none; }
-  /* The words never run over the rings: on a small phone the page is a little taller than the screen. */
   .words { margin-block: var(--space-6) auto; padding-bottom: var(--rings); }
+  #rings .art { object-position: 50% 100%; transform: none; }
+  /* A square cut of the picture at the foot of the wall, its top edge let into it. */
+  .room:not(#rings) .art { top: auto; height: var(--square); mask-image: linear-gradient(transparent, var(--ink) 30%); }
+  #porcelain .art { object-position: 88% 50%; }
+  #sea-glass .art { object-position: 92% 50%; }
+  #ash .art { object-position: 42% 50%; }
+  #stone .art { object-position: 96% 50%; }
+  #ash .words { margin-top: var(--space-6); }
+  #rings .label { display: none; }
+  /* The links under the water, not across it. */
+  #water .art { left: 0; bottom: calc(var(--foot) + var(--text-code) * 3.4); mask-image: linear-gradient(transparent, var(--ink) 30%, var(--ink) 80%, transparent); }
+  #water .words { margin-block: var(--space-6) auto; }
   /* The line takes two rows here: Copy sits at the end of the first, which is short. */
   .install { position: relative; width: 100%; }
   .copy { position: absolute; top: 0; right: 0; line-height: var(--leading); }
   .foot { column-gap: var(--text-code); }
 }
+
+/* A finger scrolls by itself, and comes to rest on whole rooms. */
+.snaps { scroll-snap-type: y mandatory; }
+.snaps .room { scroll-snap-align: start; scroll-snap-stop: always; }
 
 @media (prefers-reduced-motion: no-preference) {
   /* On to the brand page's cover: the same picture, so only the words change. */

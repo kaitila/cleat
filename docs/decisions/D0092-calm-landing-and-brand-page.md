@@ -1,6 +1,6 @@
 # D0092: The landing page is the brand deck's cover, and /brand/ is the deck
 
-Date: 2026-12-18. Status: active. No foreman task (asked for in a session by the owner). Supersedes [D0041](D0041-landing-page-one-screen.md) and [D0052](D0052-landing-one-screen-hopping-mark.md) for the landing page. The address and the install line stay as in [D0049](D0049-landing-page-on-kaitila-dev.md).
+Date: 2026-12-18. Status: active; its landing page became a gallery in [D0102](D0102-landing-page-gallery.md), with this one as the first room. No foreman task (asked for in a session by the owner). Supersedes [D0041](D0041-landing-page-one-screen.md) and [D0052](D0052-landing-one-screen-hopping-mark.md) for the landing page. The address and the install line stay as in [D0049](D0049-landing-page-on-kaitila-dev.md).
 
 ## Context
 The owner, on 2026-12-18: "make a new version of the landing page. Then, in addition to the landing page, let's make a subpage with this deck, the dynamic deck, but as an easy way to view it or a nice way to view the brand. Keep the landing page again super minimal, but use these assets and this style to create it."

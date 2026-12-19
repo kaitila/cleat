@@ -15,35 +15,102 @@
   <script type="module" src="site.js"></script>
 </head>
 <body>
-  <!-- One picture and a few lines (D0092): the brand deck's cover, with the install line on it. -->
-  <main class="cover">
-    <picture>
-      <source media="(max-aspect-ratio: 1/1)" srcset="img/rings-tall.jpg" width="1200" height="2880">
-      <img class="art" src="img/rings.jpg" width="2400" height="1350" alt="Three heavy silver rings linked together on pale plaster" fetchpriority="high">
-    </picture>
-
-    <div class="words">
-      <!-- The living mark: it dives once as the page opens, then now and then (site.js). -->
-      <svg id="mark" class="lq" viewBox="0 0 120 120" fill="currentColor" aria-hidden="true"><filter id="lqgoo" filterUnits="userSpaceOnUse" x="-40" y="-40" width="200" height="200" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="4"></feGaussianBlur><feColorMatrix values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 30 -14"></feColorMatrix></filter><g filter="url(#lqgoo)"><rect class="a br" x="10" y="82.5" width="100" height="20" rx="10"></rect><ellipse class="nk" cx="82.5" cy="92" rx="15" ry="9"></ellipse><ellipse class="a z sw" cx="83" cy="93" rx="21" ry="13"></ellipse><ellipse class="a z l1" cx="82.5" cy="92.5" rx="13" ry="12"></ellipse><ellipse class="a z r1" cx="82.5" cy="92.5" rx="13" ry="12"></ellipse><ellipse class="a z l2" cx="82.5" cy="92.5" rx="13" ry="12"></ellipse><ellipse class="a z r2" cx="82.5" cy="92.5" rx="13" ry="12"></ellipse><circle class="a z bd" cx="82.5" cy="66" r="4"></circle><circle class="a dt" cx="82.5" cy="50" r="22.5"></circle></g></svg>
-      <h1 class="name">Cleat</h1>
-      <p class="tag">Claude Code and Codex, from the notch</p>
-      <p class="what">Hand off a task with a hotkey.<br>Every session waits up there until it needs you.</p>
-
-      <div class="install">
-        <code id="install-line" class="install-line">curl -fsSL https://cleat.kaitila.dev/install.sh | sh</code>
-        <button id="copy" class="copy" type="button" aria-describedby="install-line">Copy</button>
+  <!-- A gallery (D0102): one rendered work to a room, from daylight to night. The first room is the brand
+       deck's cover (D0092); scrolling, each work sinks into its wall, the light changes, and the next one
+       surfaces (site.js). Without a script, or under reduced motion, the rooms are plain pictures one after another. -->
+  <main>
+    <section id="rings" class="room">
+      <div class="work">
+        <picture>
+          <source media="(max-aspect-ratio: 1/1)" srcset="img/rings-tall.jpg" width="1200" height="2880">
+          <img class="art" src="img/rings.jpg" width="2400" height="1350" alt="Three heavy silver rings linked together on pale plaster" fetchpriority="high">
+        </picture>
       </div>
-      <p class="runs">macOS, Linux, or Windows with WSL 2</p>
-    </div>
+      <div class="words">
+        <!-- The living mark: it dives once as the page opens, then now and then (site.js). -->
+        <svg id="mark" class="lq" viewBox="0 0 120 120" fill="currentColor" aria-hidden="true"><filter id="lqgoo" filterUnits="userSpaceOnUse" x="-40" y="-40" width="200" height="200" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="4"></feGaussianBlur><feColorMatrix values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 30 -14"></feColorMatrix></filter><g filter="url(#lqgoo)"><rect class="a br" x="10" y="82.5" width="100" height="20" rx="10"></rect><ellipse class="nk" cx="82.5" cy="92" rx="15" ry="9"></ellipse><ellipse class="a z sw" cx="83" cy="93" rx="21" ry="13"></ellipse><ellipse class="a z l1" cx="82.5" cy="92.5" rx="13" ry="12"></ellipse><ellipse class="a z r1" cx="82.5" cy="92.5" rx="13" ry="12"></ellipse><ellipse class="a z l2" cx="82.5" cy="92.5" rx="13" ry="12"></ellipse><ellipse class="a z r2" cx="82.5" cy="92.5" rx="13" ry="12"></ellipse><circle class="a z bd" cx="82.5" cy="66" r="4"></circle><circle class="a dt" cx="82.5" cy="50" r="22.5"></circle></g></svg>
+        <h1 class="name">Cleat</h1>
+        <p class="tag">Claude Code and Codex, from the notch</p>
+        <p class="what">Hand off a task with a hotkey.<br>Every session waits up there until it needs you.</p>
 
-    <footer class="foot">
-      <a href="https://github.com/kaitila/cleat">GitHub</a>
-      <a href="brand/">Brand</a>
-      <a href="https://github.com/kaitila/cleat/blob/main/LICENSE">MIT licence</a>
-      <a href="https://github.com/kaitila/cleat/blob/main/SECURITY.md">Security</a>
-      <a href="privacy.html">Privacy</a>
-      <a href="terms.html">Terms</a>
-    </footer>
+        <div class="install">
+          <code id="install-line" class="install-line">curl -fsSL https://cleat.kaitila.dev/install.sh | sh</code>
+          <button class="copy" type="button" aria-describedby="install-line">Copy</button>
+        </div>
+        <p class="runs">macOS, Linux, or Windows with WSL 2</p>
+      </div>
+      <p class="label">Silver</p>
+    </section>
+
+    <section id="porcelain" class="room">
+      <div class="work"><img class="art" src="img/porcelain.jpg" width="2400" height="1350" alt="A cord of white porcelain, looped over itself" fetchpriority="low" decoding="async"></div>
+      <div class="words">
+        <h2 class="title">Pick up any thread</h2>
+        <p class="what">Every session keeps its place. Come back and go on from where it was.</p>
+      </div>
+      <p class="label">Porcelain</p>
+    </section>
+
+    <section id="sea-glass" class="room">
+      <div class="work"><img class="art" src="img/glass.jpg" width="2400" height="1350" alt="A heavy sea-green glass bowl, half full of still water" fetchpriority="low" decoding="async"></div>
+      <div class="words">
+        <h2 class="title">See all of it at a glance</h2>
+        <p class="what">What is at work, what is done and what needs you, up by the notch.</p>
+      </div>
+      <p class="label">Sea glass</p>
+    </section>
+
+    <section id="ash" class="room">
+      <div class="work"><img class="art" src="img/ash.jpg" width="2400" height="1350" alt="A strip of pale ash bent into a loop, resting on a dark block" fetchpriority="low" decoding="async"></div>
+      <div class="words">
+        <h2 class="title">Hand it off, get it back</h2>
+        <p class="what">Press the hotkey, type the task, and go on with your day.</p>
+      </div>
+      <p class="label">Ash</p>
+    </section>
+
+    <section id="stone" class="room">
+      <div class="work"><img class="art" src="img/stone.jpg" width="2400" height="1350" alt="A grey stone in dark water with a drop of silver beside it" fetchpriority="low" decoding="async"></div>
+      <div class="words">
+        <h2 class="title">It waits for your word</h2>
+        <p class="what">When a step needs your permission, the session holds still until you answer.</p>
+      </div>
+      <p class="label">Stone</p>
+    </section>
+
+    <section id="water" class="room">
+      <div class="work"><img class="art" src="img/water.jpg" width="2400" height="1350" alt="A dark sphere hovering above still black water, one ripple beneath it" fetchpriority="low" decoding="async"></div>
+      <div class="words">
+        <h2 class="title">Nothing needs you</h2>
+        <p class="what">The notch stays quiet until something does.</p>
+
+        <div class="install">
+          <code id="install-again" class="install-line">curl -fsSL https://cleat.kaitila.dev/install.sh | sh</code>
+          <button class="copy" type="button" aria-describedby="install-again">Copy</button>
+        </div>
+        <p class="runs">macOS, Linux, or Windows with WSL 2</p>
+      </div>
+      <footer class="foot">
+        <a href="https://github.com/kaitila/cleat">GitHub</a>
+        <a href="brand/">Brand</a>
+        <a href="https://github.com/kaitila/cleat/blob/main/LICENSE">MIT licence</a>
+        <a href="https://github.com/kaitila/cleat/blob/main/SECURITY.md">Security</a>
+        <a href="privacy.html">Privacy</a>
+        <a href="terms.html">Terms</a>
+      </footer>
+    </section>
   </main>
+
+  <!-- Where you are, as on the brand page: a line with a lead that sinks as you go down. -->
+  <nav class="rail" aria-label="Rooms">
+    <ol>
+      <li><a href="#rings"><span>Silver</span></a></li>
+      <li><a href="#porcelain"><span>Porcelain</span></a></li>
+      <li><a href="#sea-glass"><span>Sea glass</span></a></li>
+      <li><a href="#ash"><span>Ash</span></a></li>
+      <li><a href="#stone"><span>Stone</span></a></li>
+      <li><a href="#water"><span>Still water</span></a></li>
+    </ol>
+  </nav>
 </body>
 </html>
