@@ -624,7 +624,7 @@ try {
   await d.settle("open");
   await page.locator(".session-row").first().focus();
   await page.keyboard.press("Tab");
-  check((await page.evaluate(() => document.activeElement?.className)) === "ask-full" || (await page.evaluate(() => document.activeElement?.textContent)) === "Allow", "Tab goes from the row into its question");
+  check(await page.evaluate(() => document.activeElement?.closest(".session-item > .ask") !== null), "Tab goes from the row into its question");
   const decided = page.waitForRequest((r: Any) => r.url().includes(`/approvals/`) && r.method() === "POST");
   await ask.locator("button", { hasText: "Allow" }).click();
   check((await decided).postDataJSON().decision === "allow", "Allow in the list answers it");

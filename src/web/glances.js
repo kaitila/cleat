@@ -8,6 +8,9 @@ import { glance, glanceOf } from "./states.js";
 export const TAIL = 60;
 /** How many are asked for at once. */
 const AT_ONCE = 2;
+/** A read that failed for a session that waits is tried again after this long (ms), then twice as long each time, at most RETRY_MAX. */
+const RETRY_MS = 1000;
+const RETRY_MAX = 30_000;
 
 /**
  * A page's glances: {
@@ -19,9 +22,11 @@ const AT_ONCE = 2;
  *   reset(): a reconnect: what is kept may have missed events, so it is asked for again when wanted
  * }
  * `onChange(id)` runs after each change. `load(id, after)` answers a session's events after a seq
- * (GET /api/sessions/:id/events?after=); it is given for tests.
+ * (GET /api/sessions/:id/events?after=); it and `retryMs` are given for tests.
+ * A read that fails is asked for again only for a session that waits for the person: without it the
+ * page couldn't say what is asked.
  */
-export function glances({ onChange = () => {}, load = loadEvents } = {}) {
+export function glances({ onChange = () => {}, load = loadEvents, retryMs = RETRY_MS } = {}) {
   const kept = new Map();
   /** The lastSeq each was asked for at: asked again only once there is more. */
   const asked = new Map();
@@ -29,6 +34,32 @@ export function glances({ onChange = () => {}, load = loadEvents } = {}) {
   let busy = 0;
   /** The request under way for each, with the events that come by the socket meanwhile. */
   const pending = new Map();
+  /** id -> the read that failed: { tries, timer }, its timer running while the session waits. */
+  const failed = new Map();
+
+  function forget(id) {
+    clearTimeout(failed.get(id)?.timer);
+    failed.delete(id);
+  }
+  function ask(session) {
+    asked.set(session.id, session.lastSeq);
+    const request = { id: session.id, session, after: Math.max(0, (session.lastSeq ?? 0) - TAIL), late: [] };
+    pending.set(session.id, request);
+    queue.push(request);
+  }
+  const waits = (session) => session.status === "waiting_approval";
+  function again(session) {
+    const before = failed.get(session.id);
+    const tries = (before?.tries ?? 0) + 1;
+    const timer = waits(session)
+      ? setTimeout(() => {
+          failed.get(session.id).timer = null;
+          ask(session);
+          void run();
+        }, Math.min(RETRY_MAX, retryMs * 2 ** (tries - 1)))
+      : null;
+    failed.set(session.id, { tries, timer });
+  }
 
   function put(id, next) {
     if (next === (kept.get(id) ?? null)) return;
@@ -43,9 +74,13 @@ export function glances({ onChange = () => {}, load = loadEvents } = {}) {
     try {
       const events = await load(id, after);
       // Not one given up meanwhile: dropped, or asked for anew after a reconnect.
-      if (pending.get(id) === request) put(id, glanceOf([...events, ...late]));
+      if (pending.get(id) === request) {
+        forget(id);
+        put(id, glanceOf([...events, ...late]));
+      }
     } catch {
-      // Not reachable now: the row keeps its title, and a reconnect asks again.
+      // Not reachable now: the row keeps its title. One that waits is tried again, any other by a reconnect.
+      if (pending.get(id) === request) again(request.session);
     } finally {
       if (pending.get(id) === request) pending.delete(id);
       busy -= 1;
@@ -63,15 +98,19 @@ export function glances({ onChange = () => {}, load = loadEvents } = {}) {
     },
     events(id, list) {
       asked.set(id, list.at(-1)?.seq ?? 0);
+      forget(id);
+      pending.delete(id);
       put(id, glanceOf(list));
     },
     want(sessions) {
       for (const s of sessions) {
-        if (kept.has(s.id) || asked.has(s.id)) continue;
-        asked.set(s.id, s.lastSeq);
-        const request = { id: s.id, after: Math.max(0, (s.lastSeq ?? 0) - TAIL), late: [] };
-        pending.set(s.id, request);
-        queue.push(request);
+        if (kept.has(s.id)) continue;
+        // It may have begun to wait since it was asked for: a read that fails then is worth another.
+        if (pending.has(s.id)) pending.get(s.id).session = s;
+        // One whose read failed while it didn't wait, and that waits now.
+        const late = failed.has(s.id) && !failed.get(s.id).timer && !pending.has(s.id) && waits(s);
+        if (asked.has(s.id) && !late) continue;
+        ask(s);
       }
       for (let i = 0; i < AT_ONCE; i++) void run();
     },
@@ -79,12 +118,14 @@ export function glances({ onChange = () => {}, load = loadEvents } = {}) {
       kept.delete(id);
       asked.delete(id);
       pending.delete(id);
+      forget(id);
       queue = queue.filter((q) => q.id !== id);
     },
     reset() {
       kept.clear();
       asked.clear();
       pending.clear();
+      for (const id of [...failed.keys()]) forget(id);
       queue = [];
     },
   };

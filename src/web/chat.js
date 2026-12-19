@@ -381,10 +381,21 @@ function openHere() {
   return glanceOf(turns.at(-1))?.asks ?? [];
 }
 
-/** Whether a request still waits: its session does, and nothing has answered it. */
+/**
+ * Whether a request still waits: true; null while its session's events aren't here (a reconnect, a
+ * read that failed), which isn't an answer; else how it ended, as ask-place.js's OVER_TEXT names it.
+ */
 function asksStill(sessionId, approvalId) {
-  if (sessionId === selected) return openHere().some((a) => a.approvalId === approvalId);
-  return sessions.get(sessionId)?.status === "waiting_approval" && (glance.get(sessionId)?.asks ?? []).some((a) => a.approvalId === approvalId);
+  const session = sessions.get(sessionId);
+  if (!session) return "over";
+  const here = sessionId === selected;
+  const g = here ? (turns.length ? glanceOf(turns.at(-1)) : null) : glance.get(sessionId);
+  const open = here ? busyNow() : session.status === "waiting_approval";
+  if (open && g?.asks.some((a) => a.approvalId === approvalId)) return true;
+  if (g?.allowed.includes(approvalId)) return "answered";
+  // It waits, and what is here doesn't say for what.
+  if (session.status === "waiting_approval" && !g?.asks.length) return null;
+  return g?.end === "stopped" ? "stopped" : "over";
 }
 
 const asks = askPlace(document, {
@@ -409,7 +420,7 @@ const asks = askPlace(document, {
     if (hadFocus && active && !els.text.disabled) els.text.focus({ preventScroll: true });
   },
 });
-els.asks.replaceWith(asks.el);
+els.asks.replaceWith(asks.el, asks.live);
 
 function renderAsks() {
   const here = openHere();

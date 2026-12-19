@@ -11,6 +11,7 @@ declare module "*/web/turn-sheet.js" {
 }
 declare module "*/web/ask-place.js" {
   export const ARM_MS: number;
+  export const OVER_TEXT: Record<"answered" | "stopped" | "over", string>;
   export function fromText(title: unknown): string;
-  export function nextAsk(state: { current: string | null; wanted: string | null; stillOpen: boolean; pointed: boolean; busy: boolean; answered: boolean }): { hold: true; over: boolean } | { hold?: undefined; show: string | null };
+  export function nextAsk(state: { current: string | null; wanted: string | null; stillOpen: boolean | null; pointed: boolean; busy: boolean; answered: boolean }): { hold: true; over: boolean } | { hold?: undefined; show: string | null };
 }

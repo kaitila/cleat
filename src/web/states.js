@@ -9,7 +9,7 @@ import { askText } from "./ask.js";
 import { byActivity, relativeTime, toolLabelText, WORKING_WORDS } from "./chat-format.js";
 import { changesOf } from "./changes.js";
 
-export { ASK_MAX, askText, visibleText } from "./ask.js";
+export { ASK_MAX, askText, readableText, visibleText } from "./ask.js";
 
 /**
  * The five states. `name`: as a person reads it. `says`: the same inside a line ("tied up 11m ago").
@@ -46,7 +46,7 @@ export function markOf(session, { glance = null, unseen = false } = {}) {
 
 // ---------- the glance: what a session's events say about it now ----------
 
-const EMPTY = { seq: 0, since: null, asks: [], step: null, steps: 0, outcome: "", error: "", end: null, endedAt: null, edits: [] };
+const EMPTY = { seq: 0, since: null, asks: [], allowed: [], step: null, steps: 0, outcome: "", error: "", end: null, endedAt: null, edits: [] };
 
 /**
  * One event more. A glance: { seq, since (ms: when the turn began), asks: [{ approvalId, toolName,
@@ -85,6 +85,8 @@ export function glance(prev, event) {
       break;
     case "approval_resolved":
       g.asks = g.asks.filter((a) => a.approvalId !== event.approvalId);
+      // Stopping a turn denies what it asks first, so only an Allow is surely somebody's answer.
+      if (event.decision === "allow") g.allowed = [...g.allowed, event.approvalId];
       break;
     case "result":
       if (!g.outcome && event.text?.trim()) g.outcome = event.text;
