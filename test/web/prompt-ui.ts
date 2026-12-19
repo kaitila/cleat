@@ -643,7 +643,7 @@ try {
     check("sent, it is a reply in that session, and no new one", texts.at(-1) === "Also print the error code in the installer’s last line" && texts.length === 2 && (await sessions()).length === count, JSON.stringify(texts));
     if (!p.isClosed()) await p.close();
   }
-  // The workspace a task is about (D0104): offered in the same row, never switched to by itself; a pick is there the next time.
+  // The workspace a task is about (D0107): offered in the same row, never switched to by itself; a pick is there the next time.
   {
     const last = async () => ((await (await fetch(`${runner.url}/api/workspaces`)).json()) as WorkspacesResponse).lastUsed;
     const p = await open("light");

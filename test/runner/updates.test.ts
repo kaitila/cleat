@@ -8,6 +8,7 @@ import { startServer } from "../../src/runner/server";
 import { isNewer, Updates, type UpdatesOptions, VERSION } from "../../src/runner/updates";
 import type { HealthResponse, UpdateInfo } from "../../src/shared/protocol";
 import { connect, testRunner } from "./helpers";
+import { cutOffByRestart } from "../../src/shared/at-work";
 
 const make = (over: Partial<UpdatesOptions> = {}) => {
   const said: UpdateInfo[] = [];
@@ -89,4 +90,11 @@ describe("the routes", () => {
     await ws.waitFor((m) => m.type === "update" && m.update.status === "installing");
     ws.close();
   });
+});
+
+test("a restart cuts off the runner's own turns and open approvals, not a turn in a terminal (D0103)", () => {
+  expect(cutOffByRestart({ status: "running" })).toBe(true);
+  expect(cutOffByRestart({ status: "waiting_approval" })).toBe(true);
+  expect(cutOffByRestart({ status: "running", terminalTurn: true })).toBe(false);
+  expect(cutOffByRestart({ status: "idle" })).toBe(false);
 });

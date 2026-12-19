@@ -264,7 +264,7 @@ export interface ClipboardCapture {
 export interface HealthResponse { ok: true; version: string; build: string; loginSession?: string | null }
 /** `lastUsed`: the workspace last picked in the pop-up or started in, whichever came last. */
 export interface WorkspacesResponse { workspaces: Workspace[]; lastUsed: string | null }
-/** PUT /api/workspaces/last: the workspace picked in the pop-up, which the next one opens on (D0104). */
+/** PUT /api/workspaces/last: the workspace picked in the pop-up, which the next one opens on (D0107). */
 export interface LastWorkspaceRequest { workspace: string }
 export interface LastWorkspaceResponse { lastUsed: string }
 /** Where a slash command comes from: Claude Code itself, the workspace's .claude, the person's own ~/.claude, a plugin, or any other skill. */

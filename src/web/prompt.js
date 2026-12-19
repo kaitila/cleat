@@ -4,7 +4,7 @@
 // offers it, "↳ Continue <session>": ⌘K (Ctrl+K off a Mac) or a click takes it and Enter then sends
 // the task there. Not taken, Enter starts a new task as ever (D0099).
 // When it is plainly about another workspace (whereabouts.js), the same row offers that one: "↳ Switch
-// to <workspace>". The workspace picked is there the next time the pop-up opens, sent or not (D0104).
+// to <workspace>". The workspace picked is there the next time the pop-up opens, sent or not (D0107).
 // The shell opens it in a small window on the hotkey, so everything works from the keyboard:
 // Enter starts, Shift+Enter is a new line, ⌘1..9 (Ctrl+1..9 off a Mac) picks a workspace, Alt+A flips the agent
 // (Claude Code or Codex, the workspace's own until flipped), Esc closes. Started, the sheet lets go
@@ -185,7 +185,7 @@ function start() {
   /** The session the row offers, and whether the person took it: the task then goes there, to the agent it runs on. */
   let offered = null;
   let taken = false;
-  /** Or the workspace the row offers instead (D0104). */
+  /** Or the workspace the row offers instead (D0107). */
   let elsewhere = null;
   /** The person picked the workspace with the task before them: no other is offered for it. */
   let settled = false;

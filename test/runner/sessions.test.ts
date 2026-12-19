@@ -27,7 +27,7 @@ describe("API", () => {
     expect(JSON.parse(readFileSync(join(runner.config.dataDir, "state.json"), "utf8"))).toEqual({ lastWorkspace: "work" });
   });
 
-  test("PUT /api/workspaces/last keeps a pick with nothing started, only of a workspace there is (D0104)", async () => {
+  test("PUT /api/workspaces/last keeps a pick with nothing started, only of a workspace there is (D0107)", async () => {
     const put = (body: unknown, type = "application/json") => fetch(`${runner.url}/api/workspaces/last`, { method: "PUT", headers: { "content-type": type }, body: JSON.stringify(body) });
     const res = await put({ workspace: "gone" });
     expect([res.status, await res.json()]).toEqual([200, { lastUsed: "gone" }]);

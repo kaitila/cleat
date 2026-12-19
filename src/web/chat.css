@@ -38,7 +38,9 @@
 /* "…" takes the time's place under the pointer or with the keyboard on the row. */
 .session-item > .more { position: absolute; top: calc(var(--space-1) / 2); right: var(--space-1); min-width: var(--target); padding: 0; opacity: 0; }
 .session-item:hover > .more, .session-item > .more:focus-visible, .session-item > .more[aria-expanded="true"] { opacity: 1; }
-.session-item:hover .entry-time, .session-item:has(> .more:is(:focus-visible, [aria-expanded="true"])) .entry-time { visibility: hidden; }
+.session-item:hover :is(.entry-time, .entry-where), .session-item:has(> .more:is(:focus-visible, [aria-expanded="true"])) :is(.entry-time, .entry-where) { visibility: hidden; }
+/* Which workspace, beside the time, while the list holds more than one (D0106): quiet, and short. */
+.entry-where { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: var(--text-s); }
 
 .undo, .connection { padding: var(--space-2) calc(var(--space-4) + var(--space-1)); }
 .undo { display: flex; align-items: center; gap: var(--space-2); }

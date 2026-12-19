@@ -6,7 +6,7 @@
 // Every text is set as textContent: what is asked may be written by a model or a web page.
 import { askText } from "./ask.js";
 import { pressGuard } from "./dock-press.js";
-import { askFrame, askRest, askRow } from "./pieces.js";
+import { askFrame, askRow } from "./pieces.js";
 import { questionForm, questionsOf } from "./questions.js";
 import { readableText } from "./visible.js";
 
@@ -124,7 +124,7 @@ export function askPlace(doc, { answer, panel, shown = () => true, open = () => 
           guard.look();
         },
       });
-      item.el = askFrame(doc, { body: [form.el, askRest(doc, ask.rest)].filter(Boolean), actions: form.buttons }).el;
+      item.el = askFrame(doc, { body: [form.el], actions: form.buttons }).el;
       item.el.classList.add("ask-questions");
       item.setDisabled = form.setDisabled;
     } else {

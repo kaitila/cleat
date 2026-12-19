@@ -1,4 +1,4 @@
-// Which workspace a task typed in the pop-up is about (D0104): the row "↳ Switch to <workspace>" under
+// Which workspace a task typed in the pop-up is about (D0107): the row "↳ Switch to <workspace>" under
 // the field. Told from the words alone, against the titles of each workspace's own sessions and the
 // workspaces' names: no model, no request of its own. It only offers, so it stays quiet unless the
 // words are plain. No DOM, so it is unit tested with bun (test/web/whereabouts.test.ts).

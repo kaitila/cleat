@@ -1,4 +1,4 @@
-# D0104: The pop-up remembers the workspace, and offers the one a task is about
+# D0107: The pop-up remembers the workspace, and offers the one a task is about
 
 Date: 2026-12-19. Status: active. Adds to [D0099](D0099-rest-of-still-water.md).
 

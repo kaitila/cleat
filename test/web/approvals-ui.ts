@@ -45,6 +45,11 @@ const CALLS: Record<string, { toolName: string; input: unknown; reason?: string 
   plan: { toolName: "ExitPlanMode", input: { plan: `# Plan\n\nRead [the notes](https://example.com/notes).\n\n| Step | What |\n|---|---|\n| 1 | build | then clean the disk |`, allowedPrompts: [{ tool: "Bash", prompt: "run the build" }] } },
   ask: { toolName: "AskUserQuestion", input: { questions: Array.from({ length: 4 }, (_, q) => ({ question: `Question ${q + 1}, gi\u202et?`, header: "x", options: ["One", "Tw\u200bo", "Three"].map((label) => ({ label, description: "What it means" })) })) } },
 };
+const PREVIEWS = ["- Acme: raising, call Fri\n- Token Co: hired CTO\n- FH: 2 events next week", "| Item     | Status        |\n|----------|---------------|\n| Acme     | raising       |\n| Token Co | hired CTO     |\n| FH       | 2 events      |", "Acme is raising and has a call on Friday. Token Co hired a CTO."];
+CALLS.preview = { toolName: "AskUserQuestion", input: { metadata: { source: "test" }, questions: [
+  { question: "How long should it be?", header: "Length", multiSelect: false, options: [{ label: "Short", description: "A line" }, { label: "Long", description: "A page" }] },
+  { question: "Which format do you want?", header: "Format", multiSelect: false, options: ["List", "Table", "Prose"].map((label, i) => ({ label, description: "How it reads", preview: PREVIEWS[i] })) },
+] } };
 const driver: AgentDriver = {
   commands: async () => [],
   async *run(input) {
@@ -169,6 +174,31 @@ try {
   await ask.locator(".questions").waitFor();
   check(await kept(), "also when the connection was lost while another session was open");
   await end(questions);
+  await ask.waitFor({ state: "detached" });
+
+  // ---- options with previews: one at a time, and no raw fields ----
+  const previewed = await start("preview");
+  await show(previewed, "Next");
+  const seenPreview = ask.locator(".option-previews > pre[data-shown]:visible");
+  check((await ask.locator(".ask-rest").count()) === 0 && (await ask.locator(".option-previews:visible").count()) === 0 && !/questions\[|metadata/.test(await ask.innerText()), "a question without previews shows nothing of another's, and no raw fields");
+  await shot("question-before-previews");
+  await ask.locator(".option", { hasText: "Short" }).click();
+  await ask.locator(".question-at", { hasText: "2 of 2" }).and(ask.locator(":visible")).waitFor();
+  await page.mouse.move(2, 2);
+  await page.waitForTimeout(400);
+  const high = (await ask.boundingBox()).height;
+  for (const [i, label] of ["List", "Table", "Prose"].entries()) {
+    await ask.locator(".option", { hasText: label }).hover();
+    check((await seenPreview.count()) === 1 && (await seenPreview.textContent()) === PREVIEWS[i] && (await ask.boundingBox()).height === high, `${label}: pointed at, its preview alone is shown and nothing moves`);
+    await shot(`question-preview-${label.toLowerCase()}`);
+  }
+  await ask.locator(".option", { hasText: "Table" }).click();
+  await ask.locator(".option", { hasText: "List" }).hover();
+  await page.mouse.move(2, 2);
+  check((await seenPreview.textContent()) === PREVIEWS[1], "pointing away, the picked one's preview is back");
+  await page.keyboard.press("ArrowDown");
+  check((await seenPreview.textContent()) === PREVIEWS[2], "the arrow keys show the one they pick");
+  await end(previewed);
   await ask.waitFor({ state: "detached" });
 
   // ---- every size, for the shown session's request and for another's ----

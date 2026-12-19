@@ -1,4 +1,4 @@
-// Which workspace a task typed in the pop-up is about (D0104).
+// Which workspace a task typed in the pop-up is about (D0107).
 import { describe, expect, test } from "bun:test";
 import { naming, workspaceFor } from "../../src/web/whereabouts.js";
 
