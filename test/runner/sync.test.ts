@@ -310,6 +310,20 @@ describe("live transcripts", () => {
     expect(later[0]).toBe("running");
   });
 
+  test("a session waiting on a tool stays running until the turn ends (D0103)", async () => {
+    const t = new FakeTranscripts();
+    const r = runner(t);
+    t.write("term-1", workPath(r), [user("hello")], Date.now() - 5 * 60_000);
+    const { id } = await terminalSession(r);
+    const status = async () => (await sessionsOf(r)).find((s) => s.id === id)!.status;
+    t.write("term-1", workPath(r), [user("build it"), toolUse("t1")]);
+    await until("running", async () => ((await status()) === "running" ? true : undefined));
+    await Bun.sleep(SYNC.idleMs * 4);
+    expect(await status()).toBe("running");
+    t.write("term-1", workPath(r), [toolResult("t1"), assistant("built")]);
+    await until("idle", async () => ((await status()) === "idle" ? true : undefined));
+  });
+
   test("a terminal session that was read shows its new turns", async () => {
     const t = new FakeTranscripts();
     const r = runner(t);

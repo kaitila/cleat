@@ -22,7 +22,7 @@ import { readJson, writeJson, type Store } from "./store";
 
 /** How often the workspaces' transcripts are listed. */
 export const POLL_MS = 3000;
-/** A session that grew goes back to idle this long after its last entry, when that entry is the assistant's. */
+/** A session that grew goes back to idle this long after its last entry, when that entry may end the turn. */
 export const IDLE_MS = 5000;
 /** ...and this long after its last entry whatever it is (a terminal closed in the middle of a turn). */
 export const STALE_MS = 10 * 60_000;
@@ -95,7 +95,7 @@ export interface Entry {
   events: NewEvent[];
   /** When it was written. */
   time?: string;
-  /** The turn may be over after it (an assistant message, the end of a Codex turn): the session goes idle IDLE_MS after it. */
+  /** The turn may be over after it (an assistant message that called no tool, the end of a Codex turn): the session goes idle IDLE_MS after it. */
   idle: boolean;
 }
 
@@ -117,6 +117,11 @@ function claudeInfo(info: SDKSessionInfo): ThreadInfo {
   return { id: info.sessionId, cwd: info.cwd ?? "", title: titleFrom(info), createdAt: info.createdAt ?? info.lastModified, lastModified: info.lastModified };
 }
 
+/** Whether the turn may be over after it: an assistant message, unless it called a tool, which can run for minutes (D0103). */
+function mayEnd(m: SessionMessage): boolean {
+  return m.type === "assistant" && (m.message as { stop_reason?: unknown } | undefined)?.stop_reason !== "tool_use";
+}
+
 /** Claude Code's transcripts as the sync's Threads. */
 export function claudeThreads(t: Transcripts): Threads {
   return {
@@ -128,7 +133,7 @@ export function claudeThreads(t: Transcripts): Threads {
     entries: async (id, dir) =>
       (await t.messages(id, dir)).map((m) => {
         const time = timeOf(m);
-        return { key: m.uuid, events: eventsOf(m), idle: m.type === "assistant", ...(time ? { time } : {}) };
+        return { key: m.uuid, events: eventsOf(m), idle: mayEnd(m), ...(time ? { time } : {}) };
       }),
   };
 }
