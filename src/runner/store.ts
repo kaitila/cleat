@@ -112,7 +112,7 @@ export class Store {
    * updatedAt is now unless the patch gives one (an imported session's: when its transcript was written).
    * A patch that sets the status without terminalTurn ends it: only the sync's own update sets it.
    */
-  update(id: string, patch: Partial<Pick<SessionMeta, "status" | "claudeSessionId" | "title" | "permissionMode" | "updatedAt" | "terminalTurn">>): SessionMeta {
+  update(id: string, patch: Partial<Pick<SessionMeta, "status" | "claudeSessionId" | "cwd" | "title" | "permissionMode" | "updatedAt" | "terminalTurn">>): SessionMeta {
     const session = this.sessions.get(id);
     if (!session) throw new Error(`no session ${id}`);
     if (patch.status !== undefined && patch.terminalTurn === undefined) delete session.terminalTurn;

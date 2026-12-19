@@ -214,6 +214,8 @@ async function reply(req: Request, app: App, id: string): Promise<Response> {
   if (app.manage.deleting.has(id)) return fail(409, DELETING);
   const why = !app.sessions.isRunning(id) && app.sync.isLive(id) ? null : busy(session);
   if (why) return fail(409, why);
+  // A git worktree removed since, say.
+  if (!existsSync(session.cwd)) return fail(400, `the folder is missing: ${session.cwd}`);
   return json({ session: app.sessions.reply(id, b.prompt, imagePath, images) } satisfies SessionResponse, 202);
 }
 
