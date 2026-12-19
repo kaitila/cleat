@@ -27,6 +27,12 @@
   /* The plaster in the rings' picture, under it while it loads, and a text grey dark enough to read on it. */
   --plaster: #D1D1CF;
   --slate: #474F53;
+  /* The walls of the landing page's rooms, each the tone of its picture's own ground, from day to night (D0102). */
+  --wall-porcelain: #DADADA;
+  --wall-glass: #C9CAC7;
+  --wall-ash: #B9BCBD;
+  --wall-stone: #222927;
+  --wall-water: #070809;
 
   /* base.css's own names, in this palette, so its components and the pages of text follow it. */
   --bg: var(--paper);
@@ -55,13 +61,17 @@
   --u: min(1vw, 1.75svh);
   --text-mark: clamp(88px, calc(var(--u) * 10.6), 320px);
   --text-name: clamp(72px, calc(var(--u) * 10), 300px);
+  --text-work: clamp(34px, calc(var(--u) * 4.2), 124px);
   --text-tag: clamp(20px, calc(var(--u) * 1.7), 44px);
   --text-body: clamp(15px, calc(var(--u) * 1.12), 26px);
   --text-code: clamp(12.5px, calc(var(--u) * 0.92), 21px);
   --track-name: -0.05em;
+  --track-work: -0.04em;
   --margin: clamp(24px, 7.3vw, 200px);
   --foot: clamp(20px, 2.9vw, 76px);
   /* How much of an upright screen the rings take, above the links. */
   --rings: 94vw;
+  /* The other works there: a square cut, or less on a screen that is nearly square itself. */
+  --square: min(100vw, 62svh);
   --column: calc(var(--text-body) * 31);
 }
