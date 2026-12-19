@@ -637,7 +637,7 @@ interface AgentFound {
 async function findAgent(ui: Ui, platform: Platform, probes: NonNullable<SetupContext["probes"]>, o: { agent: AgentKind; choose: boolean; yes: boolean; app?: boolean; quiet?: boolean }): Promise<AgentFound> {
   const claude = claudeCommand(probes);
   const spinner = ui.spin("Checking Claude Code");
-  await probes.warm?.(["Claude Code", "Claude Code login"].flatMap((n) => commandsFor(n, null, claude)));
+  await probes.warm?.(["Claude Code", "Claude Code sign-in"].flatMap((n) => commandsFor(n, null, claude)));
   const list = prerequisites(platform, probes);
   const missing = list.find((ch) => BLOCKING.includes(ch.name) && !ch.ok);
   if (missing) {
@@ -648,13 +648,13 @@ async function findAgent(ui: Ui, platform: Platform, probes: NonNullable<SetupCo
   const version = (ch: Check | undefined) => /\d+\.\d+\.\d+/.exec(ch?.detail ?? "")?.[0];
   let agent: AgentKind = "claude";
   let name = ["Claude Code", version(list.find((ch) => ch.name === "Claude Code"))].filter(Boolean).join(" ");
-  let login = stateOf(list.find((ch) => ch.name === "Claude Code login"));
+  let login = stateOf(list.find((ch) => ch.name === "Claude Code sign-in"));
   const codex = o.agent === "codex" || (o.choose && login === "out") ? probes.codex() : null;
   if (codex) {
-    await probes.warm?.(["Codex", "Codex login"].flatMap((n) => commandsFor(n, codex)));
+    await probes.warm?.(["Codex", "Codex sign-in"].flatMap((n) => commandsFor(n, codex)));
     const checks = codexChecks(probes, platform);
     const there = checks.find((ch) => ch.name === "Codex");
-    const theirs = checks.find((ch) => ch.name === "Codex login");
+    const theirs = checks.find((ch) => ch.name === "Codex sign-in");
     if (there?.ok && theirs && (o.agent === "codex" || theirs.ok)) {
       agent = "codex";
       name = ["Codex", version(there)].filter(Boolean).join(" ");

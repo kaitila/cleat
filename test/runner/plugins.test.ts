@@ -1018,7 +1018,7 @@ describe("cleat plugin login", () => {
     expect(await loginPlugin("nope", io, env)).toMatchObject({ error: expect.stringContaining('no plugin is called "nope"') });
     expect(await loginPlugin("../etc", io, env)).toMatchObject({ error: expect.stringContaining("no plugin") });
     writePlugin(join(dir, "plugins"), "crm", HELLO);
-    expect(await loginPlugin("crm", io, env)).toEqual({ error: "the crm plugin has no sign-in: it needs no login" });
+    expect(await loginPlugin("crm", io, env)).toEqual({ error: "the crm plugin needs no sign-in" });
   });
 
   test("a login that fails gives its reason", async () => {

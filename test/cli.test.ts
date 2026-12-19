@@ -131,7 +131,7 @@ describe("wrapping on a terminal", () => {
 describe("hotkeys", () => {
   test("an Electron accelerator: modifiers then one key, at least one modifier", () => {
     for (const ok of ["Control+Alt+Space", "Command+Shift+S", "CommandOrControl+K", "Alt+F12", "Super+Plus", "Ctrl+Shift+Up"]) expect(`${ok}: ${acceleratorError(ok)}`).toBe(`${ok}: null`);
-    expect(acceleratorError("")).toContain("type a hotkey");
+    expect(acceleratorError("")).toContain("type the keys");
     expect(acceleratorError("Space")).toContain("add a modifier");
     expect(acceleratorError("Control+")).toContain("joined by +");
     expect(acceleratorError("Hyper+K")).toContain("Hyper is not a modifier");

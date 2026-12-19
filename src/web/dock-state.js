@@ -87,18 +87,18 @@ export const FIRST_WIDTHS = { signin: 440, workspaces: 440, plugins: 440, task: 
 
 /**
  * Settings' sections in the island (D0088), in the order of their pills: each key, its pill's word, and
- * how wide the island is for it (as tall as its content, up to settingsMost). The first is the one it
- * opens on the first time.
+ * how wide the island is for it: the same for all, so that a pill doesn't move the others (as tall as
+ * its content, up to settingsMost). The first is the one it opens on the first time.
  */
 export const SETTINGS_SECTIONS = [
-  { key: "accounts", name: "Accounts", width: 560 },
-  { key: "general", name: "General", width: 560 },
-  { key: "agents", name: "Agents", width: 560 },
-  { key: "workspaces", name: "Workspaces", width: 580 },
-  { key: "keys", name: "Keys", width: 560 },
-  { key: "plugins", name: "Plugins", width: 560 },
-  { key: "notch", name: "Notch", width: 560 },
-  { key: "about", name: "About", width: 560 },
+  { key: "accounts", name: "Accounts", width: DOCK_SIZES.settings.width },
+  { key: "general", name: "General", width: DOCK_SIZES.settings.width },
+  { key: "agents", name: "Agents", width: DOCK_SIZES.settings.width },
+  { key: "workspaces", name: "Workspaces", width: DOCK_SIZES.settings.width },
+  { key: "keys", name: "Keys", width: DOCK_SIZES.settings.width },
+  { key: "plugins", name: "Plugins", width: DOCK_SIZES.settings.width },
+  { key: "notch", name: "Notch", width: DOCK_SIZES.settings.width },
+  { key: "about", name: "About", width: DOCK_SIZES.settings.width },
 ];
 
 /** The section Settings opens on: the one asked for when it is one, else the one shown last, else Accounts. */

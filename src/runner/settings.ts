@@ -72,7 +72,7 @@ export function sameHotkey(shell: StoredSettings["shell"]): SettingsRefusal | nu
     if (!value) continue;
     const norm = value.replace(/\s+/g, "").toLowerCase();
     const first = seen.get(norm);
-    if (first) return { field: `shell.${key}`, error: `This is already the ${HOTKEY_NAMES[first]} shortcut.` };
+    if (first) return { field: `shell.${key}`, error: `${HOTKEY_NAMES[first]} already has these keys.` };
     seen.set(norm, key);
   }
   return null;

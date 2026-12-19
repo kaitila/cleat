@@ -85,11 +85,11 @@ export function runnerSpawn(os: ShellOs, where: { wsl?: WslSettings; runner?: Lo
   return { file: where.runner.bun, args: [`${where.runner.repo.replace(/\/+$/, "")}/src/cli.ts`, "start", "--login-env"], detached: true };
 }
 
-/** What the "runner is not running" notification says to do. `tried`: the shell had a way to start it and it did not come up. */
+/** What the "Cleat isn't running" notification says to do. `tried`: the shell had a way to start it and it did not come up. */
 export function runnerDownHint(os: ShellOs, tried: boolean): string {
   const where = os === "windows" ? "in WSL" : "in a terminal";
   return tried
-    ? `The shell tried to start it and it did not come up. ${os === "windows" ? "In WSL" : "In a terminal"}: cleat start, and cleat logs`
+    ? `It was started and didn't come up. Try again ${where}: cleat up. What went wrong is in: cleat logs`
     : `Start it ${where}: cleat up`;
 }
 
@@ -268,13 +268,13 @@ export function linuxNotices(env: Env, enabledExtensions: string | null): { titl
   if (isGnome(env) && enabledExtensions !== null && !hasAppIndicator(enabledExtensions)) {
     out.push({
       title: "Cleat: GNOME shows no tray icon",
-      body: "GNOME needs the AppIndicator extension for the tray: install gnome-shell-extension-appindicator and enable it (gnome-extensions enable appindicatorsupport@rgcjonas.gmail.com). The hotkeys work without it.",
+      body: "GNOME needs the AppIndicator extension for the tray: install gnome-shell-extension-appindicator and enable it (gnome-extensions enable appindicatorsupport@rgcjonas.gmail.com). The keys work without it.",
     });
   }
   if (linuxOzone(env) === "wayland") {
     out.push({
-      title: "Cleat: the hotkeys may not work under Wayland",
-      body: "There is no DISPLAY, so the shell runs on Wayland, where global shortcuts may not register. Use the tray's New task and Snip, or start the shell with XWayland (DISPLAY set).",
+      title: "Cleat: the keys may not work here",
+      body: "This desktop (Wayland) may not let a program have keys everywhere. Use the tray's New task, Snip and Chat, or start Cleat with XWayland (DISPLAY set).",
     });
   }
   return out;
@@ -288,7 +288,7 @@ export const SCREEN_RECORDING_PANE = "x-apple.systempreferences:com.apple.prefer
 /** What the shell says when macOS has not given it Screen Recording: the snip cannot see the screens. */
 export const SCREEN_RECORDING_NOTICE = {
   title: "Cleat: the snip needs Screen Recording",
-  body: "macOS has not given cleat (Electron) Screen Recording, so a snip shows nothing. Allow it in System Settings > Privacy & Security > Screen Recording, then quit and start the shell again. Click to open that pane.",
+  body: "macOS has not allowed it (it is listed as Electron), so a snip shows nothing. Allow it in System Settings > Privacy & Security > Screen Recording, then quit Cleat and start it again. Click to open that pane.",
 } as const;
 
 /** True when the snip can capture the screens: anything but macOS, or macOS with Screen Recording granted. */

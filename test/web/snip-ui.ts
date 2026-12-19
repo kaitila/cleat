@@ -618,7 +618,7 @@ try {
   // No bridge (a plain browser): the page says it opens from the shell, and does nothing.
   const plain = await open("light", false);
   s = await plain.page.evaluate(state);
-  check("without the shell's bridge the page says where it opens from", (s.hint ?? "").includes("its own hotkey"), String(s.hint));
+  check("without the shell's bridge the page says where it opens from", (s.hint ?? "").includes("its own keys"), String(s.hint));
   await plain.page.close();
 
   const elsewhere = requested.filter((u) => !/^(?:data|blob|about):/.test(u) && new URL(u).hostname !== "127.0.0.1");
