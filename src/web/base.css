@@ -879,6 +879,27 @@ button.route[hidden] { display: none; }
 .entry-line { display: block; padding-left: calc(var(--dot) + var(--mark-gap)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: var(--text-s); }
 .entry-line[data-tone="sand"] { color: var(--sand); }
 
+/* The line that stands for the sessions that have sunk (D0100), on the titles' edge. */
+button.sunk { justify-content: flex-start; width: 100%; height: var(--control); padding: 0 10px 0 calc(10px + var(--dot) + var(--mark-gap)); border: 0; background: transparent; color: var(--muted); font-size: var(--text-s); font-weight: var(--regular); }
+button.sunk:hover { background: var(--hover); color: var(--text); }
+
+/* ---------- calm water (D0100, calmWater in pieces.js) ----------
+   Nothing needs the person: the brand's still water, and that said once. water.webp is only a mask,
+   drawn in the text's colour: ink on paper, ice on the dark and on the notch. It never moves. */
+.calm { display: grid; justify-items: center; text-align: center; animation: calm-in var(--dur-soft) var(--ease); }
+@keyframes calm-in { from { opacity: 0; } }
+.calm-water { width: 100%; max-width: 480px; aspect-ratio: 2; background: var(--text); mask: url("water.webp") center / contain no-repeat; }
+.calm-title { margin: 0; font-size: var(--text-l); font-weight: var(--medium); line-height: var(--leading-tight); letter-spacing: var(--track-l); }
+.calm-line { margin: var(--space-1) 0 0; color: var(--muted); font-size: var(--text-s); font-variant-numeric: tabular-nums; }
+
+/* ---------- what to say next (D0100, next-steps.js) ----------
+   The agent's own offers, as lines over the answer field: pressed, one is in the field. */
+.next { display: grid; grid-template-columns: minmax(0, 1fr); }
+.next[hidden] { display: none; }
+button.next-step { justify-content: flex-start; gap: var(--space-2); min-width: 0; height: var(--control); margin-inline: calc(var(--space-2) * -1); padding-inline: var(--space-2); color: var(--text); font-weight: var(--regular); }
+.next-mark { flex: none; color: var(--muted); }
+.next-words { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
 /* ---------- a sheet: one session's result (D0093) ----------
    Top to bottom: .lead, what it is; .asked, what was asked; .outcome, what came of it; .changed, the
    files; .fold, the steps behind one line; .tell or .ask, the one place to answer. */

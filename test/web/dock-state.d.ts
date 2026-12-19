@@ -50,7 +50,7 @@ declare module "*/web/dock-state.js" {
   export function peekWords(peek: Peek, ask?: { toolName: string; input: unknown } | null, cwd?: string): { mark: "ask" | "fail" | "done"; strong: string; rest: string };
   export function opening(sessions: SessionLike[], about?: { peeking?: Pick<Peek, "kind" | "sessionId"> | null; lastPeeked?: string | null; left?: { id: string; at: number; draft?: boolean } | null; now?: number }): { view: "list" | "session"; id: string | null };
   export function mayClose(holds: { pointerInside: boolean; pointerDown: boolean; replyFocused: boolean; replyText?: string }): boolean;
-  export function preselect(sessions: SessionLike[], peeking: string | null, lastPeeked: string | null, remembered?: string | null): string | null;
+  export function preselect(sessions: SessionLike[], peeking: string | null, lastPeeked: string | null, left?: { id: string; at: number } | null, now?: number): string | null;
   export const SESSION_KEY: string;
   export function savedSession(storage: StorageLike | null | undefined): string | null;
   export function saveSession(storage: StorageLike | null | undefined, id: string | null): void;

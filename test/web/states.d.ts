@@ -41,6 +41,12 @@ declare module "*/web/states.js" {
   export function readSeen(storage: Store | undefined, now?: number): Seen;
   export function markSeen(storage: Store | undefined, session: Partial<Meta>, now?: number): Seen;
   export function isUnseen(session: Partial<Meta>, seen: Seen): boolean;
+  export const VERBS: Set<string>;
+  export const AFLOAT: Record<"needs" | "running" | "news" | "open" | "pinned", string>;
+  export function isNews(session: Partial<Meta> | undefined, seen: Seen | null): boolean;
+  export function inbox<T extends Partial<Meta>>(sessions: Iterable<T>, about: { seen: Seen; up?: Set<string> }): { groups: { key: keyof typeof AFLOAT; name: string; sessions: T[] }[]; sunk: T[] };
+  export function sunkText(count: number): string;
+  export function calmText(sessions: Iterable<Partial<Meta>>, seen: Seen): { title: string; line: string };
 }
 declare module "*/web/ask.js" {
   export { askText } from "*/web/states.js";
@@ -99,6 +105,7 @@ declare module "*/web/pieces.js" {
   export function changedList(doc: Document, changes: import("*/web/changes.js").Changes, cwd?: string): HTMLElement | null;
   export function pullLink(doc: Document, turn: import("*/web/turns.js").Turn | null): HTMLAnchorElement | null;
   export function trail(doc: Document, calls: Event[], cwd?: string): HTMLElement;
+  export function calmWater(doc: Document): { el: HTMLElement; say(words: { title: string; line: string }): void };
   export function askFrame(doc: Document, parts: { say?: HTMLElement | null; body?: Node[]; actions?: Node[] }): { el: HTMLElement; row: HTMLElement };
   export function askRest(doc: Document, rest: Ask["rest"]): HTMLElement | null;
   export function askRow(doc: Document, ask: Ask, options?: { reason?: string; from?: string }): { el: HTMLElement; allow: HTMLButtonElement; deny: HTMLButtonElement; setDisabled(flag: boolean): void };
@@ -111,6 +118,12 @@ declare module "*/web/visible.js" {
   export function moreText(counts: { lines: number; above: number; below: number }): string;
   export function sizeText(text: string): string;
   export function saysAll(source: string, drawn: string): boolean;
+}
+declare module "*/web/next-steps.js" {
+  export const STEPS_MAX: number;
+  export const STEP_CHARS: number;
+  export function nextSteps(text: string | null | undefined): string[];
+  export function nextRows(doc: Document, field: HTMLTextAreaElement, taken?: () => void): { el: HTMLElement; show(steps: string[]): void };
 }
 declare module "*/web/continue.js" {
   interface Session { id: string; title?: string; workspace?: string; updatedAt?: string; archived?: true; status?: string }
