@@ -146,7 +146,7 @@ describe("bundle", () => {
     expect(open).not.toContain("new BrowserWindow");
     expect(open).toContain("if (!d.loaded) await showDock(d, true);");
     // The first run isn't pushed aside by a second launch or the tray.
-    expect(open).toContain("if (docks.some((other) => other.firstRun)) return;");
+    expect(open).toContain("if (shownDocks().some((other) => other.firstRun)) return;");
     expect(main).toContain('if (state === "settings" || state === "chat") d.panel = true;');
   });
 
@@ -897,6 +897,8 @@ describe("the dock", () => {
     const body = (name: string) => main.match(new RegExp("function " + name + "\\([^)]*\\)[^{]*\\{[\\s\\S]*?\\n\\}"))?.[0] ?? "";
     expect(body("layoutDocks")).toContain("for (const display of screen.getAllDisplays()) {");
     expect(body("parkDock")).toContain("d.win.hide();");
+    // The first run moves to the primary display, finished or not in the page that had it.
+    expect(body("parkDock")).toContain("if (d.offered) firstRunOffered = d.offered = d.firstRun = d.loaded = false;");
     expect(body("parkDock")).not.toMatch(/destroy\(|closeDock/);
     // A chat kept open on another display than the pop-up's stays.
     expect(body("dockAway")).toContain('if (prefs.chatStaysOpen && d.state === "chat" && d.display !== here) continue;');

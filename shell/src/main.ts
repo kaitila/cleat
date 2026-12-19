@@ -597,8 +597,8 @@ async function openChat(sessionId?: string, from: Dock | null = null): Promise<v
   await firstNotch();
   const d = dockFor("chat", from);
   if (!d) return;
+  if (shownDocks().some((other) => other.firstRun)) return;
   if (!d.loaded) await showDock(d, true);
-  if (docks.some((other) => other.firstRun)) return;
   if (!chatInDock(d, sessionId)) runnerDown();
 }
 
@@ -1014,6 +1014,8 @@ interface Dock {
   panel: boolean;
   /** True while its page shows the first run (D0085). */
   firstRun: boolean;
+  /** True once its page was told it may open into the first run: the page keeps that until it loads again. */
+  offered: boolean;
   /** The notch it hangs from on its display, as last measured: the display's own or a stand-in (D0037). Null off a Mac. */
   notch: Notch | null;
   /** How large the island grows into the chat on its display (D0042), as last worked out: with the notch, as the window's place and the page's address depend on it. */
@@ -1023,7 +1025,7 @@ interface Dock {
 /** Every dock: one for each display, and those whose display is gone. Filled by layoutDocks. */
 const docks: Dock[] = [];
 
-const newDock = (): Dock => ({ display: null, win: null, loaded: false, loading: null, status: 0, state: null, wings: false, told: null, ignoresMouse: true, panel: false, firstRun: false, notch: null, chat: DOCK_SIZES.chat });
+const newDock = (): Dock => ({ display: null, win: null, loaded: false, loading: null, status: 0, state: null, wings: false, told: null, ignoresMouse: true, panel: false, firstRun: false, offered: false, notch: null, chat: DOCK_SIZES.chat });
 
 /** The page was told it may open into the first run: once per start of the shell, and again when a page that was showing it loads anew. */
 let firstRunOffered = false;
@@ -1099,7 +1101,14 @@ function layoutDocks(notches: Map<number, Notch | null>): Dock[] {
     if (JSON.stringify([d.notch, d.chat]) !== before) {
       if (d.loaded) again.push(d);
     } else if (back && shownWindow(d)) {
+      // Loaded for Settings or the chat alone, and not showing them: with the dock off it isn't wanted.
+      if (!prefs.dock && !d.panel) {
+        closeDock(d);
+        continue;
+      }
       d.win?.showInactive();
+      // Once more when shown, as in loadDock.
+      placeDock(d);
       settleDock(d);
     }
   }
@@ -1113,8 +1122,9 @@ function layoutDocks(notches: Map<number, Notch | null>): Dock[] {
 function parkDock(d: Dock): void {
   if (d.loaded) d.win?.webContents.send(DOCK_AWAY_CHANNEL);
   d.display = null;
-  // The first run goes on in the dock the primary display has now.
-  if (d.firstRun) firstRunOffered = d.firstRun = false;
+  // The first run, also one put away unfinished, goes on in the dock the primary display has now. This
+  // page still holds it, so it loads again before it is shown; what is typed in it is kept over that.
+  if (d.offered) firstRunOffered = d.offered = d.firstRun = d.loaded = false;
   if (d.win && !d.win.isDestroyed()) d.win.hide();
 }
 
@@ -1370,6 +1380,7 @@ function closeDock(d: Dock): void {
   d.loaded = false;
   d.state = null;
   d.panel = false;
+  d.firstRun = false;
   const win = d.win;
   d.win = null;
   if (win && !win.isDestroyed()) win.destroy();
@@ -1479,7 +1490,10 @@ async function loadDock(d: Dock): Promise<void> {
     d.loaded = true;
     staleRunnerSaid = false;
     // Its display went while it loaded: it waits, hidden, for another (layoutDocks).
-    if (d.display === null) return;
+    if (d.display === null) {
+      if (!prefs.dock) closeDock(d);
+      return;
+    }
     placeDock(d);
     // Never activated: showing the dock takes nothing from what the person is doing.
     win.showInactive();
@@ -1487,6 +1501,8 @@ async function loadDock(d: Dock): Promise<void> {
     placeDock(d);
     settleDock(d);
     watchDockMouseLoop();
+    // It showed the first run, and another display is the primary one now: it goes on there.
+    if (d.firstRun && d !== primaryDock()) firstRunOffered = d.firstRun = false;
     offerFirstRun();
   } catch (e) {
     console.error("loading the dock failed", e);
@@ -1511,7 +1527,7 @@ function offerFirstRun(): void {
   const d = primaryDock();
   const win = shownWindow(d);
   if (args.selfTest || !prefs.dock || !d || !win || (firstRunOffered && !d.firstRun)) return;
-  firstRunOffered = true;
+  firstRunOffered = d.offered = true;
   win.webContents.send(DOCK_FIRST_CHANNEL);
 }
 
