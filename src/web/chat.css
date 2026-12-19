@@ -175,7 +175,7 @@ button.fold-link { height: var(--target); padding: 0; border: 0; border-radius: 
 .reply > :not(.ask-place) { flex: none; }
 /* No session is open, but another asks: only its question is here. */
 .reply[data-ask-only] > :not(.ask-place) { display: none; }
-.reply > .next { margin-bottom: var(--space-2); }
+.reply > :is(.next, .go-on) { margin-bottom: var(--space-2); }
 .ask-place > .ask:not([data-over]) { animation: rise var(--dur-soft) var(--ease-soft) backwards, fade-in var(--dur-fade) var(--ease) backwards; }
 .ask[data-arming] .ask-actions { pointer-events: none; }
 /* Allow would lie where the pointer just pressed: the buttons go under what is asked, on the other side (dock-press.js). */

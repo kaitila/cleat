@@ -284,7 +284,7 @@ export interface SessionsResponse { sessions: SessionMeta[] }
  * paths POST /api/images answered, in the order the prompt's "[Image #n]" names them (D0056).
  */
 export interface StartSessionRequest { workspace: string; prompt: string; imagePath?: string; images?: string[]; agent?: AgentKind }
-/** force: reply even when another process wrote to the transcript in the last two minutes (else 409, OPEN_IN_TERMINAL). */
+/** force: reply even when another process wrote to the transcript in the last two minutes (else 409, OPEN_IN_TERMINAL), or a background session of Claude Code works on it (else 409, STILL_AT_WORK): that one is stopped. */
 export interface ReplyRequest { prompt: string; imagePath?: string; images?: string[]; force?: boolean }
 /** POST /api/images: a pasted picture as a base64 PNG (D0056). */
 export interface ImageUploadRequest { data: string }
@@ -292,6 +292,8 @@ export interface ImageUploadRequest { data: string }
 export interface ImageUploadResponse { imagePath: string }
 /** The 409 error for a reply to a session another process is writing to, without force. */
 export const OPEN_IN_TERMINAL = "it looks open in a terminal: reply with force to continue it here anyway";
+/** The 409 error for a reply to a session that a background session of Claude Code is working on, without force (D0109). */
+export const STILL_AT_WORK = "it is still at work in the background: reply with force to stop that and continue it here";
 export interface SessionResponse { session: SessionMeta }
 /** POST /api/sessions/:id/rename. The title is cut as any title (its first line, 80 characters). */
 export interface RenameRequest { title: string }

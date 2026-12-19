@@ -352,6 +352,19 @@ export async function* turnPrompt(prompt: string, ready: Promise<void>, done: Pr
   await done;
 }
 
+/**
+ * Why a turn's process failed, said once. The SDK's own message may already hold what was written to
+ * stderr, and "Claude Code process exited with code 1" before Claude Code's own "Error: ..." tells nobody anything.
+ */
+export function turnError(message: string, stderr: string): string {
+  const detail = stderr.trim();
+  if (/^Claude Code process exited with code \d+/.test(message)) {
+    const own = /^Error: ([\s\S]+)$/m.exec(detail)?.[1]?.trim();
+    if (own) return own;
+  }
+  return detail && !message.includes(detail) ? `${message}\n${detail}` : message;
+}
+
 export function claudeDriver(): AgentDriver {
   return {
     commands: listCommands,
@@ -397,8 +410,7 @@ export function claudeDriver(): AgentDriver {
         }
       } catch (e) {
         if (input.signal.aborted || input.interrupt?.aborted) return;
-        const detail = stderr.trim();
-        yield { type: "event", event: { kind: "error", message: (e as Error).message + (detail ? `\n${detail}` : "") } };
+        yield { type: "event", event: { kind: "error", message: turnError((e as Error).message, stderr) } };
       } finally {
         end();
         input.signal.removeEventListener("abort", abort);

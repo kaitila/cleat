@@ -1281,6 +1281,20 @@ try {
       await anyway.click();
       await t.page.locator(".outcome", { hasText: `You said: ${here}` }).waitFor();
       check(JSON.stringify(bodies) === JSON.stringify([{ prompt: here, force: true }]), "'Send anyway' repeats the request with force: true, and it goes through");
+      // ---- cut off: one button continues it (D0109) ----
+      await t.page.waitForFunction(() => !(document.getElementById("reply-text") as HTMLTextAreaElement).disabled);
+      check(await t.page.locator(".go-on").isHidden(), "a session that finished has no Continue");
+      await field.fill("please fail");
+      await field.press("Enter");
+      await t.page.locator(".go-on").waitFor();
+      check((await t.page.locator(".go-on:visible").count()) === 1 && (await t.page.locator(".didnt").isVisible()), "one that didn’t finish has one button, Continue");
+      await t.settle("open");
+      await t.fits("open");
+      await t.shot("sheet-continue");
+      await t.page.locator(".go-on").click();
+      await t.page.locator(".outcome", { hasText: "You said: Continue from where you left off." }).waitFor();
+      await t.page.locator(".go-on").waitFor({ state: "hidden" });
+      check(true, "a press and it goes on, with the button gone");
     } finally {
       await t.context.close();
       await term.stop();

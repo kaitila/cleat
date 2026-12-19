@@ -513,6 +513,13 @@ export function replyBox({ form, text, session, changed = () => {}, sent = () =>
       q.paused = reason;
       if (id === shown) renderQueue();
     },
+    /** The person had the turn that failed or was stopped go on (go-on.js): the queue follows it again. */
+    resume(id) {
+      const q = queues.get(id);
+      if (!q || (q.paused !== "failed" && q.paused !== "stopped")) return;
+      q.paused = "";
+      if (id === shown) renderQueue();
+    },
     /** The session changed (a WebSocket "session" message): a failed turn pauses, a free one takes the next. */
     update(s) {
       if (!s?.id) return;

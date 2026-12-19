@@ -139,13 +139,19 @@ export function startedInTerminal(session) {
 /** The start of the runner's 409 for a reply to a session another process writes to (OPEN_IN_TERMINAL in the contract). */
 const OPEN_IN_TERMINAL_START = "it looks open in a terminal";
 
-/** True for a reply refused because the session looks open in a terminal: the page offers "Send anyway" (force). */
-export function isOpenInTerminal(status, error) {
-  return status === 409 && typeof error === "string" && error.startsWith(OPEN_IN_TERMINAL_START);
-}
+/** And for one a background session of Claude Code is working on (STILL_AT_WORK, D0109). */
+const STILL_AT_WORK_START = "it is still at work in the background";
 
-/** What the reply hint says when the runner answered with that 409. */
-export const OPEN_IN_TERMINAL_HINT = "It looks open in a terminal.";
+/**
+ * What the page says when a reply was refused because the session is open elsewhere, beside "Send
+ * anyway" (force); "" for any other refusal.
+ */
+export function elsewhereHint(status, error) {
+  if (status !== 409 || typeof error !== "string") return "";
+  if (error.startsWith(OPEN_IN_TERMINAL_START)) return "It looks open in a terminal.";
+  if (error.startsWith(STILL_AT_WORK_START)) return "It’s still at work in the background. Sending stops that.";
+  return "";
+}
 
 /** A word for a POSIX shell: as it is when it is plainly safe, else in single quotes. */
 export function shellWord(word) {

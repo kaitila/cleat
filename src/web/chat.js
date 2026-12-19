@@ -1,12 +1,13 @@
 // The chat view (D0093): the sessions in their groups, and the one shown as a sheet, what came of it
 // first, with one place to answer. The contract is docs/protocol.md. Text from the model, from tools
 // and from the person is untrusted: it reaches the page only as text nodes (textContent), never as markup.
-import { backoffMs, isOpenInTerminal, listTitle, OPEN_IN_TERMINAL_HINT, pagesChanged, pickSession, relativeTime, replyState, resumeCommand, startedInTerminal, TERMINAL_MARK_TITLE } from "./chat-format.js";
+import { backoffMs, elsewhereHint, listTitle, pagesChanged, pickSession, relativeTime, replyState, resumeCommand, startedInTerminal, TERMINAL_MARK_TITLE } from "./chat-format.js";
 import { archivedLine, canStop, deleteConfirm, manage, menuItems, namesWorkspace, renameInline, sessionMenu, UNDO_MS, visible, workspacesOf } from "./chat-manage.js";
 import { agentMark, agentName, agentOf } from "./agent.js";
 import { askPlace } from "./ask-place.js";
 import { glances } from "./glances.js";
 import { setMove, stillLedges } from "./ledge.js";
+import { cutOff, goOnBody, goOnButton } from "./go-on.js";
 import { nextRows, nextSteps } from "./next-steps.js";
 import { calmWater, entry, fillMeta, setMark } from "./pieces.js";
 import { keepReplies } from "./kept-replies.js";
@@ -127,6 +128,8 @@ let sending = false;
 let replyError = "";
 /** The session whose last reply was refused as open in a terminal: its hint offers "Send anyway". */
 let openElsewhere = null;
+/** Why it was: elsewhereHint's words. */
+let elsewhere = "";
 let wantFocus = true;
 /** The replies typed and queued, kept over a reload. */
 const kept = keepReplies({ key: "cleat.kept.chat", box, text: els.text, typed, selected: () => selected, sending: () => sending });
@@ -475,12 +478,17 @@ els.asks.replaceWith(asks.el, asks.live);
 // ---------- what to say next (D0100) ----------
 
 const next = nextRows(document, els.text);
-asks.live.after(next.el);
+/** Cut off, it goes on with one press (D0109). */
+const onward = goOnButton(document, () => void goOn());
+asks.live.after(next.el, onward);
 /** The agent's closing offer, while nothing else is said or on its way: typed words and a queue come first. */
 function renderNext() {
   const session = selected ? sessions.get(selected) : undefined;
   const g = session ? glance.get(session.id) : null;
-  const free = session && !sending && stateOf(session, g) === "tied" && !els.text.value && !box.hasPictures() && !box.queued(session.id);
+  const quiet = session && !sending && !els.text.value && !box.hasPictures();
+  const cut = quiet && cutOff(session, g);
+  onward.hidden = !cut;
+  const free = quiet && !cut && stateOf(session, g) === "tied" && !box.queued(session.id);
   next.show(free ? nextSteps(g?.outcome) : []);
 }
 const nextSoon = soon(renderNext);
@@ -969,8 +977,8 @@ function renderHint() {
     if (els.hint.querySelector(".send-anyway")) return;
     const anyway = h("button", "send-anyway quiet small", "Send anyway");
     anyway.type = "button";
-    anyway.addEventListener("click", () => void send(true));
-    els.hint.replaceChildren(`${OPEN_IN_TERMINAL_HINT} `, anyway);
+    anyway.addEventListener("click", () => void (els.text.value.trim() ? send(true) : goOn(true)));
+    els.hint.replaceChildren(`${elsewhere} `, anyway);
     return;
   }
   const more = openHere().length - 1;
@@ -979,8 +987,6 @@ function renderHint() {
   else if (sending) text = "Sending…";
   else if (state.queues && els.text.value.trim()) text = "Enter queues it for when this turn ends";
   else if (more > 0) text = more === 1 ? "One more question after this" : `${more} more questions after this`;
-  // Nothing typed: what there is to do next, when the sheet alone doesn't say it.
-  else if (!els.text.value && state.hint && session.status === "error") text = state.hint;
   else if (session?.status === "running" && session.terminalTurn === true) text = state.hint;
   if (els.hint.textContent !== text) els.hint.textContent = text;
 }
@@ -1019,6 +1025,41 @@ function renderReply() {
   }
 }
 
+/** Sends a message to the session. False when it is open elsewhere: the hint then offers to send it all the same. */
+async function post(id, body) {
+  const res = await fetch(`/api/sessions/${encodeURIComponent(id)}/messages`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (res.ok) return true;
+  const error = await errorText(res);
+  elsewhere = elsewhereHint(res.status, error);
+  if (!elsewhere) throw new Error(error);
+  openElsewhere = id;
+  return false;
+}
+
+/** The Continue button (go-on.js, D0109): the session goes on from where it was cut off. What was queued follows. */
+async function goOn(force = false) {
+  const id = selected;
+  const session = id ? sessions.get(id) : undefined;
+  if (!session || sending || !cutOff(session, glance.get(id))) return;
+  sending = true;
+  replyError = "";
+  openElsewhere = null;
+  wantFocus = true;
+  renderReply();
+  try {
+    if (await post(id, await goOnBody(session, force))) box.resume(id);
+  } catch (e) {
+    if (selected === id) replyError = e instanceof TypeError ? UNREACHABLE : e.message;
+  } finally {
+    sending = false;
+    renderReply();
+  }
+}
+
 /**
  * Sends the typed reply, pictures and all. Mid-turn, or behind replies already queued, it is queued
  * instead (reply-box.js, D0066). `force`: even though the session looks open in a terminal ("Send anyway").
@@ -1039,20 +1080,7 @@ async function send(force = false) {
     if (queue) box.enqueue(id, { prompt, images });
     else {
       const body = { prompt, ...(images.length ? { images } : {}), ...(force ? { force: true } : {}) };
-      const res = await fetch(`/api/sessions/${encodeURIComponent(id)}/messages`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(body),
-      });
-      if (!res.ok) {
-        const error = await errorText(res);
-        // The typed text stays in the box for "Send anyway".
-        if (isOpenInTerminal(res.status, error)) {
-          openElsewhere = id;
-          return;
-        }
-        throw new Error(error);
-      }
+      if (!(await post(id, body))) return;
     }
     // The reply itself arrives as a user event on the WebSocket, like everything else in the stream.
     typed.delete(id);

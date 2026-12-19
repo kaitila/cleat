@@ -1,6 +1,6 @@
 // Where the snip's task goes (D0072), without the DOM: a new task in a workspace (the default), or a
 // reply to a session that exists. src/web/snip.js draws it; test/web/snip-target.test.ts checks it.
-import { byActivity, isOpenInTerminal, OPEN_IN_TERMINAL_HINT } from "./chat-format.js";
+import { byActivity, elsewhereHint } from "./chat-format.js";
 
 /** The sessions a snip can reply to: the unarchived ones, newest activity first. */
 export function replyable(sessions) {
@@ -58,9 +58,9 @@ export function replyBody(prompt, imagePath, force = false) {
 
 /**
  * What the box says when a reply was refused: the runner's words (`text`), and `anyway` when the
- * refusal is the 409 for a session open in a terminal, which the person may override (force).
+ * refusal is a 409 for a session open in a terminal or at work in the background, which the person may override (force).
  */
 export function replyRefusal(status, text) {
-  if (isOpenInTerminal(status, text)) return { text: OPEN_IN_TERMINAL_HINT, anyway: true };
-  return { text, anyway: false };
+  const elsewhere = elsewhereHint(status, text);
+  return elsewhere ? { text: elsewhere, anyway: true } : { text, anyway: false };
 }

@@ -9,6 +9,7 @@ import {
   NO_MAC_SHELL,
   NOT_RUNNING,
   OPEN_IN_TERMINAL,
+  STILL_AT_WORK,
   type AgentKind,
   type AgentsResponse,
   type ClipboardCapture,
@@ -47,6 +48,7 @@ import { Clipboard, defaultImageRule, type ImageRule, NOT_AN_IMAGE, imagePathOf 
 import { Commands } from "./commands";
 import { BAD_IMAGES, IMAGE_NAME, imagesFolder, imagesOf, keep, savePasted } from "./images";
 import { DELETING, Manage, fakeOps, sdkOps, type Refused, type TranscriptOps } from "./manage";
+import { claudeHolders, noHolders, type Holder, type Holders } from "./held";
 import { Naming } from "./naming";
 import { agentFor, applySettings, DEFAULT_AGENT, permissionModeFor, type Config } from "./config";
 import { GoogleAccounts, scopeName, type Fetch } from "./google-accounts";
@@ -112,6 +114,8 @@ interface App {
   notifications: Notifications;
   sync: Sync;
   manage: Manage;
+  /** Who else has a Claude Code conversation open (held.ts, D0109). */
+  holders: Holders;
   /** The build id of the code this process loaded, taken once at its start (build.ts). */
   build: string;
   /** The macOS login session this process runs in, taken once at its start (login-session.ts, D0073); null elsewhere. */
@@ -195,6 +199,13 @@ function getImage(name: string, app: App): Response {
   return new Response(Bun.file(path), { headers: { "content-type": "image/png", "cache-control": "no-store" } });
 }
 
+/** Who else has the session's Claude Code conversation open, when the runner runs no turn of it itself. */
+async function holderOf(app: App, id: string): Promise<Holder | null> {
+  const session = app.store.get(id);
+  if (!session?.claudeSessionId || (session.agent ?? "claude") !== "claude" || app.sessions.isRunning(id)) return null;
+  return app.holders.of(session.claudeSessionId);
+}
+
 async function reply(req: Request, app: App, id: string): Promise<Response> {
   if (!app.store.get(id)) return fail(404, "no such session");
   const b = await body(req);
@@ -208,7 +219,18 @@ async function reply(req: Request, app: App, id: string): Promise<Response> {
   // The history (of an imported session) and what a terminal wrote since the last round are stored
   // first, so the reply follows them. A session another process wrote to lately waits for force.
   const { openElsewhere } = await app.sync.beforeReply(id);
-  if (openElsewhere && b.force !== true) return fail(409, OPEN_IN_TERMINAL);
+  const cwd = app.store.get(id)?.cwd;
+  // A git worktree removed since, say.
+  if (cwd && !existsSync(cwd)) return fail(400, `the folder is missing: ${cwd}`);
+  // Claude Code resumes no conversation that one of its background sessions holds (held.ts, D0109).
+  const holder = await holderOf(app, id);
+  if (b.force !== true) {
+    if (holder?.kind === "background" && holder.busy) return fail(409, STILL_AT_WORK);
+    if (holder ? holder.kind === "interactive" && (holder.busy || openElsewhere) : openElsewhere) return fail(409, OPEN_IN_TERMINAL);
+  }
+  if (holder?.kind === "background" && !(await app.holders.release(holder.id))) {
+    return fail(409, `a background session of Claude Code holds it and didn't let go. In a terminal: claude stop ${holder.id}`);
+  }
   // Nothing awaits between this check and the turn starting, so two replies sent at once
   // can't both start one. A session shown running only because its transcript grows is no runner turn.
   const session = app.store.get(id);
@@ -216,8 +238,6 @@ async function reply(req: Request, app: App, id: string): Promise<Response> {
   if (app.manage.deleting.has(id)) return fail(409, DELETING);
   const why = !app.sessions.isRunning(id) && app.sync.isLive(id) ? null : busy(session);
   if (why) return fail(409, why);
-  // A git worktree removed since, say.
-  if (!existsSync(session.cwd)) return fail(400, `the folder is missing: ${session.cwd}`);
   return json({ session: app.sessions.reply(id, b.prompt, imagePath, images) } satisfies SessionResponse, 202);
 }
 
@@ -648,6 +668,7 @@ export function startServer(
   google: { fetcher?: Fetch } = {},
   updates: Pick<UpdatesOptions, "current" | "latest" | "install"> = {},
   naming: { agent?: Pick<PluginAgent, "ask"> } = {},
+  holders: Holders = config.fakeAgent ? noHolders() : claudeHolders(),
 ): Runner {
   const store = new Store(config.dataDir);
   const send = (message: ServerMessage) => void server.publish(TOPIC, JSON.stringify(message));
@@ -716,7 +737,7 @@ export function startServer(
     changed: (update) => send({ type: "update", update }),
     ...updates,
   });
-  const app: App = { config, store, sessions, commands, sync:transcriptSync, manage, clipboard: new Clipboard(mounts), notifications, build: buildId(config.buildId), loginSession: config.loginSession ?? loginSession(), mounts, shell, plugins: pluginSet, google: googleSet, agentStatus, logins: loginSet, updates: updateSet, welcomeHome, port: () => server.port ?? config.port, send, sendShell };
+  const app: App = { config, store, sessions, commands, sync:transcriptSync, manage, holders, clipboard: new Clipboard(mounts), notifications, build: buildId(config.buildId), loginSession: config.loginSession ?? loginSession(), mounts, shell, plugins: pluginSet, google: googleSet, agentStatus, logins: loginSet, updates: updateSet, welcomeHome, port: () => server.port ?? config.port, send, sendShell };
   const server = Bun.serve<SocketData>({
     hostname: HOST,
     port: config.port,

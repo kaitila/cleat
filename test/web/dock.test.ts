@@ -93,7 +93,7 @@ describe("served by the runner", () => {
 
   test("every module the dock imports is one the runner serves", async () => {
     const imports = (file: string) => [...source(file).matchAll(/from "\.\/([^"]+)"/g)].map((m) => m[1]!);
-    expect(imports("dock.js")).toEqual(["ask-place.js", "chat-format.js", "chat-manage.js", "kept-replies.js", "reply-box.js", "questions.js", "agent.js", "keys.js", "shortcuts.js", "shortcuts-sheet.js", "states.js", "next-steps.js", "pieces.js", "glances.js", "dock-state.js", "dock-press.js", "dock-sheet.js", "dock-first.js", "settings.js", "update.js", "dock-plugins.js", "ledge.js"]);
+    expect(imports("dock.js")).toEqual(["ask-place.js", "chat-format.js", "chat-manage.js", "kept-replies.js", "reply-box.js", "questions.js", "agent.js", "keys.js", "shortcuts.js", "shortcuts-sheet.js", "states.js", "go-on.js", "next-steps.js", "pieces.js", "glances.js", "dock-state.js", "dock-press.js", "dock-sheet.js", "dock-first.js", "settings.js", "update.js", "dock-plugins.js", "ledge.js"]);
     expect(imports("dock-state.js")).toEqual(["chat-format.js", "keys.js", "states.js"]);
     for (const file of [...imports("dock.js"), ...imports("dock-state.js"), ...imports("dock-sheet.js")]) expect((await runner.get(`/assets/${file}`)).status).toBe(200);
   });

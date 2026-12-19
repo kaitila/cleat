@@ -125,6 +125,13 @@ declare module "*/web/next-steps.js" {
   export function nextSteps(text: string | null | undefined): string[];
   export function nextRows(doc: Document, field: HTMLTextAreaElement, taken?: () => void): { el: HTMLElement; show(steps: string[]): void };
 }
+declare module "*/web/go-on.js" {
+  type Body = { prompt: string; imagePath?: string; images?: string[]; force?: true };
+  export const GO_ON: string;
+  export function cutOff(session: { status?: string }, glance?: unknown): boolean;
+  export function goOnBody(session: { id: string; claudeSessionId: string | null }, force?: boolean, load?: (id: string) => Promise<unknown[]>): Promise<Body>;
+  export function goOnButton(doc: Document, press: () => void): HTMLButtonElement;
+}
 declare module "*/web/continue.js" {
   interface Session { id: string; title?: string; workspace?: string; updatedAt?: string; archived?: true; status?: string }
   export const CONTINUE_MAX: number;

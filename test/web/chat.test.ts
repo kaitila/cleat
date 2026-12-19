@@ -11,7 +11,7 @@ import {
   cutResult,
   decidedLabel,
   inputText,
-  isOpenInTerminal,
+  elsewhereHint,
   listTitle,
   pickSession,
   relativeTime,
@@ -32,7 +32,7 @@ import {
   errorParts,
 } from "../../src/web/chat-format.js";
 import { ICON_KEYS, iconKey } from "../../src/web/tool-icons.js";
-import { OPEN_IN_TERMINAL } from "../../src/shared/protocol";
+import { OPEN_IN_TERMINAL, STILL_AT_WORK } from "../../src/shared/protocol";
 import { testRunner } from "../runner/helpers";
 
 const WEB = join(import.meta.dir, "..", "..", "src", "web");
@@ -73,7 +73,7 @@ describe("served by the runner", () => {
 
   test("every module chat.js imports is one the runner serves", async () => {
     const imports = [...source("chat.js").matchAll(/from "\.\/([^"]+)"/g)].map((m) => m[1]!);
-    expect(imports).toEqual(["chat-format.js", "chat-manage.js", "agent.js", "ask-place.js", "glances.js", "ledge.js", "next-steps.js", "pieces.js", "kept-replies.js", "reply-box.js", "states.js", "turn-sheet.js", "turns.js", "dock-state.js", "keys.js", "shortcuts.js", "shortcuts-sheet.js"]);
+    expect(imports).toEqual(["chat-format.js", "chat-manage.js", "agent.js", "ask-place.js", "glances.js", "ledge.js", "go-on.js", "next-steps.js", "pieces.js", "kept-replies.js", "reply-box.js", "states.js", "turn-sheet.js", "turns.js", "dock-state.js", "keys.js", "shortcuts.js", "shortcuts-sheet.js"]);
     expect([...source("working.js").matchAll(/from "\.\/([^"]+)"/g)].map((m) => m[1]!)).toEqual(["chat-format.js", "ledge.js", "states.js", "tool-icons.js"]);
     for (const file of ["ledge.js", "states.js", "ask.js", "changes.js", "turns.js", "glances.js", "pieces.js", "markdown.js", "pictures.js", "questions.js", "tool-icons.js", "visible.js", "working.js"]) expect((await runner.get(`/assets/${file}`)).status).toBe(200);
     expect([...source("tool-icons.js").matchAll(/from "\.\/([^"]+)"/g)]).toEqual([]);
@@ -306,10 +306,11 @@ describe("the rest of the helpers", () => {
     expect(startedInTerminal({})).toBe(false);
   });
   test("the runner's OPEN_IN_TERMINAL 409 is told apart from other refusals", () => {
-    expect(isOpenInTerminal(409, OPEN_IN_TERMINAL)).toBe(true);
-    expect(isOpenInTerminal(409, "a turn is running: wait for it to finish")).toBe(false);
-    expect(isOpenInTerminal(400, OPEN_IN_TERMINAL)).toBe(false);
-    expect(isOpenInTerminal(409, undefined)).toBe(false);
+    expect(elsewhereHint(409, OPEN_IN_TERMINAL)).toBe("It looks open in a terminal.");
+    expect(elsewhereHint(409, STILL_AT_WORK)).toBe("It’s still at work in the background. Sending stops that.");
+    expect(elsewhereHint(409, "a turn is running: wait for it to finish")).toBe("");
+    expect(elsewhereHint(400, OPEN_IN_TERMINAL)).toBe("");
+    expect(elsewhereHint(409, undefined)).toBe("");
   });
   test("resumeCommand: cd to the folder, then claude --resume, quoted for the shell", () => {
     expect(resumeCommand({ claudeSessionId: null, cwd: "/home/a/w" })).toBeNull();
