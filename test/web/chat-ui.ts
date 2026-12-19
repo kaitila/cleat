@@ -299,14 +299,21 @@ try {
   await outcome().filter({ hasText: `You said: ${reply}` }).waitFor();
   await tied();
   check((await box.inputValue()) === "" && (await page.evaluate(() => document.activeElement?.id === "reply-text")), "answered, the field is empty and has the keyboard");
+  await past.locator(".turn-asked").dblclick({ position: { x: 20, y: 8 } });
+  await page.waitForTimeout(400);
+  check((await page.evaluate(() => getSelection()!.toString().trim())).length > 0 && (await past.locator(".turn-body").count()) === 1, "a word of what was asked can be picked, and picking it folds nothing");
   await past.locator(".turn-row").click();
+  await page.waitForTimeout(400);
+  check((await past.locator(".turn-body").count()) === 1, "nor does the press that lets go of it");
+  await past.locator(".turn-row").click();
+  await past.locator(".turn-body").waitFor({ state: "detached" });
   check((await past.locator(".turn-body").count()) === 0 && (await past.locator(".turn-came").textContent()) === `You said: ${prompt}`, "an earlier turn folds to two quiet lines: what was asked, what came of it");
   await page.reload();
   await tied();
   check((await past.locator(".turn-body").count()) === 0 && (await outcome().textContent()) === `You said: ${reply}`, "after a reload the newest turn is open, the earlier one a row");
-  await past.locator(".turn-row").focus();
+  await past.locator(".turn-row > button").focus();
   await page.keyboard.press("Enter");
-  check((await past.locator(".turn-row").getAttribute("aria-expanded")) === "true" && (await past.locator("button.fold-link").textContent()) === "The one step", "which opens in place from the keyboard, with its own steps");
+  check((await past.locator(".turn-row > button").getAttribute("aria-expanded")) === "true" && (await past.locator("button.fold-link").textContent()) === "The one step", "which opens in place from the keyboard, with its own steps");
 
   // ---- a picture pasted into the reply, and replies queued while a turn runs (D0066) ----
   {
@@ -539,15 +546,13 @@ try {
   await page.locator(".session", { hasText: "<img" }).click();
   check(new URL(page.url()).searchParams.get("session") === hostileId, "clicking a session selects it and puts it in the URL");
   await page.goto(`${runner.url}/?session=${hostileId}`);
-  await page.locator(".turn-took", { hasText: "4.2 s · $0.031" }).waitFor();
+  await page.locator(".turn-took", { hasText: "4s · $0.03" }).waitFor();
   check((await page.locator('.session[aria-current="true"] .entry-title').textContent()) === HOSTILE, "/?session=<id> opens that session; how long it took and its cost are beside the steps");
   await page.locator("#head-more").click();
   check((await text(".menu:not([hidden]) .menu-item")).join(",") === "Rename,Pin,Fork,Archive,Delete", "a session with no Claude Code session id has no 'Continue in terminal'");
   await page.keyboard.press("Escape");
   check((await page.locator(`.session-item[data-id="${hostileId}"] .entry-time`).textContent()) === "3h", "the list shows a short relative time");
-  check((await asked().textContent()) === `${HOSTILE} second line`, "what was asked is one line");
-  await asked().click();
-  check((await asked().textContent()) === `${HOSTILE}\nsecond line`, "a press shows it as it was written");
+  check((await asked().textContent()) === "second line", "under a title that is its first line comes the rest of what was asked");
   check((await text(".turn-pictures .attachment"))[0] === "Picture /mnt/c/Users/x/AppData/Local/Temp/cleat/clip-1.png", "an imagePath the runner does not keep is shown as its path");
   check((await text(".outcome p"))[0] === `Markup stays text: ${HOSTILE}` && (await text(".outcome p code"))[0] === "bun test" && (await text(".outcome pre.code-block"))[0] === `const html = '${HOSTILE}';`, "the outcome's markup is text, its code is code");
   await fold().click();
@@ -655,9 +660,9 @@ try {
       check(notes.some((n) => n.startsWith("Wasn’t allowed: Bash curl example.com")) && notes.some((n) => n.includes("default mode")), "what auto mode refused, and the mode it fell back to, are said");
 
       await open("A very long prompt");
-      check((await asked().getAttribute("data-clip")) !== null && (await asked().boundingBox()).height < 24, "a long prompt is one line");
+      check((await asked().getAttribute("data-clip")) !== null && (await asked().boundingBox()).height <= 24, "a long prompt is one line");
       await asked().click();
-      check((await asked().getAttribute("aria-expanded")) === "true" && (await asked().boundingBox()).height > 60, "until it is pressed");
+      check((await asked().locator("button").getAttribute("aria-expanded")) === "true" && (await asked().boundingBox()).height > 60, "until it is pressed");
 
       await open("Why is the dock slow to open?");
       check((await past.count()) === 2 && (await outcome().textContent())?.includes("now fails"), "several turns: the newest is the sheet, the ones before it two lines each");
@@ -714,6 +719,64 @@ try {
     await shot("sheet-embed-dark");
     await page.evaluate(() => (window as Any).cleatEmbed.hide());
     check(await page.evaluate(() => document.activeElement === document.body), "hidden, it lets go of it");
+  }
+
+  // ---- heard, held and hit (D0093) ----
+  {
+    await page.goto(`${runner.url}/?session=${session.id}`);
+    await tied();
+    check((await page.locator("#said").textContent()) === "" && (await page.locator("#stream, #stream *").evaluateAll((all: Element[]) => all.filter((e) => e.matches("[aria-live], [role=log], [role=status], [role=alert]")).length)) === 0, "the sheet itself is not live, and what was there already is not read out");
+    const field = page.locator("#reply-text");
+    await field.fill("please count slowly");
+    await field.press("Enter");
+    await page.locator('#meta[data-state="running"]').waitFor();
+
+    // New pages come while a reply is half written and another is queued.
+    await field.fill("queued over the reload");
+    await field.press("Enter");
+    await page.locator(".queued", { hasText: "queued over the reload" }).waitFor();
+    await page.locator(".queued-remove").focus();
+    await page.keyboard.press("Enter");
+    check((await page.locator(".queued").count()) === 0 && (await page.evaluate(() => document.activeElement?.id)) === "reply-text", "a queued reply taken away with the keyboard leaves it in the field");
+    await field.fill("after the reload");
+    await field.press("Enter");
+    await field.fill("half a thought");
+    await page.reload();
+    await page.locator(".queued", { hasText: "after the reload" }).waitFor();
+    check((await field.inputValue()) === "half a thought", "over a reload the field keeps what was typed, and the queue what waits");
+    const sentTimes = async () => ((await (await fetch(`${runner.url}/api/sessions/${session.id}/events`)).json()) as Any).events.filter((e: Any) => e.kind === "user" && e.text === "after the reload").length;
+    for (let i = 0; i < 300 && (await sentTimes()) === 0; i++) await page.waitForTimeout(100);
+    await page.reload();
+    await tied();
+    await page.waitForTimeout(500);
+    check((await sentTimes()) === 1 && (await page.locator(".queued").count()) === 0, "the queued one then goes in, once");
+    check((await page.evaluate(() => Object.keys(sessionStorage).filter((k) => k.startsWith("cleat.kept")).length)) === 0, "and nothing is kept twice");
+    await field.fill("");
+
+    const small = await page.evaluate(() =>
+      [...document.querySelectorAll(".app :is(button, a.button, select)")]
+        .filter((e) => (e as HTMLElement).offsetParent !== null && !e.closest("select ~ *, select > *"))
+        .map((e) => ({ name: e.id || e.className, r: e.getBoundingClientRect() }))
+        .filter(({ r }) => r.width > 0 && (r.width < 24 || r.height < 24))
+        .map(({ name, r }) => `${name} ${Math.round(r.width)}x${Math.round(r.height)}`));
+    check(small.length === 0, `every control is at least 24 px each way (${small.join(", ")})`);
+  }
+  {
+    const said = await context.newPage();
+    const live = await api.startSession("hello there");
+    await said.goto(`${runner.url}/?session=${live.id}`);
+    await tied(said);
+    await said.evaluate(() => {
+      const w = window as Any;
+      w.heard = [];
+      new MutationObserver(() => w.heard.push(document.getElementById("said")!.textContent)).observe(document.getElementById("said")!, { childList: true, characterData: true, subtree: true });
+    });
+    await said.locator("#reply-text").fill("please use tool and tell me");
+    await said.locator("#reply-text").press("Enter");
+    await said.locator("#said", { hasText: "You said: please use tool" }).waitFor();
+    const heard = (await said.evaluate(() => (window as Any).heard)) as string[];
+    check(heard.filter((t) => t.includes("You said")).length === 1 && heard.length <= 5 && !heard.some((t) => /\d+s\b/.test(t)), `a turn is told in a few words, its outcome once (${heard.join(" | ")})`);
+    await said.close();
   }
 
   // ---- staying where the person reads ----

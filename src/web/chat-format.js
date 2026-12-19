@@ -209,19 +209,40 @@ export function replyState(session) {
   // Mid-turn the box stays on, and Enter queues the reply for when the turn ends (reply-box.js, D0066).
   if (session.status === "running") return { enabled: false, queues: true, hint: "Queue a reply" };
   if (session.status === "waiting_approval") return { enabled: false, queues: true, hint: "Answer above" };
-  if (session.status === "error") return { enabled: true, hint: "It didn’t finish. A reply tries again." };
+  if (session.status === "error") return { enabled: true, hint: "A reply tries again" };
   return { enabled: true, hint: "Enter to send, Shift+Enter for a new line" };
 }
 
-/** The quiet line that ends a turn: "Done · 4.2 s · $0.03". */
+/** What a turn cost, in cents: "$0.03". Less than half a cent isn't nothing: it says so. */
+export function costText(usd) {
+  if (typeof usd !== "number" || !(usd > 0)) return "";
+  return usd < 0.005 ? "under $0.01" : `$${usd.toFixed(2)}`;
+}
+
+/** The quiet line that ends a turn: "Done · 1m 05s · $0.03", its time as the running clock said it. */
 export function resultLine(event) {
-  const parts = [event.ok ? "Done" : "Didn’t finish"];
-  if (typeof event.durationMs === "number") {
-    const s = event.durationMs / 1000;
-    parts.push(s < 60 ? `${s < 10 ? s.toFixed(1) : Math.round(s)} s` : `${Math.floor(s / 60)} min ${Math.round(s % 60)} s`);
+  return [event.ok ? "Done" : "Didn’t finish", elapsedLabel(event.durationMs), costText(event.costUsd)].filter(Boolean).join(" · ");
+}
+
+/**
+ * An error in two parts: { plain, raw }. An API error comes as `API Error: 529 {"type":"error",…}`:
+ * `plain` is what it says ("Overloaded (API Error: 529)"), `raw` the whole text as it came, for the
+ * page to fold away. Any other error is plain as it is, and `raw` is "".
+ */
+export function errorParts(error) {
+  const text = String(error ?? "").trim();
+  const at = text.search(/\{\s*"/);
+  if (at < 0) return { plain: text, raw: "" };
+  const before = text.slice(0, at).trim().replace(/[\s:·-]+$/, "");
+  const message = /"message"\s*:\s*("(?:[^"\\]|\\.)*")/.exec(text.slice(at))?.[1];
+  let says = "";
+  try {
+    says = message ? JSON.parse(message).trim() : "";
+  } catch {
+    // Not whole JSON: what stands before it says enough.
   }
-  if (typeof event.costUsd === "number" && event.costUsd > 0) parts.push(`$${event.costUsd.toFixed(event.costUsd < 0.1 ? 3 : 2)}`);
-  return parts.join(" · ");
+  const plain = says && before ? (before.includes(says) ? before : `${says.replace(/\.$/, "")} (${before})`) : says || before;
+  return plain ? { plain, raw: text } : { plain: text, raw: "" };
 }
 
 /** The one-line note for an event kind this page doesn't draw (yet). */

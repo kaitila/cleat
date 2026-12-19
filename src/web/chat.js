@@ -1,15 +1,16 @@
 // The chat view (D0093): the sessions in their groups, and the one shown as a sheet, what came of it
 // first, with one place to answer. The contract is docs/protocol.md. Text from the model, from tools
 // and from the person is untrusted: it reaches the page only as text nodes (textContent), never as markup.
-import { backoffMs, isOpenInTerminal, OPEN_IN_TERMINAL_HINT, pagesChanged, pickSession, relativeTime, replyState, resumeCommand, startedInTerminal, TERMINAL_MARK_TITLE } from "./chat-format.js";
+import { backoffMs, errorParts, isOpenInTerminal, OPEN_IN_TERMINAL_HINT, pagesChanged, pickSession, relativeTime, replyState, resumeCommand, startedInTerminal, TERMINAL_MARK_TITLE } from "./chat-format.js";
 import { archivedLine, canStop, deleteConfirm, manage, menuItems, renameInline, sessionMenu, UNDO_MS, visible, workspacesOf } from "./chat-manage.js";
 import { agentMark, agentName, agentOf } from "./agent.js";
 import { askPlace } from "./ask-place.js";
 import { glances } from "./glances.js";
 import { setMove, stillLedges } from "./ledge.js";
 import { entry, fillMeta, setMark } from "./pieces.js";
+import { keepReplies } from "./kept-replies.js";
 import { replyBox } from "./reply-box.js";
-import { glanceOf, groupSessions, isUnseen, markOf, markSeen, readSeen, SEEN_KEY, seaWord, stateLine, stateOf, tellText } from "./states.js";
+import { glanceOf, groupSessions, isUnseen, markOf, markSeen, readSeen, SEEN_KEY, seaWord, stateLine, stateOf, STATES, stepText, tellText } from "./states.js";
 import { turnSheet } from "./turn-sheet.js";
 import { turnsOf } from "./turns.js";
 import { commandK, MAC } from "./keys.js";
@@ -29,6 +30,7 @@ const els = {
   back: $("back"),
   scroller: $("scroller"),
   stream: $("stream"),
+  said: $("said"),
   empty: $("empty"),
   reply: $("reply"),
   asks: $("asks"),
@@ -124,6 +126,10 @@ let replyError = "";
 /** The session whose last reply was refused as open in a terminal: its hint offers "Send anyway". */
 let openElsewhere = null;
 let wantFocus = true;
+/** The replies typed and queued, kept over a reload. */
+const kept = keepReplies({ key: "cleat.kept.chat", box, text: els.text, typed, selected: () => selected, sending: () => sending });
+/** What a fetch that nothing answered says. */
+const UNREACHABLE = "Cleat isn’t answering";
 /** What the sidebar lists: the archived sessions or the others, one workspace or all, and the search. */
 const view = { archived: false, workspace: "", query: "" };
 /** localStorage, or nothing where the page may not use it. */
@@ -281,6 +287,34 @@ function drawTurns(live = false) {
   // A new turn began while the person watches the end: the one before the last folds to its row.
   if (live && stick) for (const [i, sheet] of sheets) if (i < last - 1) sheet.fold();
   if (live) follow();
+  tell();
+}
+
+/**
+ * What a screen reader is told, in one quiet status: that it works, the step when it changes, that
+ * it waits for the person, and once, when the turn ends, what came of it. No time, and nothing of
+ * what was there already when the session was opened.
+ */
+const told = { id: null, key: "", step: "" };
+function tell() {
+  const session = sessions.get(selected);
+  // Until its events are here nothing is known of it.
+  if (!session || turns.length === 0) return;
+  const i = turns.length - 1;
+  const turn = turnAt(i);
+  // A task just handed over, before its status has come: nothing has come of it yet.
+  if (turn.state === "done" && turn.events.length === 1 && told.id === selected) return;
+  const state = session.status === "waiting_approval" ? "waiting" : turn.state;
+  const first = told.id !== selected;
+  const key = `${i} ${state}`;
+  const call = state === "running" ? turn.events.findLast((e) => e.kind === "tool_use") : null;
+  const step = call ? stepText(call.name, call.input) : "";
+  if (!first && key === told.key && (!step || step === told.step)) return;
+  Object.assign(told, { id: selected, key, step: step || (key === told.key ? told.step : "") });
+  if (first) return setText(els.said, "");
+  if (!active) return;
+  const ended = { failed: () => `${STATES.failed.name}: ${errorParts(turn.error).plain}`, stopped: () => STATES.stopped.name, done: () => sheets.get(i)?.outcomeText() || STATES.tied.name };
+  setText(els.said, state === "waiting" ? STATES.needs.name : state === "running" ? step || STATES.running.name : ended[state]());
 }
 
 let arriving = false;
@@ -362,7 +396,7 @@ async function catchUp() {
   } catch (e) {
     if (mine !== generation) return;
     loadErrorEl?.remove();
-    loadErrorEl = h("div", "load-error muted small", `Couldn’t load this session: ${e instanceof TypeError ? "the runner is not reachable" : e.message}`);
+    loadErrorEl = h("div", "load-error muted small", `Couldn’t load this session: ${e instanceof TypeError ? UNREACHABLE : e.message}`);
     els.stream.append(loadErrorEl);
   } finally {
     loading = false;
@@ -398,9 +432,13 @@ function asksStill(sessionId, approvalId) {
   return g?.end === "stopped" ? "stopped" : "over";
 }
 
+/** The person answered with the focus in the place: it goes on to the field. */
+let answered = false;
 const asks = askPlace(document, {
   async answer(sessionId, approvalId, body) {
     let res;
+    // Its buttons are off from now on, and the focus falls from them to the page.
+    answered = asks.el.contains(document.activeElement);
     try {
       res = await fetch(`/api/sessions/${encodeURIComponent(sessionId)}/approvals/${encodeURIComponent(approvalId)}`, {
         method: "POST",
@@ -408,7 +446,7 @@ const asks = askPlace(document, {
         body: JSON.stringify(body),
       });
     } catch {
-      throw new Error("the runner is not reachable");
+      throw new Error(UNREACHABLE);
     }
     if (res.status === 404) throw new Error("it is no longer waiting");
     if (!res.ok) throw new Error(await errorText(res));
@@ -417,7 +455,9 @@ const asks = askPlace(document, {
   resized(hadFocus) {
     follow();
     // Answered from the keyboard: the keyboard goes on to the answer field.
-    if (hadFocus && active && !els.text.disabled) els.text.focus({ preventScroll: true });
+    const left = hadFocus || (answered && (document.activeElement === document.body || document.activeElement === null));
+    answered = false;
+    if (left && active && !els.text.disabled) els.text.focus({ preventScroll: true });
   },
 });
 els.asks.replaceWith(asks.el, asks.live);
@@ -871,6 +911,8 @@ function renderHint() {
   else if (sending) text = "Sending…";
   else if (state.queues && els.text.value.trim()) text = "Enter queues it for when this turn ends";
   else if (more > 0) text = more === 1 ? "One more question after this" : `${more} more questions after this`;
+  // Nothing typed: what there is to do next, when the sheet alone doesn't say it.
+  else if (!els.text.value && state.hint && (session.status === "error" || openHere().length)) text = state.hint;
   else if (session?.status === "running" && session.terminalTurn === true) text = state.hint;
   if (els.hint.textContent !== text) els.hint.textContent = text;
 }
@@ -940,7 +982,7 @@ async function send(force = false) {
       follow();
     }
   } catch (e) {
-    if (selected === id) replyError = e instanceof TypeError ? "the runner is not reachable" : e.message;
+    if (selected === id) replyError = e instanceof TypeError ? UNREACHABLE : e.message;
   } finally {
     sending = false;
     renderReply();
@@ -994,6 +1036,7 @@ function select(id, push = false) {
   generation += 1;
   lastSeq = 0;
   clearTurns();
+  setText(els.said, "");
   stick = true;
   replyError = "";
   openElsewhere = null;
@@ -1021,12 +1064,16 @@ let build = null;
 function onMessage(message) {
   switch (message?.type) {
     case "hello": {
-      if (pagesChanged(build, message.build)) return location.reload();
+      // New pages: once nobody is typing here, so it goes on as it is until then.
+      if (pagesChanged(build, message.build) && kept.reload()) return;
       build ??= message.build ?? null;
       attempt = 0;
       els.connection.hidden = true;
       sessions.clear();
       for (const session of message.sessions ?? []) sessions.set(session.id, session);
+      // It answers again: the last reply's "isn't answering" is over, and its text is still in the field.
+      if (replyError === UNREACHABLE) replyError = "";
+      box.connected(sessions.values());
       if (selected && sessions.has(selected)) {
         // Connected again: fetch what was missed while away.
         glance.reset();
@@ -1039,7 +1086,7 @@ function onMessage(message) {
       } else {
         // A slim window without a session in its address opens on the list.
         if (!wanted() && !selected && !EMBED) showPane("list");
-        select(pickFor(wanted()));
+        select(pickFor(wanted() ?? kept.selected));
         renderSidebar();
       }
       break;
@@ -1159,7 +1206,7 @@ function renderTips() {
   const keys = { mac: MAC, shell: shellKeys };
   document.querySelector(".sidebar .new-task").title = tip("New task", "hotkey", keys);
   els.search.title = tip("Search sessions", "chat.find", keys);
-  if (EMBED) collapse.title = `${tip("Back to the dock", "chat.down", keys)}. ${tip("Close the chat", "chatHotkey", keys)}`;
+  if (EMBED) collapse.title = `${tip("Back to the notch", "chat.down", keys)}. ${tip("Close the chat", "chatHotkey", keys)}`;
 }
 renderTips();
 void fetch("/api/settings")
@@ -1218,6 +1265,8 @@ if (EMBED) {
       if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     },
     selected: () => selected,
+    /** Nobody is writing here: the dock may reload its pages. */
+    quiet: kept.quiet,
   };
 }
 

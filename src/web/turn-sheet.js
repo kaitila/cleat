@@ -4,9 +4,10 @@
 // two-line row that opens in place. chat.js keeps the turns; turns.js works them out of the events.
 // Every text is the person's, the agent's or a tool's: it is set as textContent, never as markup.
 import { askText } from "./ask.js";
-import { cutResult, inputText, relativeTime, resultLine, toolLabel, toolSummary, unknownNote } from "./chat-format.js";
+import { cutResult, errorParts, inputText, relativeTime, resultLine, toolLabel, toolSummary, unknownNote } from "./chat-format.js";
 import { renderMarkdown } from "./markdown.js";
 import { messagePictures } from "./pictures.js";
+import { shortPath } from "./changes.js";
 import { changedList, stateMark, trail } from "./pieces.js";
 import { answersList, questionDecidedLabel, questionsOf } from "./questions.js";
 import { firstLine, STATES } from "./states.js";
@@ -29,10 +30,31 @@ export function askedIsLong(text) {
   return /\n/.test(String(text ?? "").trim()) || oneLine(text).length > ASKED_MAX;
 }
 
+/**
+ * What the quiet line says of what was asked, under the sheet's title: what the title already says
+ * isn't said again, so after a title cut short ("Make the notch's list…") comes the rest of it. "" when the title is all
+ * of it, the whole text when the title is the person's own or Claude's.
+ */
+export function askedRest(text, title) {
+  const whole = String(text ?? "").trim();
+  const line = whole.split("\n")[0].trim();
+  const head = String(title ?? "").trim();
+  const stem = head.replace(/…$/, "").trimEnd();
+  if (!stem || !line.startsWith(stem)) return whole;
+  if (line === head) return whole.slice(line.length).trim();
+  // Only a title cut from this: one the person shortened by hand is its own.
+  if (!head.endsWith("…") && head.length < 79) return whole;
+  let at = stem.length;
+  // Cut inside a word: from that word's start.
+  if (/\S/.test(line[at] ?? "")) at = line.slice(0, at).search(/\S+$/);
+  const rest = whole.slice(at).trim();
+  return at > 0 ? `…${rest}` : whole;
+}
+
 /** An earlier turn's second line: what came of it, in a few words. */
 export function cameOf(turn) {
   if (turn.state === "failed") {
-    const why = firstLine(turn.error, 100).replace(/\.$/, "");
+    const why = firstLine(errorParts(turn.error).plain, 100).replace(/\.$/, "");
     return why ? `${STATES.failed.name}: ${why}` : STATES.failed.name;
   }
   if (turn.state === "stopped") return "You stopped it";
@@ -42,11 +64,10 @@ export function cameOf(turn) {
 /** A finished turn that said nothing: no event with text at all. */
 export const NO_WORDS = "It finished without a word";
 
-/** How long it took and what it cost, "6 min 12 s · $0.42": "" when the events don't say (a turn from a terminal). */
+/** How long it took and what it cost, "6m 12s · $0.42": "" when the events don't say (a turn from a terminal). */
 export function tookText(turn) {
   const end = turn.events.findLast((e) => e.kind === "result");
-  // Under a second says nothing.
-  return end ? resultLine({ ...end, ok: true, durationMs: end.durationMs >= 1000 ? end.durationMs : undefined }).split(" · ").slice(1).join(" · ") : "";
+  return end ? resultLine({ ...end, ok: true }).split(" · ").slice(1).join(" · ") : "";
 }
 
 /** The words on the fold: how many steps, or what else is in there. "" when there is nothing to open. */
@@ -54,6 +75,12 @@ export function foldText(turn) {
   if (turn.count > 0) return stepsText(turn.count);
   if (turn.steps.length === 0) return "";
   return turn.steps.some((e) => e.kind === "assistant_text") ? stepsText(0) : turn.steps.length === 1 ? "A note" : "The notes";
+}
+
+/** How many of its calls didn't work, beside the fold: "2 didn’t work", "" for none. */
+export function failedText(turn) {
+  const failed = turn.events.filter((e) => e.kind === "tool_result" && e.isError === true).length;
+  return failed ? `${failed} didn’t work` : "";
 }
 
 /** The rest of a call's input, without what the row already draws in its own way; undefined when nothing is left. */
@@ -91,18 +118,41 @@ export function turnSheet(doc, { session, resized = () => {}, atEnd = () => true
   let open = false;
   let built = null;
 
+  /**
+   * Text that opens and folds with a press, and can be selected all the same: the button, for the
+   * keyboard and a screen reader, lies under the words (chat.css .text-toggle). A drag selects, a
+   * press that only lets go of a selection does nothing more, and an open one waits a moment before
+   * it folds, as a second press may be picking a word.
+   */
+  function pressable(holder, toggle, isOpen, flip) {
+    const picked = () => {
+      const s = doc.defaultView.getSelection();
+      return !!s && !s.isCollapsed && s.containsNode(holder, true);
+    };
+    let from = null;
+    let folding = 0;
+    holder.addEventListener("pointerdown", (e) => (from = { x: e.clientX, y: e.clientY, picked: picked() }));
+    holder.addEventListener("click", (e) => {
+      clearTimeout(folding);
+      const key = e.detail === 0;
+      const dragged = from !== null && Math.hypot(e.clientX - from.x, e.clientY - from.y) > 4;
+      if (!key && (e.detail > 1 || dragged || from?.picked || picked())) return;
+      if (key || !isOpen()) return flip();
+      folding = setTimeout(() => !picked() && isOpen() && flip(), 250);
+    });
+  }
+
   // ---------- an earlier turn, folded ----------
 
-  const row = button("turn-row");
+  const row = h("div", "turn-row");
   const rowAsked = h("span", "turn-asked");
   const rowTime = h("time", "turn-when");
   const rowCame = h("span", "turn-came");
   const rowHead = h("span", "turn-head");
   rowHead.append(rowAsked, rowTime);
-  row.append(rowHead, rowCame);
-  row.addEventListener("click", () => {
-    // Text being selected in it is not a press.
-    if (open && doc.defaultView.getSelection()?.toString()) return;
+  const rowToggle = button("text-toggle");
+  row.append(rowToggle, rowHead, rowCame);
+  pressable(row, rowToggle, () => open, () => {
     setOpen(!open);
     resized();
   });
@@ -117,8 +167,8 @@ export function turnSheet(doc, { session, resized = () => {}, atEnd = () => true
     if (at !== null) rowTime.dateTime = new Date(at).toISOString();
     rowCame.textContent = cameOf(turn);
     rowCame.hidden = open;
-    row.setAttribute("aria-expanded", String(open));
-    row.title = open ? "Fold it" : "";
+    rowToggle.setAttribute("aria-expanded", String(open));
+    rowToggle.setAttribute("aria-label", open ? "Fold this turn" : `Open this turn: ${firstLine(rowAsked.textContent, 80)}`);
   }
 
   function setOpen(next) {
@@ -132,7 +182,6 @@ export function turnSheet(doc, { session, resized = () => {}, atEnd = () => true
 
   function build() {
     const body = h("div", "turn-body");
-    const asked = button("asked");
     const pictures = h("div", "turn-pictures");
     const held = h("div", "turn-held");
     const outcome = h("div", "outcome md");
@@ -148,14 +197,10 @@ export function turnSheet(doc, { session, resized = () => {}, atEnd = () => true
     fold.setAttribute("aria-controls", steps.id);
     fold.setAttribute("aria-expanded", "false");
     links.append(fold, took);
-    body.append(asked, pictures, held, outcome, note, work, changed, links, steps);
-    const b = { body, asked, askedOpen: false, pictures, held, outcome, shown: null, shownText: null, note, noteKey: "", work, working: null, trailKey: "", changed, changedKey: "", links, fold, took, steps, rows: new Map() };
-    asked.addEventListener("click", () => {
-      if (b.askedOpen && doc.defaultView.getSelection()?.toString()) return;
-      b.askedOpen = !b.askedOpen;
-      drawAsked(b);
-      resized();
-    });
+    body.append(h("p", "asked"), pictures, held, outcome, note, work, changed, links, steps);
+    const failed = h("span", "turn-took");
+    fold.after(failed);
+    const b = { failed, body, asked: body.firstElementChild, askedOpen: false, pictures, held, outcome, shown: null, shownText: null, note, noteKey: "", work, working: null, trailKey: "", changed, changedKey: "", links, fold, took, steps, rows: new Map() };
     fold.addEventListener("click", () => {
       steps.hidden = !steps.hidden;
       fold.setAttribute("aria-expanded", String(!steps.hidden));
@@ -170,29 +215,48 @@ export function turnSheet(doc, { session, resized = () => {}, atEnd = () => true
     const pics = turn.user ? messagePictures(turn.user) : null;
     if (pics) pictures.append(pics);
     pictures.hidden = !pics;
-    // Said once: the sheet's title is often the first thing asked, word for word.
     b.askedSays = text;
     return b;
   }
 
   function drawAsked(b) {
     const text = String(b.askedSays).trim();
-    const long = askedIsLong(text);
+    // Said once: the sheet's title is often the first thing asked, word for word.
+    const rest = askedRest(text, now.title);
+    const long = askedIsLong(rest);
+    // Short, it is a line to read; long, a button that opens it.
+    if (long !== Boolean(b.askedToggle)) {
+      const next = h(long ? "div" : "p", "asked");
+      b.askedToggle = long ? button("text-toggle") : null;
+      if (long) {
+        next.append(b.askedToggle, h("p", "asked-text"));
+        pressable(next, b.askedToggle, () => b.askedOpen, () => {
+          b.askedOpen = !b.askedOpen;
+          drawAsked(b);
+          resized();
+        });
+      }
+      b.asked.replaceWith(next);
+      b.asked = next;
+    }
     // An earlier turn's own row says it already.
-    b.asked.hidden = now.past || !text || (!long && oneLine(text) === oneLine(now.title));
-    b.asked.disabled = !long;
-    b.asked.toggleAttribute("data-clip", long && !b.askedOpen);
-    b.asked.textContent = long && !b.askedOpen ? oneLine(text) : text;
-    if (long) b.asked.setAttribute("aria-expanded", String(b.askedOpen));
-    else b.asked.removeAttribute("aria-expanded");
-    b.asked.title = long && !b.askedOpen ? "Show all of it" : "";
+    b.asked.hidden = now.past || !rest;
+    const words = !long ? rest : b.askedOpen ? text : oneLine(rest);
+    const shown = long ? b.asked.lastElementChild : b.asked;
+    if (shown.textContent !== words) shown.textContent = words;
+    if (!long) return;
+    b.asked.toggleAttribute("data-clip", !b.askedOpen);
+    b.askedToggle.setAttribute("aria-expanded", String(b.askedOpen));
+    b.askedToggle.setAttribute("aria-label", b.askedOpen ? "Fold what was asked" : "Show all that was asked");
   }
 
   /** The newest text: streaming, or what was said last. A new one takes the old one's place, unless somebody is reading there. */
   function drawOutcome(b) {
     const streaming = typeof now.text === "string" && now.text !== "";
-    const key = streaming ? "now" : turn.outcome ? (turn.outcome.seq ?? "result") : null;
-    const text = streaming ? now.text : (turn.outcome?.text ?? "");
+    // An API error is also the last thing the agent "said": the note says it, in plain words.
+    const said = turn.state === "failed" && turn.outcome?.text.trim() === turn.error.trim() ? null : turn.outcome;
+    const key = streaming ? "now" : said ? (said.seq ?? "result") : null;
+    const text = streaming ? now.text : (said?.text ?? "");
     const same = key === b.shown || (b.shown === "now" && key !== null && text.startsWith((b.shownText ?? "").trimEnd().slice(0, 200)));
     if (!same) {
       if (now.live && b.shown !== null && !atEnd()) {
@@ -225,17 +289,27 @@ export function turnSheet(doc, { session, resized = () => {}, atEnd = () => true
     b.note.hidden = key === "";
     b.note.dataset.state = turn.state;
     if (turn.state === "failed") {
-      const { text, cut } = cutResult(turn.error.trim(), ERROR_MAX, ERROR_LINES);
+      const { plain, raw } = errorParts(turn.error);
+      const { text, cut } = cutResult(plain, ERROR_MAX, ERROR_LINES);
       // The head says it didn't finish: here it is why.
       b.note.append(stateMark(doc, "fail", { arrive: now.live }));
       if (!text) b.note.append(h("span", "turn-why", STATES.failed.name));
       else {
         const why = h("p", "turn-why", text);
         b.note.append(why);
-        if (cut) b.note.append(showAll(why, turn.error.trim()));
+        if (cut) b.note.append(showAll(why, plain));
+        if (raw) b.note.append(rawError(raw));
       }
     } else if (key) b.note.append(h("span", "", turn.state === "stopped" ? "You stopped it here." : `${NO_WORDS}.`));
     if (now.live && key) arrive(b.note);
+  }
+
+  /** The error as it came, for who needs its type and its request id. */
+  function rawError(raw) {
+    const fold = h("details", "fold turn-raw");
+    fold.append(h("summary", "", "The full error"), h("pre", "well", raw));
+    fold.addEventListener("toggle", resized);
+    return fold;
   }
 
   function drawWork(b) {
@@ -270,6 +344,9 @@ export function turnSheet(doc, { session, resized = () => {}, atEnd = () => true
     if (!b.working) {
       const handed = turn.startedAt !== null && Date.now() - turn.startedAt < 4000;
       b.working = workingIndicator(doc, { drop: handed && now.live });
+      // Its clock ticks every second: the page says the step itself, in its one quiet status (chat.js tell).
+      b.working.el.removeAttribute("role");
+      b.working.el.removeAttribute("aria-label");
       b.work.append(b.working.el);
     }
     // The newest call still without its result is the step under way; the ones before it fade down.
@@ -279,7 +356,7 @@ export function turnSheet(doc, { session, resized = () => {}, atEnd = () => true
     const before = lastCalls(turn, TRAIL + 1).filter((e) => e !== current).slice(0, TRAIL);
     const key = before.map((e) => e.seq).join();
     if (key === b.trailKey) return;
-    const list = trail(doc, before);
+    const list = trail(doc, before, session()?.cwd ?? "");
     const grew = now.live && b.trailKey !== "" && before[0]?.seq > Number(b.trailKey.split(",")[0]);
     b.trailKey = key;
     b.work.querySelector(".trail")?.remove();
@@ -307,6 +384,8 @@ export function turnSheet(doc, { session, resized = () => {}, atEnd = () => true
     b.links.hidden = !words && !took;
     b.fold.hidden = !words;
     if (b.fold.textContent !== words) b.fold.textContent = words;
+    b.failed.textContent = words ? failedText(turn) : "";
+    b.failed.hidden = !b.failed.textContent;
     b.took.textContent = took;
     if (!b.steps.hidden) drawSteps(b, now.live);
   }
@@ -423,12 +502,6 @@ export function turnSheet(doc, { session, resized = () => {}, atEnd = () => true
     return md;
   }
 
-  /** A path inside the session's folder, from that folder on; its row opens to the whole of it. */
-  function inFolder(line) {
-    const cwd = (session()?.cwd ?? "").replace(/[\\/]+$/, "");
-    return cwd && line.startsWith(cwd) && /^[\\/]./.test(line.slice(cwd.length)) ? line.slice(cwd.length + 1) : line;
-  }
-
   function callRow(e) {
     const { source, action } = toolLabel(e.name);
     let state = { result: undefined, over: false };
@@ -436,7 +509,8 @@ export function turnSheet(doc, { session, resized = () => {}, atEnd = () => true
       icon: toolIcon(doc, e.name),
       name: source,
       action,
-      line: inFolder(toolSummary(e.name, e.input)),
+      // From the session's folder down; its row opens to the whole of it.
+      line: shortPath(toolSummary(e.name, e.input), session()?.cwd ?? ""),
       mono: e.name === "Bash",
       body: (into) => {
         inputOf(into, e.name, e.input);
@@ -585,6 +659,8 @@ export function turnSheet(doc, { session, resized = () => {}, atEnd = () => true
     fold() {
       if (now.past) setOpen(false);
     },
+    /** What came of it as plain words, for who hears it. */
+    outcomeText: () => (built && !built.outcome.hidden ? built.outcome.innerText.trim() : ""),
     /** The person is at the end again: what was kept for them to read goes to the steps. */
     settle() {
       if (built) releaseHeld(built);

@@ -906,7 +906,7 @@ try {
   check(((await page.locator(".sheet-part[data-part=asked]").textContent()) as string).includes("clip-1.png"), "a picture the runner does not keep is shown as its path");
   check((await d.text(".tool-row .tool-line"))[0] === `/tmp/${HOSTILE}.txt` && (await d.text(".tool-row .tool-mark"))[0] === "didn’t work", "a tool call that didn't work is marked on its line");
   check((await d.text(".outcome p code"))[0] === "bun test" && (await d.text(".outcome pre.code-block"))[0] === `const html = '${HOSTILE}';`, "inline code and a code block are rendered");
-  check(((await page.locator("#meta").getAttribute("title")) ?? (await page.locator("#meta").getAttribute("data-tip")))?.startsWith("Done · 4.2 s · $0.031"), "how long it took and what it cost is on the quiet line's tooltip");
+  check(((await page.locator("#meta").getAttribute("title")) ?? (await page.locator("#meta").getAttribute("data-tip")))?.startsWith("Done · 4s · $0.03"), "how long it took and what it cost is on the quiet line's tooltip");
   await d.settle("open");
   await d.fits("open");
   await d.shot("sheet-hostile");

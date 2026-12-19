@@ -102,7 +102,7 @@ export function workspaceDigit(event, mac = MAC) {
   return digit === null ? null : digit - 1;
 }
 
-export const UNREACHABLE = "the runner is not reachable";
+export const UNREACHABLE = "Cleat isn't answering";
 
 /** The line shown for an answer that isn't a success: the runner's own error text if it sent one. */
 export function errorText(status, body) {

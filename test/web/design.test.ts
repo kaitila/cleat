@@ -163,6 +163,44 @@ describe("the tokens", () => {
     }
   });
 
+  // Faded text fails its contrast where its colour passes: fade with a colour (--muted, --faint).
+  test("no text is faded with opacity: only what is off, what has no words, or what still passes", () => {
+    const fine = [
+      /:disabled|aria-disabled|aria-busy|\[inert\]/,
+      /::backdrop$/,
+      // A picture still uploading, the notch's empty sliver, and the snip's dim.
+      /^\.chip\[data-state="uploading"\] \.chip-thumb$/,
+      /^\.island\[data-state="idle"\]\[data-tone="none"\]$/,
+      /^\.shade$/,
+      // Checked below.
+      /^button\.primary:(?:hover|active), \.button\.primary:(?:hover|active)$/,
+      /^\.first-enter$/,
+    ];
+    const faded = (css: string) =>
+      [...noComments(css).replace(/@keyframes [\w-]+ \{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g, "").matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+        .filter(([, , body]) => /(?:^|[;\s])opacity:(?!\s*(?:0|1)\s*(?:;|$))/.test(body!))
+        .map(([, selector]) => selector!.trim());
+    expect(faded(".a { opacity: 0.6; } .b { opacity: 0; } .c { color: red; opacity: 1 } @keyframes x { from { opacity: 0.2; } } .d { opacity: var(--x); }")).toEqual([".a", ".d"]);
+    for (const file of files.filter((f) => f.endsWith(".css"))) expect({ file, found: faded(read(file)).filter((s) => !fine.some((f) => f.test(s))) }).toEqual({ file, found: [] });
+  });
+
+  for (const [scheme, t] of [["light", light], ["dark", dark]] as const) {
+    test(`${scheme}: the steps that fade, a pressed button's words and the key on it are still 4.5:1`, () => {
+      const g = grounds(t);
+      for (const ground of ["backdrop", "glass", "float"]) expect(worst(t, g, "faint", ground)).toBeGreaterThanOrEqual(4.5);
+      expect(worst(t, g, "faint", "backdrop")).toBeLessThan(worst(t, g, "muted", "backdrop"));
+      const [ink, words, sheet] = [parse(t.get("--ink")!), parse(t.get("--ink-text")!), parse(t.get("--bg")!)];
+      const at = (a: number, c: typeof ink, under: typeof ink) => over({ ...c, a }, under);
+      for (const a of [0.88, 0.76]) expect(contrast(at(a, words, sheet), at(a, ink, sheet))).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(at(0.6, words, ink), ink)).toBeGreaterThanOrEqual(4.5);
+    });
+  }
+
+  test("forced colours: what a ground, a shadow or a gradient says is said again in the system's", () => {
+    const forced = noComments(base).split("@media (forced-colors: active)")[1]!;
+    for (const part of ['[data-mark="ask"]', '[data-mark="done"]', '[data-mark="fail"]', ".switch:checked", ".segments input:checked", '[aria-current="true"]']) expect(forced).toContain(part);
+  });
+
   test("nothing in base.css is animated for ever but the living mark at work", () => {
     const endless = [...noComments(base).matchAll(/([^{}]+)\{[^{}]*\binfinite\b[^{}]*\}/g)].map((m) => m[1]!.trim());
     expect(endless.length).toBeGreaterThan(0);
@@ -228,7 +266,8 @@ describe("the fonts", () => {
 
   test("no file of the pages names another host", () => {
     for (const file of files) {
-      const text = read(file);
+      // The SVG namespace is a name, not an address: nothing is fetched from it.
+      const text = read(file).replaceAll("xmlns='http://www.w3.org/2000/svg'", "");
       expect({ file, elsewhere: text.match(/(?:https?:)?\/\/(?!127\.0\.0\.1|localhost|\$\{location\.host\})[a-z0-9.-]+\.[a-z]{2,}/gi)?.filter((u) => !/^\/\/\s/.test(u)) ?? [] }).toEqual({ file, elsewhere: [] });
     }
     for (const page of ["chat.html", "prompt.html"]) {

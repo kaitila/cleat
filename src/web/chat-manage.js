@@ -75,7 +75,7 @@ export function deleteConfirm(session) {
   return {
     title: `Delete “${title}”?`,
     body:
-      "This removes the session from cleat (its messages here) and deletes its Claude Code transcript, " +
+      "This removes the session from Cleat (its messages here) and deletes its Claude Code transcript, " +
       "so claude --resume no longer lists it. It can’t be undone. To keep it out of the way instead, archive it.",
     confirm: "Delete",
   };
@@ -112,7 +112,7 @@ export async function manage(id, action, body = {}) {
       body: JSON.stringify(body),
     });
   } catch {
-    throw new Error("the runner is not reachable");
+    throw new Error("Cleat isn’t answering");
   }
   if (!res.ok) throw new Error(await errorOf(res));
   return res.json();

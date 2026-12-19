@@ -8,6 +8,7 @@
 // text nodes (textContent), never as markup.
 import { backoffMs, isOpenInTerminal, OPEN_IN_TERMINAL_HINT, pagesChanged, relativeTime, replyState, resumeCommand, startedInTerminal, TERMINAL_MARK_TITLE } from "./chat-format.js";
 import { canStop, manage, menuItems, renameInline, sessionMenu, visible } from "./chat-manage.js";
+import { keepReplies } from "./kept-replies.js";
 import { replyBox } from "./reply-box.js";
 import { questionForm, questionsOf } from "./questions.js";
 import { agentName, agentOf } from "./agent.js";
@@ -794,7 +795,8 @@ async function errorText(res) {
   return `the runner answered ${res.status}`;
 }
 
-const unreachable = (e) => (e instanceof TypeError ? "the runner is not reachable" : e.message);
+const UNREACHABLE = "Cleat isn’t answering";
+const unreachable = (e) => (e instanceof TypeError ? UNREACHABLE : e.message);
 
 // ---------- open: what a session asks ----------
 
@@ -1194,6 +1196,8 @@ let sending = false;
 let replyError = "";
 /** The session whose last reply was refused as open in a terminal: its hint offers "Send anyway". */
 let openElsewhere = null;
+/** The replies typed and queued in the small dock, kept over a reload. */
+const kept = keepReplies({ key: "cleat.kept.dock", box, text: els.text, typed, selected: () => selected, sending: () => sending });
 /** True when the box was switched off while it had the focus: the focus goes back to it when the turn ends. */
 let wantFocus = false;
 /**
@@ -2102,13 +2106,15 @@ function onMessage(message) {
   }
   switch (message?.type) {
     case "hello": {
-      // The chat in the island is its own page: it sees the same hello and reloads itself.
-      if (pagesChanged(build, message.build)) return location.reload();
+      // New pages, the chat's in the island with them: once nobody is typing in either.
+      if (pagesChanged(build, message.build) && kept.reload(() => embed()?.quiet?.() ?? true)) return;
       build ??= message.build ?? null;
       attempt = 0;
       offline = false;
       sessions.clear();
       for (const session of message.sessions ?? []) sessions.set(session.id, session);
+      if (replyError === UNREACHABLE) replyError = "";
+      box.connected(sessions.values());
       // What was kept may have missed events: asked for again, and the first rows before the dock opens.
       known.reset();
       known.want([...shown().filter(isLive), ...dockOrder(visible(sessions.values())).slice(0, FIRST_ROWS)]);

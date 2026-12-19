@@ -16,7 +16,7 @@ import type { AgentKind, ServerMessage, SessionMeta, Workspace } from "../shared
 import type { NewEvent } from "./agent";
 import { cut, resultText } from "./agent-claude";
 import { codexThreads } from "./codex-sync";
-import { titleOf, type Sessions, type TurnWatcher } from "./sessions";
+import { sameCut, titleOf, type Sessions, type TurnWatcher } from "./sessions";
 import { readJson, writeJson, type Store } from "./store";
 
 /** How often the workspaces' transcripts are listed. */
@@ -370,9 +370,11 @@ export class Sync implements TurnWatcher {
       // transcript couldn't be.
       const title = info.title || UNTITLED;
       if (title !== tracked.title) {
+        // The same title, cut another way since: a name given here stays.
+        const named = sameCut(tracked.title ?? "", title) && session.title !== tracked.title;
         tracked.title = title;
         this.save();
-        if (title !== session.title) this.send({ type: "session", session: this.store.update(id, { title, updatedAt: session.updatedAt }) });
+        if (title !== session.title && !named) this.send({ type: "session", session: this.store.update(id, { title, updatedAt: session.updatedAt }) });
       }
     }
     await this.lock(id, () => this.grow(id, info.lastModified));

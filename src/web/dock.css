@@ -345,7 +345,7 @@ button.others { align-self: flex-start; display: inline-flex; gap: var(--mark-ga
   animation: menu-in var(--dur-snappy) var(--ease-snappy);
 }
 @keyframes menu-in { from { opacity: 0; transform: scale(var(--pop)); } }
-.menu-item { justify-content: flex-start; color: var(--text); font-weight: var(--regular); }
+button.menu-item { justify-content: flex-start; color: var(--text); font-weight: var(--regular); }
 
 /* The keyboard shortcuts (D0046): the whole panel under the notch's band, in the island's own colour,
    the panel held at the open dock's height while it shows (dock.js). */
