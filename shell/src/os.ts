@@ -193,9 +193,17 @@ function bareWindowManager(env: Env): boolean {
   return !COMPOSITED.test(env.XDG_CURRENT_DESKTOP ?? "");
 }
 
-/** The pop-up's and the snip overlay's kind of window: an ordinary one, but under a bare window manager, where a tiling one (i3) would make it a tile. */
+/** The snip overlay's kind of window, and the pop-up's off a Mac: an ordinary one, but under a bare window manager, where a tiling one (i3) would make it a tile. */
 export function floatingWindowType(os: ShellOs, env: Env = process.env): "splash" | undefined {
   return os === "linux" && bareWindowManager(env) ? "splash" : undefined;
+}
+
+/**
+ * The pop-up's kind of window (D0101). On a Mac a non-activating panel, as the dock is: it takes the
+ * keyboard without making the shell the active app, which can slide the screen to another Space.
+ */
+export function popupWindowType(os: ShellOs, env: Env = process.env): "panel" | "splash" | undefined {
+  return os === "macos" ? "panel" : floatingWindowType(os, env);
 }
 
 /** The dock window's options that differ per OS. */

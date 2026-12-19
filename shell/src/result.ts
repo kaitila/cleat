@@ -21,6 +21,8 @@ export interface SelfTestResult {
   /** The URL the pop-up had loaded. */
   popupUrl: string | null;
   popupVisible: boolean;
+  /** On a Mac: the pop-up is on every Space, so it opens on the one the person is on (D0101). False elsewhere. */
+  popupOnEverySpace: boolean;
   /** The pop-up's sheet is across the middle of the work area of the display under the cursor, its top where a fully grown one's would be. */
   popupCentred: boolean;
   /** The page tried to navigate to another origin and to open a window on one; both were refused. */
