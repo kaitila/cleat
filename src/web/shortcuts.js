@@ -56,7 +56,7 @@ export const PAGE_KEYS = [
       { id: "chat.newline", keys: [["shift", "Enter"]], what: "New line in the reply" },
       { id: "chat.rename", keys: [["F2"]], what: "Rename the session" },
       { id: "chat.archive", keys: [["Delete"]], what: "Archive the session" },
-      { id: "chat.down", keys: [["Esc"]], what: "Clear the search, or back to the dock" },
+      { id: "chat.down", keys: [["Esc"]], what: "Clear the search, or back to the notch" },
       { id: "chat.guide", keys: [["?"]], what: "Show these shortcuts" },
     ],
   },

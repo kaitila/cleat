@@ -800,7 +800,7 @@ try {
   // ---- untrusted text, and picking another session ----
   await openList(page);
   await page.locator(".session-row", { hasText: "<img" }).click();
-  await page.locator(".note", { hasText: "Done · 4.2 s · $0.031" }).waitFor();
+  await page.locator(".note", { hasText: "Done · 4s · $0.03" }).waitFor();
   check((await page.locator("#title").textContent()) === HOSTILE && (await page.locator('.session-row[aria-current="true"]').getAttribute("href")) === `/?session=${hostileId}`, "clicking a row selects that session");
   check((await page.locator("body img, body script").count()) === 0 && (await page.evaluate(() => (window as Any).__xss)) === undefined, "markup in a title, a prompt, an answer, a tool call and an approval made no element and ran nothing");
   check((await d.text(".msg.user .user-text"))[0] === `${HOSTILE}\nsecond line` && (await d.text(".msg.assistant p"))[0] === `Markup stays text: ${HOSTILE}`, "the user's and the assistant's text are shown as text");

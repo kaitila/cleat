@@ -19,7 +19,7 @@ export { sessionBody };
 /** How the line begins when the workspaces could not be read. */
 const UNREAD = "Couldn't read the workspaces";
 
-export const UNREACHABLE = "the runner is not reachable";
+export const UNREACHABLE = "Cleat isn't answering";
 
 /**
  * The workspace selected when the page opens: the last one used if its folder is there,

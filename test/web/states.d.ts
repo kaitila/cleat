@@ -92,6 +92,6 @@ declare module "*/web/pieces.js" {
   export function entry(doc: Document, row: { mark: Mark; title: string; time?: string; line?: Line; living?: boolean; arrive?: boolean; tag?: "a" | "button" }): HTMLElement;
   export function fillMeta(el: HTMLElement, session: Meta, options?: { glance?: Glance | null; now?: number }): void;
   export function changedList(doc: Document, changes: import("*/web/changes.js").Changes, cwd?: string): HTMLElement | null;
-  export function trail(doc: Document, calls: Event[]): HTMLElement;
+  export function trail(doc: Document, calls: Event[], cwd?: string): HTMLElement;
   export function askRow(doc: Document, ask: Ask, options?: { reason?: string; from?: string }): { el: HTMLElement; allow: HTMLButtonElement; deny: HTMLButtonElement; setDisabled(flag: boolean): void };
 }

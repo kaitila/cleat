@@ -240,7 +240,7 @@ export function pluginDeck(doc, panel, { onTab, onTask }) {
       if (res.ok) views.set(id, answer);
       else views.set(id, { ...(views.get(id) ?? { view: null, at: null }), loading: false, error: answer?.error ?? `the runner answered ${res.status}` });
     } catch {
-      views.set(id, { ...(views.get(id) ?? { view: null, at: null }), loading: false, error: "the runner is not reachable" });
+      views.set(id, { ...(views.get(id) ?? { view: null, at: null }), loading: false, error: "Cleat isn't answering" });
     }
     if (current === id) render();
   }
@@ -258,7 +258,7 @@ export function pluginDeck(doc, panel, { onTab, onTask }) {
       const answer = await res.json();
       return res.ok ? { details: answer.details } : { error: answer?.error ?? `the runner answered ${res.status}` };
     } catch {
-      return { error: "the runner is not reachable" };
+      return { error: "Cleat isn't answering" };
     }
   }
 
@@ -282,7 +282,7 @@ export function pluginDeck(doc, panel, { onTab, onTask }) {
       answer = await res.json();
       if (!res.ok) error = answer?.error ?? `the runner answered ${res.status}`;
     } catch {
-      error = "the runner is not reachable";
+      error = "Cleat isn't answering";
     }
     // A newer search took its place (the runner stopped this one): that one's answer is the one shown.
     if (searches.get(id)?.ticket !== ticket) return;

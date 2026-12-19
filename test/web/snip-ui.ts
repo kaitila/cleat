@@ -336,7 +336,7 @@ try {
   await page.keyboard.press("Enter");
   await page.waitForFunction(() => document.querySelector<HTMLElement>("#status")!.dataset.kind === "error", undefined, { timeout: 3000 }).catch(() => {});
   s = await page.evaluate(state);
-  check("an unreachable runner shows in the box, the text is kept and nothing closes", s.status === "Couldn't start: the runner is not reachable" && s.task.startsWith("What is in this area?") && seen.closes === 0, JSON.stringify({ status: s.status, closes: seen.closes }));
+  check("an unreachable runner shows in the box, the text is kept and nothing closes", s.status === "Couldn't start: Cleat isn't answering" && s.task.startsWith("What is in this area?") && seen.closes === 0, JSON.stringify({ status: s.status, closes: seen.closes }));
   await shot(page, "light-error");
   await page.unroute("**/api/sessions");
 

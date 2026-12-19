@@ -268,7 +268,7 @@ describe("fork", () => {
   });
 
   test("forkTitle keeps a title within 80 characters", () => {
-    expect(forkTitle("x".repeat(80))).toBe(`${"x".repeat(73)} (fork)`);
+    expect(forkTitle("x".repeat(80))).toBe(`${"x".repeat(72)}… (fork)`);
     expect(forkTitle("")).toBe("Untitled (fork)");
   });
 });

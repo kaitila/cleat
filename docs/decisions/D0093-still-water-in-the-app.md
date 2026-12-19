@@ -33,6 +33,12 @@ Supersedes [D0033](D0033-sidebar-workspace-groups.md): the sessions are grouped 
 - **Nothing moves under the reader.** The sheet follows only somebody at its end. Text that a newer text replaces stays for whoever is reading further up; a turn that ties up keeps its height, and its working mark fades before the changes and the steps come up in its place.
 - **One place to answer** (`ask-place.js`): the shown session's oldest request, else one line for the session that has waited longest, with its name and its whole command. What somebody points at or has the keyboard in is never swapped for another request; one answered elsewhere stays there with its buttons off; a request that has just come takes no press for 600 ms. Another session's questions and plans are opened, not answered from the line.
 - **Slim windows** show the list or the sheet, not both.
+- **The sheet is not a live region.** It is redrawn at every word; a screen reader hears one quiet status instead: the step when it changes, that it waits, and once what came of the turn. Never the time.
+- **The title is said once.** A title cut short ends in "…" after a whole word, and the line under it goes on from there. A title stored before, cut at the 80th character, counts as the same one, so a name the person gave stays.
+- **What was asked can be selected**: the button that opens it lies under the words, with the whole row as its ring. An open one folds a moment after the press, as a second press may be picking a word.
+- **New pages don't take a reply with them** (`kept-replies.js`): the typed text, the queue and the pictures' paths are in sessionStorage only while the page is gone. A page where somebody types, or with something on its way, reloads three seconds after. A queued reply that was on its way comes back paused, as it may have gone in.
+- **An API error** says its message first; the JSON it came in is behind "The full error".
+- **Fading text is done with a colour** (`--faint`), never with opacity, which design.test.ts refuses. In forced colours the marks keep their shapes in the system's colours.
 - Left out of the slide: "Open PR #117" beside the steps. The link is in the outcome, and a page that guessed at actions could guess wrong. Added to it: what was asked, how long it took and what it cost, as the old view showed them.
 
 ## Alternatives

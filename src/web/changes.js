@@ -141,6 +141,6 @@ export function changeText({ kind, added, removed }) {
 
 /** A path as its row shows it: from the session's folder down when it is inside it, else as it is. */
 export function shortPath(path, cwd = "") {
-  const home = cwd.replace(/\/+$/, "");
-  return home && path.startsWith(`${home}/`) ? path.slice(home.length + 1) : path;
+  const home = cwd.replace(/[\\/]+$/, "");
+  return home && path.startsWith(home) && /^[\\/]./.test(path.slice(home.length)) ? path.slice(home.length + 1) : path;
 }

@@ -3,7 +3,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { ASKED_MAX, askedIsLong, cameOf, foldText, NO_WORDS, restOf, tookText } from "../../src/web/turn-sheet.js";
+import { ASKED_MAX, askedIsLong, askedRest, cameOf, failedText, foldText, NO_WORDS, restOf, tookText } from "../../src/web/turn-sheet.js";
 import { ARM_MS, fromText, nextAsk } from "../../src/web/ask-place.js";
 import { turnsOf } from "../../src/web/turns.js";
 import { call, done, says, user } from "./sheet-sessions";
@@ -26,8 +26,21 @@ describe("a turn in words", () => {
     expect(cameOf(turn(user("a"), ...call("Read", {}), done()))).toBe(NO_WORDS);
   });
 
+  test("under the title comes only what the title doesn't say", () => {
+    const task = "Make the notch step aside when a full-screen window is under it, and bring it back once the window has gone";
+    expect(askedRest("Fix it", "Fix it")).toBe("");
+    expect(askedRest("Fix it\n\nThe build is red.", "Fix it")).toBe("The build is red.");
+    expect(askedRest(task, "Make the notch step aside when a full-screen window is under it, and bring it…")).toBe("…back once the window has gone");
+    // A title from before, cut inside a word.
+    expect(askedRest(task, task.slice(0, 80))).toBe("…back once the window has gone");
+    // A name of its own, or the start of it typed by hand: all of it is said.
+    expect(askedRest(task, "Notch")).toBe(task);
+    expect(askedRest(task, "Make the notch")).toBe(task);
+    expect(askedRest(task, undefined)).toBe(task);
+  });
+
   test("how long and how much, nothing under a second or when the events don't say", () => {
-    expect(tookText(turn(user("a"), says("b"), done(372_000, 0.42)))).toBe("6 min 12 s · $0.42");
+    expect(tookText(turn(user("a"), says("b"), done(372_000, 0.42)))).toBe("6m 12s · $0.42");
     expect(tookText(turn(user("a"), says("b"), { kind: "result", ok: true, durationMs: 20 }))).toBe("");
     expect(tookText(turn(user("a"), says("b")))).toBe("");
   });
@@ -36,6 +49,11 @@ describe("a turn in words", () => {
     expect(foldText(turn(user("a"), ...call("Read", {}), ...call("Read", {}), says("b"), done()))).toBe("The 2 steps");
     expect(foldText(turn(user("a"), says("b"), done()))).toBe("");
     expect(foldText(turn(user("a"), { kind: "permission_mode", requested: "auto", mode: "default" }, says("b"), done()))).toBe("A note");
+  });
+
+  test("how many of its calls didn't work, said beside the fold", () => {
+    expect(failedText(turn(user("a"), ...call("Read", {}), ...call("Bash", {}, "no", true), says("b"), done()))).toBe("1 didn’t work");
+    expect(failedText(turn(user("a"), ...call("Read", {}), done()))).toBe("");
   });
 
   test("a call's input is never cut down silently: what isn't drawn its own way is left over", () => {

@@ -43,6 +43,6 @@ describe("the queue", () => {
     expect(queuePausedNote("")).toBe("");
     expect(queuePausedNote("stopped")).toBe("Paused after Stop.");
     expect(queuePausedNote("failed")).toBe("Paused: the last turn failed.");
-    expect(queuePausedNote("the runner is not reachable")).toBe("Paused: the runner is not reachable");
+    expect(queuePausedNote("Cleat isn't answering")).toBe("Paused: Cleat isn't answering");
   });
 });
