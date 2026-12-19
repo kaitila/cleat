@@ -5,7 +5,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { SDKSessionInfo, SessionMessage } from "@anthropic-ai/claude-agent-sdk";
-import { OPEN_IN_TERMINAL, type EventsResponse, type SessionEvent, type SessionMeta, type SessionsResponse } from "../../src/shared/protocol";
+import { OPEN_IN_TERMINAL, type EventsResponse, type SessionEvent, type SessionMeta, type NotificationsResponse, type SessionsResponse } from "../../src/shared/protocol";
 import type { AgentDriver } from "../../src/runner/agent";
 import { claudeEnv, claudeOptions, ENTRYPOINT } from "../../src/runner/agent-claude";
 import { BUSY } from "../../src/runner/sessions";
@@ -322,6 +322,67 @@ describe("live transcripts", () => {
     expect(await status()).toBe("running");
     t.write("term-1", workPath(r), [toolResult("t1"), assistant("built")]);
     await until("idle", async () => ((await status()) === "idle" ? true : undefined));
+  });
+
+  describe("notifications (D0108)", () => {
+    const notesOf = async (r: TestRunner) => ((await (await r.get("/api/notifications")).json()) as NotificationsResponse).notifications;
+    /** A terminal session that has been imported, and its status. */
+    async function imported(t: FakeTranscripts) {
+      const r = runner(t);
+      t.write("term-1", workPath(r), [user("hello")], Date.now() - 5 * 60_000);
+      const { id } = await terminalSession(r);
+      const status = async () => (await sessionsOf(r)).find((s) => s.id === id)!.status;
+      const reach = (wanted: string) => until(wanted, async () => ((await status()) === wanted ? true : undefined));
+      return { r, id, reach };
+    }
+
+    test("a turn that ends is notified once, when the session goes idle, and not while a tool runs", async () => {
+      const t = new FakeTranscripts();
+      const { r, id, reach } = await imported(t);
+      const socket = await socketOf(r);
+      t.write("term-1", workPath(r), [user("build it"), toolUse("t1")]);
+      await reach("running");
+      await Bun.sleep(SYNC.idleMs * 2);
+      expect(await notesOf(r)).toEqual([]);
+      t.write("term-1", workPath(r), [toolResult("t1"), assistant("Built.\nAll green.")]);
+      await socket.waitFor((m) => m.type === "notification" && m.notification.sessionId === id);
+      await Bun.sleep(SYNC.idleMs * 2);
+      expect(await notesOf(r)).toMatchObject([{ kind: "finished", sessionId: id, title: "hello", body: "Built. All green." }]);
+    });
+
+    test("a usage limit or an API error is notified as one that didn't finish", async () => {
+      const t = new FakeTranscripts();
+      const { r, id, reach } = await imported(t);
+      const limit = base("assistant", { role: "assistant", model: "<synthetic>", content: [{ type: "text", text: "You've hit your 5-hour limit" }], stop_reason: "stop_sequence" });
+      t.write("term-1", workPath(r), [user("go on"), limit]);
+      await reach("running");
+      await reach("idle");
+      const [note] = await until("a notification", async () => ((await notesOf(r)).length ? notesOf(r) : undefined));
+      expect(note).toMatchObject({ kind: "error", sessionId: id });
+    });
+
+    test("a turn that ended while the runner was off, or without an end, is not notified", async () => {
+      const t = new FakeTranscripts();
+      const { r, reach } = await imported(t);
+      const old = base("assistant", { role: "assistant", content: [{ type: "text", text: "long ago" }], stop_reason: "end_turn" }, new Date(Date.now() - 10 * 60_000).toISOString());
+      for (const last of [old, assistant("cut off", false)]) {
+        t.write("term-1", workPath(r), [user("again"), last]);
+        await reach("running");
+        await reach("idle");
+      }
+      await Bun.sleep(SYNC.idleMs);
+      expect(await notesOf(r)).toEqual([]);
+    });
+
+    test("the runner's own turn is notified once, not again from its transcript", async () => {
+      const t = new FakeTranscripts();
+      const r = runner(t, { driver: writingDriver(t) });
+      const socket = await socketOf(r);
+      const session = await r.startSession("start here");
+      await settled(socket, session.id);
+      await Bun.sleep(SYNC.idleMs * 3);
+      expect(await notesOf(r)).toHaveLength(1);
+    });
   });
 
   test("a terminal session that was read shows its new turns", async () => {
