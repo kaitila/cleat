@@ -80,7 +80,9 @@ export async function uninstall(options: UninstallOptions, platform: Platform, a
   } else {
     await step("removing the tray app", () => {
       const removed = actions.removeShell();
-      log(removed.length === 0 ? "no tray app was installed" : `removed ${removed.join(", ")}`);
+      if (removed.length === 0) log("no tray app was installed");
+      // One to a line: three of a Mac's long paths on one break in the middle of a name.
+      for (const path of removed) log(`removed ${tilde(path)}`);
     });
   }
   await step("stopping the runner", async () => {
@@ -117,7 +119,9 @@ export async function uninstall(options: UninstallOptions, platform: Platform, a
     } catch {
       // The config alone is named.
     }
-    log(`kept your settings (${tilde(configPath(env))})${data ? ` and sessions (${tilde(data)})` : ""}: delete ${data ? "them" : "it"} by hand if you don't want ${data ? "them" : "it"}`);
+    log(`kept your settings: ${tilde(configPath(env))}`);
+    if (data) log(`kept your sessions: ${tilde(data)}`);
+    log(`delete ${data ? "them" : "it"} by hand if you don't want ${data ? "them" : "it"}`);
   }
   const rest = !left ? "" : left.kind === "package" ? `. To remove the rest, run: bun remove --global ${left.name}` : `. To remove the rest, delete ${tilde(left.folder)}`;
   log(`${failed ? "uninstall finished, with the failures above" : "uninstalled"}${rest}`);

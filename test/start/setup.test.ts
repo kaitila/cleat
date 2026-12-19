@@ -2,7 +2,7 @@
 // scripted, against a temp config, data folder and HOME, and the pieces they are built from.
 import { describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { type Actions, type Ask, CANCEL, CANCELLED, commandNote, DEFAULTS, firstRun, MAX_SUGGESTIONS, NO_TERMINAL, nameFor, parseSetupArgs, parseWorkspaceFlag, runnerProblem, setup, type SetupOptions, shellOsOf, shellProgress, suggestWorkspaces, unanswered, workspacesFor } from "../../src/cli/setup";
 import { CleatError, decodeReport, failureLines } from "../../src/cli/errors";
@@ -667,9 +667,18 @@ describe("uninstall", () => {
     expect(existsSync(env.CLEAT_CONFIG)).toBe(true);
     expect(existsSync(env.CLEAT_DATA_DIR)).toBe(true);
     // The command is gone: nothing said after it names it, and a clone only where there is one.
-    expect(lines.slice(-2)).toEqual([`kept your settings (${env.CLEAT_CONFIG}) and sessions (${env.CLEAT_DATA_DIR}): delete them by hand if you don't want them`, "uninstalled. To remove the rest, run: bun remove --global cleat"]);
+    expect(lines.slice(-4)).toEqual([`kept your settings: ${env.CLEAT_CONFIG}`, `kept your sessions: ${env.CLEAT_DATA_DIR}`, "delete them by hand if you don't want them", "uninstalled. To remove the rest, run: bun remove --global cleat"]);
     await uninstall({ purge: false }, linux, a, env, (l) => lines.push(l), { kind: "git", folder: "/code/cleat" });
     expect(lines.at(-1)).toBe("uninstalled. To remove the rest, delete /code/cleat");
+  });
+
+  test("a Mac's three folders are a line each, from ~, so each fits 80 columns", async () => {
+    const { env } = folders();
+    const support = join(homedir(), "Library", "Application Support");
+    const { a } = fake();
+    const lines: string[] = [];
+    await uninstall({ purge: false }, { ...linux, layout: "macos" }, { ...a, removeShell: () => [join(support, "cleat", "shell"), join(support, "cleat-shell"), join(support, "cleat")] }, env, (l) => lines.push(l));
+    expect(lines.filter((l) => l.startsWith("removed "))).toEqual(["cleat/shell", "cleat-shell", "cleat"].map((p) => `removed ~/Library/Application Support/${p}`));
   });
 
   test("--purge removes the config and the data folder", async () => {
