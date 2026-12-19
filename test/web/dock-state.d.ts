@@ -6,7 +6,9 @@ declare module "*/web/dock-state.js" {
   export function settingsSection(asked: unknown, last?: string | null): string;
   interface SessionLike { id: string; status: string; updatedAt: string }
   export interface Peek { kind: "finished" | "needs_approval" | "error"; sessionId: string; title: string; body: string }
-  export interface Pill { tone: "none" | "running" | "needs" | "failed"; text: string; status: string | null; failed: boolean }
+  export interface Pill { tone: "none" | "running" | "needs" | "failed"; mark: "none" | "run" | "ask" | "fail"; text: string; label: string }
+  type Glance = import("*/web/states.js").Glance;
+  type Seen = import("*/web/states.js").Seen;
   export interface Size { width: number; height: number }
   export const DOCK_WINDOW: Size;
   export const DOCK_SIZES: Record<DockState, Size>;
@@ -26,12 +28,17 @@ declare module "*/web/dock-state.js" {
   export const OPEN_MS: number;
   export const CLOSE_MS: number;
   export const PEEK_MAX: number;
-  export const RECENT_EVENTS: number;
-  export function islandRect(state: DockState, notch?: Size | null, chat?: Size, wings?: boolean): { x: number; y: number; width: number; height: number };
+  export const SHEET_EVENTS: number;
+  export const RETURN_MS: number;
+  export const ASK_GUARD_MS: number;
+  export function islandRect(state: DockState, notch?: Size | null, chat?: Size, wings?: boolean, told?: Size | null): { x: number; y: number; width: number; height: number };
+  export function wingFor(words: number): number;
+  export function pillRoom(notch: Size | null): number;
   export function islandSize(state: DockState, measured?: { pill?: number; panel?: number; quiet?: boolean; first?: Size; settings?: Size }, notch?: Size | null, chat?: Size): Size;
   export function showsWings(state: DockState, notch: Size | null, quiet: boolean): boolean;
   export function onIsland(state: DockState, drawn: Size, x: number, y: number, notch?: Size | null, chat?: Size): boolean;
-  export function pillOf(sessions: Iterable<SessionLike>): Pill;
+  export function pillOf(sessions: Iterable<SessionLike & { title?: string; cwd?: string }>, about?: { glance?: (id: string) => Glance | null; seen?: Seen | null; fits?: (text: string) => boolean }): Pill;
+  export function failedUnseen(session: SessionLike & { lastSeq?: number; source?: string }, seen: Seen | null): boolean;
   export const ASIDE_DELAY_MS: number;
   export const ASIDE_MAX_MS: number;
   export function asideMove(login: unknown): "browser" | "ask" | "done" | "ended" | null;
@@ -40,8 +47,8 @@ declare module "*/web/dock-state.js" {
   export function enqueue(queue: Peek[], peek: Peek, max?: number): Peek[];
   export function nextPeek(queue: Peek[], sessions: Iterable<SessionLike>): { peek: Peek | null; queue: Peek[] };
   export function peekOver(peek: Peek, sessions: Iterable<SessionLike>, shownMs: number): boolean;
-  export function peekLabel(kind: string): string;
-  export function peekStatus(kind: string): string;
+  export function peekWords(peek: Peek, ask?: { toolName: string; input: unknown } | null, cwd?: string): { mark: "ask" | "fail" | "done"; strong: string; rest: string };
+  export function opening(sessions: SessionLike[], about?: { peeking?: Pick<Peek, "kind" | "sessionId"> | null; lastPeeked?: string | null; left?: { id: string; at: number; draft?: boolean } | null; now?: number }): { view: "list" | "session"; id: string | null };
   export function mayClose(holds: { pointerInside: boolean; pointerDown: boolean; replyFocused: boolean; replyText?: string }): boolean;
   export function preselect(sessions: SessionLike[], peeking: string | null, lastPeeked: string | null, remembered?: string | null): string | null;
   export const SESSION_KEY: string;
@@ -49,13 +56,11 @@ declare module "*/web/dock-state.js" {
   export function saveSession(storage: StorageLike | null | undefined, id: string | null): void;
   export function dockKey(event: { key?: string; code?: string; altKey?: boolean; ctrlKey?: boolean; metaKey?: boolean; shiftKey?: boolean; isComposing?: boolean } | null | undefined, mac?: boolean): { find: true } | { nth: number } | { step: -1 | 1 } | null;
   export function dockOrder<T extends { status: string }>(list: T[]): T[];
-  export function liveOthers<T extends { id: string; status: string }>(order: T[], selected: string | null, max?: number): T[];
+  export function othersWaiting<T extends { id: string; status: string }>(order: T[], selected: string | null): T[];
   export function isLive(session: unknown): boolean;
   export const STARTED_MS: number;
   export function justStarted(session: { source?: string; createdAt?: string } | null, known: boolean, now: number): boolean;
-  export const LIVE_MAX: number;
   export function stepSession(ids: string[], current: string | null, step: number): string | null;
-  export function recentEvents<T>(events: T[], max?: number): T[];
   interface StorageLike { getItem(key: string): string | null; setItem(key: string, value: string): void; removeItem(key: string): void }
   export const WORKSPACE_KEY: string;
   export function savedWorkspace(storage: StorageLike | null | undefined): string;

@@ -1,16 +1,20 @@
-// The working indicator at the end of a stream while a turn runs (D0051, D0053, D0055), shared by
-// the chat view and the dock. The Ledge whose dot hops; beside it the step under way (its icon and
-// its label, "Gamma search organizations") or, between steps, a word of island lingo that changes
-// every few seconds; and how long the turn has run. A label that changes cross-fades in; a light
-// sweeps across it; the mark pops in, fades out when the turn ends, and hops higher when pointed at.
-// The element comes from the page's #working-template; its text is set as textContent.
-import { elapsedLabel, toolLabelText, workingWord } from "./chat-format.js";
-import { toolIcon } from "./tool-icons.js";
+// The working line at the end of a stream while a turn runs (D0051, D0053, D0093), shared by the chat
+// view and the dock: the living mark (ledge.js), the step under way in plain words with its icon
+// ("Editing notch.ts"), or between steps one sea word, and how long the turn has run. An icon makes
+// its one move as its step begins. The element comes from the page's #working-template; its text is
+// set as textContent.
+import { elapsedLabel, workingWord } from "./chat-format.js";
+import { ledge, setMove } from "./ledge.js";
+import { stepText } from "./states.js";
+import { playIcon, toolIcon } from "./tool-icons.js";
 
-/** How long an island word stays before the next one cross-fades in. */
-export const WORD_MS = 4000;
+/** How long a sea word stays before the next one. */
+export const WORD_MS = 9000;
 /** How often the time and the word are looked at. */
-const TICK_MS = 250;
+const TICK_MS = 1000;
+
+/** How long the dot's fall keeps the mark before it dives (--dur-drop-in, 1560ms, and a short rest). */
+const DROP_MS = 1800;
 
 /** Plays a one-off animation class again from its start. */
 function replay(node, name) {
@@ -20,62 +24,67 @@ function replay(node, name) {
 }
 
 /**
- * A new working indicator: { el, update({ step, since }), leave() }. `step`: the tool name of the call
- * under way, or null; `since`: when the turn began (ms), or null for no time. `leave` fades it out
- * and removes it.
+ * A new working line: { el, update({ step, input, since, waiting, word }), leave(), stop() }. `step` and `input`: the
+ * call under way, or null; `word`: the sea word to keep to (the one the session's row says), else they take turns; `since`: when the turn began (ms), or null for no time; `waiting`: it waits
+ * for the person, so the mark is the buoy and the words say so. `leave` fades it out and removes it;
+ * `stop` only stops its clock, for a page that takes it away itself. `drop`: the task was handed over
+ * just now, so the dot falls and settles once before it begins to dive.
  */
-export function workingIndicator(doc) {
+export function workingIndicator(doc, { drop = false } = {}) {
   const el = doc.getElementById("working-template").content.firstElementChild.cloneNode(true);
   const icon = el.querySelector(".working-step");
   const label = el.querySelector(".working-word");
   const time = el.querySelector(".working-time");
-  let step = null;
-  let since = null;
+  const mark = ledge(doc, drop ? "drop" : "dives");
+  let dropping = drop;
+  if (drop) setTimeout(() => {
+    dropping = false;
+    if (!now.waiting) setMove(mark, "dives");
+  }, DROP_MS);
+  el.querySelector(".working-mark").append(mark);
+  let now = { step: null, input: undefined, since: null, waiting: false, word: "" };
   let word = workingWord();
   let wordAt = Date.now();
   let shown = "";
   let shownIcon = "";
 
   function draw() {
-    const now = Date.now();
-    if (!step && now - wordAt >= WORD_MS) {
+    const at = Date.now();
+    if (!now.step && at - wordAt >= WORD_MS) {
       word = workingWord(Math.random(), word);
-      wordAt = now;
+      wordAt = at;
     }
-    const text = step ? toolLabelText(step) : word;
+    const text = now.waiting ? "Waiting for you" : now.step ? stepText(now.step, now.input) : now.word || word;
     if (text !== shown) {
       shown = text;
       label.textContent = text;
       replay(label, "swap");
     }
-    const iconName = step ?? "";
+    const iconName = now.waiting ? "" : (now.step ?? "");
     if (iconName !== shownIcon) {
       shownIcon = iconName;
-      icon.replaceChildren(...(step ? [toolIcon(doc, step)] : []));
-      icon.hidden = !step;
-      if (step) replay(icon, "swap");
+      icon.replaceChildren(...(iconName ? [toolIcon(doc, iconName)] : []));
+      icon.hidden = !iconName;
+      if (iconName) playIcon(icon.firstElementChild);
     }
-    const elapsed = since === null ? "" : elapsedLabel(now - since);
+    const elapsed = now.since === null ? "" : elapsedLabel(at - now.since);
     if (time.textContent !== elapsed) time.textContent = elapsed;
     time.hidden = elapsed === "";
   }
 
   const timer = setInterval(draw, TICK_MS);
-  // Pointed at, the dot hops higher, once.
-  el.addEventListener("pointerenter", () => replay(el, "poke"));
-  el.addEventListener("animationend", (e) => {
-    if (e.animationName === "poke") el.classList.remove("poke");
-  });
 
   return {
     el,
     update(next) {
-      // Back between steps: the island word starts its own few seconds again.
-      if (step && !next.step) wordAt = Date.now();
-      step = next.step ?? null;
-      since = Number.isFinite(next.since) ? next.since : null;
+      // Back between steps: the sea word starts its own few seconds again.
+      if (now.step && !next.step) wordAt = Date.now();
+      now = { step: next.step ?? null, input: next.input, since: Number.isFinite(next.since) ? next.since : null, waiting: next.waiting === true, word: next.word ?? "" };
+      el.toggleAttribute("data-asking", now.waiting);
+      if (!dropping || now.waiting) setMove(mark, now.waiting ? "buoy" : "dives");
       draw();
     },
+    stop: () => clearInterval(timer),
     leave() {
       clearInterval(timer);
       if (!el.isConnected) return;

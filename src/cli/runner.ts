@@ -54,7 +54,7 @@ export function commandLine(pid: number): string | null {
     // No /proc here: ps, with an argument array.
   }
   try {
-    const p = Bun.spawnSync(["ps", "-o", "command=", "-p", String(pid)], { stdin: "ignore", stdout: "pipe", stderr: "ignore" });
+    const p = Bun.spawnSync(["ps", "-ww", "-o", "command=", "-p", String(pid)], { stdin: "ignore", stdout: "pipe", stderr: "ignore" });
     const out = p.stdout.toString().trim();
     return p.exitCode === 0 && out ? out : null;
   } catch {
@@ -244,8 +244,17 @@ export async function start(env: Env = process.env, log: Log = console.log, opti
     closeSync(out);
   }
   child.unref();
+  // Written before it answers: a start stopped here (Ctrl+C in setup) must not leave a runner that stop can't find.
+  writeFileSync(f.pid, `${child.pid}\n`);
+  writeFileSync(f.url, `${url}\n`);
+  const forget = () => {
+    if (read(f.pid) !== String(child.pid)) return;
+    rmSync(f.pid, { force: true });
+    rmSync(f.url, { force: true });
+  };
   const up = await waitFor(async () => child.exitCode !== null || (await answers(url)), START_MS);
   if (child.exitCode !== null) {
+    forget();
     // Another start won the port while this one was on its way.
     if (await answers(url)) {
       log(`already running: ${url}`);
@@ -256,11 +265,10 @@ export async function start(env: Env = process.env, log: Log = console.log, opti
   }
   if (!up) {
     child.kill();
+    forget();
     log(`the runner did not answer at ${url} within ${START_MS / 1000} seconds and was stopped. The end of ${f.log}:\n${tail(f.log, 20)}`);
     return 1;
   }
-  writeFileSync(f.pid, `${child.pid}\n`);
-  writeFileSync(f.url, `${url}\n`);
   log(`cleat runner on ${url} (pid ${child.pid}, log ${f.log})`);
   return 0;
 }

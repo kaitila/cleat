@@ -15,7 +15,7 @@ const islandRect = (state: Parameters<typeof rectFor>[0], notch: Notch | null = 
 const takesMouse = (win: Area, state: Parameters<typeof mouseFor>[1], cursor: { x: number; y: number }, notch: Notch | null = null, _chat?: undefined, wings = false) => mouseFor(win, state, cursor, notch, SMALL, wings);
 import { autostartEntry, autostartFile, LAUNCH_AGENT, launchAgentFile, launchAgentPlist } from "../../shell/src/login";
 import {
-  ACRYLIC_BUILD, CLEAR, defaultHotkeys, dockArea, dockNotchOf, NOTCH_BLEED, NOTCH_PROBE, STAND_IN_NOTCH_HEIGHT, STAND_IN_NOTCH_WIDTH, parseNotch, materialOptions, windowMaterial, windowsBuild, dockTransparent, hasAppIndicator, isGnome, linuxNotices, linuxOzone, opaqueDockBounds, parseLocalRunner,
+  CLEAR, defaultHotkeys, dockArea, dockNotchOf, dockWindowOptions, floatingWindowType, keyboardBack, NOTCH_BLEED, NOTCH_PROBE, STAND_IN_NOTCH_HEIGHT, STAND_IN_NOTCH_WIDTH, parseNotch, materialOptions, windowMaterial, dockTransparent, hasAppIndicator, isGnome, linuxNotices, linuxOzone, opaqueDockBounds, parseLocalRunner,
   parseLoginSession, runnerDownHint, runnerFromOtherLogin, runnerSpawn, SCREEN_RECORDING_PANE, screenAllowed, shellOs,
 } from "../../shell/src/os";
 import { parseAsid as runnerParseAsid } from "../../src/runner/login-session";
@@ -94,7 +94,7 @@ describe("starting the runner", () => {
   test("the notice says where to start it", () => {
     expect(runnerDownHint("windows", false)).toBe("Start it in WSL: cleat up");
     expect(runnerDownHint("macos", false)).toBe("Start it in a terminal: cleat up");
-    expect(runnerDownHint("linux", true)).toContain("In a terminal: cleat start, and cleat logs");
+    expect(runnerDownHint("linux", true)).toContain("in a terminal: cleat up. What went wrong is in: cleat logs");
   });
 });
 
@@ -164,7 +164,7 @@ describe("the dock per OS", () => {
   test("out of a notch, idle is the notch and its wings, peek its line below the notch, and the mouse is taken on the notch alone in idle", () => {
     const notch = { x: 666.5, width: 179, height: 38 };
     expect(sizesFor(null)).toEqual(DOCK_SIZES);
-    expect(sizesFor(notch)).toEqual({ idle: { width: 179 + 2 * NOTCH_WING, height: 38 }, peek: { width: 380, height: 78 }, open: DOCK_SIZES.open, chat: DOCK_SIZES.chat, first: DOCK_SIZES.first, settings: DOCK_SIZES.settings });
+    expect(sizesFor(notch)).toEqual({ idle: { width: 179 + 2 * NOTCH_WING, height: 38 }, peek: { width: 460, height: 86 }, open: DOCK_SIZES.open, chat: DOCK_SIZES.chat, first: DOCK_SIZES.first, settings: DOCK_SIZES.settings });
     expect(dockSizes(notch).chat).toEqual(SMALL);
     // Grown into the chat out of the notch: the chat's whole rectangle takes the mouse, far below the open dock's.
     const chat = chatSize(dockArea("macos", bounds, workArea, notch));
@@ -172,7 +172,7 @@ describe("the dock per OS", () => {
     expect(mouseFor(big, "chat", { x: big.x + 10, y: chat.height - 10 }, notch, chat)).toBe(true);
     expect(mouseFor(big, "open", { x: big.x + 10, y: chat.height - 10 }, notch, chat)).toBe(false);
     expect(islandRect("idle", notch)).toEqual({ x: (460 - 179) / 2, y: 0, width: 179, height: 38 });
-    expect(islandRect("peek", notch)).toEqual({ x: 40, y: 0, width: 380, height: 78 });
+    expect(islandRect("peek", notch)).toEqual({ x: 0, y: 0, width: 460, height: 86 });
     const win = dockBounds(dockArea("macos", bounds, workArea, notch));
     // On the notch: taken. On a wing, over the menu bar: let through to the menu.
     expect(takesMouse(win, "idle", { x: 756, y: 10 }, notch)).toBe(true);
@@ -205,9 +205,23 @@ describe("the dock per OS", () => {
     // Grown into the chat, an opaque dock is the chat's whole rectangle, the transparent window's place.
     const chat = chatSize(bounds);
     expect(opaqueDockBounds(placeFor(bounds, chat), rectFor("chat", null, chat))).toEqual(placeFor(bounds, chat));
-    expect(opaqueDockBounds(place, islandRect("idle"))).toEqual({ x: place.x + 166, y: 0, width: 128, height: 22 });
-    expect(opaqueDockBounds(place, islandRect("peek"))).toEqual({ x: place.x + 40, y: 0, width: 380, height: 40 });
+    expect(opaqueDockBounds(place, islandRect("idle"))).toEqual({ x: place.x + 148, y: 0, width: 164, height: 22 });
+    expect(opaqueDockBounds(place, islandRect("peek"))).toEqual({ x: place.x, y: 0, width: 460, height: 48 });
     expect(opaqueDockBounds(place, islandRect("open"))).toEqual(place);
+  });
+
+  test("the dock's window on Windows and a Mac can't take the keyboard as it is made; on Linux it can, and has no edge to resize", () => {
+    expect(dockWindowOptions("windows", {})).toEqual({ type: "toolbar", focusable: false, enableLargerThanScreen: false });
+    expect(dockWindowOptions("macos", {})).toEqual({ type: "panel", focusable: false, enableLargerThanScreen: true });
+    for (const XDG_CURRENT_DESKTOP of ["ubuntu:GNOME", "KDE", "XFCE"]) expect(dockWindowOptions("linux", { XDG_CURRENT_DESKTOP })).toEqual({ type: "toolbar", focusable: true, enableLargerThanScreen: false, resizable: false });
+    for (const env of [{}, { XDG_CURRENT_DESKTOP: "i3" }]) expect(dockWindowOptions("linux", env)).toEqual({ type: "splash", focusable: true, enableLargerThanScreen: false, resizable: false });
+    // Each OS gives the keyboard back its own way.
+    expect([keyboardBack("windows"), keyboardBack("macos"), keyboardBack("linux")]).toEqual(["blur", "sink", "remap"]);
+  });
+
+  test("the pop-up and the snip are ordinary windows, but under a bare window manager on Linux", () => {
+    for (const env of [{}, { XDG_CURRENT_DESKTOP: "i3" }]) expect([floatingWindowType("windows", env), floatingWindowType("macos", env), floatingWindowType("linux", env)]).toEqual([undefined, undefined, "splash"]);
+    expect(floatingWindowType("linux", { XDG_CURRENT_DESKTOP: "KDE" })).toBeUndefined();
   });
 });
 
@@ -229,7 +243,7 @@ describe("Linux", () => {
     expect(linuxNotices(gnome, "appindicatorsupport@rgcjonas.gmail.com")).toEqual([]);
     // gnome-extensions missing or failing: nothing is claimed about the tray.
     expect(linuxNotices(gnome, null)).toEqual([]);
-    expect(linuxNotices({ WAYLAND_DISPLAY: "wayland-0" }, null).map((n) => n.title)).toEqual(["Cleat: the hotkeys may not work under Wayland"]);
+    expect(linuxNotices({ WAYLAND_DISPLAY: "wayland-0" }, null).map((n) => n.title)).toEqual(["Cleat: the keys may not work here"]);
     expect(linuxNotices({ DISPLAY: ":0", XDG_CURRENT_DESKTOP: "KDE" }, null)).toEqual([]);
   });
 
@@ -272,29 +286,11 @@ describe("macOS", () => {
 });
 
 describe("the OS's frosted material", () => {
-  test("Windows' build is read from os.release()", () => {
-    expect(windowsBuild("10.0.22631")).toBe(22631);
-    expect(windowsBuild("10.0.19045")).toBe(19045);
-    expect(windowsBuild("6.1.7601 ")).toBe(7601);
-    expect(windowsBuild("")).toBeNull();
-    expect(windowsBuild("Windows")).toBeNull();
-  });
-
-  test("the pop-up: acrylic on Windows 11 22H2 and later, none on macOS (D0084), older Windows and Linux", () => {
-    expect(windowMaterial("popup", "windows", "10.0.22631", true)).toBe("acrylic");
-    expect(windowMaterial("popup", "windows", `10.0.${ACRYLIC_BUILD}`, true)).toBe("acrylic");
-    expect(windowMaterial("popup", "windows", "10.0.22000", true)).toBe("none");
-    expect(windowMaterial("popup", "windows", "10.0.19045", true)).toBe("none");
-    expect(windowMaterial("popup", "windows", "", true)).toBe("none");
-    expect(windowMaterial("popup", "macos", "24.1.0", true)).toBe("none");
-    expect(windowMaterial("popup", "linux", "6.8.0", true)).toBe("none");
-    // Where a transparent window would be black, there is no material either.
-    expect(windowMaterial("popup", "macos", "24.1.0", false)).toBe("none");
-  });
-
-  test("the dock and the snip never get one: the dock's could not follow the island's rounded shape (Settings is in it, D0088)", () => {
-    for (const which of ["dock", "snip"] as const) {
-      for (const os of ["windows", "macos", "linux"] as const) expect(windowMaterial(which, os, "10.0.22631", true)).toBe("none");
+  test("no window gets one, on any OS: the pages are opaque sheets, and the pop-up's window has clear room around its sheet (D0093)", () => {
+    for (const which of ["popup", "dock", "snip"] as const) {
+      for (const os of ["windows", "macos", "linux"] as const) {
+        for (const transparent of [true, false]) expect(windowMaterial(which, os, "10.0.26200", transparent)).toBe("none");
+      }
     }
   });
 

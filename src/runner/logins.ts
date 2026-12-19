@@ -231,7 +231,7 @@ export class Logins {
 
   /** Cancels every running sign-in (the runner stopping). */
   stop(): void {
-    for (const r of this.all.values()) if (r.state.status === "running") this.end(r, "cancelled", "The runner stopped.");
+    for (const r of this.all.values()) if (r.state.status === "running") this.end(r, "cancelled", "Cleat stopped.");
   }
 
   private make(target: LoginTarget, title: string, open: boolean): Running {
@@ -287,7 +287,7 @@ export class Logins {
       const env = this.options.env ?? { ...process.env, BROWSER: "true" };
       proc = Bun.spawn(how.cmd, { stdin: "pipe", stdout: "pipe", stderr: "pipe", env });
     } catch (e) {
-      this.end(r, "failed", `${r.state.title}'s login could not start: ${e instanceof Error ? e.message : String(e)}`);
+      this.end(r, "failed", `${r.state.title}'s sign-in could not start: ${e instanceof Error ? e.message : String(e)}`);
       return;
     }
     r.write = (text) => {
@@ -320,10 +320,10 @@ export class Logins {
     void Promise.all([read(proc.stdout), read(proc.stderr), proc.exited]).then(
       ([, , exit]) => {
         if (r.state.status !== "running") return;
-        if (exit === 0) this.end(r, "done", `Logged in to ${r.state.title}.`);
+        if (exit === 0) this.end(r, "done", `Signed in to ${r.state.title}.`);
         else {
           const last = r.state.lines.at(-1);
-          this.end(r, "failed", `${r.state.title}'s login ended without logging in${last ? `: ${last}` : ` (exit ${exit})`}`);
+          this.end(r, "failed", `${r.state.title}'s sign-in ended without signing in${last ? `: ${last}` : ` (exit ${exit})`}`);
         }
       },
       (e) => this.end(r, "failed", e instanceof Error ? e.message : String(e)),

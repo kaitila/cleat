@@ -1,5 +1,5 @@
 // Pure helpers for the chat view: no DOM, no network, so they are unit tested with bun (test/web/).
-// chat.js turns what these return into DOM nodes with textContent.
+// chat.js turns what these return into DOM nodes with textContent. A status in words is states.js's.
 
 /** Tools whose one-line summary is the file they work on. */
 const PATH_KEYS = ["file_path", "path", "notebook_path"];
@@ -63,6 +63,8 @@ export function toolSummary(name, input) {
   if (name === "Bash" && typeof fields.command === "string") return oneLine(fields.command);
   // An agent's questions: the first one's text.
   if (name === "AskUserQuestion" && Array.isArray(fields.questions) && typeof fields.questions[0]?.question === "string") return oneLine(fields.questions[0].question).slice(0, SUMMARY_MAX);
+  // A search is about what it looks for; where is in its row.
+  if ((name === "Grep" || name === "Glob") && typeof fields.pattern === "string" && fields.pattern.trim()) return oneLine(fields.pattern).slice(0, SUMMARY_MAX);
   for (const key of PATH_KEYS) {
     if (typeof fields[key] === "string" && fields[key]) return fields[key];
   }
@@ -75,47 +77,6 @@ export function toolSummary(name, input) {
   if (telling) return oneLine(String(telling[1])).slice(0, SUMMARY_MAX);
   if (input !== fields || Object.keys(fields).length > 0) return oneLine(inputText(input)).slice(0, SUMMARY_MAX);
   return "";
-}
-
-/** At most this many sources are named on a folded run of steps; the rest are a count. */
-export const STEP_SOURCES = 3;
-
-/**
- * What a folded run of tool calls says: { count: "11 steps", sources: "Gamma, Google Drive, Bash +2" },
- * its sources in the order they were first used. Loading tools (ToolSearch) is left out of the
- * sources while there is anything else: it says nothing about the work.
- */
-export function stepsSummary(names) {
-  const all = [...new Set(names.map((n) => toolLabel(n).source))];
-  const sources = all.length > 1 ? all.filter((s) => s !== TOOL_SEARCH.source) : all;
-  const shown = sources.slice(0, STEP_SOURCES).join(", ");
-  const more = sources.length - STEP_SOURCES;
-  return { count: `${names.length} ${names.length === 1 ? "step" : "steps"}`, sources: more > 0 ? `${shown} +${more}` : shown };
-}
-
-/** The text a file tool is about to put into its file, by the input field that carries it. */
-const TEXT_KEYS = ["content", "new_string", "new_source"];
-/** An approval card shows this much of a file's new text, or of a JSON input, before "show all". */
-export const APPROVAL_MAX_CHARS = 600;
-export const APPROVAL_MAX_LINES = 12;
-
-/**
- * What an approval card shows of a tool call: { path, text, full }.
- * Bash: the whole command, as it is: the person decides on all of it. File tools: the path, and a
- * cut preview of the text to be written. Anything else: the input as JSON, cut.
- * `full` is the uncut text; it is longer than `text` when there is more to show.
- */
-export function approvalView(toolName, input) {
-  const fields = typeof input === "object" && input !== null && !Array.isArray(input) ? input : {};
-  if (toolName === "Bash" && typeof fields.command === "string") return { path: "", text: fields.command, full: fields.command };
-  for (const key of PATH_KEYS) {
-    if (typeof fields[key] !== "string" || !fields[key]) continue;
-    const textKey = TEXT_KEYS.find((k) => typeof fields[k] === "string");
-    const full = textKey ? fields[textKey] : "";
-    return { path: fields[key], text: cutResult(full, APPROVAL_MAX_CHARS, APPROVAL_MAX_LINES).text, full };
-  }
-  const full = inputText(input, 2);
-  return { path: "", text: cutResult(full, APPROVAL_MAX_CHARS, APPROVAL_MAX_LINES).text, full };
 }
 
 const DECIDED = { allow: "Allowed", deny: "Denied" };
@@ -155,18 +116,6 @@ export function byActivity(sessions) {
 export function pickSession(sessions, wanted) {
   if (wanted && sessions.some((s) => s.id === wanted)) return wanted;
   return byActivity(sessions)[0]?.id ?? null;
-}
-
-const STATUS_LABEL = { running: "working", waiting_approval: "waiting for approval", idle: "idle", error: "failed" };
-
-export function statusLabel(status) {
-  return STATUS_LABEL[status] ?? String(status);
-}
-
-/** What the head says beside the dot: "in terminal" while a turn arrives from a terminal, else the status. */
-export function sessionStatus(session) {
-  if (session?.status === "running" && session.terminalTurn === true) return "in terminal";
-  return statusLabel(session?.status);
 }
 
 /** The tooltip of the list's terminal mark. */
@@ -211,20 +160,41 @@ export function replyState(session) {
   if (session.status === "running" && session.terminalTurn === true) return { enabled: true, hint: "A turn is arriving from the terminal." };
   // Mid-turn the box stays on, and Enter queues the reply for when the turn ends (reply-box.js, D0066).
   if (session.status === "running") return { enabled: false, queues: true, hint: "Queue a reply" };
-  if (session.status === "waiting_approval") return { enabled: false, queues: true, hint: "Answer above" };
-  if (session.status === "error") return { enabled: true, hint: "The last turn failed. A reply tries again." };
+  if (session.status === "waiting_approval") return { enabled: false, queues: true, hint: "" };
+  if (session.status === "error") return { enabled: true, hint: "A reply tries again" };
   return { enabled: true, hint: "Enter to send, Shift+Enter for a new line" };
 }
 
-/** The quiet line that ends a turn: "Done · 4.2 s · $0.03". */
+/** What a turn cost, in cents: "$0.03". Less than half a cent isn't nothing: it says so. */
+export function costText(usd) {
+  if (typeof usd !== "number" || !(usd > 0)) return "";
+  return usd < 0.005 ? "under $0.01" : `$${usd.toFixed(2)}`;
+}
+
+/** The quiet line that ends a turn: "Done · 1m 05s · $0.03", its time as the running clock said it. */
 export function resultLine(event) {
-  const parts = [event.ok ? "Done" : "Ended with an error"];
-  if (typeof event.durationMs === "number") {
-    const s = event.durationMs / 1000;
-    parts.push(s < 60 ? `${s < 10 ? s.toFixed(1) : Math.round(s)} s` : `${Math.floor(s / 60)} min ${Math.round(s % 60)} s`);
+  return [event.ok ? "Done" : "Didn’t finish", elapsedLabel(event.durationMs), costText(event.costUsd)].filter(Boolean).join(" · ");
+}
+
+/**
+ * An error in two parts: { plain, raw }. An API error comes as `API Error: 529 {"type":"error",…}`:
+ * `plain` is what it says ("Overloaded (API Error: 529)"), `raw` the whole text as it came, for the
+ * page to fold away. Any other error is plain as it is, and `raw` is "".
+ */
+export function errorParts(error) {
+  const text = String(error ?? "").trim();
+  const at = text.search(/\{\s*"/);
+  if (at < 0) return { plain: text, raw: "" };
+  const before = text.slice(0, at).trim().replace(/[\s:·-]+$/, "");
+  const message = /"message"\s*:\s*("(?:[^"\\]|\\.)*")/.exec(text.slice(at))?.[1];
+  let says = "";
+  try {
+    says = message ? JSON.parse(message).trim() : "";
+  } catch {
+    // Not whole JSON: what stands before it says enough.
   }
-  if (typeof event.costUsd === "number" && event.costUsd > 0) parts.push(`$${event.costUsd.toFixed(event.costUsd < 0.1 ? 3 : 2)}`);
-  return parts.join(" · ");
+  const plain = says && before ? (before.includes(says) ? before : `${says.replace(/\.$/, "")} (${before})`) : says || before;
+  return plain ? { plain, raw: text } : { plain: text, raw: "" };
 }
 
 /** The one-line note for an event kind this page doesn't draw (yet). */
@@ -250,34 +220,13 @@ export function backoffMs(attempt) {
 }
 
 /**
- * The word beside the working mark (D0053): island and harbour lingo, as a cleat is the fitting a
- * boat is tied to. One is picked each time the mark appears and kept while it stays.
+ * The words beside the living mark (D0053, the six of D0093): sea words, as a cleat is the fitting a
+ * boat is tied to. None of them is "Tying up": tied up is the word for a turn that has finished. Only while a turn works, one at a time; everything else is said in plain words.
  */
-export const WORKING_WORDS = [
-  "Island-hopping",
-  "Casting off",
-  "Charting the reef",
-  "Reading the tides",
-  "Beachcombing",
-  "Paddling out",
-  "Trimming the sails",
-  "Rowing ashore",
-  "Sounding the depths",
-  "Hauling in",
-  "Mending nets",
-  "Tying up",
-  "Riding the swell",
-  "Spotting land",
-  "Following the gulls",
-  "Waiting for the tide",
-  "Coiling rope",
-  "Scanning the horizon",
-  "Dropping anchor",
-  "Raising the flag",
-];
+export const WORKING_WORDS = ["Reading the tides", "Casting off", "Charting the reef", "Sounding the depths", "Trimming the sails"];
 
 /**
- * A working word, as "Island-hopping…". `random` is a number in [0, 1), Math.random's by default.
+ * A working word, as "Casting off…". `random` is a number in [0, 1), Math.random's by default.
  * `not`: the word shown now, which the next one never repeats (D0055).
  */
 export function workingWord(random = Math.random(), not = "") {

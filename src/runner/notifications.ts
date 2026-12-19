@@ -1,12 +1,14 @@
 // The notifications the dock shows as peeks: the newest 200, in memory only, with a global seq that
 // starts at 1 each time the runner starts (docs/protocol.md, "Notifications"). Each one is handed to
 // `onAdd` as it is recorded (the server pushes it to the WebSocket clients) and kept for the polling route.
+import { askText } from "../web/ask.js";
+import { failure } from "../web/states.js";
 import type { Notification, NotificationsResponse } from "../shared/protocol";
 
 export const KEEP_NOTIFICATIONS = 200;
 export const BODY_MAX = 140;
 /** The body of a `finished` notification whose turn said nothing. */
-export const NO_TEXT = "Finished.";
+export const NO_TEXT = "Tied up";
 
 function oneLine(text: string): string {
   return text.replace(/\s+/g, " ").trim();
@@ -39,10 +41,19 @@ export function toolSummary(toolName: string, input: unknown): string {
   }
 }
 
-/** The body of a `needs_approval` notification: the tool and its one-line summary. */
-export function approvalBody(toolName: string, input: unknown): string {
-  const summary = toolSummary(toolName, input);
-  return bodyOf(summary ? `${toolName}: ${summary}` : toolName);
+/**
+ * The body of a `needs_approval` notification: the pages' question in its short form ("Allow git
+ * push?"), since nothing can be allowed from it. An agent's own question is its own. `cwd`: the
+ * session's folder, to say when a file is outside it.
+ */
+export function approvalBody(toolName: string, input: unknown, cwd = ""): string {
+  if (toolName === "AskUserQuestion") return bodyOf(toolSummary(toolName, input)) || "It has a question";
+  return bodyOf(askText(toolName, input, { cwd }).short);
+}
+
+/** The body of an `error` notification: the line the pages say, with why when it is known. */
+export function failureBody(error: string): string {
+  return bodyOf(failure(error).line);
 }
 
 export class Notifications {

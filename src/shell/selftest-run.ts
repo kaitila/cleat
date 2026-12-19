@@ -8,7 +8,8 @@ import { join, normalize } from "node:path";
 import { chatSize, DOCK_SIZES, dockBounds, type DockState, islandRect, type Notch } from "../../shell/src/dock";
 import { dockArea, opaqueDockBounds, windowMaterial } from "../../shell/src/os";
 import { cropPlan, SELF_TEST_CROP } from "../../shell/src/snip";
-import { POPUP_MIN_HEIGHT, POPUP_WIDTH } from "../../shell/src/popup";
+import { POPUP_MIN_HEIGHT, popupBounds } from "../../shell/src/popup";
+import { promptUrl } from "../../shell/src/origin";
 import type { Area } from "../../shell/src/geometry";
 import { parseRunnerSettings, type RunnerSettings, SELF_TEST_PREFS } from "../../shell/src/prefs";
 import type { SelfTestResult } from "../../shell/src/result";
@@ -201,7 +202,7 @@ export function problems(r: Partial<SelfTestResult>, seen: Seen, runnerUrl: stri
   need(image, windows ? "the saved image does not exist under /mnt/c" : "the saved image does not exist");
   need(image && PNG.every((b, i) => image[i] === b), "the saved image does not start with the PNG signature");
   need(r.notificationsSupported, "notifications are not supported");
-  need(windows === (typeof r.windowsRelease === "string"), `the shell gave Windows' release ${JSON.stringify(r.windowsRelease)} on ${layout}`);
+  need(windows ? /^\d+\.\d+/.test(r.windowsRelease ?? "") : r.windowsRelease === null, `the shell gave Windows' release ${JSON.stringify(r.windowsRelease)} on ${layout}`);
   const popupWants = r.os && typeof r.dockTransparent === "boolean" ? windowMaterial("popup", r.os, r.windowsRelease ?? "", r.dockTransparent) : undefined;
   need(r.popupMaterial !== undefined && r.popupMaterial === popupWants, `the pop-up's material is ${JSON.stringify(r.popupMaterial)}, not ${JSON.stringify(popupWants)}`);
   for (const [which, got] of [["dock", r.dockMaterial], ["snip", r.snipMaterial]] as const) {
@@ -211,8 +212,11 @@ export function problems(r: Partial<SelfTestResult>, seen: Seen, runnerUrl: stri
   // A pixel either way: on a display at 200% left of the primary one, Electron read a 560x380 window back as 559x380 (outer bounds 560x381).
   // It opens small (D0056); the stub's page asks for no other size, so it stays so.
   const near = (n: unknown, want: number) => typeof n === "number" && Math.abs(n - want) <= 1;
-  need(near(r.popupWidth, POPUP_WIDTH) && near(r.popupHeight, POPUP_MIN_HEIGHT), `the pop-up is ${r.popupWidth}x${r.popupHeight}, not ${POPUP_WIDTH}x${POPUP_MIN_HEIGHT}`);
-  need(r.popupUrl === `${runnerUrl}/prompt`, `the pop-up loaded ${r.popupUrl}, not ${runnerUrl}/prompt`);
+  // The window is the sheet and, where it is see-through, the room for its shadow (D0093).
+  const popup = popupBounds({ x: 0, y: 0 }, POPUP_MIN_HEIGHT, r.dockTransparent !== false);
+  need(near(r.popupWidth, popup.width) && near(r.popupHeight, popup.height), `the pop-up is ${r.popupWidth}x${r.popupHeight}, not ${popup.width}x${popup.height}`);
+  const popupPage = promptUrl(runnerUrl, r.dockTransparent !== false);
+  need(r.popupUrl === popupPage, `the pop-up loaded ${r.popupUrl}, not ${popupPage}`);
   need(r.popupVisible, "the pop-up was not shown");
   need(r.popupCentred, "the pop-up was not placed on the display under the cursor as a fully grown one is centred");
   need(r.foreignNavigationRefused, "a navigation to another origin was not refused");
@@ -277,7 +281,7 @@ export function problems(r: Partial<SelfTestResult>, seen: Seen, runnerUrl: stri
   need(r.dockChatKeyToDock, "the chat's hotkey with the dock on did not go to the dock's page, or opened a chat window");
   need(r.dockAwayForPrompt, "the dock did not put itself away when the pop-up opened");
   need(r.dockChatSession === STUB_SESSION && r.dockChatNoWindow, `the dock's link to a session grew the dock into the chat on ${JSON.stringify(r.dockChatSession)}${r.dockChatNoWindow ? "" : " and opened a chat window"}, not on ${STUB_SESSION} with no window`);
-  need(r.dockOpenedPromptUrl === `${runnerUrl}/prompt`, `the dock's link to /prompt opened ${r.dockOpenedPromptUrl}, not the pop-up on ${runnerUrl}/prompt`);
+  need(r.dockOpenedPromptUrl === popupPage, `the dock's link to /prompt opened ${r.dockOpenedPromptUrl}, not the pop-up on ${popupPage}`);
   need(r.dockOtherWindowRefused, "another new window from the dock was not refused");
   need(r.dockHiddenWithoutRunner, "the dock was not hidden when the runner stopped answering (or hid at the first missed check)");
   need(r.dockShownAgain, "the dock did not load and show again when the runner answered");

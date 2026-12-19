@@ -3,7 +3,7 @@
 // app's base.css), and it is one picture, the living mark and the install line (D0092). Beside it, the brand
 // page (site/brand/: the sixteen live slides), and the privacy policy and the terms, pages of text (D0080).
 import { afterAll, describe, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, normalize } from "node:path";
 import { buildSite, placeholders, SITE, WEB } from "../scripts/build-site";
@@ -274,21 +274,107 @@ describe("the install script (D0047)", () => {
   });
 
   test("gets bun only when it is missing, installs cleat from GitHub, and runs setup with defaults: the app asks the rest (D0079)", () => {
-    expect(script).toContain("if ! command -v bun >/dev/null 2>&1; then");
-    expect(script).toContain("curl -fsSL https://bun.sh/install | bash");
-    expect(script).toContain("bun install -g github:kaitila/cleat");
+    expect(script).toContain("if ! bun --version >/dev/null 2>&1; then");
+    expect(script).toContain("curl -fsSL --connect-timeout 15 https://bun.sh/install ");
+    // Pinned to the newest commit when GitHub says it: bun's cache may hold an older copy (D0083).
+    expect(script).toContain('bun install -g "github:kaitila/cleat${sha:+#$sha}"');
     // Setup asks nothing on the terminal: the first run in the app does.
-    expect([...script.matchAll(/^\s*cleat setup.*$/gm)].map((m) => m[0].trim())).toEqual(["cleat setup --yes"]);
+    expect([...script.matchAll(/^\s*(?:exec )?cleat setup.*$/gm)].map((m) => m[0].trim())).toEqual(["exec cleat setup --yes </dev/null"]);
     // Nothing else is fetched or run: the other URLs in it are the line's own, in a comment, and the error page it prints (D0089).
     const urls = [...script.matchAll(/https?:\/\/[^\s"')]+/g)].map((m) => m[0]);
-    expect([...new Set(urls)].sort()).toEqual(["https://bun.sh/install", "https://cleat.kaitila.dev/error/%s#0.%s\\n", INSTALL_SCRIPT]);
+    expect([...new Set(urls)].sort()).toEqual(["https://api.github.com/repos/kaitila/cleat/commits/HEAD", "https://bun.sh/install", "https://cleat.kaitila.dev/error/$1#0.$(report", INSTALL_SCRIPT]);
   });
 
   test("prints one line per step: what the installers say goes to a log, shown only through a failure's link (D0089)", () => {
-    expect(script).toContain("curl -fsSL https://bun.sh/install | bash >>\"$LOG\" 2>&1");
-    expect(script).toContain("bun install -g github:kaitila/cleat >>\"$LOG\" 2>&1 || fail install-cleat");
+    expect(script).toContain('bash >>"$LOG" 2>&1');
+    expect(script).toMatch(/bun install -g .* >>"\$LOG" 2>&1 \|\| fail install-cleat/);
     // setup's lines join the script's: it is told the header is said.
     expect(script).toContain("CLEAT_INSTALLER=1");
+  });
+});
+
+describe("the install script, run with everything it calls faked (D0094)", () => {
+  /** A home with the script's tools faked on the PATH; `tools` are sh bodies by name. Returns what it said and did. */
+  function go(tools: Record<string, string>, env: Record<string, string | undefined> = {}, script = join(SITE, "install.sh")) {
+    const dir = mkdtempSync(join(tmpdir(), "cleat-install-test-"));
+    const bin = join(dir, "bin");
+    const home = join(dir, "home");
+    mkdirSync(bin);
+    mkdirSync(home);
+    for (const [name, body] of Object.entries(tools)) {
+      writeFileSync(join(bin, name), `#!/bin/sh\n${body}\n`);
+      chmodSync(join(bin, name), 0o755);
+    }
+    const p = Bun.spawnSync(["sh"], { stdin: readFileSync(script), stdout: "pipe", stderr: "pipe", env: { HOME: home, TMPDIR: dir, PATH: `${bin}:/usr/bin:/bin`, SHELL: "/bin/zsh", DID: join(dir, "did"), ...env } });
+    const did = existsSync(join(dir, "did")) ? readFileSync(join(dir, "did"), "utf8") : "";
+    const logs = readdirSync(dir).filter((f) => f.startsWith("cleat-install."));
+    const result = { code: p.exitCode, out: p.stdout.toString(), err: p.stderr.toString(), did, home: readdirSync(home), log: logs[0] ? readFileSync(join(dir, logs[0]), "utf8") : "" };
+    rmSync(dir, { recursive: true, force: true });
+    return result;
+  }
+  const cleat = `echo "cleat $* path=$CLEAT_USER_PATH" >>"$DID"`;
+  const bun = `[ "$1" = --version ] && { echo 1.4.5; exit 0; }; echo "bun $*" >>"$DID"`;
+  const curl = `case "$*" in *api.github.com*) printf '%s' ${"a".repeat(40)} ;; *) exit 22 ;; esac`;
+
+  test("with bun there: three calm lines, the newest commit, then setup, with the person's own PATH passed on; no log is left", () => {
+    const r = go({ cleat, bun, curl });
+    expect(r).toMatchObject({ code: 0, err: "", log: "" });
+    expect(r.out).toBe("\n  Installing Cleat\n  It takes a minute or two.\n\n  ✓ bun 1.4.5 · Cleat runs on it\n  ✓ Cleat downloaded · with its own Claude Code and Codex\n");
+    expect(r.did).toStartWith(`bun install -g github:kaitila/cleat#${"a".repeat(40)}\ncleat setup --yes path=`);
+    expect(r.did).not.toContain(".bun/bin");
+  });
+
+  test("a download that fails: what happened, what to do, the page and the log; setup isn't run", () => {
+    const r = go({ cleat, curl, bun: `[ "$1" = --version ] && { echo 1.4.5; exit 0; }; echo "error: ConnectionRefused ghp_abcdefghijk"; exit 1` });
+    expect(r.code).toBe(1);
+    expect(r.err).toStartWith("  ✗ Couldn't download Cleat\n    Check your connection, and that the disk has room. Then run the line again.\n\n  Why, and what else to try: cleat.kaitila.dev/error/install-cleat\n  The details: ");
+    expect(r.did).toBe("");
+    const page = /page: \S+#0\.(\S+)/.exec(r.log)![1]!;
+    const said = Buffer.from(page, "base64url").toString();
+    expect(said).toContain("error: ConnectionRefused gh");
+    expect(said).not.toContain("abcdefghijk");
+  });
+
+  test("without bun: a new Mac's missing profile is made first, so bun's installer can add its folder to it", () => {
+    // The installer is served by curl; it writes to the profile only when that is there, and bun's folder isn't on its PATH.
+    const installer = `echo '[ -w "$HOME/.zshrc" ] && echo "# bun" >>"$HOME/.zshrc"; case ":$PATH:" in *.bun/bin*) ;; *) echo "own path" >>"$DID" ;; esac; echo "profile: $(cat "$HOME/.zshrc")" >>"$DID"; mkdir -p "$BUN_INSTALL/bin"; printf "#!/bin/sh\\necho 1.4.5\\n" >"$BUN_INSTALL/bin/bun"; chmod +x "$BUN_INSTALL/bin/bun"'`;
+    const r = go({ cleat, unzip: "true", curl: `case "$*" in *bun.sh*) ${installer} ;; *) exit 22 ;; esac` });
+    expect(r).toMatchObject({ code: 0, err: "" });
+    expect(r.did).toStartWith("own path\nprofile: # bun\n");
+  });
+
+  test("with no SHELL set, as in a container, bun is still got; under sudo it stops and says why", () => {
+    const got = `case "$*" in *bun.sh*) echo 'mkdir -p "$BUN_INSTALL/bin"; printf "#!/bin/sh\\necho 1.4.5\\n" >"$BUN_INSTALL/bin/bun"; chmod +x "$BUN_INSTALL/bin/bun"' ;; *) exit 22 ;; esac`;
+    const env = { SHELL: undefined };
+    expect(go({ cleat, unzip: "true", curl: got }, env)).toMatchObject({ code: 0, err: "" });
+    expect(readFileSync(join(SITE, "install.sh"), "utf8")).toContain('shell="${SHELL:-}"');
+    const root = go({ cleat, bun, curl, id: "echo 0" }, { SUDO_USER: "ada" });
+    expect(root.code).toBe(1);
+    expect(root.err).toContain("✗ Cleat installs for you, not for root\n    Run the line again without sudo.");
+    expect(root.did).toBe("");
+  });
+
+  test("a home that can't be written to: it says so before anything is downloaded, not that the connection failed", () => {
+    const r = go({ cleat, curl, bun, mkdir: "exit 1" }, { HOME: "/dev/null/home", BUN_INSTALL: "/usr/lib/.bun" });
+    expect(r.code).toBe(1);
+    expect(r.err).toStartWith("  ✗ Your home folder can't be written to\n    Cleat installs there. Change the permissions of /usr/lib, then run the line again.\n");
+    expect(r.err).toContain("cleat.kaitila.dev/error/install-home");
+    expect(r.did).toBe("");
+  });
+
+  test("Ctrl+C says the same in the script and in setup", () => {
+    const line = "Stopped. Run the install line again to go on from here.";
+    expect(readFileSync(join(SITE, "install.sh"), "utf8")).toContain(`printf "  \${FOG}${line}$OFF\\n\\n"`);
+    expect(readFileSync(join(SITE, "..", "src", "cli.ts"), "utf8")).toContain(`line: "${line}"`);
+  });
+
+  test("a script that arrives cut short does nothing", () => {
+    const dir = mkdtempSync(join(tmpdir(), "cleat-install-cut-"));
+    const whole = readFileSync(join(SITE, "install.sh"), "utf8");
+    writeFileSync(join(dir, "cut.sh"), whole.slice(0, whole.lastIndexOf("\n}\n\nmain\n") + 3));
+    const r = go({ cleat, bun, curl }, {}, join(dir, "cut.sh"));
+    rmSync(dir, { recursive: true, force: true });
+    expect({ out: r.out, did: r.did }).toEqual({ out: "", did: "" });
   });
 });
 

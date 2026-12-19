@@ -3,7 +3,7 @@
 // pieces both pages use: the menu and the inline rename. Shared by chat.js and dock.js.
 // The pure parts have no DOM and no network, so they are unit tested with bun (test/web/).
 // Titles are untrusted: they reach the page only as textContent and input values.
-import { byActivity } from "./chat-format.js";
+import { byActivity, resumeCommand } from "./chat-format.js";
 
 /** Pinned sessions first, then the newest activity first. */
 export function ordered(sessions) {
@@ -32,62 +32,6 @@ export function workspacesOf(sessions) {
   return [...new Set([...sessions].map((s) => s.workspace).filter((w) => typeof w === "string" && w))].sort((a, b) => a.localeCompare(b));
 }
 
-/**
- * The chat view's sidebar, grouped by workspace (D0033): [{ workspace, sessions }]. Each group is in
- * `ordered` order (pinned first, then the newest); the groups by their newest session, pinned or not.
- */
-export function grouped(sessions) {
-  const groups = new Map();
-  for (const s of byActivity(sessions)) {
-    const w = typeof s.workspace === "string" ? s.workspace : "";
-    if (!groups.has(w)) groups.set(w, []);
-    groups.get(w).push(s);
-  }
-  return [...groups].map(([workspace, list]) => ({ workspace, sessions: ordered(list) }));
-}
-
-/**
- * True when the sidebar draws a heading over each group: more than one workspace among the sessions
- * of the list shown (archived or not), and no workspace chosen in the filter.
- */
-export function showHeadings(sessions, { archived = false, workspace = "" } = {}) {
-  if (workspace) return false;
-  return workspacesOf(visible(sessions, { archived })).length > 1;
-}
-
-/**
- * Whether a group is drawn folded. With no headings nothing is. While a search is typed the groups
- * start unfolded, and a heading folds only for that search (`searchFolded`); otherwise the
- * remembered folds count (`folded`).
- */
-export function isFolded(workspace, { folded, searchFolded, query = "", headings = true }) {
-  if (!headings) return false;
-  return query.trim() ? searchFolded.has(workspace) : folded.has(workspace);
-}
-
-/** Where the folded workspaces are remembered, per browser. */
-export const FOLDED_KEY = "cleat.chat.folded";
-
-/** The workspaces folded last time, from `storage` (localStorage); none when it can't be read. */
-export function readFolded(storage) {
-  try {
-    const list = JSON.parse(storage?.getItem(FOLDED_KEY) ?? "[]");
-    return new Set(Array.isArray(list) ? list.filter((w) => typeof w === "string") : []);
-  } catch {
-    return new Set();
-  }
-}
-
-/** Remembers the folded workspaces; a storage that refuses is left alone (the folds last the page). */
-export function writeFolded(storage, folded) {
-  try {
-    if (folded.size) storage?.setItem(FOLDED_KEY, JSON.stringify([...folded].sort()));
-    else storage?.removeItem(FOLDED_KEY);
-  } catch {
-    // Private window or storage off: nothing to keep.
-  }
-}
-
 /** A turn the runner runs (not one arriving from a terminal): the person may stop it. */
 export function canStop(session) {
   return (session?.status === "running" || session?.status === "waiting_approval") && session.terminalTurn !== true;
@@ -109,8 +53,8 @@ export function canFork(session) {
 }
 
 /**
- * What a session's menu offers, in order: { action, label }. `full` is the chat view's (with Fork and
- * Delete); the dock's is Rename, Pin and Archive.
+ * What a session's menu offers, in order: { action, label }. `full` is the chat view's (with Fork,
+ * Continue in terminal and Delete); the dock's is Rename, Pin and Archive.
  */
 export function menuItems(session, full = true) {
   const items = [
@@ -118,6 +62,8 @@ export function menuItems(session, full = true) {
     { action: "pin", label: session?.pinned ? "Unpin" : "Pin" },
   ];
   if (full) items.push({ action: "fork", label: "Fork", disabled: !canFork(session) });
+  // Only once the agent has given its id.
+  if (full && resumeCommand(session)) items.push({ action: "resume", label: "Continue in terminal" });
   items.push({ action: "archive", label: session?.archived ? "Unarchive" : "Archive" });
   if (full && session?.source !== "terminal") items.push({ action: "delete", label: "Delete", disabled: !canDelete(session), danger: true });
   return items;
@@ -129,8 +75,8 @@ export function deleteConfirm(session) {
   return {
     title: `Delete “${title}”?`,
     body:
-      "This removes the session from cleat (its messages here) and deletes its Claude Code transcript, " +
-      "so claude --resume no longer lists it. It can't be undone. To keep it out of the way instead, archive it.",
+      "This removes the session from Cleat (its messages here) and deletes its Claude Code transcript, " +
+      "so claude --resume no longer lists it. It can’t be undone. To keep it out of the way instead, archive it.",
     confirm: "Delete",
   };
 }
@@ -150,7 +96,7 @@ async function errorOf(res) {
   } catch {
     // Not JSON: the status says enough.
   }
-  return `the runner answered ${res.status}`;
+  return `Cleat answered ${res.status}. Try again, or in a terminal: cleat restart`;
 }
 
 /**
@@ -166,7 +112,7 @@ export async function manage(id, action, body = {}) {
       body: JSON.stringify(body),
     });
   } catch {
-    throw new Error("the runner is not reachable");
+    throw new Error("Cleat isn’t answering");
   }
   if (!res.ok) throw new Error(await errorOf(res));
   return res.json();
@@ -176,8 +122,10 @@ export async function manage(id, action, body = {}) {
  * A small menu that floats over the page: `open(items, at, pick)` shows it at a point ({ x, y } in
  * the page) or under an element, and calls `pick(action)` for the item chosen. Arrow keys move,
  * Enter picks, Esc and a press elsewhere close it. `within` is the element it must stay inside.
+ * `top()`: how much of `within`'s top it keeps clear of, `air`: how much of its bottom; `fit(height)`: told how tall `within` must
+ * be for it as it opens, and 0 as it closes.
  */
-export function sessionMenu(document, within = document.body) {
+export function sessionMenu(document, within = document.body, { top = () => 0, fit = () => {}, air = 0 } = {}) {
   const el = document.createElement("div");
   el.className = "menu glass-float";
   el.setAttribute("role", "menu");
@@ -189,6 +137,7 @@ export function sessionMenu(document, within = document.body) {
   const close = (refocus = true) => {
     if (el.hidden) return;
     el.hidden = true;
+    fit(0);
     onPick = null;
     if (refocus && back?.isConnected) back.focus();
     back = null;
@@ -238,11 +187,13 @@ export function sessionMenu(document, within = document.body) {
       onPick = pick;
       back = document.activeElement;
       el.hidden = false;
+      const least = top();
+      fit(least + el.offsetHeight + air);
       // Placed inside `within`, kept from running off its edges.
       const box = within.getBoundingClientRect();
       const point = at instanceof Element ? (() => { const r = at.getBoundingClientRect(); return { x: r.right - el.offsetWidth, y: r.bottom }; })() : at;
       const x = Math.max(0, Math.min(point.x - box.left, within.clientWidth - el.offsetWidth));
-      const y = Math.max(0, Math.min(point.y - box.top, within.clientHeight - el.offsetHeight));
+      const y = Math.max(least, Math.min(point.y - box.top, within.clientHeight - el.offsetHeight - air));
       el.style.left = `${x}px`;
       el.style.top = `${y}px`;
       buttons()[0]?.focus();
@@ -276,7 +227,7 @@ export function renameInline(document, titleEl, current, save) {
     };
     input.addEventListener("keydown", (e) => {
       e.stopPropagation();
-      if (e.key === "Enter" && !e.isComposing) {
+      if (e.key === "Enter" && !e.isComposing && !e.repeat) {
         e.preventDefault();
         finish(true);
       } else if (e.key === "Escape") {

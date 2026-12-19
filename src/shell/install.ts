@@ -4,14 +4,16 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFile
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { DOCK_PRELOAD } from "../../shell/src/dock";
+import { CleatError } from "../cli/errors";
 import { fetchElectron } from "./electron-fetch";
 import type { LoginResult } from "../../shell/src/login";
 import { POPUP_PRELOAD } from "../../shell/src/popup";
 import { SNIP_PRELOAD } from "../../shell/src/snip";
-import { DEFAULT_SETTINGS, PID_FILE, withWsl } from "../../shell/src/settings";
+import { DEFAULT_SETTINGS, parseSettings, PID_FILE, withRunnerUrl, withWsl } from "../../shell/src/settings";
 import type { WslSettings } from "../../shell/src/wsl";
 import { migrateShell } from "./legacy";
 import { REPO, SHELL_SRC, type ShellPaths } from "./paths";
+import { sandboxBlocked, sandboxError, sandboxFile } from "./sandbox";
 import { autostartEntry, autostartFile, currentPlatform, type LocalRunner, type Platform, platformFor, type RunnerLocation, windowsPidAlive } from "./platform";
 
 export { windowsPidAlive };
@@ -169,20 +171,60 @@ export function writeRunnerLocation(file?: string, location?: WslSettings | Runn
   return true;
 }
 
+const electronCmd = (paths: ShellPaths, args: string[], platform: Platform) => [paths.electronExe, ...platform.electronFlags(), platform.appArg(paths.app), ...args];
+
 /** The installed Electron on the app folder with extra arguments, run from the app folder (for windows-wsl, a Windows folder). */
 export function electron(paths: ShellPaths, args: string[], detached = false, platform: Platform = currentPlatform()) {
   needInstalled(paths, platform);
-  return Bun.spawn([paths.electronExe, ...platform.electronFlags(), platform.appArg(paths.app), ...args], { cwd: paths.app, stdin: "ignore", stdout: "ignore", stderr: "ignore", detached });
+  return Bun.spawn(electronCmd(paths, args, platform), { cwd: paths.app, stdin: "ignore", stdout: "ignore", stderr: "ignore", detached });
 }
 
-/** Starts the shell and leaves it running. A second start only brings up the first one's chat window. */
-export function start(paths?: ShellPaths, platform: Platform = currentPlatform()): void {
-  electron(paths ?? platform.shellPaths(), [], true, platform).unref();
+/** How long `startAndWait` waits for the shell to say it is up, or to end. */
+const UP_MS = 20_000;
+
+/**
+ * Starts the shell, with the pop-up or without, and waits until it is up (its pid file), so that "started" is true.
+ * Without the pop-up, one that runs already is left alone: a second start would open its chat. Throws a CleatError with
+ * why when the new one ends at once. One that says nothing in time is taken to be on its way.
+ */
+export async function startAndWait(open: boolean, platform: Platform = currentPlatform(), ms = UP_MS): Promise<void> {
+  const paths = platform.shellPaths();
+  const file = pidFile(platform.settingsFile());
+  const up = () => {
+    const pid = existsSync(file) ? Number(readFileSync(file, "utf8").trim()) : NaN;
+    return Number.isSafeInteger(pid) && pid > 0 && platform.pidAlive(pid);
+  };
+  if (!open && up()) return;
+  needInstalled(paths, platform);
+  // Seen before it is started: a start that ends for this leaves a crash report behind.
+  const blocked = sandboxBlocked(paths, platform);
+  if (blocked) throw sandboxError(paths, `${blocked} is set, and ${sandboxFile(paths)} is not root's with mode 4755`);
+  const args = open ? ["--prompt"] : [];
+  const p = electron(paths, args, true, platform);
+  p.unref();
+  // Ended well: it handed the pop-up to the shell that runs already.
+  const ended = () => p.exitCode !== null || p.signalCode !== null;
+  for (const end = Date.now() + ms; Date.now() < end; await Bun.sleep(150)) {
+    if (p.exitCode === 0) return;
+    if (ended()) throw await whyEnded(paths, platform, p.exitCode ?? p.signalCode);
+    if (up()) return;
+  }
 }
 
-/** Opens the pop-up: a shell that runs is handed --prompt, else the shell starts with it and opens the pop-up once the runner answers. */
-export function prompt(paths?: ShellPaths, platform: Platform = currentPlatform()): void {
-  electron(paths ?? platform.shellPaths(), ["--prompt"], true, platform).unref();
+/** Runs a shell that ended at once again, to read what it says: nothing listened the first time. */
+async function whyEnded(paths: ShellPaths, platform: Platform, code: number | string | null): Promise<CleatError> {
+  const p = Bun.spawn(electronCmd(paths, [], platform), { cwd: paths.app, stdin: "ignore", stdout: "ignore", stderr: "pipe", timeout: 8_000 });
+  const said = await new Response(p.stderr).text().catch(() => "");
+  if (/No usable sandbox|setuid sandbox|SUID sandbox/i.test(said)) return sandboxError(paths, said);
+  return new CleatError("shell-start", ...startProblem(said, code));
+}
+
+/** What Electron said when it ended at once, as [what happened, the details, what to do]. A blocked sandbox is sandboxError's. */
+export function startProblem(said: string, code: number | string | null): [message: string, details: string, hint?: string] {
+  const library = /error while loading shared libraries: ([^:\s]+)/.exec(said)?.[1];
+  if (library) return [`this machine has no ${library}, which the app needs`, said, "Install it with your package manager. The page below has the line for Ubuntu and Debian."];
+  if (/Missing X server|cannot open display|Failed to connect to Wayland|Unable to open X display/i.test(said)) return ["there is no display it can open on", said, "Run this in a terminal on the desktop itself."];
+  return [`it ended at once (${code})`, said];
 }
 
 /**
@@ -212,7 +254,10 @@ export function removeShell(paths?: ShellPaths, platform: Platform = currentPlat
 
 /** Asks the running shell to quit: a second copy hands it --quit and exits. Does nothing when none runs. */
 export async function stop(paths?: ShellPaths, platform: Platform = currentPlatform()): Promise<void> {
-  await electron(paths ?? platform.shellPaths(), ["--quit"], false, platform).exited;
+  paths ??= platform.shellPaths();
+  // An app that can't start isn't running either, and asking it would only end in a crash report.
+  if (sandboxBlocked(paths, platform)) return;
+  await electron(paths, ["--quit"], false, platform).exited;
 }
 
 /** How long `stopAndWait` waits for the shell's process to end. */
@@ -234,6 +279,27 @@ export async function stopAndWait(paths: ShellPaths, pidFile: string, alive?: (p
   const end = Date.now() + QUIT_MS;
   while (Date.now() < end && isAlive(pid)) await Bun.sleep(200);
   rmSync(pidFile, { force: true });
+}
+
+/**
+ * Points the app at the runner's address (its settings file's `runnerUrl`), which the config's port decides. An app that
+ * runs read the file when it started, so it is stopped, for the caller to start again: returns true then. One that
+ * can't be started again from here (no display) is left as it is, file and all, for the next start on the desktop. A
+ * file that names another machine is the person's own doing, and is left too.
+ */
+export async function followRunner(url: string, platform: Platform = currentPlatform()): Promise<boolean> {
+  const file = platform.settingsFile();
+  if (!existsSync(file)) return false;
+  const before = readFileSync(file, "utf8");
+  const old = parseSettings(before).runnerUrl;
+  if (old === new URL(url).origin || !["127.0.0.1", "localhost"].includes(new URL(old).hostname)) return false;
+  const pids = pidFile(file);
+  const pid = existsSync(pids) ? Number(readFileSync(pids, "utf8").trim()) : NaN;
+  const running = Number.isSafeInteger(pid) && pid > 0 && platform.pidAlive(pid);
+  if (running && platform.unavailable()) return false;
+  writeFileSync(file, withRunnerUrl(before, url));
+  if (running) await stopAndWait(platform.shellPaths(), pids, undefined, platform);
+  return running;
 }
 
 /** The shell's pid file (for windows-wsl, as a WSL path): beside its settings file. */

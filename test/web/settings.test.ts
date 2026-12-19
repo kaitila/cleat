@@ -221,7 +221,7 @@ describe("Settings in the island", () => {
     expect(settingsSection(null, "notch")).toBe("notch");
     expect(settingsSection("nope", "notch")).toBe("notch");
     expect(settingsSection("nope", "nope")).toBe("accounts");
-    for (const s of SETTINGS_SECTIONS) expect(s.width).toBeLessThanOrEqual(580);
+    for (const s of SETTINGS_SECTIONS) expect(s.width).toBe(580);
   });
 
   test("Accounts holds every sign-in (D0082): the agents, Google and its accounts, then the plugins' own", () => {
@@ -248,9 +248,9 @@ describe("Settings in the island", () => {
     expect(loginRow(null, base)).toEqual(base);
     expect(loginRow(login("cancelled"), base)).toEqual(base);
     expect(loginRow(login("running"), base)).toMatchObject({ line: "Starting…", tone: "muted", action: "cancel", actionLabel: "Cancel" });
-    expect(loginRow(login("running", { url: "https://example.com/", open: true }), base).line).toBe("Finish in your browser: the sign-in page opened there.");
-    expect(loginRow(login("running", { code: true, url: "https://example.com/" }), base).line).toBe("Sign in on the page that opened, then paste the code it shows.");
-    expect(loginRow(login("failed", { result: "denied" }), base)).toMatchObject({ line: "It didn't work: denied", tone: "bad", action: "retry", actionLabel: "Try again" });
+    expect(loginRow(login("running", { url: "https://example.com/", open: true }), base).line).toBe("Finish on the page in your browser.");
+    expect(loginRow(login("running", { code: true, url: "https://example.com/" }), base).line).toBe("Sign in on the page in your browser, then paste the code it shows.");
+    expect(loginRow(login("failed", { result: "denied" }), base)).toMatchObject({ line: "Didn’t connect: denied", tone: "bad", action: "retry", actionLabel: "Try again" });
     expect(loginRow(login("done", { result: "Connected." }), base)).toMatchObject({ line: "Connected.", tone: "ok", action: null });
     expect(pluginAccountLine({ signedIn: true })).toEqual({ line: "Connected", tone: "ok", action: "connect", actionLabel: "Reconnect" });
     expect(pluginAccountLine({ signedIn: false }).actionLabel).toBe("Connect");
@@ -317,10 +317,10 @@ describe("the Agents section", () => {
   const answer = (...agents: AgentStatus[]): AgentsResponse => ({ agents, checkedAt: "2026-11-16T00:00:00Z" });
 
   test("one line per agent, Claude Code first, each saying what it needs and what doctor found", () => {
-    const lines = agentLines(answer(status("claude", true, true, "2.1.0 (Claude Code), logged in"), status("codex", true, true, "codex-cli 0.169.0, logged in using ChatGPT")), true);
+    const lines = agentLines(answer(status("claude", true, true, "2.1.0 (Claude Code), signed in"), status("codex", true, true, "codex-cli 0.169.0, signed in using ChatGPT")), true);
     expect(lines.map((l) => [l.key, l.name, l.tone, l.value])).toEqual([["claude", "Claude Code", "ok", "Ready"], ["codex", "Codex", "ok", "Ready"]]);
-    expect(lines[0]!.detail).toBe("Needs Claude Code installed and logged in. Found 2.1.0 (Claude Code), logged in.");
-    expect(lines[1]!.detail).toContain("Needs Codex installed and logged in.");
+    expect(lines[0]!.detail).toBe("Needs Claude Code installed and signed in. Found 2.1.0 (Claude Code), signed in.");
+    expect(lines[1]!.detail).toContain("Needs Codex installed and signed in.");
     expect(lines.map((l) => l.actionLabel)).toEqual(["Sign in again", "Sign in again"]);
     // The row's own line: signed in, and the version doctor found.
     expect(lines.map((l) => l.line)).toEqual(["Signed in · 1.0", "Signed in · 1.0"]);
@@ -330,7 +330,7 @@ describe("the Agents section", () => {
   test("an agent that can't run says what to do: red when sessions would run on it, amber when nothing uses it", () => {
     const missing = answer(status("claude", true, false, "", "Log in: claude auth login"), status("codex", false, false, "", "bun install in the repo installs it"));
     const [claude, codex] = agentLines(missing, true, ["claude"]);
-    expect([claude!.tone, claude!.value, claude!.detail]).toEqual(["bad", "Not signed in", "Needs Claude Code installed and logged in. Log in: claude auth login"]);
+    expect([claude!.tone, claude!.value, claude!.detail]).toEqual(["bad", "Not signed in", "Needs Claude Code installed and signed in. Log in: claude auth login"]);
     expect(claude!.line).toBe("Not signed in: sessions need it");
     expect([codex!.tone, codex!.value, codex!.line]).toEqual(["off", "Not installed", "Not installed. bun install in the repo installs it"]);
     // Sign in beside one that is installed (D0077); nothing to sign in to beside one that isn't.
@@ -344,18 +344,18 @@ describe("the Agents section", () => {
 
   test("a login that couldn't be checked is not \"Not logged in\": amber, with the reason and what to try (D0073)", () => {
     const reason = "claude auth status timed out after 10 s";
-    const unknown: AgentStatus = { agent: "claude", installed: true, version: "2.1.0", loggedIn: false, login: "unknown", reason, detail: `2.1.0, couldn't check the login: ${reason}`, fix: "Try: cleat restart" };
+    const unknown: AgentStatus = { agent: "claude", installed: true, version: "2.1.0", loggedIn: false, login: "unknown", reason, detail: `2.1.0, couldn't check the sign-in: ${reason}`, fix: "Try: cleat restart" };
     const [claude] = agentLines(answer(unknown, status("codex", true, true)), true, ["claude"]);
-    expect([claude!.tone, claude!.value]).toEqual(["off", "Couldn't check"]);
-    expect(claude!.detail).toBe(`Needs Claude Code installed and logged in. Couldn't check the login: ${reason}. Try: cleat restart`);
+    expect([claude!.tone, claude!.value]).toEqual(["off", "Couldn’t check"]);
+    expect(claude!.detail).toBe(`Needs Claude Code installed and signed in. Couldn’t check the sign-in: ${reason}. Try: cleat restart`);
     // A definite logout stays red.
     expect(agentLines(answer(status("claude", true, false, "", "Press Sign in (or, in a terminal: cleat login).")), true, ["claude"])[0]!.value).toBe("Not signed in");
   });
 
   test("unknown before the answer, from a runner without the route, and while the runner is away", () => {
     expect(agentLines(null, true).map((l) => [l.tone, l.value])).toEqual([["unknown", "Unknown"], ["unknown", "Unknown"]]);
-    expect(agentLines(answer(status("claude", true, true)), false)[0]!.detail).toContain("Shown once the runner answers.");
-    expect(agentLines(answer(status("claude", true, true)), false)[0]!.line).toBe("Shown once the runner answers.");
+    expect(agentLines(answer(status("claude", true, true)), false)[0]!.detail).toContain("Shown once Cleat answers.");
+    expect(agentLines(answer(status("claude", true, true)), false)[0]!.line).toBe("Shown once Cleat answers.");
     expect(agentLines(null, true)[0]!.line).toBe("Checking…");
   });
 
@@ -368,6 +368,6 @@ describe("the Agents section", () => {
     expect(html).toContain('data-field="agent"');
     expect(html).toMatch(/<input type="radio" name="agent" value="claude"><span>Claude Code<\/span>/);
     expect(html).toMatch(/<input type="radio" name="agent" value="codex"><span>Codex<\/span>/);
-    expect(dock).toMatch(/<select class="select agent" aria-label="Agent">[\s\S]*<option value="">Default agent<\/option>[\s\S]*<option value="codex">Codex<\/option>/);
+    expect(dock).toMatch(/<select class="select quiet small agent" aria-label="Agent">[\s\S]*<option value="">Agent: default<\/option>[\s\S]*<option value="codex">Codex<\/option>/);
   });
 });

@@ -1,6 +1,6 @@
 # D0047: The install line is one `curl | sh`, and that script is the repo's one shell file
 
-Date: 2026-11-24. Status: active. No foreman task (asked for in a session by the owner). Builds on [D0045](D0045-install-with-bun-only.md), which proposed it; makes the one exception to AGENTS.md's "TypeScript only".
+Date: 2026-11-24. Status: active. No foreman task (asked for in a session by the owner). Builds on [D0045](D0045-install-with-bun-only.md), which proposed it; makes the one exception to AGENTS.md's "TypeScript only". Amended by [D0094](D0094-seamless-install.md): how the script runs and what it prints.
 
 ## Context
 D0045 made the install need only bun's installer, but its line was four commands joined by `&&`, with a PATH export in the middle, and on Linux `unzip` to install first. D0045 proposed a script of our own behind a `curl | sh` line, which needed an exception to the rule against shell files. The owner, on 2026-11-24: "maybe just do the real one-liner, its a lot cleaner".

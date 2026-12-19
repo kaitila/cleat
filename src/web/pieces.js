@@ -1,0 +1,253 @@
+// The sheet's and the lists' pieces as elements (D0093): drawn once here, so the notch and the chat
+// view show the same thing. base.css has their look, states.js and changes.js their words.
+// Every text is set as textContent: titles, commands and paths are untrusted.
+import { changeText, shortPath } from "./changes.js";
+import { toolLabel, toolSummary } from "./chat-format.js";
+import { ledge } from "./ledge.js";
+import { renderMarkdown } from "./markdown.js";
+import { metaParts, STATES } from "./states.js";
+import { moreQuestions, moreText, readableText, saysAll, sizeText, textParts } from "./visible.js";
+
+function h(doc, tag, className, text) {
+  const el = doc.createElement(tag);
+  if (className) el.className = className;
+  if (text !== undefined) el.textContent = text;
+  return el;
+}
+
+const SAYS = { run: STATES.running.name, ask: STATES.needs.name, done: STATES.tied.name, fail: STATES.failed.name };
+
+/**
+ * A state's mark, always the same 7px wide so titles line up: "run", "ask", "done", "fail", "none"
+ * (markOf in states.js). `living`: "run" as the tiny living Ledge instead of a fog dot. `arrive`: it
+ * has just changed, so it makes its one small move. Its name is there for a screen reader.
+ */
+export function stateMark(doc, mark, { living = false, arrive = false } = {}) {
+  const el = h(doc, "span", "state-mark");
+  el.dataset.mark = mark;
+  if (Object.hasOwn(SAYS, mark)) {
+    el.setAttribute("role", "img");
+    el.setAttribute("aria-label", SAYS[mark]);
+  } else el.setAttribute("aria-hidden", "true");
+  if (arrive) el.setAttribute("data-in", "");
+  if (mark === "run" && living) el.append(ledge(doc, "dives"));
+  return el;
+}
+
+/** Changes a mark in place; it makes its small move only when it is another mark than before. */
+export function setMark(el, mark, options = {}) {
+  if (el.dataset.mark === mark) return el;
+  const next = stateMark(el.ownerDocument, mark, { arrive: true, ...options });
+  el.replaceWith(next);
+  return next;
+}
+
+/**
+ * A session's row, two quiet lines: the mark, the title and the time; under the title the line
+ * (stateLine's { text, tone }), left out when it says nothing. `tag`: "a" or "button". The parts are
+ * .entry-head, .entry-title, .entry-time and .entry-line; aria-current="true" marks the one shown.
+ */
+export function entry(doc, { mark, title, time = "", line = { text: "", tone: "" }, living = false, arrive = false, tag = "a" }) {
+  const el = h(doc, tag, "entry");
+  if (tag === "button") el.type = "button";
+  const head = h(doc, "span", "entry-head");
+  head.append(stateMark(doc, mark, { living, arrive }), h(doc, "span", "entry-title", title), h(doc, "time", "entry-time", time));
+  el.append(head);
+  if (line.text) {
+    const under = h(doc, "span", "entry-line", line.text);
+    if (line.tone) under.dataset.tone = line.tone;
+    el.append(under);
+  }
+  return el;
+}
+
+/** Fills a .lead-meta line: "cleat · Claude Code · [Ledge] tied up 11m ago" (metaParts). */
+export function fillMeta(el, session, options = {}) {
+  const doc = el.ownerDocument;
+  const { parts, ledge: marked } = metaParts(session, options);
+  el.replaceChildren();
+  parts.forEach((part, i) => {
+    if (i) el.append(h(doc, "span", "lead-dot", "·"));
+    if (marked && i === parts.length - 1) el.append(ledge(doc));
+    el.append(h(doc, "span", "", part));
+  });
+}
+
+/** "Changed": the turn's files and their numbers (changesOf), or null when none is known to have changed. */
+export function changedList(doc, changes, cwd = "") {
+  if (!changes.files.length) return null;
+  const el = h(doc, "section", "changed");
+  el.append(h(doc, "h4", "label", "Changed"));
+  const list = h(doc, "ul", "changed-files");
+  for (const file of changes.files) {
+    const row = h(doc, "li", "changed-file");
+    const path = h(doc, "span", "changed-path", shortPath(file.path, cwd));
+    path.title = file.path;
+    row.append(path, h(doc, "span", "changed-count", changeText(file)));
+    list.append(row);
+  }
+  el.append(list);
+  return el;
+}
+
+/** The last calls of a turn at work, the newest first, fading down (lastCalls in turns.js). `cwd` shortens their paths. */
+export function trail(doc, calls, cwd = "") {
+  const el = h(doc, "ul", "trail");
+  for (const call of calls) {
+    const { source, action } = toolLabel(call.name);
+    const row = h(doc, "li", "trail-step");
+    row.append(h(doc, "span", "trail-name", action ? `${source} ${action}` : source), h(doc, "span", "trail-line", shortPath(toolSummary(call.name, call.input), cwd)));
+    el.append(row);
+  }
+  return el;
+}
+
+/** Text with a long run of empty lines or spaces as a marked line of its own: "40 empty lines". */
+function fillText(doc, el, text) {
+  for (const part of textParts(text)) el.append(typeof part === "string" ? doc.createTextNode(part) : h(doc, "span", "ask-gap", part.gap));
+  return el;
+}
+
+let frames = 0;
+
+/**
+ * The frame of what an agent asks: the sand ring, `say` (the question, why), `body` (what is being
+ * allowed) and the buttons. The frame has a limit and `body` scrolls inside it, so the buttons stay
+ * in view; while any of it is out of sight a line under it says how much: "61 lines, 45 below", or of
+ * a form "1 more question".
+ * Returns { el, row }: `el` takes what the page adds under the buttons.
+ */
+export function askFrame(doc, { say = null, body = [], actions = [] }) {
+  const el = h(doc, "div", "ask");
+  const row = h(doc, "div", "ask-row");
+  row.append(stateMark(doc, "ask", { arrive: true }));
+  if (say) row.append(say);
+  if (body.length) {
+    const box = h(doc, "div", "ask-body");
+    const all = h(doc, "div", "ask-all");
+    const more = h(doc, "p", "ask-more");
+    more.id = `ask-more-${++frames}`;
+    more.hidden = true;
+    all.append(...body);
+    box.append(all);
+    row.append(box, more);
+    sayMore(doc, box, all, more);
+  }
+  const buttons = h(doc, "div", "ask-actions");
+  buttons.append(...actions);
+  row.append(buttons);
+  el.append(row);
+  return { el, row };
+}
+
+/** Keeps `more` saying how much of `box` is out of sight: as it scrolls, and as it or what is in it changes size. */
+function sayMore(doc, box, all, more) {
+  const view = doc.defaultView;
+  const count = () => {
+    const line = parseFloat(view.getComputedStyle(box).lineHeight) || 1;
+    const { scrollTop, clientHeight, scrollHeight } = box;
+    // A line cut through the middle is out of sight; a hair of its leading isn't.
+    const away = (px) => (px > 1 ? Math.max(1, Math.ceil(px / line - 0.3)) : 0);
+    // A form counts its questions; with fields under them that it doesn't draw, all of it is counted.
+    const asked = all.querySelector(".ask-rest") ? [] : [...all.querySelectorAll(".question")];
+    const from = box.getBoundingClientRect().top - scrollTop;
+    const text = asked.length ? moreQuestions({ ends: asked.map((q) => q.getBoundingClientRect().bottom - from), top: scrollTop, bottom: scrollTop + clientHeight }) : moreText({ lines: Math.round(scrollHeight / line), above: away(scrollTop), below: away(scrollHeight - clientHeight - scrollTop) });
+    if (more.textContent !== text) more.textContent = text;
+    more.hidden = text === "";
+    // The keyboard must reach the end of it, and a screen reader hears that there is more.
+    if (text) {
+      box.tabIndex = 0;
+      box.setAttribute("role", "region");
+      box.setAttribute("aria-label", "All of it");
+      box.setAttribute("aria-describedby", more.id);
+    } else if (doc.activeElement !== box) for (const name of ["tabindex", "role", "aria-label", "aria-describedby"]) box.removeAttribute(name);
+  };
+  box.addEventListener("scroll", count, { passive: true });
+  const sizes = new view.ResizeObserver(count);
+  sizes.observe(box);
+  sizes.observe(all);
+}
+
+/** The fields of a call that its question and command don't show, as a list; null for none. */
+export function askRest(doc, rest) {
+  if (!rest.length) return null;
+  const list = h(doc, "dl", "ask-rest");
+  for (const { name, value } of rest) list.append(h(doc, "dt", "", name), fillText(doc, h(doc, "dd", "mono"), value));
+  return list;
+}
+
+/** Text folded behind a line that says it isn't shown, and how much it is: "Show the text, 212 lines". */
+function folded(doc, what, size, texts) {
+  const el = h(doc, "details", "fold ask-text");
+  const line = h(doc, "summary", "", `Show ${what}, ${size}`);
+  el.append(line, ...texts);
+  el.addEventListener("toggle", () => (line.textContent = el.open ? `Hide ${what}` : `Show ${what}, ${size}`));
+  return el;
+}
+
+/** A plan as markdown with its source folded under it, or its source alone when the drawing would lose a word of it. */
+function planBody(doc, text) {
+  const plan = h(doc, "div", "ask-full md");
+  plan.append(renderMarkdown(text, doc, { exact: true }));
+  if (!saysAll(text, plan.textContent)) return [fillText(doc, h(doc, "pre", "ask-full"), text)];
+  return [plan, folded(doc, "it as it was written", sizeText(text), [fillText(doc, h(doc, "pre", "ask-added"), text)])];
+}
+
+/** A reason longer than this has its place with what scrolls, not beside the question. */
+const WHY_MAX = 160;
+
+/**
+ * An approval as one question with its two answers, in the answer field's place (slide 13): the sand
+ * ring, "Allow git push?", why, Allow and Deny. Under them everything else the call will do: the
+ * tool's exact name when it isn't a built-in one, the exact command or path unless the question says
+ * all of it, every other field of the input, and what a file gets, folded behind a line that says so.
+ * `ask`: askText's answer. `reason`: the event's; without one, what the agent says the command does,
+ * in quotes. `from`: another session's title, for the line "Notch steps aside asks: git push".
+ * Returns { el, allow, deny, setDisabled(flag) }: the page answers through its own API call.
+ */
+export function askRow(doc, ask, { reason = "", from = "" } = {}) {
+  const { rest = [], raw = "", says = "" } = ask;
+  const whose = readableText(from);
+  const words = h(doc, "p", "ask-words");
+  if (whose) words.append(h(doc, "span", "ask-from", whose), " asks: ");
+  // For another session the command alone is the question, when the question is nothing more.
+  const command = whose && ask.verbatim && ask.parts.find((p) => p.mono);
+  for (const part of command ? [command] : ask.parts) words.append(part.mono ? h(doc, "code", "", part.text) : part.text);
+  const say = h(doc, "div", "ask-say");
+  say.append(words);
+  const body = [];
+  // The agent's own words for its command: not a reason, so in quotes, and then not listed again.
+  const own = !reason && says && says.length <= WHY_MAX && !says.includes("\n");
+  const why = reason ? readableText(reason) : own ? `“${says}”` : "";
+  if (why) {
+    const line = h(doc, "p", "ask-why", why);
+    if (why.length > WHY_MAX + 2) body.push(line);
+    else say.append(line);
+  }
+  if (raw && raw !== ask.full) body.push(h(doc, "p", "ask-tool mono", raw));
+  if (ask.kind === "plan") body.push(...planBody(doc, ask.full));
+  else if (!ask.verbatim) body.push(fillText(doc, h(doc, "pre", "ask-full"), ask.full));
+  const list = askRest(doc, own ? rest.filter((f) => f.name !== "description") : rest);
+  if (list) body.push(list);
+  // What a file gets (and what it replaces): the path above says which.
+  if (ask.removed) {
+    const size = `${sizeText(ask.removed)} out and ${ask.detail ? sizeText(ask.detail) : "nothing"} in`;
+    body.push(folded(doc, "the change", size, [fillText(doc, h(doc, "pre", "ask-removed"), ask.removed), ...(ask.detail ? [fillText(doc, h(doc, "pre", "ask-added"), ask.detail)] : [])]));
+  } else if (ask.detail) body.push(folded(doc, ask.kind === "web" ? "what it asks of the page" : "the text", sizeText(ask.detail), [fillText(doc, h(doc, "pre", "ask-added"), ask.detail)]));
+  const allow = h(doc, "button", "primary", "Allow");
+  const deny = h(doc, "button", "ask-deny quiet", "Deny");
+  allow.type = "button";
+  deny.type = "button";
+  const { el } = askFrame(doc, { say, body, actions: [allow, deny] });
+  el.setAttribute("role", "group");
+  el.setAttribute("aria-label", whose ? `${whose} asks: ${ask.question}` : ask.question);
+  return {
+    el,
+    allow,
+    deny,
+    setDisabled(flag) {
+      allow.disabled = flag;
+      deny.disabled = flag;
+    },
+  };
+}

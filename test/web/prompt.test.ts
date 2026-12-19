@@ -15,10 +15,12 @@ const { cleanPaste, isLongPaste, pastedLabel, serializeParts, LONG_PASTE_LINES, 
   LONG_PASTE_LINES: number;
   LONG_PASTE_CHARS: number;
 };
-const { initialWorkspace, noWorkspaceText, workspaceDigit, errorText, UNREACHABLE, sessionBody } = (await import(modulePath)) as {
+const { initialWorkspace, noWorkspaceText, agentNeed, nextWorkspace, workspaceDigit, errorText, UNREACHABLE, sessionBody } = (await import(modulePath)) as {
   sessionBody(workspace: string, prompt: string, images?: string[], agent?: string | null): { workspace: string; prompt: string; images?: string[]; agent?: string };
   initialWorkspace(workspaces: { name: string; exists: boolean }[], lastUsed: string | null): string | null;
   noWorkspaceText(workspaces: unknown[]): string;
+  agentNeed(agents: { agent: string; installed: boolean; login: string }[] | null, kind: string): string;
+  nextWorkspace(workspaces: { name: string; exists: boolean }[], current: string | null, step: number): string | null;
   workspaceDigit(event: { altKey?: boolean; ctrlKey?: boolean; metaKey?: boolean; shiftKey?: boolean; code?: string; key?: string }, mac?: boolean): number | null;
   errorText(status: number, body: unknown): string;
   UNREACHABLE: string;
@@ -56,8 +58,34 @@ describe("the runner serves the pop-up", () => {
 
 describe("noWorkspaceText", () => {
   test("with none, it says to add one in Settings; with only missing folders, to fix their paths", () => {
-    expect(noWorkspaceText([])).toBe("no workspaces yet: add one in Settings, from the tray menu");
+    expect(noWorkspaceText([])).toBe("No workspaces yet: add one in Settings");
     expect(noWorkspaceText([{ name: "gone", exists: false }])).toContain("fix the paths in Settings");
+  });
+});
+
+describe("agentNeed", () => {
+  const agent = (over: object) => [{ agent: "claude", installed: true, login: "in", ...over }];
+  test("only a definite no is said: not asked yet, signed in, or a check that could not be made say nothing", () => {
+    expect(agentNeed(null, "claude")).toBe("");
+    expect(agentNeed([], "claude")).toBe("");
+    expect(agentNeed(agent({}), "claude")).toBe("");
+    expect(agentNeed(agent({ login: "unknown" }), "claude")).toBe("");
+    expect(agentNeed(agent({ login: "out" }), "codex")).toBe("");
+  });
+  test("signed out, and not installed, with where to go", () => {
+    expect(agentNeed(agent({ login: "out" }), "claude")).toBe("Claude Code isn’t signed in: sign in from Settings");
+    expect(agentNeed([{ agent: "codex", installed: false, login: "out" }], "codex")).toBe("Codex isn’t installed: see Settings");
+  });
+});
+
+describe("nextWorkspace", () => {
+  const list = [{ name: "gone", exists: false }, { name: "a", exists: true }, { name: "b", exists: true }];
+  test("goes round the ones whose folder is there", () => {
+    expect(nextWorkspace(list, "a", 1)).toBe("b");
+    expect(nextWorkspace(list, "b", 1)).toBe("a");
+    expect(nextWorkspace(list, "a", -1)).toBe("b");
+    expect(nextWorkspace(list, null, 1)).toBe("a");
+    expect(nextWorkspace([list[0]!], null, 1)).toBeNull();
   });
 });
 
@@ -106,11 +134,11 @@ describe("workspaceDigit", () => {
 describe("errorText", () => {
   test("is the runner's error text", () => expect(errorText(400, { error: 'unknown workspace "x"' })).toBe('unknown workspace "x"'));
   test("names the status when the answer has no error text", () => {
-    expect(errorText(500, null)).toBe("the runner answered 500");
-    expect(errorText(502, { error: 7 })).toBe("the runner answered 502");
-    expect(errorText(400, { error: "  " })).toBe("the runner answered 400");
+    expect(errorText(500, null)).toBe("Cleat answered 500. Try again, or in a terminal: cleat restart");
+    expect(errorText(502, { error: 7 })).toBe("Cleat answered 502. Try again, or in a terminal: cleat restart");
+    expect(errorText(400, { error: "  " })).toBe("Cleat answered 400. Try again, or in a terminal: cleat restart");
   });
-  test("the line for a runner that doesn't answer", () => expect(UNREACHABLE).toBe("the runner is not reachable"));
+  test("the line for a runner that doesn't answer", () => expect(UNREACHABLE).toBe("Cleat isn’t answering"));
 });
 
 describe("sessionBody", () => {
@@ -159,7 +187,8 @@ describe("the task box (composer.js, D0056)", () => {
   test("the page: no clipboard of its own; the box a plain-text editable that takes paste and drop, and the window fits it", () => {
     const page = readFileSync(join(WEB, "prompt.js"), "utf8");
     expect(page).not.toMatch(/api\/clipboard|attachment/);
-    expect(page).toContain("window.cleatPopup.fit(pick.offsetHeight + task.scrollHeight + slash.el.offsetHeight + foot.offsetHeight)");
+    // Every part of the sheet is in the height it asks for, the task with all it holds.
+    expect(page).toContain("shell.fit([...form.children].reduce((sum, part) => sum + (part === task ? (sent?.el.isConnected ? 0 : task.scrollHeight) : part === sent?.el ? part.scrollHeight : part.offsetHeight), 0))");
     const box = readFileSync(join(WEB, "composer.js"), "utf8");
     expect(box).toContain('box.contentEditable = "plaintext-only"');
     for (const event of ["paste", "drop", "dragover", "input"]) expect(box).toContain(`addEventListener("${event}"`);

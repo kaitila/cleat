@@ -2,6 +2,7 @@
 // Chromium, against a stub server that implements the settings contract (docs/protocol.md,
 // "Settings") and serves src/web as the runner does. One section shows at a time: `tab` picks it. Run it on this machine: `bun test/web/settings-ui.ts`.
 // It uses the playwright installed globally for bun, and prints "skipped" and exits 0 without one.
+import { pageContrast } from "./page-contrast";
 import { existsSync, mkdirSync, mkdtempSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { isAbsolute, join, normalize } from "node:path";
@@ -128,7 +129,7 @@ function invalid(s: Record<string, unknown>): { error: string; field: string } |
     if (typeof shell !== "object") return { error: "shell must be an object or null", field: "shell" };
     if (typeof shell.hotkey !== "string" || !shell.hotkey) return { error: "A shortcut is needed.", field: "shell.hotkey" };
     if (typeof shell.snipHotkey !== "string" || !shell.snipHotkey) return { error: "A shortcut is needed.", field: "shell.snipHotkey" };
-    if (shell.snipHotkey === shell.hotkey) return { error: "This is already the New task shortcut.", field: "shell.snipHotkey" };
+    if (shell.snipHotkey === shell.hotkey) return { error: "New task already has these keys.", field: "shell.snipHotkey" };
     if (shell.chatHotkey !== undefined && (typeof shell.chatHotkey !== "string" || !shell.chatHotkey)) return { error: "A shortcut is needed.", field: "shell.chatHotkey" };
     for (const k of ["dock", "startOnLogin"]) if (typeof shell[k] !== "boolean") return { error: `${k} must be true or false`, field: `shell.${k}` };
   }
@@ -144,8 +145,8 @@ let platform = {
 /** GET /api/agents as the runner answers it: Claude Code ready, Codex installed but not logged in. */
 const agentStatus = {
   agents: [
-    { agent: "claude", installed: true, version: "2.1.325 (Claude Code)", loggedIn: true, detail: "2.1.325 (Claude Code), logged in", fix: "" },
-    { agent: "codex", installed: true, version: "codex-cli 0.169.0", loggedIn: false, detail: "codex-cli 0.169.0, not logged in", fix: "Log in: codex login" },
+    { agent: "claude", installed: true, version: "2.1.325 (Claude Code)", loggedIn: true, detail: "2.1.325 (Claude Code), signed in", fix: "" },
+    { agent: "codex", installed: true, version: "codex-cli 0.169.0", loggedIn: false, detail: "codex-cli 0.169.0, not signed in", fix: "Log in: codex login" },
   ],
   checkedAt: new Date().toISOString(),
 };
@@ -276,8 +277,8 @@ async function shot(page: Page, name: string): Promise<void> {
 }
 // The scheme a page is in, by its ground (--bg): the pop-up's own page is see-through (D0028), so its colour is the token's.
 const theme = (page: Page) => page.evaluate(() => ({ attr: document.documentElement.getAttribute("data-theme"), bg: getComputedStyle(document.documentElement).getPropertyValue("--bg").trim() }));
-const LIGHT_BG = "#eceef4";
-const DARK_BG = "#101219";
+const LIGHT_BG = "#faf9f7";
+const DARK_BG = "#15181a";
 const visibleError = (page: Page, selector: string) =>
   page.evaluate((s) => {
     const el = document.querySelector<HTMLElement>(s);
@@ -304,6 +305,7 @@ try {
   check("it shows the workspaces, in order, each with its own mode", shown.names.join() === "alpha,gone" && shown.modes.join() === ",default", JSON.stringify(shown));
   // The chat's from before it was set: its default (D0046).
   check("the shortcuts are keycaps", shown.caps.join("|") === (MAC ? "⌃ ⌥ Space|⌃ ⌥ S|⌘ ⇧ J" : "Ctrl Alt Space|Ctrl Alt S|Ctrl Alt J"), JSON.stringify(shown.caps));
+  check("with no notch, the switch doesn't speak of one", (await page.evaluate(() => document.querySelector("#show-dock")!.textContent)) === "Show Cleat at the top of the screen");
   check("dock and startup show their switches", shown.dock && !shown.login);
   check("About shows the version and the port", shown.version === "0.1.0" && shown.port === String(server.port), JSON.stringify(shown));
   check("nothing is wider than the window", !shown.overflow);
@@ -339,22 +341,22 @@ try {
   check("System removes data-theme and follows the scheme (light here)", t.attr === null && t.bg === LIGHT_BG, JSON.stringify(t));
 
   await tab(page, "agents");
-  await page.click('.segmented label:has(input[value="default"])');
+  await page.click('.segments label:has(input[value="default"])');
   await until("Sessions: Ask is saved", () => stored.permissionMode === "default");
-  await page.click('.segmented label:has(input[value="auto"])');
+  await page.click('.segments label:has(input[value="auto"])');
   await until("Sessions: Auto is saved", () => stored.permissionMode === "auto");
 
   // ---------- agents ----------
   const agentRows = () => page.evaluate(() => [...document.querySelectorAll("#agents > li")].map((li) => ({ agent: (li as HTMLElement).dataset.agent, tone: (li as HTMLElement).dataset.tone, line: li.querySelector(".account-line")!.textContent, detail: (li as HTMLElement).title, glyph: li.querySelector(".account-name svg") !== null })));
   await until("Agents: one line per agent, from GET /api/agents", async () => (await agentRows()).map((r) => `${r.agent}:${r.tone}`).join() === "claude:ok,codex:off", () => agentRows());
   const [claudeRow, codexRow] = await agentRows();
-  check("Accounts → agents: each row says whether it is signed in, after its glyph; what doctor found on hover", claudeRow!.line?.startsWith("Signed in") === true && codexRow!.line === "Not signed in" && claudeRow!.detail === "Needs Claude Code installed and logged in. Found 2.1.325 (Claude Code), logged in." && codexRow!.detail === "Needs Codex installed and logged in. Log in: codex login" && claudeRow!.glyph && codexRow!.glyph, JSON.stringify([claudeRow, codexRow]));
+  check("Accounts → agents: each row says whether it is signed in, after its glyph; what doctor found on hover", claudeRow!.line?.startsWith("Signed in") === true && codexRow!.line === "Not signed in" && claudeRow!.detail === "Needs Claude Code installed and signed in. Found 2.1.325 (Claude Code), signed in." && codexRow!.detail === "Needs Codex installed and signed in. Log in: codex login" && claudeRow!.glyph && codexRow!.glyph, JSON.stringify([claudeRow, codexRow]));
   check("Agents: the default agent shows the stored one", (await page.evaluate(() => document.querySelector<HTMLInputElement>('input[name="agent"]:checked')?.value)) === "claude");
-  await page.click('.segmented label:has(input[value="codex"])');
+  await page.click('.segments label:has(input[value="codex"])');
   await until("Agents: Codex as the default is saved", () => stored.agent === "codex");
   await until("Agents: Codex not logged in turns red once sessions would run on it", async () => (await agentRows())[1]?.tone === "bad", () => agentRows());
   await shot(page, "settings-agents-codex");
-  await page.click('.segmented label:has(input[value="claude"])');
+  await page.click('.segments label:has(input[value="claude"])');
   await until("Agents: back to Claude Code", () => stored.agent === "claude");
   await tab(page, "workspaces");
   await page.selectOption(".workspace:nth-child(1) .agent", "codex");
@@ -421,14 +423,14 @@ try {
   const putsBefore = puts.length;
   await page.click('[data-shortcut="chatHotkey"]');
   await page.keyboard.press("Alt+F9");
-  await until("Shortcuts: the Snip shortcut's keys are refused for Chat, under its row", async () => ((await visibleError(page, '[data-error-for="shell.chatHotkey"]')) ?? "") === "This is already the Snip shortcut.", () => "");
+  await until("Shortcuts: the Snip shortcut's keys are refused for Chat, under its row", async () => ((await visibleError(page, '[data-error-for="shell.chatHotkey"]')) ?? "") === "Snip already has these keys.", () => "");
   check("and not sent", puts.length === putsBefore && stored.shell?.chatHotkey === (MAC ? "Command+Shift+J" : "Control+Alt+J"));
   await page.click('[data-shortcut="chatHotkey"]');
   await page.keyboard.press("Control+Alt+K");
   await until("Shortcuts: Chat is recorded", () => stored.shell?.chatHotkey === "Control+Alt+K");
   check("and its error goes", (await visibleError(page, '[data-error-for="shell.chatHotkey"]')) === null);
   const pageKeys = await page.evaluate(() => [...document.querySelectorAll("#page-keys .guide-title")].map((t) => t.textContent).join(","));
-  check("under the shortcuts, the pages' keys, read-only: the guide's list less the global three", pageKeys === "Dock,Chat,New task and snip,Slash commands", pageKeys);
+  check("under the shortcuts, the pages' keys, read-only: the guide's list less the global three", pageKeys === "In the notch,Chat,New task and snip,Slash commands", pageKeys);
   check("in this platform's words", (await page.evaluate(() => [...document.querySelectorAll('#page-keys [data-key="dock.switch"] kbd')].map((k) => k.textContent).join(""))) === (MAC ? "⌘K" : "CtrlK"));
   const unnamed = await page.evaluate(unnamedControls);
   check(`every button and link has a name, and every glyph-only one a tooltip`, unnamed.length === 0, unnamed.join("; "));
@@ -445,7 +447,7 @@ try {
   await page.click('[data-shortcut="snipHotkey"]');
   await page.keyboard.press("Control+Shift+K");
   await until("a 400 for the snip shortcut shows under it", async () => ((await visibleError(page, '[data-error-for="shell.snipHotkey"]')) ?? "").includes("already"), () => "");
-  check("the field is marked invalid, and the status says it wasn't saved", await page.evaluate(() => document.querySelector('[data-shortcut="snipHotkey"]')!.getAttribute("aria-invalid") === "true" && document.querySelector("#status")!.textContent === "Not saved"));
+  check("the field is marked invalid, and the status says it wasn’t saved", await page.evaluate(() => document.querySelector('[data-shortcut="snipHotkey"]')!.getAttribute("aria-invalid") === "true" && document.querySelector("#status")!.textContent === "Not saved"));
   check("nothing was stored", stored.shell?.snipHotkey === "Alt+F9");
   await tab(page, "workspaces");
   await page.fill(".workspace:nth-child(2) .path", "relative/folder");
@@ -479,6 +481,17 @@ try {
   const fresh = await open("/settings", "light");
   await loaded(fresh);
   check("with no shell values its controls are off, with a note", await fresh.evaluate(() => (document.querySelector('[data-shortcut="hotkey"]') as HTMLButtonElement).disabled && (document.querySelector('[data-switch="dock"]') as HTMLInputElement).disabled && !document.querySelector<HTMLElement>("#shell-missing")!.hidden));
+  for (const width of [960, 390]) {
+    await fresh.setViewportSize({ width, height: 700 });
+    const note = await fresh.evaluate(() => {
+      const n = document.querySelector<HTMLElement>("#shell-missing")!;
+      const c = n.querySelector(".mono")!.getBoundingClientRect();
+      const box = n.getBoundingClientRect();
+      return { whole: n.scrollWidth <= n.clientWidth && c.width > 0 && c.right <= box.right && c.bottom <= box.bottom, text: n.textContent };
+    });
+    check(`${width}px: the note without the app is whole, its command too`, note.whole && note.text!.endsWith("cleat up"), JSON.stringify(note));
+    await shot(fresh, `settings-no-app-${width}`);
+  }
   stored = { ...stored, shell };
 
   // ---------- the theme follows live on an open pop-up ----------
@@ -539,7 +552,7 @@ try {
     await snip.mouse.up();
     await Bun.sleep(500);
     const box = await snip.evaluate(() => getComputedStyle(document.querySelector("#box")!).backgroundColor);
-    check(`snip (${scheme}): the box is in the scheme's floating glass`, box === (scheme === "light" ? "rgba(250, 250, 253, 0.88)" : "rgba(18, 18, 24, 0.86)"), box);
+    check(`snip (${scheme}): the box is an opaque sheet in the scheme's colour`, box === (scheme === "light" ? "rgb(250, 249, 247)" : "rgb(21, 24, 26)"), box);
     await shot(snip, `snip-${scheme}`);
   }
 
@@ -606,7 +619,7 @@ try {
     await p.fill("#plugin-filter input", "nothing like it");
     check("plugins: no match says so", ((await p.evaluate(() => document.querySelector(".plugins-none")?.textContent)) ?? "").startsWith("No plugin matches"));
     await p.fill("#plugin-filter input", "");
-    check("plugins: the broken one says why, without a row to open", await p.evaluate(() => !document.querySelector('[data-plugin="docs"] .plugin-toggle') && (document.querySelector('[data-plugin="docs"] .switch') as HTMLInputElement).disabled && (document.querySelector<HTMLElement>('[data-plugin="docs"] .plugin-error')?.offsetHeight ?? 0) > 0 && document.querySelector('[data-plugin="docs"] .plugin-error')!.textContent === "Can't be loaded: no default export"));
+    check("plugins: the broken one says why, without a row to open", await p.evaluate(() => !document.querySelector('[data-plugin="docs"] .plugin-toggle') && (document.querySelector('[data-plugin="docs"] .switch') as HTMLInputElement).disabled && (document.querySelector<HTMLElement>('[data-plugin="docs"] .plugin-error')?.offsetHeight ?? 0) > 0 && document.querySelector('[data-plugin="docs"] .plugin-error')!.textContent === "Can’t be loaded: no default export"));
 
     // The notch's sides as a picture: a select on each side of the notch.
     await tab(p, "notch");
@@ -653,6 +666,46 @@ try {
   await loaded(narrow);
   check("at 400px the island fits the window", await narrow.evaluate(() => { const r = document.querySelector("#settings")!.getBoundingClientRect(); return document.documentElement.scrollWidth <= document.documentElement.clientWidth && r.left >= 0 && r.right <= document.documentElement.clientWidth; }));
   await shot(narrow, "settings-dark-narrow");
+  await narrow.setViewportSize({ width: 390, height: 700 });
+  const pills = await narrow.evaluate(() => [...document.querySelectorAll<HTMLElement>(".settings-tab")].map((t) => { const r = t.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === t; }));
+  check("at 390px every section's pill is in sight", pills.length === 8 && pills.every(Boolean), pills.join());
+  await shot(narrow, "settings-390");
+
+  // ---------- every section out of a notch, as the app shows it: nothing sideways, no text cut, calm at rest ----------
+  for (const [name, size] of [["notch", { width: 960, height: 680 }], ["small", { width: 960, height: 440 }]] as const) {
+    const notched = await open("/settings?notch=179x32", "dark", size);
+    await loaded(notched);
+    for (const key of ["accounts", "general", "agents", "workspaces", "keys", "plugins", "notch", "about"]) {
+      await tab(notched, key);
+      await Bun.sleep(700);
+      const at = await notched.evaluate(() => {
+        const body = document.querySelector<HTMLElement>(".settings-body")!;
+        const island = document.getElementById("island")!;
+        body.scrollTo({ top: 60 });
+        return { sideways: body.scrollWidth > body.clientWidth, height: parseFloat(island.style.getPropertyValue("--island-h")), moving: document.getAnimations().filter((a) => a.playState === "running").length, high: innerHeight };
+      });
+      await Bun.sleep(250);
+      const line = await notched.evaluate(() => {
+        const body = document.querySelector<HTMLElement>(".settings-body")!;
+        return (body.scrollTop > 0) === body.hasAttribute("data-above");
+      });
+      check(`${name}: ${key} fits the island, rests, and a line shows under the head once it scrolls`, !at.sideways && at.height <= at.high && at.moving === 0 && line, JSON.stringify(at));
+      await notched.evaluate(() => document.querySelector(".settings-body")!.scrollTo({ top: 0 }));
+      const seen = await notched.evaluate(pageContrast, "#settings");
+      check(`${name}: ${key}: every text has a contrast of 4.5 or more (${seen[0]?.ratio}: ${seen[0]?.text})`, seen.every((t) => t.ratio >= 4.5), JSON.stringify(seen.filter((t) => t.ratio < 4.5)));
+      const low = await notched.evaluate(() => [...document.querySelectorAll<HTMLElement>("#settings button, #settings select, #settings a, #settings .input")].filter((e) => e.checkVisibility() && !e.parentElement!.closest("select") && e.getBoundingClientRect().height < 24).map((e) => `${e.id || e.className} ${e.getBoundingClientRect().height}`));
+      const rows = await notched.evaluate(() => new Set([...document.querySelectorAll(".settings-tab")].map((t) => t.getBoundingClientRect().top)).size);
+      check(`${name}: ${key}: the pills are one row`, rows === 1, String(rows));
+      // Another system draws the same type a little wider: a few pixels too few, and one pill alone is on a second row.
+      const spare = await notched.evaluate(() => {
+        const room = document.querySelector(".settings-tabs")!.getBoundingClientRect();
+        return room.right - document.querySelector(".settings-tab:last-child")!.getBoundingClientRect().right;
+      });
+      check(`${name}: ${key}: with room to spare`, spare >= 12, String(spare));
+      check(`${name}: ${key}: nothing to press is under 24 px high`, low.length === 0, low.join(", "));
+      await shot(notched, `section-${name}-${key}`);
+    }
+  }
 } finally {
   await browser.close();
   server.stop(true);

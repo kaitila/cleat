@@ -51,8 +51,8 @@ describe("the dock's tabs", () => {
     expect(statusLine({ view: null, at: null, loading: true, error: null }, now)).toBe("Loading…");
     expect(statusLine({ view: {}, at, loading: true, error: null }, now)).toBe("Updated 5m · updating…");
     expect(statusLine({ view: {}, at, loading: false, error: null }, now)).toBe("Updated 5m");
-    expect(statusLine({ view: {}, at, loading: false, error: "down" }, now)).toBe("Updated 5m · the last update failed");
-    expect(statusLine({ view: null, at: null, loading: false, error: "the calendar is down" }, now)).toBe("Failed: the calendar is down");
+    expect(statusLine({ view: {}, at, loading: false, error: "down" }, now)).toBe("Updated 5m · couldn’t update");
+    expect(statusLine({ view: null, at: null, loading: false, error: "the calendar is down" }, now)).toBe("Couldn’t load: the calendar is down");
   });
 
   test("only http and https links are opened", () => {
@@ -149,7 +149,7 @@ describe("the Settings section", () => {
     expect(connectLabel({ login: true, signedIn: true, error: null })).toBe("Reconnect");
     expect(connectLabel({ login: false, signedIn: null, error: null })).toBeNull();
     expect(connectLabel({ login: true, signedIn: false, error: "broken" })).toBeNull();
-    expect(pluginLine({ error: "no default export", builtIn: false, tools: [] })).toBe("Can't be loaded: no default export");
+    expect(pluginLine({ error: "no default export", builtIn: false, tools: [] })).toBe("Can’t be loaded: no default export");
   });
 
   test("sign-ins live under Accounts (D0082): a plugin's line only says what it still needs", () => {
@@ -225,9 +225,9 @@ describe("the sign-in dialog's view (D0077)", () => {
   test("while it runs: starting, then the page, then the code box; Cancel", () => {
     expect(loginView(base)).toMatchObject({ heading: "Sign in to Claude Code", status: "Starting…", link: null, code: false, close: "Cancel", retry: false });
     const withUrl = { ...base, url: "https://claude.com/oauth?x=1", lines: ["visit: https://claude.com/oauth?x=1"] };
-    expect(loginView(withUrl)).toMatchObject({ status: "Finish in your browser: the sign-in page opened there.", link: "https://claude.com/oauth?x=1", lines: ["visit: https://claude.com/oauth?x=1"] });
-    expect(loginView({ ...withUrl, open: false }).status).toBe("Finish in your browser, on the sign-in page.");
-    expect(loginView({ ...withUrl, code: true })).toMatchObject({ code: true, status: "Sign in on the page that opened, then paste the code it shows." });
+    expect(loginView(withUrl)).toMatchObject({ status: "Finish on the page in your browser.", link: "https://claude.com/oauth?x=1", lines: ["visit: https://claude.com/oauth?x=1"] });
+    expect(loginView({ ...withUrl, open: false }).status).toBe("Finish on the page in your browser.");
+    expect(loginView({ ...withUrl, code: true })).toMatchObject({ code: true, status: "Sign in on the page in your browser, then paste the code it shows." });
   });
 
   test("a plugin's question; how it ended, in its tone, with Close", () => {
@@ -236,9 +236,9 @@ describe("the sign-in dialog's view (D0077)", () => {
     // A question speaks for itself: no status line beside it.
     expect(loginView(plugin)).toMatchObject({ heading: "Connect Codes", status: "", question });
     expect(loginView({ ...plugin, status: "done", result: "added a@b.c", question: null })).toMatchObject({ status: "added a@b.c", tone: "ok", close: "Close", question: null, retry: false });
-    expect(loginView({ ...plugin, status: "failed", result: "Google said no" })).toMatchObject({ status: "It didn't work: Google said no", tone: "error", question: null });
-    expect(loginView({ ...plugin, status: "failed", result: null }).status).toBe("It didn't work.");
-    expect(loginView({ ...base, status: "cancelled", result: "Cancelled.", code: true })).toMatchObject({ status: "Cancelled.", tone: "muted", code: false, retry: false });
+    expect(loginView({ ...plugin, status: "failed", result: "Google said no" })).toMatchObject({ status: "Didn’t connect: Google said no", tone: "error", question: null });
+    expect(loginView({ ...plugin, status: "failed", result: null }).status).toBe("Didn’t connect");
+    expect(loginView({ ...base, status: "cancelled", result: "Cancelled.", code: true })).toMatchObject({ status: "Cancelled", tone: "muted", code: false, retry: false });
   });
 
   test("linking a Google account has its own heading", () => {

@@ -1,6 +1,6 @@
 # D0051: Quiet tool calls in runs, and the Ledge as the working mark
 
-Date: 2026-11-25. Status: active. Task T-0006.
+Date: 2026-11-25. Status: active (its working mark is superseded by [D0093](D0093-still-water-in-the-app.md)). Task T-0006.
 
 ## Context
 The owner, on 2026-11-25, with a screenshot of the chat in the notch showing eleven tool rows in a row (`mcp__claude_ai_Gamma__search_organizations {"name":"Pyrami…`): "make the tool use thing nicer, a bit more discrete and improve the mid response animation and loading thing. maybe animating our logo?"

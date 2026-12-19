@@ -17,8 +17,9 @@ import { renderGuide, tooltips } from "./shortcuts-sheet.js";
 import { agentLines, fieldKeys, isDraft, keycaps, move, putBody, recordKey, setupLines, usedAgents } from "./settings-model.js";
 import { googleAccounts, loginRow, pluginAccounts } from "./settings-accounts.js";
 import { pluginSettings, sideOptions } from "./settings-plugins.js";
+import { modeLine } from "./welcome-model.js";
 
-const UNREACHABLE = "the runner is not reachable";
+const UNREACHABLE = "Cleat isn’t answering";
 
 async function api(path, init) {
   let res;
@@ -36,7 +37,7 @@ async function api(path, init) {
  * asks the dock to gather it back into the notch, `mac` picks the keycaps. Gives back open(section),
  * shown, size(), picking(), onMessage(message) and offline().
  */
-export function settingsPanel(doc, layer, { mac = false, resized = () => {}, close = () => {} } = {}) {
+export function settingsPanel(doc, layer, { mac = false, resized = () => {}, close = () => {}, room = () => Infinity } = {}) {
   const $ = (id) => doc.getElementById(id);
   const all = (selector) => layer.querySelectorAll(selector);
   const status = $("status");
@@ -82,7 +83,7 @@ export function settingsPanel(doc, layer, { mac = false, resized = () => {}, clo
     for (const [name, pane] of panes) pane.hidden = name !== key;
     const width = SETTINGS_SECTIONS.find((s) => s.key === key)?.width ?? SETTINGS_SECTIONS[0].width;
     layer.style.setProperty("--settings-w", `${width}px`);
-    layer.querySelector(".settings-body")?.scrollTo({ top: 0 });
+    body.scrollTo({ top: 0 });
     resized();
   }
 
@@ -100,6 +101,9 @@ export function settingsPanel(doc, layer, { mac = false, resized = () => {}, clo
       tabs.get(next).focus();
     });
   }
+  // A long section goes on under the head: a hairline there while it does.
+  const body = layer.querySelector(".settings-body");
+  body.addEventListener("scroll", () => body.toggleAttribute("data-above", body.scrollTop > 0), { passive: true });
   $("settings-close").addEventListener("click", () => close());
 
   // ---------- status and errors ----------
@@ -125,7 +129,7 @@ export function settingsPanel(doc, layer, { mac = false, resized = () => {}, clo
   /** Shows a 400's error at the most precise element its field names, on its section; in the head when none matches. */
   function showFieldError(field, error) {
     clearErrors();
-    const text = typeof error === "string" && error ? error : "This value can't be saved.";
+    const text = typeof error === "string" && error ? error : "This value can’t be saved.";
     for (const key of fieldKeys(field, sentRows)) {
       const target = layer.querySelector(`[data-field="${CSS.escape(key)}"]`);
       const slot = layer.querySelector(`[data-error-for="${CSS.escape(key)}"]`) ?? target?.closest(".workspace")?.querySelector(".field-error");
@@ -175,7 +179,7 @@ export function settingsPanel(doc, layer, { mac = false, resized = () => {}, clo
       showFieldError(res.body.field, res.body.error);
     } else {
       clearErrors();
-      showStatus(`Not saved: ${res.body?.error ?? `the runner answered ${res.status}`}`, "error");
+      showStatus(`Not saved: ${res.body?.error ?? `Cleat answered ${res.status}`}`, "error");
     }
   }
 
@@ -215,6 +219,8 @@ export function settingsPanel(doc, layer, { mac = false, resized = () => {}, clo
     renderSetup();
     renderAgents();
     renderSides();
+    // What the permissions mean for the agent tasks run on, and for another one a workspace names (D0012).
+    $("mode-help").textContent = usedAgents(state).map((a) => modeLine(a, state.permissionMode)).join(" ");
     $("port").textContent = String(state.port ?? "");
   }
 
@@ -250,7 +256,7 @@ export function settingsPanel(doc, layer, { mac = false, resized = () => {}, clo
       error.hidden = true;
       showStatus("Opened System Settings", "saved");
     } else {
-      error.textContent = `System Settings wasn't opened: ${res.body?.error ?? `the runner answered ${res.status}`}.`;
+      error.textContent = `Couldn’t open System Settings: ${res.body?.error ?? `Cleat answered ${res.status}`}.`;
       error.hidden = false;
     }
   });
@@ -291,7 +297,7 @@ export function settingsPanel(doc, layer, { mac = false, resized = () => {}, clo
   async function press(row, action) {
     if (action === "cancel") return row.inline.cancel();
     const started = await row.inline.start(row.target);
-    if (started.error) showStatus(`Can't start the sign-in: ${started.error}`, "error");
+    if (started.error) showStatus(`Didn’t start the sign-in: ${started.error}`, "error");
   }
 
   function drawLogins() {
@@ -425,9 +431,11 @@ export function settingsPanel(doc, layer, { mac = false, resized = () => {}, clo
       input.disabled = !shell;
       input.checked = Boolean(shell?.[input.dataset.switch]);
     }
+    // The tray's words (shell/src/dock.ts, showDockLabel): only a screen with a notch has one to show it in.
+    $("show-dock").textContent = doc.querySelector(".island[data-notch]") ? "Show Cleat in the notch" : "Show Cleat at the top of the screen";
     const missing = $("shell-missing");
     missing.hidden = Boolean(shell);
-    missing.textContent = "Start the desktop app to change the shortcuts, the dock and start at login.";
+    missing.replaceChildren("The app isn’t running, so its keys, the notch and starting at login can’t be changed. In a terminal: ", Object.assign(doc.createElement("span"), { className: "mono", textContent: "cleat up" }));
   }
 
   /** What each side of the notch opens. The options follow the plugins; the select's own button stays (its shown choice). */
@@ -583,7 +591,7 @@ export function settingsPanel(doc, layer, { mac = false, resized = () => {}, clo
       // Two the same: the shell could register only one. Said here at once; the runner refuses it too.
       const same = GLOBAL.find((g) => g.key !== key && state.shell[g.key]?.toLowerCase() === got.accelerator.toLowerCase());
       if (same) {
-        error.textContent = `This is already the ${same.name} shortcut.`;
+        error.textContent = `${same.name} already has these keys.`;
         error.hidden = false;
         button.setAttribute("aria-invalid", "true");
         showStatus("Not saved", "error");
@@ -685,7 +693,7 @@ export function settingsPanel(doc, layer, { mac = false, resized = () => {}, clo
     const res = await api("/api/settings");
     const failed = $("load-error");
     if (!res.ok || !res.body) {
-      failed.textContent = `Settings can't be loaded: ${res.body?.error ?? `the runner answered ${res.status}`}.`;
+      failed.textContent = `Couldn’t load your settings: ${res.body?.error ?? `Cleat answered ${res.status}`}. It tries again by itself.`;
       failed.hidden = false;
       return;
     }
@@ -723,7 +731,7 @@ export function settingsPanel(doc, layer, { mac = false, resized = () => {}, clo
     },
     /** The size the island takes for the section shown: its width, and the panel's height up to its most. */
     // The section's width, never wider than the page (a narrow browser at /settings: the shell's window is wider).
-    size: () => ({ width: Math.min(SETTINGS_SECTIONS.find((s) => s.key === section)?.width ?? 0, doc.documentElement.clientWidth || Infinity), height: layer.offsetHeight }),
+    size: () => ({ width: Math.min(SETTINGS_SECTIONS.find((s) => s.key === section)?.width ?? 0, room()), height: layer.offsetHeight }),
     /** True while a select's list is open: it may hang past the island, so the shell takes the mouse on all of it. */
     picking() {
       try {

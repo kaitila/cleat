@@ -12,7 +12,7 @@
 .doc ul { padding-left: var(--space-5); }
 .doc li + li { margin-top: var(--space-1); }
 
-.home { display: inline-flex; align-items: center; gap: var(--space-2); color: var(--text); font-weight: var(--medium); }
+.home { display: inline-flex; align-items: center; gap: var(--space-2); color: var(--text); font-weight: var(--medium); text-decoration: none; }
 .home:hover { text-decoration: none; }
 .doc p a, .doc li a { text-decoration: underline; text-decoration-thickness: var(--hairline); text-underline-offset: var(--bar); }
 .home .mark { width: calc(var(--text-l) * 1.25); height: calc(var(--text-l) * 1.25); flex: none; }
@@ -24,7 +24,8 @@
 .doc .short p:last-child, .doc .short ul:last-child { margin-bottom: 0; }
 
 .doc-foot { display: flex; gap: var(--space-4); margin-top: var(--space-6); padding-top: var(--space-4); border-top: var(--hairline) solid var(--line); }
-.doc-foot a { color: var(--muted); }
+.doc-foot a { color: var(--muted); text-decoration: none; }
+.doc-foot a:hover { text-decoration: underline; }
 
 @media (max-width: 760px) {
   .doc { padding: var(--space-5) var(--space-4) var(--space-6); }

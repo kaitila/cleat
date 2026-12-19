@@ -2,14 +2,12 @@
 // output of the agent driver is stored (events) or passed on (deltas), and sent to the WebSocket clients.
 import type { AgentKind, ApprovalDecision, Notification, QuestionAnswers, PermissionMode, ServerMessage, SessionMeta, SessionStatus, Workspace } from "../shared/protocol";
 import type { AgentDriver, ApprovalAsk, NewEvent } from "./agent";
-import { approvalBody, bodyOf, NO_TEXT, type Notifications } from "./notifications";
+import { approvalBody, bodyOf, failureBody, NO_TEXT, type Notifications } from "./notifications";
 import { answersRefusal, cleanAnswers, questionTexts } from "./questions";
 import { DEFAULT_AGENT, DEFAULT_PERMISSION_MODE } from "./config";
 import type { Store } from "./store";
 
 export const NO_RESULT = "the turn ended without a result";
-/** The body of an `error` notification whose turn gave no message. */
-export const FAILED = "The turn failed.";
 export const BUSY = "a turn is running: wait for it to finish";
 export const APPROVAL_OPEN = "an approval is open: answer it first";
 export const NO_APPROVAL = "no such open approval";
@@ -23,8 +21,27 @@ export function busy(session: SessionMeta): string | null {
   return null;
 }
 
+/** A title is at most this long. */
+export const TITLE_MAX = 80;
+
+/** One line cut to `max` characters, "…" and all: after a whole word, unless that leaves less than half of it. */
+export function cutTitle(line: string, max = TITLE_MAX): string {
+  if (line.length <= max) return line;
+  const room = line.slice(0, max - 1);
+  const space = /\s/.test(line[max - 1]!) ? room.length : room.search(/\s\S*$/);
+  // Never half of a character written in two (an emoji).
+  const cut = (space >= max / 2 ? room.slice(0, space) : room).replace(/[\uD800-\uDBFF]$/, "");
+  return `${cut.replace(/[\s,;:.–—-]+$/, "")}…`;
+}
+
+/** A session's title from its task: the first line, cut. */
 export function titleOf(prompt: string): string {
-  return (prompt.trim().split("\n")[0] ?? "").trim().slice(0, 80);
+  return cutTitle((prompt.trim().split("\n")[0] ?? "").trim());
+}
+
+/** Whether `old` is the title `title` as it was cut before: at the 80th character, word or not. */
+export function sameCut(old: string, title: string): boolean {
+  return title.endsWith("…") && old.length >= TITLE_MAX - 1 && old.length <= TITLE_MAX && old !== title && old.startsWith(title.slice(0, -1));
 }
 
 /**
@@ -240,7 +257,7 @@ export class Sessions {
         callSignal?.addEventListener("abort", onAbort, { once: true });
         const { toolUseId, toolName, input, reason } = ask;
         this.record(id, { kind: "approval_request", approvalId, ...(toolUseId ? { toolUseId } : {}), toolName, input, ...(reason ? { reason } : {}) }, "waiting_approval");
-        this.notify(id, "needs_approval", approvalBody(toolName, input));
+        this.notify(id, "needs_approval", approvalBody(toolName, input, this.store.get(id)?.cwd));
       });
     };
     /** The turn's last event. An approval still open then is denied first: its call will never run. */
@@ -249,7 +266,7 @@ export class Sessions {
       for (const approvalId of [...mine]) this.close(approvalId, "deny");
       this.record(id, event, status);
       if (event.kind === "result" && event.ok) this.notify(id, "finished", bodyOf(event.text || lastText) || NO_TEXT);
-      else this.notify(id, "error", bodyOf(event.kind === "error" ? event.message : (event.kind === "result" && event.text) || lastText) || FAILED);
+      else this.notify(id, "error", failureBody(event.kind === "error" ? event.message : (event.kind === "result" && event.text) || lastText));
     };
     /** The end of a turn the person stopped: whatever the driver said last, the session is idle. No notification: they know. */
     const stopped = () => {

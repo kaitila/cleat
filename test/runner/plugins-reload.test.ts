@@ -174,12 +174,12 @@ test("an import that never settles: the load ends with an error that says to res
   write("plugins/mine/plugin.ts", `import { title } from "./title"; export default { title, async view() { return { sections: [] }; } };`);
   write("plugins/mine/title.ts", `await new Promise(() => {}); export const title = "never";`);
   const started = Date.now();
-  expect((await reload()).error).toContain("restart the runner (cleat restart)");
+  expect((await reload()).error).toContain("in a terminal: cleat restart");
   expect(Date.now() - started).toBeLessThan(3000);
   // Bun can't drop a module still loading: another load doesn't wait on it again.
   write("plugins/mine/title.ts", `export const title = "Fixed";`);
   const again = Date.now();
-  expect((await reload()).error).toContain("restart the runner (cleat restart)");
+  expect((await reload()).error).toContain("in a terminal: cleat restart");
   expect(Date.now() - again).toBeLessThan(250);
 });
 

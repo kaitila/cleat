@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <script src="/assets/theme.js"></script>
   <script src="/assets/legacy-storage.js"></script>
-  <title>Cleat dock</title>
+  <title>Cleat</title>
   <link rel="preload" href="/assets/fonts/geist-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="icon" href="/assets/mark.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/assets/base.css">
@@ -17,101 +17,108 @@
   <!-- The island is as large as the window and never changes size: what is seen of it is its clip. -->
   <main id="island" class="island" data-state="idle" data-tone="none">
     <div class="surface">
-    <div id="pill" class="pill layer small" role="status" data-tone="none">
-      <span id="pill-dot" class="dot"></span>
-      <span id="pill-text" class="pill-text" hidden>Cleat</span>
-      <span id="pill-failed" class="dot" data-status="error" title="The last one failed" hidden></span>
+    <!-- Idle: the notch. At work or needing the person, a mark on its left and a few words on its right. -->
+    <div id="pill" class="pill layer small" role="img" aria-label="Cleat" data-tone="none">
+      <span id="pill-mark" class="state-mark" data-mark="none" aria-hidden="true"></span>
+      <span id="pill-text" class="pill-text" aria-hidden="true" hidden></span>
     </div>
+    <!-- What the pill says, for a screen reader as it changes; and its words out of sight, to measure them. -->
+    <p id="pill-said" class="unseen" role="status"></p>
+    <span id="pill-size" class="pill-size small" aria-hidden="true">Cleat</span>
 
     <div id="peek" class="peek layer" role="status" hidden>
-      <span id="peek-dot" class="dot"></span>
-      <span id="peek-title" class="peek-title strong"></span>
-      <span id="peek-body" class="peek-body muted small"></span>
-      <span id="peek-label" class="peek-label small"></span>
+      <span id="peek-mark" class="state-mark" data-mark="none"></span>
+      <span id="peek-strong" class="peek-strong strong"></span>
+      <span id="peek-rest" class="peek-rest muted"></span>
     </div>
 
-    <section id="panel" class="panel layer" aria-label="Sessions" hidden>
-      <!-- The head: the session shown, which is also the switch to the others; the other sessions at
-           work, a dot each; what applies to the one shown now; its "…"; and New task. The switch opens
-           under it only when asked for (a click, or ⌘K). -->
+    <!-- Open (D0093): the list first, and one session's sheet one step in (data-view). Over both, beside
+         the notch or on the first line without one, "…", New task and the chat. -->
+    <section id="panel" class="panel layer" aria-label="Sessions" data-view="list" hidden>
       <header class="panel-head">
-        <button id="switcher" class="switcher quiet" type="button" aria-expanded="false" aria-controls="sessions-list" title="Switch session (⌘K)">
-          <span id="switcher-dot" class="dot"></span>
-          <span id="title" class="switcher-title"></span>
-          <svg class="chevron" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5 6 7.5 9 4.5" /></svg>
-        </button>
-        <span id="live" class="live" role="group" aria-label="Other sessions at work" hidden></span>
-        <span id="connection" class="connection muted small" role="status" hidden>reconnecting</span>
-        <button id="more" class="more quiet small" type="button" aria-label="More" aria-haspopup="menu" title="More">…</button>
+        <button id="more" class="more quiet small" type="button" aria-label="More" aria-haspopup="menu" aria-expanded="false" title="More">…</button>
         <a class="button quiet small new-task" href="/prompt" target="_blank" rel="noopener">New task</a>
         <!-- The chat, the island grown large (D0042): as a click on the notch's band or the head does. -->
         <button id="expand" class="expand quiet small" type="button" aria-label="Open the chat" title="Open the chat"><svg class="expand-mark" viewBox="0 0 16 16" stroke="currentColor" aria-hidden="true"><path d="M10 2.5h3.5V6M13.5 2.5 9 7M6 13.5H2.5V10M2.5 13.5 7 9" /></svg></button>
       </header>
-      <div id="sessions-list" class="sessions-list" hidden>
-        <div class="sessions-top">
+      <div id="list" class="list">
+        <!-- Only when asked for (⌘K, "…"), or while a workspace is chosen: then the list isn't all of them. -->
+        <div id="sessions-top" class="sessions-top" hidden>
           <input id="find" class="input find small" type="search" placeholder="Find a session" aria-label="Find a session by title or workspace" aria-controls="sessions" autocomplete="off" spellcheck="false">
           <select id="workspace" class="select quiet small workspace" aria-label="Workspace">
             <button><selectedcontent></selectedcontent></button>
             <option value="">All workspaces</option>
           </select>
         </div>
-        <ul id="sessions" class="sessions"></ul>
-      </div>
-      <p id="sessions-empty" class="empty muted small" hidden>No sessions yet. Start one with New task.</p>
-      <div id="session" class="session" hidden>
-        <div id="scroller" class="scroller">
-          <div id="stream" class="stream" role="log" aria-label="Session"></div>
+        <div id="sessions-scroll" class="sessions-scroll scroller">
+          <ul id="sessions" class="sessions" aria-label="Sessions"></ul>
+          <p id="sessions-empty" class="empty muted" hidden></p>
         </div>
-        <form id="reply" class="reply">
-          <textarea id="reply-text" class="input" rows="1" placeholder="Reply" aria-label="Reply" aria-describedby="reply-hint" disabled></textarea>
-          <p id="reply-hint" class="reply-hint muted small" role="status" hidden></p>
-        </form>
       </div>
+      <div id="session" class="session" hidden>
+        <p id="said" class="unseen" role="status"></p>
+        <header class="session-head">
+          <button id="back" class="back quiet small" type="button" aria-label="Back to the list" title="Back to the list"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M7.5 3 4.5 6 7.5 9" /></svg></button>
+          <div class="lead">
+            <h2 id="title" class="lead-title"></h2>
+            <p id="meta" class="lead-meta"></p>
+          </div>
+          <button id="stop" class="stop quiet small" type="button" hidden>Stop</button>
+        </header>
+        <div id="scroller" class="scroller">
+          <div id="stream" class="stream" role="region" aria-label="Session"></div>
+        </div>
+        <div class="session-foot">
+          <div id="ask" class="ask-slot" hidden></div>
+          <form id="reply" class="reply">
+            <textarea id="reply-text" rows="1" placeholder="Tell Claude something" aria-label="Tell Claude something" aria-describedby="reply-hint" disabled></textarea>
+            <p id="reply-hint" class="reply-hint muted small" role="status" hidden></p>
+          </form>
+          <button id="others" class="others quiet small" type="button" hidden><span class="state-mark" data-mark="ask" aria-hidden="true"></span><span id="others-text" class="others-text"></span></button>
+        </div>
+      </div>
+      <p id="note" class="panel-note muted small" role="status" hidden></p>
     </section>
 
     <!-- The first run (D0085, dock-first.js): one step at a time, the island as large as the step, tiny
          dots in its band for where it is. Each step is laid out at its own width and measured. -->
     <section id="first" class="first layer" aria-label="Set up Cleat" hidden>
+      <p id="first-brand" class="first-brand small"><span class="mark" data-ledge="calm"></span><span id="first-brand-text" role="status">Cleat</span></p>
       <div id="first-dots" class="first-dots" role="img" hidden></div>
-      <div class="first-step" data-step="setup" tabindex="-1" hidden>
-        <p class="first-name strong"><svg class="mark" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle class="mark-dot" cx="16.5" cy="10" r="4.5"/><rect x="2" y="16.5" width="20" height="4" rx="2"/></svg>Cleat</p>
-        <h2 class="first-line"><span data-agent>Claude Code</span>, from the notch. Two minutes to set up.</h2>
-        <div class="first-foot"><button id="first-start" class="primary" type="button">Set up</button></div>
-      </div>
       <div class="first-step" data-step="signin" tabindex="-1" hidden>
-        <h2 class="first-line">Sign in to <span data-agent>Claude Code</span></h2>
-        <ul class="first-rows"><li id="first-signin" class="first-row"></li></ul>
+        <div><h2 class="first-line">Sign in</h2><p id="first-signin-line" class="muted"></p></div>
+        <ul id="first-agents" class="first-rows" aria-label="Agents"></ul>
         <div class="first-foot"><button id="first-later" class="quiet" type="button">Later</button></div>
       </div>
       <div class="first-step" data-step="workspaces" tabindex="-1" hidden>
-        <div><h2 class="first-line">Where do you work?</h2><p class="muted">Tasks start in one of these. Add more any time.</p></div>
+        <div><h2 class="first-line">Where do you work?</h2><p id="first-folders-line" class="muted"></p></div>
         <ul id="first-folders" class="first-rows first-folders" aria-label="Folders"></ul>
         <p id="first-folders-error" class="small first-error" role="alert" hidden></p>
+        <form id="first-add" class="first-add" hidden><input id="first-path" class="input mono" type="text" placeholder="~/code/project" aria-label="Add a folder by its path" spellcheck="false" autocomplete="off"><button class="first-add-button" type="submit">Add folder</button></form>
+        <label id="first-mode" class="first-choice"><span class="first-text"><span class="strong first-row-name">Let tasks work on their own</span><span id="first-mode-line" class="first-row-line"></span></span><input id="first-auto" class="switch" type="checkbox" role="switch" aria-describedby="first-mode-line"></label>
         <div class="first-foot">
           <button id="first-pick" type="button" hidden>Choose folder…</button>
-          <form id="first-add" class="first-add" hidden><input id="first-path" class="input mono" type="text" placeholder="~/code/project" aria-label="Add a folder by its path" spellcheck="false" autocomplete="off"></form>
-          <button id="first-continue" class="primary" type="button">Continue</button>
+          <button id="first-continue" class="primary" type="button"><span data-word>Continue</span><kbd class="first-enter" aria-hidden="true">↵</kbd></button>
         </div>
       </div>
       <div class="first-step" data-step="plugins" tabindex="-1" hidden>
-        <div><h2 class="first-line">Add to the notch</h2><p class="muted">Optional. Each is a tab beside your sessions. Change them any time in Settings.</p></div>
-        <ul id="first-plugins" class="first-rows first-plugins" aria-label="Plugins"></ul>
+        <div><h2 class="first-line">Add tabs beside your tasks</h2><p class="muted">Optional. Tabs and their accounts are in Settings too.</p></div>
+        <div class="first-scroll first-rows">
+          <ul id="first-plugins" aria-label="Plugins"></ul>
+          <ul id="first-accounts" aria-label="Accounts"></ul>
+        </div>
         <p id="first-plugins-error" class="small first-error" role="alert" hidden></p>
-        <div class="first-foot"><button id="first-plugged" class="primary" type="button">Continue</button></div>
+        <div class="first-foot"><button id="first-plugged" class="primary" type="button"><span data-word>Continue</span><kbd class="first-enter" aria-hidden="true">↵</kbd></button></div>
       </div>
-      <div class="first-step" data-step="accounts" tabindex="-1" hidden>
-        <div><h2 class="first-line">Link accounts</h2><p class="muted">Optional. Your plugins read what you link here.</p></div>
-        <ul id="first-accounts" class="first-rows first-accounts" aria-label="Accounts"></ul>
-        <div class="first-foot"><button id="first-skip" class="quiet" type="button">Skip</button><button id="first-linked" class="primary" type="button">Continue</button></div>
-      </div>
-      <div class="first-step" data-step="shortcut" tabindex="-1" hidden>
-        <div><h2 class="first-line">One key, from any app</h2><p class="muted">Press it and type a task. <span data-agent-short>Claude</span> starts on it.</p></div>
-        <div class="first-keys"><span id="first-keys" class="first-caps"></span><a id="first-try" class="button" href="/prompt" target="_blank" rel="noopener">Try it</a></div>
+      <div class="first-step" data-step="task" tabindex="-1" hidden>
+        <div><h2 class="first-line">Hand it a task</h2><p id="first-task-line" class="muted"></p></div>
+        <p id="first-keys" class="first-caps"></p>
+        <ul id="first-needs" class="first-rows" aria-label="Still to do"></ul>
         <p id="first-done-error" class="small first-error" role="alert" hidden></p>
-        <div class="first-foot"><button id="first-done" class="primary" type="button">Done</button></div>
+        <div class="first-foot"><button id="first-done" class="quiet" type="button">Later</button><a id="first-try" class="button primary" href="/prompt" target="_blank" rel="noopener"><span data-word>Write your first task</span><kbd class="first-enter" aria-hidden="true">↵</kbd></a></div>
       </div>
       <div class="first-step" data-step="done" tabindex="-1" role="status" hidden>
-        <div><h2 id="first-done-title" class="first-line">You're set.</h2><p id="first-done-line" class="muted">Cleat waits up here. Sessions show in the notch.</p><p id="first-done-plugins" class="muted small">More tabs for the notch: Settings → Plugins.</p></div>
+        <div><h2 id="first-done-title" class="first-line">You're set</h2><p id="first-done-line" class="muted"></p></div>
       </div>
     </section>
 
@@ -158,7 +165,7 @@
           <div class="group">
             <div class="setting">
               <span class="strong" id="theme-name">Theme</span>
-              <div class="segmented" role="radiogroup" aria-labelledby="theme-name" data-field="theme">
+              <div class="segments" role="radiogroup" aria-labelledby="theme-name" data-field="theme">
                 <label class="theme"><input type="radio" name="theme" value="system"><span>System</span></label>
                 <label class="theme"><input type="radio" name="theme" value="light"><span>Light</span></label>
                 <label class="theme"><input type="radio" name="theme" value="dark"><span>Dark</span></label>
@@ -166,12 +173,12 @@
             </div>
             <p class="field-error small" data-error-for="theme" hidden></p>
             <label class="setting">
-              <span class="strong">Show the dock</span>
+              <span class="strong" id="show-dock">Show Cleat in the notch</span>
               <input class="switch" type="checkbox" role="switch" data-switch="dock" data-field="shell.dock">
             </label>
             <p class="field-error small" data-error-for="shell.dock" hidden></p>
             <label class="setting">
-              <span class="strong">Start at login</span>
+              <span class="strong">Start when you log in</span>
               <input class="switch" type="checkbox" role="switch" data-switch="startOnLogin" data-field="shell.startOnLogin">
             </label>
             <p class="field-error small" data-error-for="shell.startOnLogin" hidden></p>
@@ -182,7 +189,7 @@
           <div class="group">
             <div class="setting">
               <span class="strong" id="agent-name">Default agent</span>
-              <div class="segmented" role="radiogroup" aria-labelledby="agent-name" data-field="agent">
+              <div class="segments" role="radiogroup" aria-labelledby="agent-name" data-field="agent">
                 <label><input type="radio" name="agent" value="claude"><span>Claude Code</span></label>
                 <label><input type="radio" name="agent" value="codex"><span>Codex</span></label>
               </div>
@@ -191,9 +198,9 @@
             <div class="setting">
               <div class="setting-text">
                 <span class="strong" id="mode-name">Permissions</span>
-                <span class="muted small" id="mode-help">Codex never asks: Auto lets it edit the workspace, Ask keeps it read-only.</span>
+                <span class="muted small" id="mode-help"></span>
               </div>
-              <div class="segmented" role="radiogroup" aria-labelledby="mode-name" aria-describedby="mode-help" data-field="permissionMode">
+              <div class="segments" role="radiogroup" aria-labelledby="mode-name" aria-describedby="mode-help" data-field="permissionMode">
                 <label><input type="radio" name="permissionMode" value="auto"><span>Auto</span></label>
                 <label><input type="radio" name="permissionMode" value="default"><span>Ask</span></label>
               </div>
@@ -207,7 +214,7 @@
             <p id="workspaces-empty" class="empty muted small" hidden>No workspaces yet.</p>
             <div class="group-foot">
               <button id="add-workspace" class="quiet small" type="button">Add workspace</button>
-              <span class="muted small">The first is the pop-up's default.</span>
+              <span class="muted small">A new task starts in the first one.</span>
             </div>
           </div>
           <p class="field-error small" data-error-for="workspaces" hidden></p>
@@ -238,7 +245,7 @@
         </div>
         <div id="section-plugins" class="settings-section" role="tabpanel" data-section="plugins" aria-labelledby="tab-plugins" hidden>
           <div class="section-head">
-            <span class="muted small">On, off, and each one's hotkey.</span>
+            <span class="muted small">On, off, and each one's keys.</span>
             <button id="reload-plugins" class="quiet small icon" type="button" title="Reload plugins" aria-label="Reload plugins"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.46-3.54"/><path d="M12.5 1.8v2.9H9.6"/></svg></button>
           </div>
           <div class="group">
@@ -302,8 +309,8 @@
   <!-- A row of the first run that is done: signed in, linked. Its line says so in words. -->
   <template id="first-check"><svg class="first-check" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></template>
   <!-- While a turn runs, at the stream's end, as in the chat (D0051, D0055; working.js): the Ledge, whose
-       dot hops; the step under way (its icon) or an island word; how long the turn has run. -->
-  <template id="working-template"><div class="working" role="status" aria-label="Working"><svg class="working-mark" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><circle class="working-dot" cx="16.5" cy="10" r="4.5"/><rect x="2" y="16.5" width="20" height="4" rx="2"/></svg><span class="working-step" hidden></span><span class="working-word"></span><span class="working-time" hidden></span></div></template>
+       dot dives; the step under way (its icon) or a sea word; how long the turn has run. -->
+  <template id="working-template"><div class="working" role="status" aria-label="Working"><span class="working-mark"></span><span class="working-step" hidden></span><span class="working-word"></span><span class="working-time" hidden></span></div></template>
   <!-- One sign-in under Accounts (D0082): who or what, its state in a line, one button; what the sign-in asks opens under it, in the row (D0088). -->
   <template id="account-row">
     <li class="account-row">
@@ -335,19 +342,19 @@
   <template id="workspace-row">
     <li class="workspace">
       <div class="workspace-fields">
-        <input class="input name" type="text" placeholder="Name" aria-label="Name" spellcheck="false" autocomplete="off">
+        <input class="input name" type="text" placeholder="Name" aria-label="Name" title="What the pop-up calls it" spellcheck="false" autocomplete="off">
         <input class="input path mono" type="text" placeholder="/home/you/project" aria-label="Folder" spellcheck="false" autocomplete="off">
       </div>
       <div class="workspace-choices">
-        <select class="select mode" aria-label="Permissions">
+        <select class="select quiet small mode" aria-label="Permissions">
           <button><selectedcontent></selectedcontent></button>
-          <option value="">Default mode</option>
+          <option value="">Permissions: default</option>
           <option value="auto">Auto</option>
           <option value="default">Ask</option>
         </select>
-        <select class="select agent" aria-label="Agent">
+        <select class="select quiet small agent" aria-label="Agent">
           <button><selectedcontent></selectedcontent></button>
-          <option value="">Default agent</option>
+          <option value="">Agent: default</option>
           <option value="claude">Claude Code</option>
           <option value="codex">Codex</option>
         </select>

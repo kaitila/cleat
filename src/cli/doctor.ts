@@ -23,6 +23,8 @@ export interface Check {
   detail: string;
   /** One line: what to do when it is not ok. */
   fix: string;
+  /** Not a fault but a step the person hasn't taken yet: signing in. `fix` is how. */
+  later?: boolean;
 }
 
 /** What doctor asks the machine. */
@@ -63,16 +65,16 @@ export function commandsFor(name: string, codex: string | null = null, claude = 
     git: [["git", "--version"]],
     bun: [],
     "Claude Code": [[claude, "--version"]],
-    "Claude Code login": [[claude, "auth", "status"]],
+    "Claude Code sign-in": [[claude, "auth", "status"]],
     Codex: codex ? [[codex, "--version"]] : [],
-    "Codex login": codex ? [[codex, "login", "status"]] : [],
+    "Codex sign-in": codex ? [[codex, "login", "status"]] : [],
   };
   return all[name] ?? [];
 }
 
 /** Every command the prerequisites and Codex's checks run. */
 export function allCommands(codex: string | null, claude = "claude"): string[][] {
-  return ["git", "Claude Code", "Claude Code login", "Codex", "Codex login"].flatMap((n) => commandsFor(n, codex, claude));
+  return ["git", "Claude Code", "Claude Code sign-in", "Codex", "Codex sign-in"].flatMap((n) => commandsFor(n, codex, claude));
 }
 
 /** The Claude Code command the checks run: the Agent SDK's own, else `claude` on the PATH. */
@@ -117,7 +119,7 @@ export function prerequisites(platform: Platform, probes: Pick<Probes, "output" 
 
   if (claude !== null) {
     const answer = loginAnswer(probes, platform, claudeLogin(runOf(probes, [cmd, "auth", "status"])));
-    add(loginCheck("Claude Code login", true, answer, "log in: `cleat login`"));
+    add(loginCheck("Claude Code sign-in", true, answer, "sign in from the notch, or with `cleat login`"));
   }
   return out;
 }
@@ -140,8 +142,9 @@ function loginAnswer(probes: Pick<Probes, "output" | "run">, platform: Platform,
 /** A login check: logged in, not logged in (with how to log in), or couldn't check (with why: not the same as logged out). */
 function loginCheck(name: string, needed: boolean, answer: LoginAnswer, logIn: string): Check {
   if (answer.login === "in") return { name, ok: true, needed, detail: answer.detail, fix: "" };
-  if (answer.login === "out") return { name, ok: false, needed, detail: "not logged in", fix: logIn };
-  return { name, ok: false, needed, detail: `couldn't check: ${answer.reason}`, fix: "not the same as logged out: run `cleat doctor` again, and if it says the same, the reason above names what failed" };
+  // Not a fault: sessions wait for it, and nothing else does.
+  if (answer.login === "out") return { name, ok: false, needed: false, later: true, detail: "not signed in yet", fix: logIn };
+  return { name, ok: false, needed, detail: `couldn't check: ${answer.reason}`, fix: "not the same as signed out: run `cleat doctor` again, and if it says the same, the reason above names what failed" };
 }
 
 /** Codex, the second agent (docs/agents.md), and its login: optional, as sessions run on Claude Code unless the config says codex. */
@@ -155,7 +158,7 @@ export function codexChecks(probes: Pick<Probes, "output" | "codex" | "run">, pl
     let answer = codexLogin(run);
     // The detail as Codex says it, capital and all.
     if (answer.login === "in") answer = { ...answer, detail: (run.stdout.trim() || run.stderr.trim()).split("\n")[0]!.trim() };
-    out.push(loginCheck("Codex login", false, platform ? loginAnswer(probes, platform, answer) : answer, "log in: `cleat login codex` (only needed for sessions on Codex)"));
+    out.push(loginCheck("Codex sign-in", false, platform ? loginAnswer(probes, platform, answer) : answer, "`cleat login codex`, only for sessions on Codex"));
   }
   return out;
 }
@@ -168,11 +171,11 @@ export function codexChecks(probes: Pick<Probes, "output" | "codex" | "run">, pl
 export function runnerLoginChecks(own: Check[], agents: AgentsResponse | null): Check[] {
   if (!agents) return [];
   const out: Check[] = [];
-  for (const [agent, name] of [["claude", "Claude Code login"], ["codex", "Codex login"]] as const) {
+  for (const [agent, name] of [["claude", "Claude Code sign-in"], ["codex", "Codex sign-in"]] as const) {
     const theirs = agents.agents.find((a) => a.agent === agent);
     const mine = own.find((c) => c.name === name);
     if (!theirs || !theirs.installed || !mine?.ok || theirs.loggedIn) continue;
-    const found = theirs.login === "unknown" ? `couldn't check: ${theirs.reason ?? "no reason given"}` : "not logged in";
+    const found = theirs.login === "unknown" ? `couldn't check: ${theirs.reason ?? "no reason given"}` : "not signed in";
     // This process sees the login and the runner doesn't: a runner started here sees what this process sees.
     out.push({ name: `runner: ${name}`, ok: false, needed: false, detail: `the runner finds ${found}`, fix: "`cleat restart`, which starts it again from here" });
   }
@@ -240,7 +243,7 @@ export function checkLines(list: Check[], ui: Pick<Ui, "mark" | "c">, indent = "
   const lines: string[] = [];
   for (const c of list) {
     lines.push(`${indent}${ui.mark(stateOf(c))} ${c.name.padEnd(pad)}${c.ok ? c.detail : ui.c.dim(c.detail)}`);
-    if (!c.ok) lines.push(`${indent}  ${" ".repeat(pad)}${ui.c.dim("fix:")} ${c.fix}`);
+    if (!c.ok) lines.push(`${indent}  ${" ".repeat(pad)}${ui.c.dim(c.later ? "next:" : "fix:")} ${c.fix}`);
   }
   return lines;
 }
@@ -248,7 +251,10 @@ export function checkLines(list: Check[], ui: Pick<Ui, "mark" | "c">, indent = "
 /** The summary line: everything needed is there, or what is missing. */
 export function summary(list: Check[], ui: Pick<Ui, "mark">): string {
   const missing = list.filter((c) => c.needed && !c.ok);
-  return missing.length === 0 ? `${ui.mark("ok")} everything needed is there` : `${ui.mark("fail")} missing: ${missing.map((c) => c.name).join(", ")}`;
+  // Sessions need one agent signed in: with neither, that is the next thing to do, and nothing is wrong.
+  const logins = list.filter((c) => c.name === "Claude Code sign-in" || c.name === "Codex sign-in");
+  const next = logins.length > 0 && logins.every((c) => c.later) ? ". Next, sign in" : "";
+  return missing.length === 0 ? `${ui.mark("ok")} everything needed is there${next}` : `${ui.mark("fail")} missing: ${missing.map((c) => c.name).join(", ")}`;
 }
 
 /** The report's lines: the layout, then one line per check and, under each that is not ok, its fix, then the summary. */

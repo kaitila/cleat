@@ -63,7 +63,7 @@ export function shortcutsSheet(document, within, { sections, onChange = () => {}
   el.setAttribute("aria-labelledby", "sheet-title");
   el.hidden = true;
   const head = h(document, "header", "sheet-head");
-  const title = h(document, "h2", "sheet-title strong", "Keyboard shortcuts");
+  const title = h(document, "h2", "sheet-title strong", "Keys");
   title.id = "sheet-title";
   const close = h(document, "button", "sheet-close quiet small", "Close");
   close.type = "button";
@@ -147,6 +147,11 @@ export function tooltips(document, within, { delay = 500, enabled = () => true, 
     }
     return el.dataset.tip ?? "";
   };
+  /** Somebody types there: a tip would lie over what they type for (the sessions found, under the field). */
+  const typingIn = (el) => {
+    const at = document.activeElement;
+    return el.contains(at) && at.matches("textarea, input:not([type=checkbox], [type=radio], [type=button])");
+  };
   const hide = () => {
     clearTimeout(timer);
     if (target) target.removeAttribute("aria-describedby");
@@ -155,7 +160,7 @@ export function tooltips(document, within, { delay = 500, enabled = () => true, 
   };
   const show = (el) => {
     const text = take(el);
-    if (!text || !enabled() || !el.isConnected) return;
+    if (!text || !enabled() || !el.isConnected || typingIn(el)) return;
     target = el;
     tipEl.textContent = text;
     tipEl.hidden = false;

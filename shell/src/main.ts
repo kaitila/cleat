@@ -13,7 +13,7 @@ import { app, BrowserWindow, clipboard, ClipboardItem, desktopCapturer, dialog, 
 import { dropOldLoginItem } from "./legacy";
 import { parseArgs } from "./args";
 import { type Capture, captureBody, isPng, saveClip } from "./clip";
-import { acceptedState, chatSize, DOCK_AWAY_CHANNEL, DOCK_CHANNEL, DOCK_SIZES, DOCK_CHAT_CHANNEL, DOCK_CHAT_KEY_CHANNEL, DOCK_FIRST_CHANNEL, DOCK_PLUGIN_CHANNEL, DOCK_SETTINGS_CHANNEL, movesDock, DOCK_CHECK_MS, DOCK_STALE_RUNNER, DOCK_MISSES, DOCK_PRELOAD, DOCK_WATCH_FAR_MS, type DockState, dockBounds, dockFocusable, islandRect, type Notch, type Size, takesMouse, toldSize, watchMs } from "./dock";
+import { acceptedState, chatSize, DOCK_AWAY_CHANNEL, DOCK_CHANNEL, DOCK_SIZES, DOCK_CHAT_CHANNEL, DOCK_CHAT_KEY_CHANNEL, DOCK_FIRST_CHANNEL, DOCK_PLUGIN_CHANNEL, DOCK_SETTINGS_CHANNEL, movesDock, DOCK_CHECK_MS, dockStaleRunner, showDockLabel, DOCK_MISSES, DOCK_PRELOAD, DOCK_WATCH_FAR_MS, type DockState, dockBounds, dockFocusable, islandRect, type Notch, type Size, takesMouse, toldSize, watchMs } from "./dock";
 import { centred, markBitmap, tileBitmap } from "./geometry";
 import { APP_ID, autostartEntry, autostartFile, launchAgentFile, launchAgentPlist, loginItem, type LoginResult } from "./login";
 import { chatUrl, dockUrl, externalLink, isSettingsLink, promptUrl, sameOrigin, windowTarget } from "./origin";
@@ -22,14 +22,12 @@ import { REPORT_PATH, type ShellReport, shellAction, shellReport, shellSocketUrl
 import type { SelfTestResult } from "./result";
 import { dropLegacy, hasLegacy, loadSettings, PID_FILE, SETTINGS_FILE, type Settings } from "./settings";
 import { acceptedRect, acceptedSender, captureSize, cropPlan, matchSources, SNIP_CAPTURE, SNIP_CLOSE, SNIP_CROP, SNIP_PRELOAD, SELF_TEST_CROP, SNIP_SHOW_MS, SNIP_VIEW_QUALITY, snipUrl } from "./snip";
-import { dockArea, dockNotchOf, dockTransparent, materialOptions, NOTCH_PROBE, parseNotch, windowMaterial, isGnome, linuxNotices, linuxOzone, opaqueDockBounds, parseLoginSession, runnerDownHint, runnerFromOtherLogin, runnerSpawn, SCREEN_RECORDING_NOTICE, SCREEN_RECORDING_PANE, screenAllowed, shellOs } from "./os";
+import { dockArea, dockNotchOf, dockTransparent, dockWindowOptions, materialOptions, NOTCH_PROBE, parseNotch, windowMaterial, isGnome, keyboardBack, linuxNotices, linuxOzone, opaqueDockBounds, parseLoginSession, runnerDownHint, runnerFromOtherLogin, runnerSpawn, SCREEN_RECORDING_NOTICE, SCREEN_RECORDING_PANE, screenAllowed, shellOs, floatingWindowType } from "./os";
 import { RUNNER_START_MS } from "./wsl";
 import { type PluginKey, pluginKeys, pluginsMessage, PLUGINS_PATH } from "./plugin-keys";
-import { acceptedFit, fittedHeight, POPUP_FIT, POPUP_MAX_HEIGHT, POPUP_MIN_HEIGHT, POPUP_PRELOAD, POPUP_WIDTH } from "./popup";
+import { acceptedFit, fittedHeight, GONE_MS, LET_GO_MS, letGoY, POPUP_ESCAPE, POPUP_FIT, POPUP_HIDE, POPUP_KEEP, POPUP_LEAVE, POPUP_MAX_HEIGHT, POPUP_MIN_HEIGHT, POPUP_PRELOAD, POPUP_WIDTH, popupBounds } from "./popup";
 import { acceptedPick, PICK_FOLDER, runnerPath } from "./folder";
 
-/** The pop-up as it opens (D0056): small, growing with its task up to POPUP_MAX_HEIGHT (popup.ts). */
-const POPUP = { width: POPUP_WIDTH, height: POPUP_MIN_HEIGHT };
 const ICON_SIZE = 32;
 /** The tray icon's size in points: the Ledge alone in a Mac's menu bar, its tile in a taskbar or panel. */
 const TRAY_POINTS = { mac: 18, other: 16 } as const;
@@ -46,6 +44,10 @@ const DOCK_GATHER_MS = 1000;
 const OPAQUE_BACKGROUND = "#0f0f11";
 /** The OS material behind the pop-up's page (acrylic, vibrancy or none); the dock and the snip never get one (os.ts windowMaterial). */
 const POPUP_MATERIAL = windowMaterial("popup", OS, release(), DOCK_TRANSPARENT);
+/** The pop-up's and the snip's kind of window, where it has to be said (os.ts). */
+const FLOATING = ((type) => (type ? { type } : {}))(floatingWindowType(OS));
+/** How the dock gives the keyboard back as it closes (os.ts). */
+const KEYBOARD_BACK = keyboardBack(OS);
 const DOCK_MATERIAL = windowMaterial("dock", OS, release(), DOCK_TRANSPARENT);
 /** Unlikely to be anyone's shortcut, so the self-test never clashes with a running shell. */
 const SELF_TEST_HOTKEY = SELF_TEST_PREFS.hotkey;
@@ -63,6 +65,12 @@ let remote: RunnerSettings | null = null;
 let tray: Tray | null = null;
 let popup: BrowserWindow | null = null;
 let popupOpening = false;
+/** Esc is the pop-up page's own for now: it has a list open, which Esc closes before the pop-up. */
+let popupOwnsEscape = false;
+/** The pop-up's page holds a task not yet started (typed, or on its way to the runner): it is kept as it is until the next opening (D0093). */
+let popupKeeps = false;
+/** The app is on its way out: a window that closes now is not kept. */
+let quitting = false;
 let dock: BrowserWindow | null = null;
 
 type Clip = { kind: "image"; png: Buffer } | { kind: "text"; text: string } | { kind: "empty" };
@@ -180,7 +188,8 @@ function runnerDown(): void {
   // The self-test checks that no window opens; it does not put a toast on the person's screen.
   if (args.selfTest) return;
   const how = runnerDownHint(OS, runnerSpawn(OS, settings) !== null);
-  notify("Cleat: the runner is not running", `Nothing answers at ${settings.runnerUrl}. ${how}`);
+  console.error(`the runner is not running: nothing answers at ${settings.runnerUrl}`);
+  notify("Cleat isn't running", how);
 }
 
 // --- Start on login ---
@@ -360,7 +369,7 @@ async function openPopup(inactive = false): Promise<BrowserWindow | null> {
     }
     if (!popup) {
       const win = new BrowserWindow({
-        ...POPUP,
+        ...popupBounds({ x: 0, y: 0 }, POPUP_MIN_HEIGHT, DOCK_TRANSPARENT),
         ...materialOptions(POPUP_MATERIAL, DOCK_TRANSPARENT, OPAQUE_BACKGROUND),
         show: false,
         frame: false,
@@ -373,38 +382,59 @@ async function openPopup(inactive = false): Promise<BrowserWindow | null> {
         alwaysOnTop: true,
         skipTaskbar: true,
         title: "Cleat",
+        ...FLOATING,
         // Its preload's one function: fit(height), the room its task needs (D0056).
         webPreferences: { ...WEB_PREFERENCES, preload: join(app.getAppPath(), POPUP_PRELOAD) },
       });
       win.on("closed", () => {
         if (popup === win) popup = null;
       });
+      // Closed by the OS (Alt+F4) with a task in it, it is only put away.
+      win.on("close", (event) => {
+        if (popup !== win || !popupKeeps || quitting) return;
+        event.preventDefault();
+        win.hide();
+      });
+      // A page that died holds nothing: the next opening loads it again.
+      win.webContents.on("render-process-gone", () => {
+        if (popup === win) popupKeeps = false;
+      });
       // Fixed in size by refusing the drag, not with resizable: false: on this machine (Electron 45, a display
       // scaled to 200%) a frameless window made that way grew a pixel taller every time it was moved.
       win.on("will-resize", (event) => event.preventDefault());
       // The self-test shows the pop-up without focus, so a blur there means nothing.
-      if (!args.selfTest) win.on("blur", () => win.hide());
+      // Nor does it once the sheet is letting go: that window takes itself away (onPopupLeave).
+      if (!args.selfTest) win.on("blur", () => popup === win && win.hide());
       win.webContents.on("before-input-event", (event, input) => {
-        if (input.type === "keyDown" && input.key === "Escape") {
+        if (input.type === "keyDown" && input.key === "Escape" && popup === win && !popupOwnsEscape) {
           event.preventDefault();
           win.hide();
         }
       });
       popup = win;
+      popupKeeps = false;
     }
     const win = popup;
+    // A task not yet started is still in the page, in memory only: shown again as it was left, in the
+    // size it had, with what came of a start that failed meanwhile. Anything else begins empty.
+    const kept = popupKeeps;
+    const height = win.getContentBounds().height;
     const area = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
     // Its top where a fully grown pop-up's would be, centred (D0056): it opens a little above the
     // middle and grows down from there without leaving the display.
-    const bounds = { ...centred(area, POPUP.width, POPUP_MAX_HEIGHT), ...POPUP };
+    const small = popupBounds(centred(area, POPUP_WIDTH, POPUP_MAX_HEIGHT), POPUP_MIN_HEIGHT, DOCK_TRANSPARENT);
+    const bounds = kept ? { ...small, height } : small;
     win.setBounds(bounds);
     // A window moved onto a display with another scale comes out sized by the scale it left: placed
     // again from there, it is right (seen on this machine with a display at 200% beside two at 100%).
     // Its content, not its outer bounds: at 200% those read a pixel taller than what was set.
     if (!sameArea(win.getContentBounds(), bounds)) win.setBounds(bounds);
-    // Loaded afresh each time, so the page starts empty (and small again: it asks to fit as it draws).
-    await win.loadURL(promptUrl(settings.runnerUrl));
-    if (win.isDestroyed()) return null;
+    // Loaded afresh, so the page starts empty (and small again: it asks to fit as it draws).
+    if (!kept) {
+      popupOwnsEscape = false;
+      await win.loadURL(promptUrl(settings.runnerUrl, DOCK_TRANSPARENT));
+      if (win.isDestroyed()) return null;
+    }
     if (inactive) win.showInactive();
     else {
       win.show();
@@ -424,28 +454,79 @@ async function openPopup(inactive = false): Promise<BrowserWindow | null> {
 }
 
 /**
- * The hotkey and "New task": the pop-up, empty. The clipboard is no longer captured for it (D0056):
+ * The hotkey and "New task": the pop-up, empty, or with the task it was put away with. The clipboard is no longer captured for it (D0056):
  * what is wanted is pasted into the task, at the caret.
  */
 function newTask(): void {
   void openPopup();
 }
 
-/**
- * The page's fit(height), through the pop-up's preload (D0056): the window takes that height, within
- * its range, keeping its top edge and width. Taken only from the pop-up's own main frame on the
- * runner's origin. A Mac animates the change.
- */
-function onPopupFit(event: Electron.IpcMainEvent, value: unknown): void {
+/** The pop-up's window when a message is from its own page: its main frame, on the runner's origin. Null otherwise. */
+function fromPopup(event: Electron.IpcMainEvent): BrowserWindow | null {
   const win = popup;
   const frame = event.senderFrame;
-  const fromPopup = win !== null && !win.isDestroyed() && event.sender === win.webContents;
-  if (!acceptedFit({ fromPopup, mainFrame: frame !== null && frame.parent === null, url: frame?.url ?? null }, settings.runnerUrl)) return;
-  const height = fittedHeight(value);
-  if (win === null || height === null) return;
+  const own = win !== null && !win.isDestroyed() && event.sender === win.webContents;
+  return acceptedFit({ fromPopup: own, mainFrame: frame !== null && frame.parent === null, url: frame?.url ?? null }, settings.runnerUrl) ? win : null;
+}
+
+/**
+ * The page's fit(height), through the pop-up's preload (D0056): the window takes a sheet of that
+ * height, within its range, keeping its top edge and width. At once: the sheet is already drawn at
+ * its new size, and waits for nothing but the room.
+ */
+function onPopupFit(event: Electron.IpcMainEvent, value: unknown): void {
+  const win = fromPopup(event);
+  const fitted = fittedHeight(value);
+  if (win === null || fitted === null) return;
   const now = win.getContentBounds();
+  const { width, height } = popupBounds(now, fitted, DOCK_TRANSPARENT);
   if (now.height === height) return;
-  win.setContentBounds({ x: now.x, y: now.y, width: POPUP_WIDTH, height }, OS === "macos");
+  win.setContentBounds({ x: now.x, y: now.y, width, height });
+}
+
+/**
+ * The page's leave(moves): its task has started and its sheet is letting go (D0093). The window is no
+ * longer the pop-up, so the hotkey opens a new one at once; clicks go through it, and it is carried up
+ * until the sheet is at the top of the screen, where the notch is. The page closes it when the sheet
+ * is gone. `moves` false (reduced motion): it stays where it is and fades.
+ */
+function onPopupLeave(event: Electron.IpcMainEvent, moves: unknown): void {
+  const win = fromPopup(event);
+  if (win === null) return;
+  popup = null;
+  popupKeeps = false;
+  win.setIgnoreMouseEvents(true);
+  setTimeout(() => {
+    if (!win.isDestroyed()) win.destroy();
+  }, GONE_MS);
+  // Put away while it was starting: there is nothing to see go.
+  if (moves !== true || !DOCK_TRANSPARENT || !win.isVisible()) return;
+  const from = win.getContentBounds();
+  const to = popupBounds(screen.getDisplayMatching(from).workArea, 0, true).y;
+  const start = Date.now();
+  const step = (): void => {
+    if (win.isDestroyed()) return;
+    const ms = Date.now() - start;
+    // Its whole bounds, not its position: at 125% and 150% a window only moved can change size (as openPopup).
+    win.setContentBounds({ ...from, y: letGoY(from.y, to, ms) });
+    if (ms < LET_GO_MS) setTimeout(step, 8);
+  };
+  step();
+}
+
+/** The page's ownEscape(on): a list is open in it, and Esc is for that. */
+function onPopupEscape(event: Electron.IpcMainEvent, on: unknown): void {
+  if (fromPopup(event)) popupOwnsEscape = on === true;
+}
+
+/** The page's keep(on): it holds a task not yet started. */
+function onPopupKeep(event: Electron.IpcMainEvent, on: unknown): void {
+  if (fromPopup(event)) popupKeeps = on === true;
+}
+
+/** The page's hide(): a click beside the sheet. */
+function onPopupHide(event: Electron.IpcMainEvent): void {
+  fromPopup(event)?.hide();
 }
 
 /** The sessions the self-test saw the shell hand the dock to grow into the chat with ("" for the page's own pick). */
@@ -566,12 +647,12 @@ function trayMenu(): Menu {
   return Menu.buildFromTemplate([
     { label: "New task", click: newTask },
     { label: "Snip", click: () => void snip() },
-    { label: "Open chat", click: () => void openChat() },
+    { label: "Chat", click: () => void openChat() },
     { label: "Settings…", click: () => void openSettings() },
     { type: "separator" },
     // Both written to the runner, like the Settings page: the change comes back as a 'settings' message and is applied from there.
-    { label: "Show dock", type: "checkbox", checked: prefs.dock, click: (item) => void changePrefs({ dock: item.checked }) },
-    { label: "Start on login", type: "checkbox", checked: onLogin, click: (item) => void changePrefs({ startOnLogin: item.checked }) },
+    { label: showDockLabel(dockNotch !== null), type: "checkbox", checked: prefs.dock, click: (item) => void changePrefs({ dock: item.checked }) },
+    { label: "Start when you log in", type: "checkbox", checked: onLogin, click: (item) => void changePrefs({ startOnLogin: item.checked }) },
     { type: "separator" },
     { label: "Quit", click: () => app.quit() },
   ]);
@@ -659,6 +740,7 @@ function overlayWindow(display: Electron.Display): BrowserWindow {
     skipTaskbar: true,
     backgroundColor: OPAQUE_BACKGROUND,
     title: "Cleat snip",
+    ...FLOATING,
     // Not throttled while hidden: the page waits, loaded, for the key, and must draw at once.
     webPreferences: { ...WEB_PREFERENCES, backgroundThrottling: false, preload: join(app.getAppPath(), SNIP_PRELOAD) },
   });
@@ -807,6 +889,8 @@ async function openSnip(inactive: boolean): Promise<SnipOpened | null> {
       }
       // Again once shown: on Windows a window placed on a display with another scale can come out sized for the first.
       if (!sameArea(o.win.getContentBounds(), o.display.bounds)) o.win.setContentBounds(o.display.bounds);
+      // Over the notch too, also one that is open.
+      o.win.moveTop();
     }
     return { overlays: mine, ms: Math.round(performance.now() - started), captured: images.every((image) => image !== null), phases };
   } catch (e) {
@@ -866,6 +950,10 @@ function onSnipClose(event: Electron.IpcMainEvent): void {
 function snipEvents(): void {
   // The pop-up's one ask (D0056), registered here with the other windows' bridges.
   ipcMain.on(POPUP_FIT, onPopupFit);
+  ipcMain.on(POPUP_LEAVE, onPopupLeave);
+  ipcMain.on(POPUP_ESCAPE, onPopupEscape);
+  ipcMain.on(POPUP_KEEP, onPopupKeep);
+  ipcMain.on(POPUP_HIDE, onPopupHide);
   ipcMain.handle(SNIP_CAPTURE, onSnipCapture);
   ipcMain.handle(SNIP_CROP, onSnipCrop);
   ipcMain.on(SNIP_CLOSE, onSnipClose);
@@ -882,7 +970,7 @@ function snipEvents(): void {
 let dockState: DockState | null = null;
 /** Whether the page last said its idle pill shows its wings beside the notch (D0064): then they take the mouse too. */
 let dockWings = false;
-/** The size the page told with its state: the first run's step (D0085) or the Settings section (D0088); null in the other states. */
+/** The size the page told with its state: the pill with its wings (D0093), the first run's step (D0085) or the Settings section (D0088); null in the other states. */
 let dockTold: Size | null = null;
 /** True from the page showing Settings until it puts it away: with the dock off, the window goes then (D0088). */
 let panelShowing = false;
@@ -910,6 +998,8 @@ function firstNotch(): Promise<void> {
   notchMeasured ??= measureNotch().then((notch) => {
     dockNotch = notch;
     dockChat = currentChat();
+    // "in the notch", or not.
+    tray?.setContextMenu(trayMenu());
   });
   return notchMeasured;
 }
@@ -987,6 +1077,24 @@ function placeDock(): void {
   if (!sameArea(dock.getBounds(), want)) dock.setBounds(want);
 }
 
+/**
+ * Linux: a window manager that has just been shown the dock may put it somewhere else (i3 gives it a
+ * title bar's room), and takes what is asked before it has looked at the window for nothing. So the
+ * place, every workspace and the top are said again a moment after, twice and no more: one that
+ * insists on its own place (a panel's room kept free) is left to it.
+ */
+function settleDock(win: BrowserWindow): void {
+  if (OS !== "linux") return;
+  for (const ms of [40, 300]) {
+    setTimeout(() => {
+      if (dock !== win || win.isDestroyed() || !win.isVisible()) return;
+      win.setVisibleOnAllWorkspaces(true);
+      win.setAlwaysOnTop(true);
+      placeDock();
+    }, ms);
+  }
+}
+
 /** An opaque dock's window is the island, so it follows the state. A transparent dock is never resized or moved for a state. */
 function fitOpaqueDock(): void {
   if (!DOCK_TRANSPARENT) placeDock();
@@ -1014,7 +1122,8 @@ function watchDockMouse(): number {
   const cursor = dockCursor();
   // A page that has reported nothing, or a window that is not shown, takes nothing.
   const state = dockLoaded ? dockState : null;
-  setDockMouse(win, takesMouse(bounds, state, cursor, dockNotch, dockChat, dockWings, dockTold));
+  // Nor does one under a snip: the press there is the snip's.
+  setDockMouse(win, !snipShown && takesMouse(bounds, state, cursor, dockNotch, dockChat, dockWings, dockTold));
   return watchMs(bounds, state, cursor, dockNotch, dockChat, dockWings, dockTold);
 }
 
@@ -1041,12 +1150,12 @@ function forgetDockState(): void {
   fitOpaqueDock();
   setDockMouse(win, false);
   const giveBack = win.isFocused();
-  if (giveBack && OS !== "macos") win.blur();
+  if (giveBack && KEYBOARD_BACK === "blur") win.blur();
   if (win.isFocusable()) {
     win.setFocusable(false);
     win.setSkipTaskbar(true);
   }
-  if (giveBack && OS === "macos") giveKeyboardBack(win);
+  if (giveBack && KEYBOARD_BACK !== "blur") giveKeyboardBack(win);
 }
 
 /**
@@ -1063,8 +1172,15 @@ let keyboardSink: BrowserWindow | null = null;
  * nothing. The dock itself is not moved. If the dock somehow still has it, blur() as before.
  */
 function giveKeyboardBack(win: BrowserWindow): void {
-  if (OS !== "macos") {
-    win.blur();
+  if (KEYBOARD_BACK === "remap") {
+    if (!win.isVisible()) return;
+    // Small, and through for the mouse, before it is back: one that comes back under the pointer is
+    // given the keyboard again where the focus follows the mouse (i3).
+    watchDockMouse();
+    win.hide();
+    placeDock();
+    win.showInactive();
+    settleDock(win);
     return;
   }
   if (!keyboardSink || keyboardSink.isDestroyed()) {
@@ -1096,18 +1212,18 @@ function setDockState(state: DockState, wings = false, told: Size | null = null)
   const resized = (state === "first" || state === "settings") && dockState === state;
   dockState = state;
   dockWings = wings;
-  dockTold = state === "first" || state === "settings" ? told : null;
+  dockTold = state === "idle" || state === "first" || state === "settings" ? told : null;
   const focusable = dockFocusable(state);
   // Closing with the keyboard in it: the keyboard goes back to the window below. On a Mac once the
   // dock can't take it any more, through the sink (giveKeyboardBack), so the island stays on the screen.
   const giveBack = !focusable && win.isFocused();
-  if (giveBack && OS !== "macos") win.blur();
+  if (giveBack && KEYBOARD_BACK === "blur") win.blur();
   if (win.isFocusable() !== focusable) {
     win.setFocusable(focusable);
     // On Windows, making a window focusable puts it back in the taskbar.
     win.setSkipTaskbar(true);
   }
-  if (giveBack && OS === "macos") giveKeyboardBack(win);
+  if (giveBack && KEYBOARD_BACK !== "blur") giveKeyboardBack(win);
   // Open, the keyboard is the dock's, so the person types straight into its reply box (the page puts
   // it there). On a Mac the window is a non-activating panel: the app the person was in stays the
   // active one and has the keyboard back when the dock closes.
@@ -1148,18 +1264,15 @@ function createDock(): BrowserWindow {
     minimizable: false,
     fullscreenable: false,
     alwaysOnTop: true,
-    // On a Mac a frameless window goes where it is put, over the menu bar too (from a notch), only with this.
-    enableLargerThanScreen: OS === "macos",
     skipTaskbar: true,
-    // A tool window: not in the taskbar and not in Alt+Tab, also while it is focusable. On a Mac a
-    // non-activating panel: it takes the keyboard when open without making the shell the active app.
-    type: OS === "macos" ? "panel" : "toolbar",
-    focusable: false,
-    title: "Cleat dock",
+    // The kind of window, and whether it can take the keyboard (os.ts).
+    ...dockWindowOptions(OS),
+    title: "Cleat",
     webPreferences: { ...WEB_PREFERENCES, preload: join(app.getAppPath(), DOCK_PRELOAD) },
   });
   // On a Mac: on every Space, and beside full-screen apps.
   if (OS === "macos") win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+  else if (OS === "linux") win.setVisibleOnAllWorkspaces(true);
   setDockLevel(win);
   // The default, before any page: every click goes through the window to what is under it.
   dockState = null;
@@ -1173,6 +1286,14 @@ function createDock(): BrowserWindow {
       dockLoaded = false;
       dockState = null;
     }
+  });
+  // Linux: the window manager may hand the closed dock the keyboard, as the last window that had it
+  // (the snip goes, or the pop-up): it hands it on. At most once a second, whatever the manager does.
+  let handedOn = 0;
+  if (OS === "linux") win.on("focus", () => {
+    if (dock !== win || (dockState !== null && dockFocusable(dockState)) || Date.now() - handedOn < 1000) return;
+    handedOn = Date.now();
+    giveKeyboardBack(win);
   });
   // A page that starts over (a reload, a new load) has reported nothing yet.
   win.webContents.on("did-start-navigation", (details) => {
@@ -1230,6 +1351,7 @@ async function loadDock(): Promise<void> {
     staleRunnerSaid = false;
     // Never activated: showing the dock takes nothing from what the person is doing.
     win.showInactive();
+    settleDock(win);
     watchDockMouseLoop();
     offerFirstRun();
   } catch (e) {
@@ -1239,7 +1361,8 @@ async function loadDock(): Promise<void> {
     // check keeps loading the page every few seconds, so the dock appears once the runner is restarted.
     if (!staleRunnerSaid && !args.selfTest && dockStatus >= 400 && (await runnerAnswers())) {
       staleRunnerSaid = true;
-      notify(DOCK_STALE_RUNNER.title, DOCK_STALE_RUNNER.body);
+      const n = dockStaleRunner(OS);
+      notify(n.title, n.body);
     }
   }
 }
@@ -1273,7 +1396,7 @@ function onDockState(event: Electron.IpcMainEvent, value: unknown, wings?: unkno
   if (!state) return;
   // A page that loads says idle first, whatever it showed before: only a page already up puts the first run away.
   if (dockLoaded) firstRunShowing = state === "first";
-  setDockState(state, wings === true, toldSize(state, size, dockChat));
+  setDockState(state, wings === true, toldSize(state, size, dockChat, dockNotch));
   if (!dockLoaded) return;
   if (state === "settings" || state === "chat") panelShowing = true;
   else if (panelShowing) {
@@ -1316,6 +1439,7 @@ async function remeasureNotch(): Promise<void> {
   // Another display, resolution or scale may also give the chat another size: the page draws it.
   dockChat = currentChat();
   if (JSON.stringify([dockNotch, dockChat]) === before) return;
+  tray?.setContextMenu(trayMenu());
   if (dock && !dock.isDestroyed()) setDockLevel(dock);
   placeDock();
   if (dockLoaded) {
@@ -1355,6 +1479,9 @@ async function fetchSettings(): Promise<RunnerSettings | null> {
   }
 }
 
+/** What a person is told when the runner gives no settings, or none that can be read. */
+const NOT_ANSWERING = `Cleat isn't answering. ${OS === "windows" ? "In WSL" : "In a terminal"}: cleat up, then try again.`;
+
 /** PUT /api/settings with the whole settings: what the runner stored, or why not. */
 async function putSettings(body: RunnerSettings): Promise<{ settings: RunnerSettings } | { error: string }> {
   try {
@@ -1367,12 +1494,13 @@ async function putSettings(body: RunnerSettings): Promise<{ settings: RunnerSett
     const answer = (await res.json().catch(() => null)) as unknown;
     if (!res.ok) {
       const o = (answer ?? {}) as { error?: unknown; field?: unknown };
-      return { error: `${typeof o.field === "string" ? `${o.field}: ` : ""}${typeof o.error === "string" ? o.error : `the runner answered ${res.status}`}` };
+      return { error: `${typeof o.field === "string" ? `${o.field}: ` : ""}${typeof o.error === "string" ? o.error : `Cleat answered ${res.status}. Try again, or ${OS === "windows" ? "in WSL" : "in a terminal"}: cleat restart`}` };
     }
     const stored = parseRunnerSettings(answer);
-    return stored ? { settings: stored } : { error: "the runner's answer was not settings" };
+    return stored ? { settings: stored } : { error: NOT_ANSWERING };
   } catch (e) {
-    return { error: `nothing answered at ${settings.runnerUrl} (${e instanceof Error ? e.message : String(e)})` };
+    console.error(`nothing answered at ${settings.runnerUrl}`, e);
+    return { error: NOT_ANSWERING };
   }
 }
 
@@ -1442,7 +1570,7 @@ function pluginKeyPressed(id: string): void {
     dock.webContents.send(DOCK_PLUGIN_CHANNEL, id);
     return;
   }
-  notify("Cleat: the dock is off", "A plugin's tab is in the dock: turn the dock on in Settings to use its hotkey.");
+  notify("Cleat is put away", `These keys open a plugin at the top of the screen. Turn on "${showDockLabel(dockNotch !== null)}" in Settings, under General.`);
 }
 
 /** Registers the plugins' hotkeys from `pluginList`, letting go of the ones held before. One that can't be registered is said once. */
@@ -1462,7 +1590,7 @@ function registerPluginKeys(): void {
       pluginKeySaid.delete(k.hotkey);
     } else if (!pluginKeySaid.has(k.hotkey)) {
       pluginKeySaid.add(k.hotkey);
-      notify("Cleat: a plugin's hotkey is not set", `${k.hotkey} (the ${k.id} plugin) is taken by another app or is not a shortcut. Change it in Settings.`);
+      notify("Cleat: a plugin's keys don't work", `${k.hotkey} (the ${k.id} plugin) is taken by another program, or can't be used. Pick others in Settings, under Plugins.`);
     }
   }
 }
@@ -1498,7 +1626,8 @@ function applyPrefs(next: ShellPrefs): void {
     try {
       if (startsOnLogin() !== next.startOnLogin) setStartOnLogin(next.startOnLogin);
     } catch (e) {
-      notify("Cleat: start on login was not changed", e instanceof Error ? e.message : String(e));
+      console.error("changing start on login failed", e);
+      notify("Cleat: Start when you log in wasn't changed", `This computer didn't let Cleat change it. ${OS === "windows" ? "In WSL" : "In a terminal"}: cleat shell login ${next.startOnLogin ? "on" : "off"} says why.`);
     }
   }
   tray?.setContextMenu(trayMenu());
@@ -1564,8 +1693,10 @@ function applySettings(next: RunnerSettings): void {
 async function changePrefs(change: Partial<ShellPrefs>): Promise<void> {
   const current = await fetchSettings();
   let error: string | null;
-  if (!current) error = `The runner at ${settings.runnerUrl} did not give its settings, which it keeps: it is not running, or older than the shell. In WSL: cleat up, then try again.`;
-  else {
+  if (!current) {
+    console.error(`the runner at ${settings.runnerUrl} did not give its settings`);
+    error = NOT_ANSWERING;
+  } else {
     let login = false;
     try {
       login = startsOnLogin();
@@ -1574,7 +1705,7 @@ async function changePrefs(change: Partial<ShellPrefs>): Promise<void> {
     }
     error = await saveShell(current, { ...(current.shell ?? migratedPrefs(settings.legacy, login)), ...change });
   }
-  if (error) notify("Cleat: the setting was not changed", error);
+  if (error) notify("Cleat: the setting wasn't changed", error);
   // Drawn again from what is so now, whichever way it went.
   tray?.setContextMenu(trayMenu());
 }
@@ -1778,7 +1909,7 @@ async function selfTest(): Promise<SelfTestResult> {
     r.popupVisible = win.isVisible();
     const area = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
     // Placed as a fully grown pop-up would be centred (D0056): across the middle, its top that one's.
-    const middle = centred(area, bounds.width, POPUP_MAX_HEIGHT);
+    const middle = popupBounds(centred(area, POPUP_WIDTH, POPUP_MAX_HEIGHT), POPUP_MIN_HEIGHT, DOCK_TRANSPARENT);
     r.popupCentred = Math.abs(bounds.x - middle.x) <= 1 && Math.abs(bounds.y - middle.y) <= 1;
 
     // localhost is the same stub runner under another origin: it would load if the guard let it.
@@ -2204,7 +2335,10 @@ if (args.login) {
   // The shell stays in the tray when its windows close.
   app.on("window-all-closed", () => {});
   app.on("will-quit", () => globalShortcut.unregisterAll());
-  app.on("before-quit", () => tray?.destroy());
+  app.on("before-quit", () => {
+    quitting = true;
+    tray?.destroy();
+  });
   app.on("second-instance", (_event, argv) => {
     const second = parseArgs(argv);
     if (second.quit) app.quit();

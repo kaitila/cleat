@@ -26,9 +26,9 @@ export function runnerPath(os: ShellOs, picked: string, distro: string | null = 
   }
   const wsl = /^[\\/]{2}(?:wsl\.localhost|wsl\$)[\\/]([^\\/]+)(.*)$/i.exec(picked);
   if (wsl) {
-    if (distro === null || wsl[1]!.toLowerCase() !== distro.toLowerCase()) return { error: `that folder is in another WSL distribution (${wsl[1]}): pick one in ${distro ?? "the runner's"}` };
+    if (distro === null || wsl[1]!.toLowerCase() !== distro.toLowerCase()) return { error: `that folder is in another WSL distribution (${wsl[1]}): pick one in ${distro ?? "the one Cleat runs in"}` };
     const rest = wsl[2]!.split(/[\\/]+/).filter(Boolean).join("/");
     return { path: `/${rest}` };
   }
-  return { error: "the runner can't reach that folder: pick one on a drive or in WSL" };
+  return { error: "Cleat can't reach that folder: pick one on a drive or in WSL" };
 }

@@ -83,6 +83,9 @@ export default {
   },
 };`,
 );
+// A view that is ready at once: it comes on the socket before the request for it is answered.
+mkdirSync(join(dir, "plugins", "quick"), { recursive: true });
+writeFileSync(join(dir, "plugins", "quick", "plugin.ts"), `export default { title: "Quick", icon: "list", view: async () => ({ sections: [{ rows: [{ title: "Ready at once" }] }] }) };`);
 const runner = testRunner({ dir });
 let failed = false;
 
@@ -119,6 +122,21 @@ try {
       await page.waitForTimeout(900);
     };
 
+    // ---- a quick plugin: the older answer, "loading", comes last and changes nothing ----
+    const late = async (route: Any) => {
+      const answer = await (await route.fetch()).json();
+      await Bun.sleep(400);
+      await route.fulfill({ json: { ...answer, view: null, at: null, loading: true } });
+    };
+    await page.route("**/api/plugins/quick/view*", late);
+    await page.evaluate(() => (window as Any).__plugin("quick"));
+    await isState("open");
+    await page.locator(".plugin-refresh:visible").click();
+    await page.waitForTimeout(900);
+    const quick = (await page.locator(".plugin").textContent()) as string;
+    check(quick.includes("Ready at once") && !/Loading|updating/.test(quick), `a view that came on the socket isn't replaced by an older answer (${quick})`);
+    await page.unroute("**/api/plugins/quick/view*", late);
+
     await opened();
     await page.locator(".find:visible").fill("ada");
     await page.keyboard.press("Enter");
@@ -150,6 +168,12 @@ try {
 
     // ---- a row opens in place ----
     const closedBox = (await row("Ada Example").boundingBox())!;
+    /** Where Ada's name and time are, in her row. */
+    const head = () => row("Ada Example").evaluate((el: HTMLElement) => {
+      const at = el.getBoundingClientRect();
+      return [".plugin-row-title", ".plugin-meta"].map((q) => el.querySelector(q)?.getBoundingClientRect()).map((r) => r && [r.left - at.left, r.top - at.top].map(Math.round));
+    });
+    const headWas = await head();
     await row("Ada Example").click();
     const details = page.locator(".plugin-more[data-open] .event-details");
     await details.waitFor();
@@ -173,7 +197,9 @@ try {
     );
     check(new Set(titles).size === 1, "every closed row's title looks the same: the ones that open and the ones that don't");
     const size = (sel: string) => page.evaluate((s: string) => parseFloat(getComputedStyle(document.querySelector(s)!).fontSize), sel);
-    check((await size(".plugin-item[data-open] .plugin-row-title")) > (await size(".plugin-item:not([data-open]) .plugin-row-title")), "the open one's title is the card's title, larger (D0069)");
+    check((await size(".plugin-item[data-open] .plugin-row-title")) === (await size(".plugin-item:not([data-open]) .plugin-row-title")), "the open one's title keeps its size (D0093)");
+    const headNow = await head();
+    check(JSON.stringify(headNow) === JSON.stringify(headWas), `and its name and its time are where they were (${JSON.stringify([headWas, headNow])})`);
 
     // ---- Copy ----
     check((await details.locator(".event-copy").count()) === 2, "only the fields that ask for it have Copy");
@@ -191,7 +217,7 @@ try {
     await page.waitForTimeout(1300);
     check((await openRows()).length === 0 && !(await inPage()), "closed while it loads, its details never reach the page");
     await row("Cy Example").click();
-    await page.waitForFunction(() => document.querySelector(".plugin-details-status")?.textContent === "Failed: the crm is down");
+    await page.waitForFunction(() => document.querySelector(".plugin-details-status")?.textContent === "Couldn’t load: the crm is down");
     check(true, "a failure says why, under its row");
     await shot("failed");
 

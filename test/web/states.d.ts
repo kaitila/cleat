@@ -1,0 +1,111 @@
+// Types for the pages' shared layer (D0093): states.js, changes.js, turns.js, glances.js, ledge.js
+// and pieces.js, so the tests typecheck (see chat-format.d.ts for why they live here).
+declare module "*/web/states.js" {
+  type Meta = import("../../src/shared/protocol").SessionMeta;
+  type Event = import("../../src/shared/protocol").SessionEvent;
+  export type State = "running" | "needs" | "tied" | "failed" | "stopped";
+  export type Mark = "run" | "ask" | "done" | "fail" | "none";
+  export interface OpenAsk { approvalId: string; toolName: string; input: unknown; reason?: string }
+  export interface Glance { seq: number; since: number | null; asks: OpenAsk[]; allowed: string[]; step: { id: string; name: string; input: unknown } | null; steps: number; outcome: string; error: string; end: "done" | "failed" | "stopped" | null; endedAt: number | null }
+  export interface Line { text: string; tone: "" | "sand" }
+  export interface Ask { kind: "command" | "file" | "web" | "agent" | "plan" | "question" | "tool"; question: string; short: string; parts: { text: string; mono?: boolean }[]; full: string; verbatim: boolean; detail: string; removed?: string; rest: { name: string; value: string }[]; raw: string; says: string; tool: string }
+  export interface Seen { since: string; seq: Record<string, number> }
+  type Store = Pick<Storage, "getItem" | "setItem">;
+  type About = { glance?: Glance | null; unseen?: boolean; now?: number };
+  export const ASK_MAX: number;
+  export const SHORT_MAX: number;
+  export function why(error: unknown): string;
+  export function failure(error: unknown): { line: string; more: string; raw: string };
+  export function doing(text: string): string;
+  export function askText(toolName: unknown, input: unknown, options?: { cwd?: string }): Ask;
+  export function visibleText(text: string): string;
+  export function readableText(text: string): string;
+  export const STATES: Record<State, { name: string; says: string; mark: Mark }>;
+  export function stateOf(session: Partial<Meta>, glance?: Glance | null): State;
+  export function markOf(session: Partial<Meta>, about?: About): Mark;
+  export function glance(prev: Glance | null, event: Event): Glance;
+  export function glanceOf(events: Iterable<Event>, prev?: Glance | null): Glance | null;
+  export function firstLine(text: string, max?: number): string;
+  export function agoText(iso: string, now?: number): string;
+  export function spanText(ms: number): string;
+  export function stepText(name: string, input?: unknown): string;
+  export function seaWord(session: Partial<Meta>, glance?: Glance | null): string;
+  export function stateLine(session: Meta, about?: About): Line;
+  export function metaParts(session: Meta, about?: About): { parts: string[]; ledge: boolean };
+  export function tellText(session: Partial<Meta> | undefined, options?: { after?: boolean }): string;
+  export const GROUPS: Record<"needs" | "pinned" | "today" | "yesterday" | "earlier", string>;
+  export function groupOf(session: Partial<Meta>, now?: number): keyof typeof GROUPS;
+  export function groupSessions<T extends Partial<Meta>>(sessions: Iterable<T>, now?: number): { key: keyof typeof GROUPS; name: string; sessions: T[] }[];
+  export const SEEN_KEY: string;
+  export function readSeen(storage: Store | undefined, now?: number): Seen;
+  export function markSeen(storage: Store | undefined, session: Partial<Meta>, now?: number): Seen;
+  export function isUnseen(session: Partial<Meta>, seen: Seen): boolean;
+}
+declare module "*/web/ask.js" {
+  export { askText } from "*/web/states.js";
+  export function shellCommands(line: string): string[][] | null;
+}
+declare module "*/web/changes.js" {
+  type Event = import("../../src/shared/protocol").SessionEvent;
+  export interface FileChange { path: string; kind: "new" | "edit" | "deleted"; added: number | null; removed: number | null }
+  export interface Changes { files: FileChange[]; added: number | null; removed: number | null }
+  export function lineDiff(before: string, after: string): { added: number; removed: number } | null;
+  export function changesOf(events: Event[]): Changes;
+  export function changeText(file: Pick<FileChange, "kind" | "added" | "removed">): string;
+  export function shortPath(path: string, cwd?: string): string;
+}
+declare module "*/web/turns.js" {
+  type Event = import("../../src/shared/protocol").SessionEvent;
+  export interface Turn { user: Event | null; events: Event[]; outcome: { text: string; seq: number | null } | null; steps: Event[]; count: number; state: "running" | "done" | "failed" | "stopped"; error: string; startedAt: number | null; endedAt: number | null; durationMs: number | null; changes: import("*/web/changes.js").Changes }
+  export function turnsOf(events: Event[], options?: { live?: boolean }): Turn[];
+  export function stepsText(count: number): string;
+  export function lastCalls(turn: Turn, max?: number): Event[];
+}
+declare module "*/web/glances.js" {
+  type Meta = import("../../src/shared/protocol").SessionMeta;
+  type Event = import("../../src/shared/protocol").SessionEvent;
+  type Glance = import("*/web/states.js").Glance;
+  export const TAIL: number;
+  export function glances(options?: { onChange?: (id: string) => void; load?: (id: string, after: number) => Promise<Event[]>; retryMs?: number }): {
+    get(id: string): Glance | null;
+    event(id: string, event: Event): void;
+    events(id: string, list: Event[]): void;
+    want(sessions: (Pick<Meta, "id" | "lastSeq"> & Partial<Pick<Meta, "status">>)[]): void;
+    drop(id: string): void;
+    reset(): void;
+  };
+}
+declare module "*/web/ledge.js" {
+  export type Move = "dives" | "drop" | "buoy" | "surface" | "calm";
+  export const MOVES: Move[];
+  export function ledge(doc: Document, move?: Move): SVGElement;
+  export function setMove(el: SVGElement, move: Move, again?: boolean): void;
+  export function stillLedges(doc: Document, still: boolean): void;
+  export function dressLedges(root: Document | Element): void;
+}
+declare module "*/web/pieces.js" {
+  type Mark = import("*/web/states.js").Mark;
+  type Line = import("*/web/states.js").Line;
+  type Ask = import("*/web/states.js").Ask;
+  type Glance = import("*/web/states.js").Glance;
+  type Meta = import("../../src/shared/protocol").SessionMeta;
+  type Event = import("../../src/shared/protocol").SessionEvent;
+  export function stateMark(doc: Document, mark: Mark, options?: { living?: boolean; arrive?: boolean }): HTMLElement;
+  export function setMark(el: HTMLElement, mark: Mark, options?: { living?: boolean; arrive?: boolean }): HTMLElement;
+  export function entry(doc: Document, row: { mark: Mark; title: string; time?: string; line?: Line; living?: boolean; arrive?: boolean; tag?: "a" | "button" }): HTMLElement;
+  export function fillMeta(el: HTMLElement, session: Meta, options?: { glance?: Glance | null; now?: number }): void;
+  export function changedList(doc: Document, changes: import("*/web/changes.js").Changes, cwd?: string): HTMLElement | null;
+  export function trail(doc: Document, calls: Event[], cwd?: string): HTMLElement;
+  export function askFrame(doc: Document, parts: { say?: HTMLElement | null; body?: Node[]; actions?: Node[] }): { el: HTMLElement; row: HTMLElement };
+  export function askRest(doc: Document, rest: Ask["rest"]): HTMLElement | null;
+  export function askRow(doc: Document, ask: Ask, options?: { reason?: string; from?: string }): { el: HTMLElement; allow: HTMLButtonElement; deny: HTMLButtonElement; setDisabled(flag: boolean): void };
+}
+declare module "*/web/visible.js" {
+  export function visibleText(text: string): string;
+  export function readableText(text: string): string;
+  export function textParts(text: string): (string | { gap: string })[];
+  export function moreQuestions(form: { ends: number[]; top: number; bottom: number }): string;
+  export function moreText(counts: { lines: number; above: number; below: number }): string;
+  export function sizeText(text: string): string;
+  export function saysAll(source: string, drawn: string): boolean;
+}

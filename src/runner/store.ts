@@ -9,7 +9,7 @@ import { storedSource } from "../shared/legacy";
 import type { SessionEvent, SessionMeta } from "../shared/protocol";
 import type { NewEvent } from "./agent";
 
-export const RESTARTED = "the runner restarted";
+export const RESTARTED = "Cleat restarted";
 
 export function readJson<T>(path: string, fallback: T): T {
   if (!existsSync(path)) return fallback;

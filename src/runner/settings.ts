@@ -72,10 +72,17 @@ export function sameHotkey(shell: StoredSettings["shell"]): SettingsRefusal | nu
     if (!value) continue;
     const norm = value.replace(/\s+/g, "").toLowerCase();
     const first = seen.get(norm);
-    if (first) return { field: `shell.${key}`, error: `This is already the ${HOTKEY_NAMES[first]} shortcut.` };
+    if (first) return { field: `shell.${key}`, error: `${HOTKEY_NAMES[first]} already has these keys.` };
     seen.set(norm, key);
   }
   return null;
+}
+
+/** Replaces the config file in one step. One its person made private stays private: plugins' options can hold a key. */
+function replaceConfig(path: string, file: unknown): void {
+  const temp = `${path}.${process.pid}.${Date.now()}.tmp`;
+  writeFileSync(temp, JSON.stringify(file, null, 2) + "\n", { mode: (statSync(path, { throwIfNoEntry: false })?.mode ?? 0o666) & 0o777 });
+  renameSync(temp, path);
 }
 
 /**
@@ -101,9 +108,7 @@ export function writeSettings(path: string, settings: StoredSettings): void {
     return { name: w.name, path: w.path, ...(w.permissionMode ? { permissionMode: w.permissionMode } : {}), ...(w.agent ? { agent: w.agent } : {}), ...unknown };
   });
   const file = { ...raw, theme: settings.theme, permissionMode: settings.permissionMode, agent: settings.agent, workspaces, shell: settings.shell, notchSides: settings.notchSides };
-  const temp = `${path}.${process.pid}.${Date.now()}.tmp`;
-  writeFileSync(temp, JSON.stringify(file, null, 2) + "\n");
-  renameSync(temp, path);
+  replaceConfig(path, file);
 }
 
 /**
@@ -122,9 +127,7 @@ export function writePluginSetting(path: string, id: string, setting: { enabled?
   const before = plugins[id];
   const mine = typeof before === "object" && before !== null && !Array.isArray(before) ? (before as Record<string, unknown>) : {};
   const file = { ...raw, plugins: { ...plugins, [id]: { ...mine, ...setting } } };
-  const temp = `${path}.${process.pid}.${Date.now()}.tmp`;
-  writeFileSync(temp, JSON.stringify(file, null, 2) + "\n");
-  renameSync(temp, path);
+  replaceConfig(path, file);
 }
 
 /** The Settings GET /api/settings answers and the 'settings' message carries. */

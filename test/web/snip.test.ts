@@ -31,7 +31,7 @@ describe("the runner serves the snip page", () => {
     expect(imports("snip.js")).toEqual(["agent.js", "snip-geometry.js", "snip-target.js", "dock-state.js", "keys.js", "shortcuts.js", "shortcuts-sheet.js"]);
     expect(imports("snip-geometry.js")).toEqual(["keys.js"]);
     expect(imports("snip-target.js")).toEqual(["chat-format.js"]);
-    expect(imports("dock-state.js")).toEqual(["chat-format.js", "keys.js"]);
+    expect(imports("dock-state.js")).toEqual(["chat-format.js", "keys.js", "states.js"]);
     expect(imports("keys.js")).toEqual([]);
     expect(imports("agent.js")).toEqual([]);
     for (const file of ["snip.js", "snip-geometry.js", "snip-target.js", "dock-state.js", "chat-format.js", "agent.js", "keys.js"]) {
@@ -194,15 +194,15 @@ describe("the workspace chip and the keys", () => {
 
   test("an error is the runner's own text, and the session body carries the snip's path", () => {
     expect(errorText(400, { error: " imagePath is refused " })).toBe("imagePath is refused");
-    expect(errorText(500, null)).toBe("the runner answered 500");
+    expect(errorText(500, null)).toBe("Cleat answered 500. Try again, or in a terminal: cleat restart");
     expect(sessionBody("alpha", "what is this", "C:\\Users\\x\\AppData\\Local\\Temp\\cleat\\snip-1.png")).toEqual({ workspace: "alpha", prompt: "what is this", imagePath: "C:\\Users\\x\\AppData\\Local\\Temp\\cleat\\snip-1.png" });
     expect(sessionBody("alpha", "what is this", "/tmp/s.png", "codex")).toEqual({ workspace: "alpha", prompt: "what is this", imagePath: "/tmp/s.png", agent: "codex" });
     expect(sessionBody("alpha", "what is this", "/tmp/s.png", "gpt")).toEqual({ workspace: "alpha", prompt: "what is this", imagePath: "/tmp/s.png" });
   });
 
-  test("the box has the agent switch beside the workspace, and the hint line under the task", () => {
+  test("the box says the workspace and the agent in words, and the hint line under the task", () => {
     const html = source("snip.html");
-    expect(html).toMatch(/id="workspace"[\s\S]*<button id="agent" class="agent-switch[^"]*" type="button" aria-keyshortcuts="Alt\+A">/);
+    expect(html).toMatch(/id="workspace"[\s\S]*<button id="agent" class="aim-word" type="button" aria-keyshortcuts="Alt\+A">/);
     expect(html).toContain('<span id="keys" class="keys muted" aria-hidden="true"></span>');
     // The hint line is the new task's, or a reply's while the snip replies to a session (D0072).
     expect(source("snip.js")).toContain('renderHint(document, keys, hintLine(reply ? "snip-reply" : "snip", MAC));');

@@ -4,7 +4,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { COPIED, position, REST, SAMPLES, settleTime, springCurve, SPRINGS, springTokens } from "../../src/web/motion.js";
+import { position, REST, SAMPLES, settleTime, springCurve, SPRINGS, springTokens } from "../../src/web/motion.js";
 
 const WEB = join(import.meta.dir, "..", "..", "src", "web");
 const read = (file: string) => readFileSync(join(WEB, file), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
@@ -37,9 +37,16 @@ describe("a spring", () => {
     expect(peak({ stiffness: 400, damping: 80 })).toBeLessThanOrEqual(1);
   });
 
-  test("the gentle one overshoots barely, the snappy one hardly at all", () => {
-    expect(peak(SPRINGS.gentle)).toBeLessThan(1.01);
+  test("nothing bounces (D0093): no spring passes its end by 1%, but the island's, a droplet, by under 4%", () => {
+    for (const name of ["gentle", "bouncy", "soft"] as const) expect(peak(SPRINGS[name])).toBeLessThan(1.01);
     expect(peak(SPRINGS.snappy)).toBeLessThan(1.002);
+    expect(peak(SPRINGS.drop)).toBeGreaterThan(1.02);
+    expect(peak(SPRINGS.drop)).toBeLessThan(1.04);
+  });
+
+  test("the drop is the island's alone", () => {
+    for (const file of ["base.css", "chat.css", "prompt.css", "settings.css", "snip.css"]) expect(read(file).replace(/--(?:ease|dur)-drop:[^;]*;/g, "")).not.toMatch(/var\(--(?:ease|dur)-drop\)/);
+    for (const [, value] of read("dock.css").matchAll(/([^;{}]*var\(--ease-drop\)[^;{}]*)/g)) expect(value).toMatch(/--island-[wh] /);
   });
 
   test("settles, and stays settled, within REST after its settle time", () => {
@@ -52,36 +59,9 @@ describe("a spring", () => {
 
   test("snappy is the quickest", () => {
     expect(springCurve(SPRINGS.snappy).ms).toBeLessThan(springCurve(SPRINGS.gentle).ms);
-    expect(springCurve(SPRINGS.snappy).ms).toBeLessThan(COPIED.soft.ms);
-  });
-});
-
-describe("the springs copied from the Glass reference (D0028)", () => {
-  test("are its curves: from 0 to 1, evenly spaced, to three decimals, with its durations", () => {
-    expect(Object.keys(COPIED).sort()).toEqual(["bouncy", "soft"]);
-    expect(COPIED.bouncy.ms).toBe(680);
-    expect(COPIED.soft.ms).toBe(460);
-    for (const { points } of Object.values(COPIED)) {
-      expect(points).toHaveLength(45);
-      expect(points[0]).toBe(0);
-      expect(points.at(-1)).toBe(1);
-      for (const p of points) expect(Number(p.toFixed(3))).toBe(p);
-    }
-  });
-
-  test("bouncy goes about 12% past its end and comes back; soft about 1%", () => {
-    const top = (points: number[]) => Math.max(...points);
-    expect(top(COPIED.bouncy.points)).toBeGreaterThan(1.1);
-    expect(top(COPIED.bouncy.points)).toBeLessThan(1.13);
-    expect(COPIED.bouncy.points.indexOf(top(COPIED.bouncy.points))).toBeLessThan(45 / 2);
-    expect(top(COPIED.soft.points)).toBeGreaterThan(1);
-    expect(top(COPIED.soft.points)).toBeLessThan(1.015);
-  });
-
-  test("each is a real spring: within 0.006 of its nearest one in this model at every point", () => {
-    for (const { points, ms, nearest } of Object.values(COPIED)) {
-      for (let i = 0; i < points.length - 1; i++) expect(Math.abs(position(nearest, (ms / 1000) * (i / (points.length - 1))) - points[i]!)).toBeLessThan(0.006);
-    }
+    // And none keeps a person waiting.
+    for (const spring of Object.values(SPRINGS)) expect(springCurve(spring).ms).toBeLessThan(600);
+    for (const spring of Object.values(SPRINGS)) expect(springCurve(spring).ms).toBeGreaterThanOrEqual(springCurve(SPRINGS.snappy).ms);
   });
 });
 
@@ -110,8 +90,8 @@ describe("the motion tokens", () => {
 
   test("base.css holds exactly the curves and durations motion.js makes (paste `bun src/web/motion.js`)", () => {
     for (const line of springTokens()) expect(root).toContain(line);
-    expect(Object.keys(SPRINGS).sort()).toEqual(["gentle", "snappy"]);
-    expect(springTokens()).toHaveLength(8);
+    expect(Object.keys(SPRINGS).sort()).toEqual(["bouncy", "drop", "gentle", "snappy", "soft"]);
+    expect(springTokens()).toHaveLength(10);
   });
 
   test("there are fade and travel tokens to go with them", () => {
@@ -122,7 +102,7 @@ describe("the motion tokens", () => {
     const reduced = [...base.matchAll(/@media \(prefers-reduced-motion: reduce\) \{\s*:root \{([^}]*)\}/g)].map((m) => m[1]!).join("");
     expect(reduced).toMatch(/--rise:\s*0px;/);
     expect(reduced).toMatch(/--pop:\s*1;/);
-    for (const name of [...Object.keys(SPRINGS), ...Object.keys(COPIED)]) {
+    for (const name of Object.keys(SPRINGS)) {
       expect(reduced).toMatch(new RegExp(`--ease-${name}:\\s*linear;`));
       expect(reduced).toMatch(new RegExp(`--dur-${name}:\\s*var\\(--dur-fade\\);`));
     }

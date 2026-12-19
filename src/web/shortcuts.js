@@ -33,18 +33,18 @@ export const GLOBAL = [
 export const PAGE_KEYS = [
   {
     id: "dock",
-    title: "Dock",
+    title: "In the notch",
     rows: [
-      { id: "dock.switch", keys: [["cmd", "K"]], what: "Switch session, or find one" },
-      { id: "dock.nth", keys: [["cmd", "1–9"]], what: "Show the session in that row" },
+      { id: "dock.switch", keys: [["cmd", "K"]], what: "Find a session" },
+      { id: "dock.nth", keys: [["cmd", "1–9"]], what: "Open the session in that row" },
       { id: "dock.next", keys: [["ctrl", "Tab"], ["alt", "↓"]], what: "Next session" },
       { id: "dock.previous", keys: [["ctrl", "shift", "Tab"], ["alt", "↑"]], what: "Session before" },
-      { id: "dock.move", keys: [["↑"], ["↓"]], what: "In the switch: move the highlight" },
-      { id: "dock.pick", keys: [["Enter"]], what: "In the switch: show that session" },
+      { id: "dock.move", keys: [["↑"], ["↓"]], what: "In the list: move" },
+      { id: "dock.pick", keys: [["Enter"]], what: "In the list: open that session" },
       { id: "dock.send", keys: [["Enter"]], what: "Send the reply" },
       { id: "dock.newline", keys: [["shift", "Enter"]], what: "New line in the reply" },
-      { id: "dock.close", keys: [["Esc"]], what: "Close the switch, then the dock" },
-      { id: "dock.guide", keys: [["?"]], what: "Show these shortcuts" },
+      { id: "dock.close", keys: [["Esc"]], what: "Back to the list, then put Cleat away" },
+      { id: "dock.guide", keys: [["?"]], what: "Show these keys" },
     ],
   },
   {
@@ -56,8 +56,8 @@ export const PAGE_KEYS = [
       { id: "chat.newline", keys: [["shift", "Enter"]], what: "New line in the reply" },
       { id: "chat.rename", keys: [["F2"]], what: "Rename the session" },
       { id: "chat.archive", keys: [["Delete"]], what: "Archive the session" },
-      { id: "chat.down", keys: [["Esc"]], what: "Clear the search, or back to the dock" },
-      { id: "chat.guide", keys: [["?"]], what: "Show these shortcuts" },
+      { id: "chat.down", keys: [["Esc"]], what: "Clear the search, or back to the notch" },
+      { id: "chat.guide", keys: [["?"]], what: "Show these keys" },
     ],
   },
   {

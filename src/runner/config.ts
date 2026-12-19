@@ -68,6 +68,25 @@ export function pluginSettingsOf(value: unknown, say: (why: string) => void = ()
   return out;
 }
 
+/** A config file that can't be used: `plain` says why in words for a person, without the path. */
+export class ConfigError extends Error {
+  constructor(message: string, readonly plain: string) {
+    super(message);
+  }
+}
+
+let warn = (line: string): void => console.error(line);
+const warned = new Set<string>();
+/** Where a config's small mistakes are said (a command's own list, src/cli.ts), instead of on stderr. Each is said once. */
+export function onConfigWarning(say: (line: string) => void): void {
+  warn = say;
+}
+function warnOnce(line: string): void {
+  if (warned.has(line)) return;
+  warned.add(line);
+  warn(line);
+}
+
 /** The settings without the port, as stored in Config and written by the runner. */
 export type StoredSettings = Omit<Settings, "port" | "agent" | "notchSides"> & { agent: AgentKind; notchSides: NotchSides };
 
@@ -184,15 +203,22 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
   try {
     raw = JSON.parse(readFileSync(path, "utf8"));
   } catch (e) {
-    throw new Error(`${path} is not valid JSON: ${(e as Error).message}`);
+    if (!(e instanceof SyntaxError)) throw e;
+    throw new ConfigError(`${path} is not valid JSON: ${e.message}`, "it isn't valid JSON, so a comma, quote or bracket is probably missing");
   }
   const parsed = ConfigFile.safeParse(raw);
-  if (!parsed.success) throw new Error(`${path}: ${z.prettifyError(parsed.error)}`);
+  if (!parsed.success) {
+    const at = parsed.error.issues[0]?.path.map(String) ?? [];
+    throw new ConfigError(`${path}: ${z.prettifyError(parsed.error)}`, at.length ? `its "${at.join(".")}" isn't something Cleat can use` : "it isn't a list of settings");
+  }
   const twice = duplicateWorkspace(parsed.data.workspaces);
-  if (twice !== null) throw new Error(`${path}: workspace "${parsed.data.workspaces[twice]!.name}" is listed twice`);
+  if (twice !== null) {
+    const name = parsed.data.workspaces[twice]!.name;
+    throw new ConfigError(`${path}: workspace "${name}" is listed twice`, `two of its workspaces are called "${name}"`);
+  }
   const dataDir = dataDirOf(env);
   mkdirSync(dataDir, { recursive: true });
-  const plugins = { data: pluginSettingsOf((raw as { plugins?: unknown }).plugins, (why) => console.error(`${path}: plugins: ${why}`)) };
+  const plugins = { data: pluginSettingsOf((raw as { plugins?: unknown }).plugins, (why) => warnOnce(`${path}: plugins: ${why}`)) };
   const { port, ...settings } = parsed.data;
   const config: Config = {
     port: env.CLEAT_PORT !== undefined ? Number(env.CLEAT_PORT) : port,

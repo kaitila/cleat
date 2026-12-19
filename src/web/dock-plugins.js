@@ -44,7 +44,7 @@ export function statusLine(response, now = Date.now()) {
   const parts = [];
   if (response.at) parts.push(`Updated ${relativeTime(response.at, now)}`);
   if (response.loading) parts.push(response.view ? "updating…" : "Loading…");
-  else if (response.error) parts.push(response.view ? "the last update failed" : `Failed: ${response.error}`);
+  else if (response.error) parts.push(response.view ? "couldn’t update" : `Couldn’t load: ${response.error}`);
   return parts.join(" · ");
 }
 
@@ -98,6 +98,9 @@ export function pluginDeck(doc, panel, { onTab, onTask }) {
   let current = SESSIONS;
   /** Each plugin's last GET /api/plugins/:id/view answer. */
   const views = new Map();
+  /** When each plugin's view here was asked for or sent, in order (`clock`): an answer asked for before it is older, and dropped. */
+  const viewAt = new Map();
+  let clock = 0;
   /**
    * Each plugin's last search: its query and answer (or error), and the one under way (`running`, its
    * query, and `ticket`, so an answer for an older search of the same words isn't taken for it).
@@ -223,7 +226,7 @@ export function pluginDeck(doc, panel, { onTab, onTask }) {
       renderView(s?.view ?? null);
       body.toggleAttribute("aria-busy", s?.running === query);
       if (s?.running === query) status.textContent = "Searching…";
-      else if (s?.query === query) status.textContent = s.error ? `Failed: ${s.error}` : "";
+      else if (s?.query === query) status.textContent = s.error ? `Couldn’t search: ${s.error}` : "";
       else status.textContent = p.live || !query ? "" : "Enter to search";
       return;
     }
@@ -234,14 +237,20 @@ export function pluginDeck(doc, panel, { onTab, onTask }) {
   }
 
   async function loadView(id, fresh = false) {
+    const asked = ++clock;
+    let answer;
+    let error = null;
     try {
       const res = await fetch(`/api/plugins/${encodeURIComponent(id)}/view${fresh ? "?fresh=1" : ""}`);
-      const answer = await res.json();
-      if (res.ok) views.set(id, answer);
-      else views.set(id, { ...(views.get(id) ?? { view: null, at: null }), loading: false, error: answer?.error ?? `the runner answered ${res.status}` });
+      answer = await res.json();
+      if (!res.ok) error = answer?.error ?? `Cleat answered ${res.status}. Try again, or in a terminal: cleat restart`;
     } catch {
-      views.set(id, { ...(views.get(id) ?? { view: null, at: null }), loading: false, error: "the runner is not reachable" });
+      error = "Cleat isn't answering";
     }
+    // A quick plugin's finished view comes on the socket before this answer, which still says "loading".
+    if ((viewAt.get(id) ?? 0) > asked) return;
+    viewAt.set(id, asked);
+    views.set(id, error === null ? answer : { ...(views.get(id) ?? { view: null, at: null }), loading: false, error });
     if (current === id) render();
   }
 
@@ -256,9 +265,9 @@ export function pluginDeck(doc, panel, { onTab, onTask }) {
         signal,
       });
       const answer = await res.json();
-      return res.ok ? { details: answer.details } : { error: answer?.error ?? `the runner answered ${res.status}` };
+      return res.ok ? { details: answer.details } : { error: answer?.error ?? `Cleat answered ${res.status}. Try again, or in a terminal: cleat restart` };
     } catch {
-      return { error: "the runner is not reachable" };
+      return { error: "Cleat isn't answering" };
     }
   }
 
@@ -280,9 +289,9 @@ export function pluginDeck(doc, panel, { onTab, onTask }) {
         body: JSON.stringify({ query, submitted }),
       });
       answer = await res.json();
-      if (!res.ok) error = answer?.error ?? `the runner answered ${res.status}`;
+      if (!res.ok) error = answer?.error ?? `Cleat answered ${res.status}. Try again, or in a terminal: cleat restart`;
     } catch {
-      error = "the runner is not reachable";
+      error = "Cleat isn't answering";
     }
     // A newer search took its place (the runner stopped this one): that one's answer is the one shown.
     if (searches.get(id)?.ticket !== ticket) return;
@@ -396,6 +405,7 @@ export function pluginDeck(doc, panel, { onTab, onTask }) {
     /** A 'plugin_view' message: the plugin's new view. */
     onView(id, response) {
       if (!response) return;
+      viewAt.set(id, ++clock);
       views.set(id, response);
       if (current === id) render();
     },
@@ -443,7 +453,7 @@ export function pluginDeck(doc, panel, { onTab, onTask }) {
     closed() {
       away = true;
       rows.close();
-      if (!resetTimer) resetTimer = setTimeout(() => {
+      if (!resetTimer && plugins.length > 0) resetTimer = setTimeout(() => {
         resetTimer = 0;
         reset();
         render();

@@ -1,6 +1,6 @@
 # D0017: Lively spring motion in the dock and the chat view
 
-Date: 2026-11-15. Status: active. Task: T-0028.
+Date: 2026-11-15. Status: active (its springs are superseded by [D0093](D0093-still-water-in-the-app.md)). Task: T-0028.
 
 ## Context
 The owner on 2026-11-13: "all of the animations should be a bit more lively, fluidlike and bouncy, instead of direct, straight, stiff." T-0027 added spring tokens to `base.css` (`--ease-gentle`, `--ease-bouncy`, `--ease-snappy`, each with its duration) and used them in the snip and the pop-up. The dock's island was drawn by a clip that grew on one Bézier curve and never overshot, and the chat view had no motion of its own.

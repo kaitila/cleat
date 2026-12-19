@@ -2,6 +2,7 @@
 // taken. No Electron imports here: main.ts owns the window, dock-preload.ts the bridge.
 import type { Area } from "./geometry";
 import { sameOrigin } from "./origin";
+import type { ShellOs } from "./os";
 
 export const DOCK_STATES = ["idle", "peek", "open", "chat", "first", "settings"] as const;
 export type DockState = (typeof DOCK_STATES)[number];
@@ -21,8 +22,8 @@ export interface Size { width: number; height: number }
  * The same numbers as the page's (src/web/dock-state.js).
  */
 export const DOCK_SIZES: Record<DockState, Size> = {
-  idle: { width: 128, height: 22 },
-  peek: { width: 380, height: 40 },
+  idle: { width: 164, height: 22 },
+  peek: { width: 460, height: 48 },
   open: { width: 460, height: 480 },
   chat: { width: 960, height: 680 },
   first: { width: 460, height: 480 },
@@ -93,10 +94,13 @@ export const DOCK_MISSES = 2;
  * Shown once when the runner answers /health but its /dock does not load: a runner started before
  * the update that added the dock, or one older than the shell some other way.
  */
-export const DOCK_STALE_RUNNER = {
-  title: "Cleat: the runner is older than the shell",
-  body: "The dock needs a newer runner: run cleat up in WSL. The dock appears by itself once it is restarted.",
-} as const;
+export const dockStaleRunner = (os: ShellOs): { title: string; body: string } => ({
+  title: "Cleat needs a restart",
+  body: `A part of it is still the old version, so it can't show at the top of the screen. ${os === "windows" ? "In WSL" : "In a terminal"}: cleat up. It then shows by itself.`,
+});
+
+/** What the switch for the dock is called, in the tray and in Settings (settings.js): only a screen with a notch has one to show it in. */
+export const showDockLabel = (notch: boolean): string => (notch ? "Show Cleat in the notch" : "Show Cleat at the top of the screen");
 
 /**
  * A Mac's notch, in points: its size, and its left edge from the display's left. Measured by the
@@ -105,10 +109,10 @@ export const DOCK_STALE_RUNNER = {
 export interface Notch { x: number; width: number; height: number }
 
 /**
- * Beside the notch, a wing on each side shows the idle pill's dot (left) and words (right): the
+ * Beside the notch, a wing on each side shows the idle pill's mark (left) and words (right): the
  * notch itself hides whatever is drawn under it. The same number as the page's (dock-state.js).
  */
-export const NOTCH_WING = 76;
+export const NOTCH_WING = 134;
 
 /**
  * The most the island covers in each state, with a notch or without one. With one, the island
@@ -146,11 +150,12 @@ export function dockBounds(area: Area, chat: Size = DOCK_SIZES.chat): Area {
  * The island's rectangle in a state, inside the window: top centre, the state's size. It is where
  * the shell takes the mouse. With a notch, idle's is the notch and its wings while the page shows
  * them (`wings`: something going on, D0064), else the notch alone: nothing is drawn beside it, and
- * the menu bar there takes its clicks. In the first run and in Settings it is the size the page told
+ * the menu bar there takes its clicks; the wings are as wide as their words, which the page tells
+ * (`told`, D0093). In the first run and in Settings it is the size the page told
  * with the state (`told`: the step's, the section's), once told.
  */
 export function islandRect(state: DockState, notch: Notch | null = null, chat: Size = DOCK_SIZES.chat, wings = false, told: Size | null = null): Area {
-  const { width, height } = state === "idle" && notch && !wings ? notch : (state === "first" || state === "settings") && told ? told : dockSizes(notch, chat)[state];
+  const { width, height } = state === "idle" && notch && !wings ? notch : told && (state === "first" || state === "settings" || (state === "idle" && notch)) ? told : dockSizes(notch, chat)[state];
   return { x: (dockWindow(chat).width - width) / 2, y: 0, width, height };
 }
 
@@ -218,8 +223,20 @@ export function settingsSize(value: unknown, chat: Size = DOCK_SIZES.chat): Size
   return fits(width, most.width) && fits(height, most.height) ? { width, height } : null;
 }
 
-/** The size told with a state: the first run's step or the Settings section; null for the other states. */
-export function toldSize(state: DockState, value: unknown, chat: Size = DOCK_SIZES.chat): Size | null {
+/**
+ * The size of the notch with its wings, as the page says it: they are as wide as their words (D0093).
+ * A whole width from the notch's own to the most the wings take; as tall as the notch, whatever is
+ * said. Null for anything else: then the most is taken.
+ */
+export function wingsSize(value: unknown, notch: Size | null): Size | null {
+  if (!notch) return null;
+  const width = typeof value === "object" && value !== null ? (value as { width?: unknown }).width : null;
+  return Number.isInteger(width) && (width as number) >= notch.width && (width as number) <= dockSizes(notch).idle.width ? { width: width as number, height: notch.height } : null;
+}
+
+/** The size told with a state: the pill's with its wings out of a notch, the first run's step or the Settings section; null for the other states. */
+export function toldSize(state: DockState, value: unknown, chat: Size = DOCK_SIZES.chat, notch: Size | null = null): Size | null {
+  if (state === "idle") return wingsSize(value, notch);
   if (state === "first") return firstSize(value);
   if (state === "settings") return settingsSize(value, chat);
   return null;

@@ -1,6 +1,6 @@
 # D0053: The working mark in the dock too, with a word of island lingo
 
-Date: 2026-11-25. Status: active. Task T-0008. Extends [D0051](D0051-quiet-tool-calls-and-working-mark.md).
+Date: 2026-11-25. Status: active (its words are superseded by [D0093](D0093-still-water-in-the-app.md)). Task T-0008. Extends [D0051](D0051-quiet-tool-calls-and-working-mark.md).
 
 ## Context
 After D0051 shipped, the owner said: "i dont see the logo hopping at the end". The mark was only in the chat view (`chat.js`). The panel that opens when you hover the notch is the dock's own page (`dock.js`), with its own stream, and it had no mark; its streaming text was still muted, too. Then: "also maybe add a small text label, just like other apps use, maybe a random 'island lingo'".

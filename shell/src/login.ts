@@ -44,7 +44,7 @@ export function autostartEntry(exe: string, args: string[]): string {
     "[Desktop Entry]",
     "Type=Application",
     "Name=Cleat",
-    "Comment=Fire tasks at Claude Code from a hotkey",
+    "Comment=Fire tasks at Claude Code from the keyboard",
     `Exec=${[exe, ...args].map(execArg).join(" ")}`,
     "Terminal=false",
     "X-GNOME-Autostart-enabled=true",

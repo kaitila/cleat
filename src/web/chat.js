@@ -1,75 +1,41 @@
-// The chat view: sessions in the sidebar, the selected one's events as a stream, a reply box.
-// The contract is docs/protocol.md. Text from the model, from tools and from the person is untrusted:
-// it reaches the page only as text nodes (textContent), never as markup.
-import {
-  approvalView,
-  backoffMs,
-  cutResult,
-  decidedLabel,
-  inputText,
-  isOpenInTerminal,
-  OPEN_IN_TERMINAL_HINT,
-  pagesChanged,
-  pickSession,
-  relativeTime,
-  replyState,
-  resultLine,
-  sessionStatus,
-  startedInTerminal,
-  stepsSummary,
-  TERMINAL_MARK_TITLE,
-  toolLabel,
-  toolLabelText,
-  toolSummary,
-  unknownNote,
-} from "./chat-format.js";
-import {
-  archivedLine,
-  canStop,
-  deleteConfirm,
-  grouped,
-  isFolded,
-  manage,
-  menuItems,
-  readFolded,
-  renameInline,
-  sessionMenu,
-  showHeadings,
-  UNDO_MS,
-  visible,
-  workspacesOf,
-  writeFolded,
-} from "./chat-manage.js";
-import { resumeControl } from "./chat-resume.js";
-import { agentMark, agentName, agentOf, agentSvg, setAgentMark } from "./agent.js";
-import { renderMarkdown } from "./markdown.js";
-import { replyBox } from "./reply-box.js";
-import { messagePictures } from "./pictures.js";
-import { answersList, questionDecidedLabel, questionForm, questionsOf } from "./questions.js";
+// The chat view (D0093): the sessions in their groups, and the one shown as a sheet, what came of it
+// first, with one place to answer. The contract is docs/protocol.md. Text from the model, from tools
+// and from the person is untrusted: it reaches the page only as text nodes (textContent), never as markup.
+import { backoffMs, isOpenInTerminal, OPEN_IN_TERMINAL_HINT, pagesChanged, pickSession, relativeTime, replyState, resumeCommand, startedInTerminal, TERMINAL_MARK_TITLE } from "./chat-format.js";
+import { archivedLine, canStop, deleteConfirm, manage, menuItems, renameInline, sessionMenu, UNDO_MS, visible, workspacesOf } from "./chat-manage.js";
+import { agentMark, agentName, agentOf } from "./agent.js";
+import { askPlace } from "./ask-place.js";
+import { glances } from "./glances.js";
+import { setMove, stillLedges } from "./ledge.js";
+import { entry, fillMeta, setMark } from "./pieces.js";
+import { keepReplies } from "./kept-replies.js";
+import { enterFor, replyBox } from "./reply-box.js";
+import { failure, glanceOf, groupSessions, isUnseen, markOf, markSeen, readSeen, SEEN_KEY, seaWord, stateLine, stateOf, STATES, stepText, tellText } from "./states.js";
+import { turnSheet } from "./turn-sheet.js";
+import { turnsOf } from "./turns.js";
 import { commandK, MAC } from "./keys.js";
 import { guide, tip } from "./shortcuts.js";
 import { shortcutsSheet, tooltips } from "./shortcuts-sheet.js";
-import { iconKey, toolIcon } from "./tool-icons.js";
-import { workingIndicator } from "./working.js";
 
 const $ = (id) => document.getElementById(id);
 const els = {
+  app: $("app"),
   sessions: $("sessions"),
   sessionsEmpty: $("sessions-empty"),
   connection: $("connection"),
   head: $("head"),
   title: $("title"),
-  dot: $("dot"),
-  workspace: $("workspace"),
-  agent: $("agent"),
-  status: $("status"),
+  meta: $("meta"),
+  more: $("head-more"),
+  back: $("back"),
   scroller: $("scroller"),
   stream: $("stream"),
+  said: $("said"),
   empty: $("empty"),
   reply: $("reply"),
+  asks: $("asks"),
   text: $("reply-text"),
   hint: $("reply-hint"),
-  meta: $("meta"),
   search: $("search"),
   workspaceFilter: $("workspace-filter"),
   archivedView: $("archived-view"),
@@ -79,7 +45,6 @@ const els = {
   confirmTitle: $("confirm-title"),
   confirmBody: $("confirm-body"),
   confirmOk: $("confirm-ok"),
-  main: document.querySelector(".main"),
 };
 
 /** The box's pictures and its queue (reply-box.js, D0066). */
@@ -87,15 +52,11 @@ const box = replyBox({
   form: els.reply,
   text: els.text,
   session: (id) => sessions.get(id),
-  changed: () => {
-    if (stick) follow();
-  },
+  changed: () => follow(),
   sent: (id) => {
     if (id === selected) stick = true;
   },
 });
-const resume = resumeControl(document);
-els.meta.append(resume.el);
 
 /**
  * True inside the dock, grown into the chat (`/?embed=dock`, D0042): the page is the island's
@@ -134,6 +95,8 @@ if (EMBED) {
   }
   collapse.hidden = false;
   collapse.addEventListener("click", stepDown);
+  // Laid out but not shown yet: its living marks hold still.
+  stillLedges(document, true);
 }
 
 /** An element with a class and text. The text is set as textContent, so it is never parsed. */
@@ -146,11 +109,6 @@ function h(tag, className, text) {
 
 /** id -> SessionMeta, as last told by the runner. */
 const sessions = new Map();
-/** id -> { item, link, dot, title, time, mark, pin, more } in the sidebar. */
-const rows = new Map();
-/** workspace -> { item, head, name, count, list }: its heading and its rows in the sidebar (D0033). */
-const groups = new Map();
-let groupSeq = 0;
 let selected = null;
 /** Goes up with every selection, so an answer that arrives for an earlier one is dropped. */
 let generation = 0;
@@ -158,20 +116,8 @@ let generation = 0;
 let lastSeq = 0;
 let loading = false;
 let loadAgain = false;
-/** toolUseId -> the parts of its <details>, to put the result into, and the run it is folded into. */
-const tools = new Map();
-/** A run of tool calls folded into one line (.steps) -> { el, body, count, line, mark, ids }. */
-const runs = new WeakMap();
-/** The working indicator at the stream's end while the selected session's turn runs (renderWorking), and its element. */
-let working = null;
-let workingEl = null;
-/** When the selected session's latest turn began: its newest user message's time (ms), or null. */
-let turnStart = null;
-/** approvalId -> its card in the stream: { el, actions, error, buttons, decided }. */
-const approvals = new Map();
 /** sessionId -> assistant text streamed so far and not yet replaced by its assistant_text event. */
 const streamed = new Map();
-let streamedEl = null;
 let loadErrorEl = null;
 /** sessionId -> a reply typed but not sent, kept while another session is looked at. */
 const typed = new Map();
@@ -180,9 +126,10 @@ let replyError = "";
 /** The session whose last reply was refused as open in a terminal: its hint offers "Send anyway". */
 let openElsewhere = null;
 let wantFocus = true;
-/** True while the person is at the bottom of the stream: new events keep it there. */
-let stick = true;
-let followQueued = false;
+/** The replies typed and queued, kept over a reload. */
+const kept = keepReplies({ key: "cleat.kept.chat", box, text: els.text, typed, selected: () => selected, sending: () => sending });
+/** What a fetch that nothing answered says. */
+const UNREACHABLE = "Cleat isn’t answering";
 /** What the sidebar lists: the archived sessions or the others, one workspace or all, and the search. */
 const view = { archived: false, workspace: "", query: "" };
 /** localStorage, or nothing where the page may not use it. */
@@ -193,489 +140,206 @@ function storage() {
     return undefined;
   }
 }
-/** The workspaces folded in the sidebar, remembered across reloads; and those folded only for the search typed now. */
-const folded = readFolded(storage());
-const searchFolded = new Set();
 const menu = sessionMenu(document);
-
-// ---------- the stream ----------
-
-function follow() {
-  if (!stick || followQueued) return;
-  followQueued = true;
-  requestAnimationFrame(() => {
-    followQueued = false;
-    if (stick) els.scroller.scrollTop = els.scroller.scrollHeight;
-  });
-}
-
-els.scroller.addEventListener("scroll", () => {
-  stick = els.scroller.scrollHeight - els.scroller.scrollTop - els.scroller.clientHeight < 48;
-});
-
-/**
- * True while an event that just happened is drawn, not one loaded with the rest of a session: what
- * it adds rises in (chat.css, .arrive).
- */
-let live = false;
-
-/**
- * Adds to the end of the stream, above the text that is still streaming. `still`: text that takes
- * the place of the same text streamed, which doesn't rise in again.
- */
-function add(el, still = false) {
-  if (live && !still) el.classList.add("arrive");
-  els.stream.insertBefore(el, tail());
-  follow();
-  return el;
-}
-
-/** What stays at the stream's end: the streaming text, then the working mark. Null when neither is there. */
-function tail() {
-  if (streamedEl?.parentNode === els.stream) return streamedEl;
-  return workingEl?.parentNode === els.stream ? workingEl : null;
-}
-
-
-/**
- * While the selected session's turn runs, the working indicator sits at the stream's end (D0051,
- * D0055, working.js): the step under way or an island word, and the time since the turn began. When
- * the turn ends it fades away.
- */
-function renderWorking() {
-  const session = selected ? sessions.get(selected) : undefined;
-  if (session?.status !== "running") {
-    working?.leave();
-    working = null;
-    workingEl = null;
-    return;
-  }
-  if (!working) {
-    working = workingIndicator(document);
-    workingEl = working.el;
-  }
-  working.update({ step: runningStep(), since: turnStart });
-  if (els.stream.lastElementChild !== workingEl) {
-    els.stream.append(workingEl);
-    follow();
-  }
-}
-
-/** The tool name of the newest call still waiting for its result, or null. */
-function runningStep() {
-  let step = null;
-  for (const tool of tools.values()) if (!tool.done) step = tool.name;
-  return step;
-}
-
-function renderText(el, text, streaming = false) {
-  el.replaceChildren(renderMarkdown(text, document, { streaming }));
-}
-
-let streamQueued = false;
-
-/** Deltas come faster than frames: the streaming text is drawn again at most once a frame. */
-function streamSoon(rising = false) {
-  if (streamQueued) return;
-  streamQueued = true;
-  requestAnimationFrame(() => {
-    streamQueued = false;
-    live = rising && selected !== null;
-    try {
-      renderStreamed();
-    } finally {
-      live = false;
-    }
-  });
-}
-
-/** Shows (or removes) the selected session's streaming text as the last thing in the stream. */
-function renderStreamed() {
-  const text = selected ? streamed.get(selected) : undefined;
-  if (!text) {
-    streamedEl?.remove();
-    streamedEl = null;
-    return;
-  }
-  if (!streamedEl) streamedEl = h("div", `msg assistant md streaming${live ? " arrive" : ""}`);
-  renderText(streamedEl, text, true);
-  if (streamedEl.parentNode !== els.stream) els.stream.insertBefore(streamedEl, workingEl?.parentNode === els.stream ? workingEl : null);
-  follow();
-}
-
-/** The tool call or run of them a new call joins: the last thing in the stream, when it is one. */
-function lastStep() {
-  const end = tail();
-  const last = end ? end.previousElementSibling : els.stream.lastElementChild;
-  return last?.matches(".tool, .steps") ? last : null;
-}
-
-/**
- * Folds `first`, a tool call on its own in the stream, into a run of steps: one quiet line ("11
- * steps · Gamma, Google Drive, Slack +2") that opens to the calls (D0051).
- */
-function foldIntoRun(first) {
-  const el = h("details", "steps");
-  const summary = h("summary");
-  const icons = h("span", "steps-icons");
-  const count = h("span", "steps-count");
-  const line = h("span", "steps-line");
-  const mark = h("span", "tool-mark small");
-  summary.append(icons, count, line, mark);
-  const body = h("div", "steps-body");
-  el.append(summary, body);
-  summary.addEventListener("click", (e) => {
-    e.preventDefault();
-    toggleTool(el, body);
-  });
-  const run = { el, body, icons, count, line, mark, ids: [], iconKeys: "" };
-  runs.set(el, run);
-  first.replaceWith(el);
-  const tool = tools.get(first.dataset.toolUseId);
-  if (tool) joinRun(run, tool, false);
-  else body.append(first);
-  return run;
-}
-
-/** A call joins a run: it rises in when the page watches, and the run's count bumps. */
-function joinRun(run, tool, rising = live) {
-  if (rising) tool.details.classList.add("arrive");
-  run.body.append(tool.details);
-  run.ids.push(tool.id);
-  tool.run = run;
-  renderRun(run);
-  if (rising) {
-    run.count.classList.remove("bump");
-    void run.count.offsetWidth;
-    run.count.classList.add("bump");
-  }
-}
-
-/** At most this many source icons sit on a run's line. */
-const RUN_ICONS = 3;
-
-/**
- * A run's line: the icons of its first sources, its count, and the call under way while one is,
- * else the sources it used; and how many failed.
- */
-function renderRun(run) {
-  const list = run.ids.map((id) => tools.get(id)).filter(Boolean);
-  const { count, sources } = stepsSummary(list.map((t) => t.name));
-  const last = list.at(-1);
-  // One icon a source, ToolSearch's left out while there is anything else (as in its sources).
-  const firsts = [];
-  for (const t of list) {
-    const key = iconKey(t.name);
-    if (!firsts.some((f) => iconKey(f) === key)) firsts.push(t.name);
-  }
-  const shown = (firsts.length > 1 ? firsts.filter((n) => n !== "ToolSearch") : firsts).slice(0, RUN_ICONS);
-  const keys = shown.map(iconKey).join(" ");
-  if (keys !== run.iconKeys) {
-    run.iconKeys = keys;
-    run.icons.replaceChildren(...shown.map((n) => toolIcon(document, n)));
-  }
-  run.count.textContent = count;
-  run.line.textContent = last && !last.done ? toolLabelText(last.name) : sources;
-  const failed = list.filter((t) => t.failed).length;
-  run.mark.textContent = failed ? `${failed} failed` : "";
-}
-
-function toolCard(toolUseId, name, input) {
-  const details = h("details", "tool");
-  details.dataset.toolUseId = toolUseId;
-  const summary = h("summary");
-  const mark = h("span", "tool-mark small");
-  const label = toolLabel(name);
-  summary.append(toolIcon(document, name), h("span", "tool-name", label.source));
-  if (label.action) summary.append(h("span", "tool-action", label.action));
-  summary.append(h("span", name === "Bash" ? "tool-line mono" : "tool-line", toolSummary(name, input)), mark);
-  const body = h("div", "tool-body");
-  const result = h("pre", "tool-result well muted", "Waiting for the result.");
-  body.append(h("div", "label", "Input"), h("pre", "tool-input well", inputText(input, 2)), h("div", "label", "Result"), result);
-  details.append(summary, body);
-  summary.addEventListener("click", (e) => {
-    e.preventDefault();
-    toggleTool(details, body);
-  });
-  const tool = { id: toolUseId, name: typeof name === "string" && name ? name : "Tool", details, body, result, mark, done: false, failed: false, run: null };
-  tools.set(toolUseId, tool);
-  // Calls in a row fold into one run of steps; text, an approval or a new turn starts the next.
-  const prev = lastStep();
-  if (prev?.classList.contains("steps")) joinRun(runs.get(prev), tool);
-  else if (prev) joinRun(foldIntoRun(prev), tool);
-  else add(details);
-  follow();
-  renderWorking();
-  return tool;
-}
-
-function toolResult(event) {
-  const tool = tools.get(event.toolUseId) ?? toolCard(event.toolUseId, "Tool result", undefined);
-  const content = typeof event.content === "string" ? event.content : inputText(event.content, 2);
-  const { text, cut } = cutResult(content);
-  tool.done = true;
-  tool.result.classList.toggle("muted", content === "");
-  tool.result.textContent = content === "" ? "No output." : text;
-  tool.body.querySelector(".show-all")?.remove();
-  if (cut) {
-    showAll(tool.result, content, tool.body);
-  }
-  if (event.isError) {
-    tool.details.dataset.error = "true";
-    tool.mark.textContent = "failed";
-    tool.failed = true;
-  }
-  if (tool.run) renderRun(tool.run);
-  follow();
-  renderWorking();
-}
-
-/** A turn that ended leaves no call waiting: one without a result says so. */
-function endOpenTools() {
-  const touched = new Set();
-  for (const tool of tools.values()) {
-    if (!tool.done) tool.result.textContent = "No result.";
-    tool.done = true;
-    if (tool.run) touched.add(tool.run);
-  }
-  for (const run of touched) renderRun(run);
-  renderWorking();
-}
-
-// ---------- motion ----------
-
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 
-/** A spring of base.css as an animation's timing: its curve and the duration that goes with it. */
-function spring(name) {
-  const style = getComputedStyle(document.documentElement);
-  return { easing: style.getPropertyValue(`--ease-${name}`).trim(), duration: parseFloat(style.getPropertyValue(`--dur-${name}`)) };
+/** Runs `draw` once in the next frame, however often it is asked for: events come faster than frames. */
+function soon(draw) {
+  let queued = false;
+  return () => {
+    if (queued) return;
+    queued = true;
+    requestAnimationFrame(() => {
+      queued = false;
+      draw();
+    });
+  };
 }
 
-/**
- * Changes the stream's layout with `change` and lets what comes after `el` glide to its new place
- * on a spring (a FLIP: drawn where it was with a transform, which then goes). Only what is in view
- * moves; with reduced motion, nothing does.
- */
-function flipAfter(el, change, name) {
-  if (reducedMotion.matches) return change();
-  const view = els.scroller.getBoundingClientRect();
-  const before = new Map();
-  // What follows `el` in its run of steps, then what follows the run in the stream.
-  for (let node = el; node && node !== els.stream; node = node.parentElement) {
-    for (let next = node.nextElementSibling; next; next = next.nextElementSibling) {
-      const box = next.getBoundingClientRect();
-      if (box.top > view.bottom) break;
-      before.set(next, box.top);
+/** What each session's events say about it now: the line under its title, and what it asks (glances.js). */
+const glance = glances({
+  onChange(id) {
+    sidebarSoon();
+    asksSoon();
+    if (id === selected) headSoon();
+  },
+});
+/** What was seen: a finished session keeps its dot until then (states.js). */
+let seen = readSeen(storage());
+window.addEventListener("storage", (e) => {
+  if (e.key !== SEEN_KEY) return;
+  seen = readSeen(storage());
+  sidebarSoon();
+});
+/** The person looks at the sheet: its session is seen. */
+function look() {
+  const session = selected ? sessions.get(selected) : undefined;
+  if (!session || !active || document.hidden || (!EMBED && !document.hasFocus()) || !sheetShown()) return;
+  if (seen.seq[session.id] === session.lastSeq) return;
+  seen = markSeen(storage(), session);
+  sidebarSoon();
+}
+window.addEventListener("focus", look);
+document.addEventListener("visibilitychange", look);
+
+// ---------- the sheet: the selected session's turns ----------
+
+/** This many earlier turns are listed above the newest; the ones before them are behind one line. */
+const EARLIER = 2;
+/** The session's events, a list for each turn. */
+let turns = [];
+/** Each turn's element by its place in `turns`: made for the ones on the page. */
+const sheets = new Map();
+/** The first turn on the page. */
+let from = 0;
+const earlier = h("button", "fold-link earlier");
+earlier.type = "button";
+earlier.addEventListener("click", () => {
+  from = 0;
+  drawTurns(false);
+  sheets.get(0)?.el.querySelector("button")?.focus({ preventScroll: true });
+});
+
+/** The scroller as it was last looked at: what moves it when its size changed is the page, not the person. */
+let scrolled = { top: 0, of: 0 };
+/** True while the person is at the end of the sheet: what happens there keeps it there. */
+let stick = true;
+const atEnd = () => els.scroller.scrollHeight - els.scroller.scrollTop - els.scroller.clientHeight < 48;
+const followSoon = soon(() => {
+  if (stick) els.scroller.scrollTop = els.scroller.scrollHeight;
+  edges();
+});
+const follow = () => followSoon();
+/** A hairline where the sheet goes on behind the head or the answer field, and where the list does behind its foot. */
+function edges() {
+  scrolled = { top: els.scroller.scrollTop, of: els.scroller.scrollHeight - els.scroller.clientHeight };
+  els.head.toggleAttribute("data-scrolled", els.scroller.scrollTop > 4);
+  els.reply.toggleAttribute("data-more", els.scroller.scrollHeight - els.scroller.scrollTop - els.scroller.clientHeight > 4);
+  els.sessions.toggleAttribute("data-more", els.sessions.scrollHeight - els.sessions.scrollTop - els.sessions.clientHeight > 4);
+}
+els.sessions.addEventListener("scroll", edges, { passive: true });
+els.scroller.addEventListener("scroll", () => {
+  const was = stick;
+  const { scrollTop: top, scrollHeight, clientHeight } = els.scroller;
+  const of = scrollHeight - clientHeight;
+  if (atEnd()) stick = true;
+  else if (of === scrolled.of || top < Math.min(scrolled.top, of) - 1) stick = false;
+  edges();
+  if (stick && !was) for (const sheet of sheets.values()) sheet.settle();
+});
+// The answer field grew, an approval came, the window changed: whoever was at the end still is.
+new ResizeObserver(follow).observe(els.scroller);
+
+/** The selected session's turn runs, or waits for the person. */
+const busyNow = () => {
+  const status = sessions.get(selected)?.status;
+  return status === "running" || status === "waiting_approval";
+};
+
+/** Turn `i` worked out of its events (turns.js). The newest one again each time, the rest once. */
+const worked = new Map();
+function turnAt(i) {
+  const last = i === turns.length - 1;
+  if (!last && worked.has(i)) return worked.get(i);
+  const turn = turnsOf(turns[i], { live: last && busyNow() })[0];
+  if (!last) worked.set(i, turn);
+  return turn;
+}
+
+/** Adds an event to its turn. */
+function keep(event) {
+  if (event.kind === "user" || turns.length === 0) turns.push([]);
+  turns.at(-1).push(event);
+}
+
+/** Draws the turns on the page. `live`: something just happened, so what arrives moves. */
+function drawTurns(live = false) {
+  const session = sessions.get(selected);
+  const last = turns.length - 1;
+  earlier.hidden = from === 0;
+  earlier.textContent = `${from} earlier ${from === 1 ? "turn" : "turns"}`;
+  if (earlier.parentNode !== els.stream) els.stream.prepend(earlier);
+  for (let i = from; i <= last; i++) {
+    let sheet = sheets.get(i);
+    // An earlier turn changes only when it stops being the newest.
+    if (sheet && i < last - 1) continue;
+    if (!sheet) {
+      sheet = turnSheet(document, { session: () => sessions.get(selected), resized: () => {
+          stick = atEnd();
+          edges();
+        }, atEnd: () => stick });
+      sheets.set(i, sheet);
+      const next = [...sheets.keys()].filter((k) => k > i).sort((a, b) => a - b)[0];
+      els.stream.insertBefore(sheet.el, next === undefined ? null : sheets.get(next).el);
     }
+    const newest = i === last;
+    sheet.draw(turnAt(i), {
+      past: !newest,
+      when: relativeTime(session?.updatedAt ?? ""),
+      live,
+      text: newest ? streamed.get(selected) : undefined,
+      busy: newest && busyNow(),
+      waiting: session?.status === "waiting_approval",
+      word: newest && busyNow() ? seaWord(session, glance.get(selected)) : "",
+      title: i === 0 ? session?.title : undefined,
+    });
   }
-  change();
-  const timing = spring(name);
-  for (const [next, top] of before) {
-    const dy = top - next.getBoundingClientRect().top;
-    if (Math.abs(dy) > 0.5) next.animate([{ transform: `translateY(${dy}px)` }, { transform: "none" }], timing);
-  }
+  // A new turn began while the person watches the end: the one before the last folds to its row.
+  if (live && stick) for (const [i, sheet] of sheets) if (i < last - 1) sheet.fold();
+  if (live) follow();
+  tell();
 }
 
 /**
- * Opens or closes a tool row. Opening, its body springs in (chat.css, .tool[open] > .tool-body)
- * while the rows below it glide down; closing, the body fades out first, then the rows below
- * gather up on the softer spring.
+ * What a screen reader is told, in one quiet status: that it works, the step when it changes, that
+ * it waits for the person, and once, when the turn ends, what came of it. No time, and nothing of
+ * what was there already when the session was opened.
  */
-function toggleTool(details, body) {
-  if (details.dataset.closing !== undefined) return;
-  if (!details.open) {
-    flipAfter(details, () => (details.open = true), "bouncy");
-    return;
-  }
-  details.dataset.closing = "";
-  const done = () => {
-    delete details.dataset.closing;
-    flipAfter(details, () => (details.open = false), "gentle");
-  };
-  if (reducedMotion.matches) return done();
-  const end = (e) => {
-    if (e.target !== body || e.animationName !== "fade-out") return;
-    body.removeEventListener("animationend", end);
-    done();
-  };
-  body.addEventListener("animationend", end);
+const told = { id: null, key: "", step: "" };
+function tell() {
+  const session = sessions.get(selected);
+  // Until its events are here nothing is known of it.
+  if (!session || turns.length === 0) return;
+  const i = turns.length - 1;
+  const turn = turnAt(i);
+  // A task just handed over, before its status has come: nothing has come of it yet.
+  if (turn.state === "done" && turn.events.length === 1 && told.id === selected) return;
+  const state = session.status === "waiting_approval" ? "waiting" : turn.state;
+  const first = told.id !== selected;
+  const key = `${i} ${state}`;
+  const call = state === "running" ? turn.events.findLast((e) => e.kind === "tool_use") : null;
+  const step = call ? stepText(call.name, call.input) : "";
+  if (!first && key === told.key && (!step || step === told.step)) return;
+  Object.assign(told, { id: selected, key, step: step || (key === told.key ? told.step : "") });
+  if (first) return setText(els.said, "");
+  if (!active) return;
+  const ended = { failed: () => failure(turn.error).line, stopped: () => STATES.stopped.name, done: () => sheets.get(i)?.outcomeText() || STATES.tied.name };
+  setText(els.said, state === "waiting" ? STATES.needs.name : state === "running" ? step || STATES.running.name : ended[state]());
 }
 
-/**
- * Selecting another session: a copy of the stream as it was, over the new one, fades away, while
- * the new one and its head fade in (chat.css, .stream-leaving and .entering).
- */
-function crossFade() {
-  els.main.querySelector(".stream-leaving")?.remove();
-  for (const el of [els.stream, els.head]) {
-    el.classList.remove("entering");
-    void el.offsetWidth;
-    el.classList.add("entering");
-  }
-  if (els.stream.childElementCount === 0) return;
-  const copy = els.stream.cloneNode(true);
-  for (const el of [copy, ...copy.querySelectorAll("[id]")]) el.removeAttribute("id");
-  for (const el of copy.querySelectorAll(".arrive")) el.classList.remove("arrive");
-  copy.style.translate = `0 ${-els.scroller.scrollTop}px`;
-  const ghost = h("div", "stream-leaving");
-  ghost.inert = true;
-  ghost.setAttribute("aria-hidden", "true");
-  ghost.style.top = `${els.scroller.offsetTop}px`;
-  ghost.style.height = `${els.scroller.clientHeight}px`;
-  ghost.append(copy);
-  ghost.addEventListener("animationend", () => ghost.remove(), { once: true });
-  els.main.append(ghost);
-}
-
-/** A cut text with a "show all" button after it, as a tool result has. */
-function showAll(pre, full, parent) {
-  const all = h("button", "show-all quiet small", "Show all");
-  all.type = "button";
-  all.addEventListener("click", () => {
-    pre.textContent = full;
-    all.remove();
-  });
-  parent.append(all);
-}
-
-/**
- * A tool call that waits for the person: what it is about to do, and Allow and Deny. The answer is
- * sent to the runner; the card changes when the runner's approval_resolved event arrives.
- */
-function approvalCard(event) {
-  const sessionId = selected;
-  const el = h("section", "approval");
-  el.dataset.approvalId = event.approvalId;
-  el.dataset.state = "open";
-  el.setAttribute("aria-label", "Approval needed");
-  const head = h("div", "approval-head");
-  // An agent's questions: the card is a form to answer them, Answer and Skip (questions.js, D0039).
-  const questions = questionsOf(event.toolName, event.input);
-  const state = h("span", "approval-state small", questions ? "Needs your answer" : "Needs your approval");
-  head.append(h("span", "approval-tool", questions ? "Question" : String(event.toolName ?? "Tool")), state);
-  el.append(head);
-  const view = questions ? { path: "", text: "", full: "" } : approvalView(event.toolName, event.input);
-  if (view.path) el.append(h("div", "approval-path mono", view.path));
-  if (view.text) {
-    const pre = h("pre", "approval-input well", view.text);
-    el.append(pre);
-    if (view.text.length < view.full.length) showAll(pre, view.full, el);
-  }
-  if (typeof event.reason === "string" && event.reason) el.append(h("div", "approval-reason muted small", event.reason));
-  const actions = h("div", "approval-actions");
-  const allow = h("button", "primary", questions ? "Answer" : "Allow");
-  const deny = h("button", "", questions ? "Skip" : "Deny");
-  const form = questions ? questionForm(questions, { onChange: () => (allow.disabled = !form.answers()), onSubmit: () => form.answers() && !allow.disabled && void answer("allow") }) : null;
-  if (form) {
-    el.append(form.el);
-    allow.disabled = true;
-  }
-  const error = h("span", "approval-error muted small");
-  error.setAttribute("role", "status");
-  const buttons = [allow, deny];
-  const answer = async (decision) => {
-    const answers = decision === "allow" && form ? form.answers() : null;
-    if (decision === "allow" && form && !answers) return;
-    for (const b of buttons) b.disabled = true;
-    form?.setDisabled(true);
-    error.textContent = "";
-    try {
-      const res = await fetch(`/api/sessions/${encodeURIComponent(sessionId)}/approvals/${encodeURIComponent(event.approvalId)}`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(answers ? { decision, answers } : { decision }),
-      });
-      if (res.status === 404) throw new Error("this approval is no longer open");
-      if (!res.ok) throw new Error(await errorText(res));
-      // The buttons stay off: approval_resolved follows on the WebSocket and replaces them.
-    } catch (e) {
-      error.textContent = `Couldn't send: ${e instanceof TypeError ? "the runner is not reachable" : e.message}`;
-      for (const b of buttons) b.disabled = false;
-      form?.setDisabled(false);
-      if (form) allow.disabled = !form.answers();
-    }
-  };
-  allow.type = deny.type = "button";
-  allow.addEventListener("click", () => void answer("allow"));
-  deny.addEventListener("click", () => void answer("deny"));
-  actions.append(allow, deny, error);
-  el.append(actions);
-  approvals.set(event.approvalId, { el, actions, state, questions, form });
-  add(el);
-}
-
-/**
- * The card after its answer: what was decided, and no buttons. `decision` undefined: nobody answered.
- * A question card shows each question with the answer given, in the place of its form.
- */
-function approvalDecided(card, decision, answers) {
-  if (card.el.dataset.state !== "open") return;
-  card.el.dataset.state = decision === "allow" || decision === "deny" ? decision : "unanswered";
-  card.el.removeAttribute("aria-label");
-  card.state.textContent = card.questions ? questionDecidedLabel(decision) : decidedLabel(decision);
-  card.actions.remove();
-  if (card.form) card.form.el.replaceWith(answersList(card.questions, decision === "allow" ? answers : null));
-  follow();
-}
-
-/** A turn that ended leaves no approval to answer. */
-function endOpenApprovals() {
-  for (const card of approvals.values()) approvalDecided(card, undefined);
-}
+let arriving = false;
+const drawSoon = soon(() => {
+  const live = arriving;
+  arriving = false;
+  if (turns.length) drawTurns(live);
+});
 
 /** Draws one stored event. Events arrive in seq order; one already on the page is skipped. */
 function apply(event) {
-  if (!event || typeof event.seq !== "number" || event.seq <= lastSeq) return;
+  if (!event || typeof event.seq !== "number" || event.seq <= lastSeq) return false;
   lastSeq = event.seq;
-  switch (event.kind) {
-    case "user": {
-      const el = add(h("div", "msg user card"));
-      el.append(h("div", "user-text", event.text));
-      const pics = messagePictures(event);
-      if (pics) el.append(pics);
-      // The turn this message starts: the working indicator counts from here.
-      const at = Date.parse(event.ts);
-      turnStart = Number.isFinite(at) ? at : null;
-      renderWorking();
-      break;
-    }
-    case "assistant_text":
-      renderText(add(h("div", "msg assistant md"), streamedEl?.parentNode === els.stream), event.text);
-      break;
-    case "tool_use":
-      toolCard(event.toolUseId, event.name, event.input);
-      break;
-    case "tool_result":
-      toolResult(event);
-      break;
-    case "approval_request":
-      approvalCard(event);
-      break;
-    case "approval_resolved": {
-      const card = approvals.get(event.approvalId);
-      if (card) approvalDecided(card, event.decision, event.answers);
-      break;
-    }
-    case "result":
-      endOpenTools();
-      endOpenApprovals();
-      add(h("div", event.ok ? "note num muted small" : "note num error small", resultLine(event)));
-      if (!event.ok && event.text) add(h("div", "error", event.text));
-      break;
-    case "error":
-      endOpenTools();
-      endOpenApprovals();
-      add(h("div", "error", event.message));
-      break;
-    case "stopped":
-      endOpenTools();
-      endOpenApprovals();
-      add(h("div", "note muted small", "Stopped"));
-      break;
-    default:
-      add(h("div", "note muted small", unknownNote(event)));
-  }
+  keep(event);
+  return true;
+}
+
+function clearTurns() {
+  for (const sheet of sheets.values()) sheet.stop();
+  sheets.clear();
+  worked.clear();
+  turns = [];
+  from = 0;
+  loadErrorEl = null;
+  els.stream.replaceChildren();
 }
 
 async function errorText(res) {
@@ -685,7 +349,7 @@ async function errorText(res) {
   } catch {
     // Not JSON: the status says enough.
   }
-  return `the runner answered ${res.status}`;
+  return `Cleat answered ${res.status}. Try again, or in a terminal: cleat restart`;
 }
 
 /** Fetches the selected session's events after the newest one on the page (all of them at first). */
@@ -698,6 +362,7 @@ async function catchUp() {
   loading = true;
   const id = selected;
   const mine = generation;
+  const first = lastSeq === 0;
   try {
     const res = await fetch(`/api/sessions/${encodeURIComponent(id)}/events${lastSeq ? `?after=${lastSeq}` : ""}`);
     if (mine !== generation) return;
@@ -706,12 +371,33 @@ async function catchUp() {
     if (mine !== generation) return;
     loadErrorEl?.remove();
     loadErrorEl = null;
-    for (const event of body.events ?? []) apply(event);
-    renderStreamed();
+    let more = false;
+    for (const event of body.events ?? []) more = apply(event) || more;
+    if (more || first) {
+      if (first) from = Math.max(0, turns.length - 1 - EARLIER);
+      if (turns.length) {
+        // What its row says is in its newest turn: no need to ask for it again.
+        glance.events(id, turns.at(-1));
+        drawTurns(false);
+      }
+      if (first) {
+        // At work, its end is what there is to see; finished, what came of it, from its first line.
+        stick = busyNow();
+        if (stick) follow();
+        else {
+          els.scroller.scrollTop = 0;
+          stick = atEnd();
+        }
+      } else follow();
+    }
+    renderHead();
+    renderAsks();
+    look();
   } catch (e) {
     if (mine !== generation) return;
     loadErrorEl?.remove();
-    loadErrorEl = add(h("div", "note muted small", `Couldn't load this session: ${e instanceof TypeError ? "the runner is not reachable" : e.message}`));
+    loadErrorEl = h("div", "load-error muted small", `Couldn’t load this session: ${e instanceof TypeError ? UNREACHABLE : e.message}`);
+    els.stream.append(loadErrorEl);
   } finally {
     loading = false;
     if (loadAgain) {
@@ -721,187 +407,256 @@ async function catchUp() {
   }
 }
 
-// ---------- the sidebar and the head ----------
+// ---------- what an agent asks ----------
+
+/** The shown session's open requests, oldest first, from its newest turn. */
+function openHere() {
+  if (!selected || !busyNow() || turns.length === 0) return [];
+  return glanceOf(turns.at(-1))?.asks ?? [];
+}
+
+/**
+ * Whether a request still waits: true; null while its session's events aren't here (a reconnect, a
+ * read that failed), which isn't an answer; else how it ended, as ask-place.js's OVER_TEXT names it.
+ */
+function asksStill(sessionId, approvalId) {
+  const session = sessions.get(sessionId);
+  if (!session) return "over";
+  const here = sessionId === selected;
+  const g = here ? (turns.length ? glanceOf(turns.at(-1)) : null) : glance.get(sessionId);
+  const open = here ? busyNow() : session.status === "waiting_approval";
+  if (open && g?.asks.some((a) => a.approvalId === approvalId)) return true;
+  if (g?.allowed.includes(approvalId)) return "answered";
+  // It waits, and what is here doesn't say for what.
+  if (session.status === "waiting_approval" && !g?.asks.length) return null;
+  return g?.end === "stopped" ? "stopped" : "over";
+}
+
+/** The person answered with the focus in the place: it goes on to the field. */
+let answered = false;
+const asks = askPlace(document, {
+  panel: document.querySelector(".main"),
+  shown: () => active && sheetShown(),
+  async answer(sessionId, approvalId, body) {
+    let res;
+    // Its buttons are off from now on, and the focus falls from them to the page.
+    answered = asks.el.contains(document.activeElement);
+    try {
+      res = await fetch(`/api/sessions/${encodeURIComponent(sessionId)}/approvals/${encodeURIComponent(approvalId)}`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
+    } catch {
+      throw new Error(UNREACHABLE);
+    }
+    if (res.status === 404) throw new Error("it is no longer waiting");
+    if (!res.ok) throw new Error(await errorText(res));
+  },
+  open: (id) => select(id, true),
+  resized(hadFocus) {
+    follow();
+    // Answered from the keyboard: the keyboard goes on to the answer field.
+    const left = hadFocus || (answered && (document.activeElement === document.body || document.activeElement === null));
+    answered = false;
+    if (left && active && !els.text.disabled) els.text.focus({ preventScroll: true });
+  },
+});
+els.asks.replaceWith(asks.el, asks.live);
+/** A queued reply gone, a longer draft, another window size: whatever changes size around the place may move it. */
+const moved = new ResizeObserver(() => asks.look());
+for (const el of [els.scroller, ...els.reply.children]) moved.observe(el);
+
+function renderAsks() {
+  const here = openHere();
+  let request = null;
+  if (here.length) request = { sessionId: selected, ...here[0], cwd: sessions.get(selected)?.cwd, from: "" };
+  else {
+    // One other session that waits, the one that has waited longest, so another that comes doesn't take its place.
+    const waiting = [...sessions.values()].filter((s) => s.id !== selected && s.archived !== true && s.status === "waiting_approval").sort((a, b) => (a.updatedAt < b.updatedAt ? -1 : 1));
+    glance.want(waiting);
+    const current = asks.current;
+    const other = waiting.find((s) => s.id === current?.sessionId && glance.get(s.id)?.asks.length) ?? waiting.find((s) => glance.get(s.id)?.asks.length);
+    if (other) request = { sessionId: other.id, ...glance.get(other.id).asks[0], cwd: other.cwd, from: other.title || "Untitled" };
+  }
+  asks.show(request, asksStill);
+  renderHint();
+}
+const asksSoon = soon(renderAsks);
+
+// ---------- the sidebar ----------
+
+/** id -> its row's parts. */
+const rows = new Map();
+/** A group's key (states.js, GROUPS) -> { el, list }. */
+const groups = new Map();
+/** The rows in sight: only what is read is asked for (glances.js). */
+const inSight = new Set();
+const sight = new IntersectionObserver(
+  (entries) => {
+    for (const e of entries) {
+      if (e.isIntersecting) inSight.add(e.target.dataset.id);
+      else inSight.delete(e.target.dataset.id);
+    }
+    wantGlances();
+  },
+  { root: els.sessions, rootMargin: "50%" },
+);
+function wantGlances() {
+  glance.want([...inSight].map((id) => sessions.get(id)).filter(Boolean));
+}
 
 function wanted() {
   return new URLSearchParams(location.search).get("session");
 }
 
-/**
- * The session the URL asks for if there is one (archived too), else the newest the sidebar lists,
- * in a group that isn't folded when there is one, so opening the page leaves the folds as they were.
- */
+/** The session the URL asks for if there is one (archived too), else the newest the sidebar lists. */
 function pickFor(wantedId) {
   if (wantedId && sessions.has(wantedId)) return wantedId;
-  const list = visible(sessions.values(), { ...view, workspace: "", query: "" });
-  const headings = showHeadings(sessions.values(), { archived: view.archived });
-  return pickSession(list.filter((s) => !(headings && folded.has(s.workspace))), null) ?? pickSession(list, null);
+  return pickSession(visible(sessions.values(), { ...view, workspace: "", query: "" }), null);
 }
 
-/** A group's heading is drawn: is this group folded now (remembered, or for this search)? */
-function foldedNow(workspace, headings) {
-  return isFolded(workspace, { folded, searchFolded, query: view.query, headings });
-}
-
-/** A group in the sidebar: a heading that folds it, and the list of its rows. Made once per workspace. */
-function groupFor(workspace) {
-  let group = groups.get(workspace);
-  if (group) return group;
-  const item = h("li", "group");
-  const head = h("button", "group-head row");
-  head.type = "button";
-  const list = h("ul", "group-list");
-  list.id = `group-${(groupSeq += 1)}`;
-  head.setAttribute("aria-controls", list.id);
-  const name = h("span", "group-name");
-  const count = h("span", "group-count num");
-  head.append(name, count, h("span", "group-chevron"));
-  head.addEventListener("click", () => toggleGroup(workspace));
-  item.append(head, list);
-  group = { item, head, name, count, list };
-  groups.set(workspace, group);
-  return group;
-}
-
-/**
- * Folds or unfolds a group: while a search is typed, only for that search; otherwise remembered.
- * Unfolding, its rows drop in on the gentle spring (chat.css, .unfolding) while the groups below
- * glide down; folding, the rows go at once and the groups below gather up on the same spring.
- */
-function toggleGroup(workspace) {
-  const set = view.query.trim() ? searchFolded : folded;
-  const group = groups.get(workspace);
-  glideAfter(group?.item, () => {
-    if (set.has(workspace)) set.delete(workspace);
-    else set.add(workspace);
-    if (set === folded) writeFolded(storage(), folded);
-    const hidden = group ? [...group.list.children].filter((li) => li.hidden) : [];
-    renderSidebar();
-    if (reducedMotion.matches) return;
-    for (const li of hidden) {
-      if (li.hidden) continue;
-      li.classList.add("unfolding");
-      li.addEventListener("animationend", () => li.classList.remove("unfolding"), { once: true });
-    }
-  });
-}
-
-/** The sidebar's FLIP: what comes after `el` in the list glides from where it was to its new place. */
-function glideAfter(el, change) {
-  if (reducedMotion.matches || !el) return change();
-  const box = els.sessions.getBoundingClientRect();
-  const before = new Map();
-  for (let next = el.nextElementSibling; next; next = next.nextElementSibling) {
-    const top = next.getBoundingClientRect().top;
-    if (top > box.bottom) break;
-    before.set(next, top);
-  }
-  change();
-  const timing = spring("gentle");
-  for (const [next, top] of before) {
-    const dy = top - next.getBoundingClientRect().top;
-    if (Math.abs(dy) > 0.5) next.animate([{ transform: `translateY(${dy}px)` }, { transform: "none" }], timing);
-  }
-}
-
-/** A session's one-line row: its dot, its agent's glyph, the terminal mark if it has one, its title, Pinned, its time. */
+/** A session's row: its mark, its title, its time, and the line under it. */
 function rowFor(session) {
   let row = rows.get(session.id);
   if (row) return row;
   const item = h("li", "session-item");
   item.dataset.id = session.id;
-  const link = h("a", "session row");
+  const link = entry(document, { mark: markFor(session), title: "", living: true });
+  link.classList.add("session");
   link.href = `/?session=${encodeURIComponent(session.id)}`;
   link.addEventListener("click", (e) => {
     if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     e.preventDefault();
     select(session.id, true);
   });
-  row = {
-    item,
-    link,
-    dot: h("span", "dot"),
-    agent: agentMark(document, agentOf(session)),
-    title: h("span", "session-title"),
-    time: h("time", "session-time muted small"),
-    mark: terminalMark(),
-    pin: h("span", "pin-mark small", "Pinned"),
-    more: h("button", "more quiet small", "…"),
-  };
-  row.more.type = "button";
-  row.more.setAttribute("aria-label", "Session actions");
-  row.more.title = "Rename, pin, fork, archive or delete";
-  row.more.setAttribute("aria-haspopup", "menu");
-  row.more.addEventListener("click", () => openMenu(session.id, row.more));
+  const more = h("button", "more quiet small", "…");
+  more.type = "button";
+  more.setAttribute("aria-label", "Session actions");
+  more.title = "Rename, pin, fork, archive or delete";
+  more.setAttribute("aria-haspopup", "menu");
+  more.addEventListener("click", () => openMenu(session.id, more));
   link.addEventListener("contextmenu", (e) => {
     e.preventDefault();
     openMenu(session.id, { x: e.clientX, y: e.clientY });
   });
-  item.append(link, row.more);
+  item.append(link, more);
+  row = { item, link, mark: link.querySelector(".state-mark"), title: link.querySelector(".entry-title"), time: link.querySelector(".entry-time"), line: h("span", "entry-line"), more };
+  // Which agent and where it began, for the few that aren't Claude Code's and Cleat's own.
+  if (startedInTerminal(session)) row.time.before(terminalMark());
+  if (agentOf(session) === "codex") row.time.before(agentMark(document, "codex"));
   rows.set(session.id, row);
+  sight.observe(item);
   return row;
 }
 
+const markFor = (session) => markOf(session, { glance: glance.get(session.id), unseen: isUnseen(session, seen) });
+
+function setText(el, text) {
+  if (el.textContent !== text) el.textContent = text;
+}
+
+/** Puts what is known of a session in its row: only what changed, so nothing in it starts over. */
+function fillRow(row, session, now) {
+  row.mark = setMark(row.mark, markFor(session), { living: true });
+  const title = session.title || "Untitled";
+  setText(row.title, title);
+  const status = stateOf(session);
+  // At work, the time is how long, in the line; else when it was last active.
+  setText(row.time, status === "running" ? "" : relativeTime(session.updatedAt, now));
+  row.time.dateTime = session.updatedAt;
+  const line = stateLine(session, { glance: glance.get(session.id), unseen: isUnseen(session, seen), now });
+  setText(row.line, line.text);
+  if (line.tone) row.line.dataset.tone = line.tone;
+  else delete row.line.dataset.tone;
+  if (line.text) {
+    if (row.line.parentNode !== row.link) row.link.append(row.line);
+  } else row.line.remove();
+  const where = [session.workspace, agentName(agentOf(session)), startedInTerminal(session) ? TERMINAL_MARK_TITLE : "", session.pinned ? "pinned" : ""].filter(Boolean).join(" · ");
+  const says = `${title}\n${where}`;
+  if (row.says !== says) {
+    row.says = says;
+    row.link.title = says;
+  }
+  if (session.id === selected) row.link.setAttribute("aria-current", "true");
+  else row.link.removeAttribute("aria-current");
+}
+
+/** A group of the list: its heading and its rows. */
+function groupFor({ key, name }) {
+  let group = groups.get(key);
+  if (group) return group;
+  const el = h("section", "group");
+  el.dataset.group = key;
+  const head = h("h2", "entry-group", name);
+  head.id = `group-${key}`;
+  const list = h("ul", "group-list");
+  list.setAttribute("aria-labelledby", head.id);
+  el.append(head, list);
+  group = { el, list };
+  groups.set(key, group);
+  return group;
+}
+
+/** The list as it was drawn last, so it glides only when the order changes while the page is watched. */
+let drawnOrder = null;
+
 function renderSidebar() {
   const list = visible(sessions.values(), view);
-  const headings = showHeadings(sessions.values(), view);
-  const byWorkspace = grouped(list);
-  const shown = new Set(list.map((s) => s.id));
-  for (const id of [...rows.keys()]) {
-    if (!shown.has(id)) {
-      rows.get(id).item.remove();
+  const now = Date.now();
+  const grouped = groupSessions(list, now);
+  const order = grouped.map((g) => `${g.key}:${g.sessions.map((s) => s.id).join()}`).join("|");
+  const scope = `${view.archived} ${view.workspace} ${view.query}`;
+  const moves = drawnOrder !== null && drawnOrder.scope === scope && drawnOrder.order !== order;
+  glide(moves, () => {
+    const shown = new Set(list.map((s) => s.id));
+    for (const [id, row] of rows) {
+      if (shown.has(id)) continue;
+      sight.unobserve(row.item);
+      inSight.delete(id);
+      row.item.remove();
       rows.delete(id);
     }
-  }
-  const named = new Set(byWorkspace.map((g) => g.workspace));
-  for (const [workspace, group] of [...groups]) {
-    if (!named.has(workspace)) {
-      group.item.remove();
-      groups.delete(workspace);
-    }
-  }
-  els.sessions.classList.toggle("grouped", headings);
-  const now = Date.now();
-  byWorkspace.forEach(({ workspace, sessions: inGroup }, g) => {
-    const group = groupFor(workspace);
-    const isShut = foldedNow(workspace, headings);
-    const name = workspace || "No workspace";
-    group.head.hidden = !headings;
-    group.head.setAttribute("aria-expanded", String(!isShut));
-    group.head.setAttribute("aria-label", `${name}, ${inGroup.length} ${inGroup.length === 1 ? "session" : "sessions"}`);
-    group.name.textContent = name;
-    group.count.textContent = String(inGroup.length);
-    group.list.setAttribute("aria-label", name);
-    inGroup.forEach((session, i) => {
-      const row = rowFor(session);
-      row.dot.dataset.status = session.status;
-      row.dot.title = sessionStatus(session);
-      row.title.textContent = session.title || "Untitled";
-      // One line: the mark only for a session started in the terminal, Pinned only when pinned.
-      setAgentMark(row.agent, agentOf(session));
-      const parts = [row.dot, row.agent, ...(startedInTerminal(session) ? [row.mark] : []), row.title, ...(session.pinned ? [row.pin] : []), row.time];
-      if (parts.some((p, k) => row.link.childNodes[k] !== p) || row.link.childNodes.length !== parts.length) {
-        // A title being renamed has its input right after it: keep it there.
-        const input = row.link.querySelector("input.rename");
-        row.link.replaceChildren(...parts);
-        if (input) row.title.after(input);
-      }
-      row.time.dateTime = session.updatedAt;
-      row.time.textContent = relativeTime(session.updatedAt, now);
-      if (session.id === selected) row.link.setAttribute("aria-current", "true");
-      else row.link.removeAttribute("aria-current");
-      // A folded group still shows the session that is open, so the list never hides where you are.
-      row.item.hidden = isShut && session.id !== selected;
-      // Moved only when the order changed, so a focused row keeps its focus.
-      if (group.list.children[i] !== row.item) group.list.insertBefore(row.item, group.list.children[i] ?? null);
+    const named = new Set(grouped.map((g) => g.key));
+    for (const [key, group] of groups) if (!named.has(key)) group.el.remove();
+    grouped.forEach((g, n) => {
+      const group = groupFor(g);
+      g.sessions.forEach((session, i) => {
+        const row = rowFor(session);
+        fillRow(row, session, now);
+        // Moved only when the order changed, so a focused row keeps its focus.
+        if (group.list.children[i] !== row.item) group.list.insertBefore(row.item, group.list.children[i] ?? null);
+      });
+      if (els.sessions.children[n] !== group.el) els.sessions.insertBefore(group.el, els.sessions.children[n] ?? null);
     });
-    if (els.sessions.children[g] !== group.item) els.sessions.insertBefore(group.item, els.sessions.children[g] ?? null);
   });
-  els.sessionsEmpty.textContent = sessions.size === 0 ? "No sessions yet." : view.query || view.workspace ? "Nothing matches." : view.archived ? "No archived sessions." : "Every session is archived.";
+  drawnOrder = { scope, order };
+  follow();
+  els.sessionsEmpty.textContent = sessions.size === 0 ? "No sessions yet" : view.query || view.workspace ? "Nothing matches" : view.archived ? "No archived sessions" : "Every session is archived";
   els.sessionsEmpty.hidden = list.length > 0;
   els.empty.hidden = sessions.size > 0;
   els.stream.hidden = sessions.size === 0;
   renderWorkspaces();
+  wantGlances();
+}
+const sidebarSoon = soon(renderSidebar);
+
+/** The list's FLIP: what is in sight glides from where it was to its new place, and a new row rises in. */
+function glide(on, change) {
+  if (!on || reducedMotion.matches || document.hidden) return change();
+  const before = new Map();
+  for (const id of inSight) if (rows.has(id)) before.set(id, rows.get(id).item.getBoundingClientRect().top);
+  const known = new Set(rows.keys());
+  change();
+  const style = getComputedStyle(document.documentElement);
+  const timing = { easing: style.getPropertyValue("--ease-gentle").trim(), duration: parseFloat(style.getPropertyValue("--dur-gentle")) };
+  for (const [id, top] of before) {
+    const item = rows.get(id)?.item;
+    if (!item) continue;
+    const dy = top - item.getBoundingClientRect().top;
+    if (Math.abs(dy) > 0.5) item.animate([{ transform: `translateY(${dy}px)` }, { transform: "none" }], timing);
+  }
+  for (const [id, row] of rows) if (!known.has(id)) row.item.classList.add("arrive");
 }
 
 /** The workspace filter's options: every workspace a session is in, and the one chosen even if none is now. */
@@ -949,7 +704,7 @@ async function run(verb, id, action, body) {
   try {
     return await manage(id, action, body);
   } catch (e) {
-    say(`Couldn't ${verb}: ${e.message}`);
+    say(`Couldn’t ${verb} it: ${e.message}`);
     return null;
   }
 }
@@ -970,6 +725,8 @@ async function act(id, action) {
       return void (await run(session.pinned ? "unpin" : "pin", id, "pin", { pinned: !session.pinned }));
     case "archive":
       return archive(id, !session.archived);
+    case "resume":
+      return copyCommand(session);
     case "fork": {
       const answer = await run("fork", id, "fork");
       if (!answer?.session) return;
@@ -984,6 +741,18 @@ async function act(id, action) {
   }
 }
 
+/** Continue in terminal: the command that resumes the session there, on the clipboard (D0093: in the menu). */
+async function copyCommand(session) {
+  const command = resumeCommand(session);
+  if (!command) return;
+  try {
+    await navigator.clipboard.writeText(command);
+    say("Copied: paste it in a terminal");
+  } catch {
+    say(`Couldn’t copy it: ${command}`);
+  }
+}
+
 /** Archives (with Undo on the line) or brings back. */
 async function archive(id, archived) {
   const session = sessions.get(id);
@@ -991,7 +760,7 @@ async function archive(id, archived) {
   const answer = await run(archived ? "archive" : "unarchive", id, "archive", { archived });
   if (!answer) return;
   if (archived) say(archivedLine(session), () => void run("unarchive", id, "archive", { archived: false }));
-  else say(`Unarchived “${session.title || "Untitled"}”.`);
+  else say(`Unarchived “${session.title || "Untitled"}”`);
 }
 
 /** Rename in place: in its row when the list shows it, else in the head. */
@@ -999,7 +768,9 @@ function startRename(id) {
   const session = sessions.get(id);
   if (!session) return;
   const row = rows.get(id);
-  const titleEl = row && !row.item.hidden ? row.title : id === selected ? els.title : null;
+  // In its row when the list is shown and has it, else in the head.
+  const listed = row && (!slim.matches || els.app.dataset.pane === "list");
+  const titleEl = listed ? row.title : id === selected ? els.title : null;
   if (!titleEl || titleEl.hidden) return;
   void renameInline(document, titleEl, session.title || "", (title) => run("rename", id, "rename", { title }));
 }
@@ -1031,8 +802,6 @@ function setArchivedView(on) {
 
 els.search.addEventListener("input", () => {
   view.query = els.search.value;
-  // Each search starts with every group open.
-  if (!view.query.trim()) searchFolded.clear();
   renderSidebar();
 });
 els.search.addEventListener("keydown", (e) => {
@@ -1040,7 +809,6 @@ els.search.addEventListener("keydown", (e) => {
     e.preventDefault();
     els.search.value = "";
     view.query = "";
-    searchFolded.clear();
     renderSidebar();
   }
 });
@@ -1062,6 +830,7 @@ els.stop.addEventListener("click", async () => {
   stopping = null;
   renderHead();
 });
+els.more.addEventListener("click", () => selected && openMenu(selected, els.more));
 
 /** The session a key acts on: the row with the focus, else the one shown. */
 function keyTarget() {
@@ -1095,52 +864,82 @@ function terminalMark() {
   return mark;
 }
 
+// ---------- the head ----------
+
+/** The state the head showed last, so a turn that ties up while it is watched surfaces once. */
+let headState = "";
 function renderHead() {
   const session = selected ? sessions.get(selected) : undefined;
   els.head.hidden = !session;
   document.title = session ? `${session.title || "Untitled"} · Cleat` : "Cleat";
-  renderWorking();
   if (!session) return;
-  els.title.textContent = session.title || "Untitled";
-  els.dot.dataset.status = session.status;
-  els.workspace.textContent = session.workspace;
-  // The head names the agent, after its glyph.
-  const kind = agentOf(session);
-  if (els.agent.dataset.agent !== kind) {
-    els.agent.dataset.agent = kind;
-    els.agent.replaceChildren(agentSvg(document, kind), agentName(kind));
-  }
-  els.status.textContent = session.archived ? `${sessionStatus(session)} · archived` : sessionStatus(session);
+  const title = session.title || "Untitled";
+  setText(els.title, title);
+  els.title.title = title;
+  const g = glance.get(session.id);
+  const state = stateOf(session, g);
+  fillMeta(els.meta, session, { glance: g });
+  if (session.archived) els.meta.append(h("span", "lead-dot", "·"), h("span", "", "archived"));
+  els.meta.dataset.state = state;
+  const mark = els.meta.querySelector(".ledge");
+  if (mark && headState === `${session.id} running`) setMove(mark, "surface");
+  headState = `${session.id} ${state}`;
   els.stop.hidden = !canStop(session);
   els.stop.disabled = stopping === session.id;
-  els.stop.textContent = stopping === session.id ? "Stopping" : "Stop";
-  resume.show(session);
+  setText(els.stop, stopping === session.id ? "Stopping" : "Stop");
 }
+const headSoon = soon(renderHead);
 
-// ---------- the reply box ----------
+// ---------- the answer field ----------
 
 function grow() {
   els.text.style.height = "auto";
-  els.text.style.height = `${els.text.scrollHeight + els.text.offsetHeight - els.text.clientHeight}px`;
+  // Not in sight, it measures nothing: as tall as its line, never 0.
+  if (els.text.scrollHeight) els.text.style.height = `${els.text.scrollHeight}px`;
+}
+
+/** The line under the field: only when there is something to say. The keys are in the shortcuts (?). */
+function renderHint() {
+  const session = selected ? sessions.get(selected) : undefined;
+  const state = replyState(session);
+  if (!sending && openElsewhere === selected && selected) {
+    // Refused as open in a terminal: say so, and offer to send it all the same.
+    if (els.hint.querySelector(".send-anyway")) return;
+    const anyway = h("button", "send-anyway quiet small", "Send anyway");
+    anyway.type = "button";
+    anyway.addEventListener("click", () => void send(true));
+    els.hint.replaceChildren(`${OPEN_IN_TERMINAL_HINT} `, anyway);
+    return;
+  }
+  const more = openHere().length - 1;
+  let text = "";
+  if (replyError) text = `Couldn’t send it: ${replyError}`;
+  else if (sending) text = "Sending…";
+  else if (state.queues && els.text.value.trim()) text = "Enter queues it for when this turn ends";
+  else if (more > 0) text = more === 1 ? "One more question after this" : `${more} more questions after this`;
+  // Nothing typed: what there is to do next, when the sheet alone doesn't say it.
+  else if (!els.text.value && state.hint && session.status === "error") text = state.hint;
+  else if (session?.status === "running" && session.terminalTurn === true) text = state.hint;
+  if (els.hint.textContent !== text) els.hint.textContent = text;
 }
 
 function renderReply() {
   const session = selected ? sessions.get(selected) : undefined;
+  const appears = els.reply.hidden && Boolean(session);
   els.reply.hidden = !session;
+  if (appears) grow();
   const state = replyState(session);
   // Mid-turn the box stays on: what is sent then is queued.
   const enabled = (state.enabled || state.queues === true) && !sending;
   if (!enabled && document.activeElement === els.text) wantFocus = true;
   els.text.disabled = !enabled;
-  if (!sending && openElsewhere === selected && selected) {
-    // Refused as open in a terminal: say so, and offer to send it all the same.
-    const anyway = h("button", "send-anyway quiet small", "Send anyway");
-    anyway.type = "button";
-    anyway.addEventListener("click", () => void send(true));
-    els.hint.replaceChildren(`${OPEN_IN_TERMINAL_HINT} `, anyway);
-  } else {
-    els.hint.textContent = replyError ? `Couldn't send: ${replyError}` : sending ? "Sending." : state.hint;
+  // Mid-turn it is for when the turn ends, also while the turn waits for an answer.
+  const words = tellText(session, { after: state.queues === true });
+  if (els.text.placeholder !== words) {
+    els.text.placeholder = words;
+    els.text.setAttribute("aria-label", words);
   }
+  renderHint();
   // Back to the box once, at the start and after a turn, unless the person has moved on to something
   // else. Inside the dock, only while it shows the page: else the focus waits for it.
   if (enabled && active) {
@@ -1192,64 +991,67 @@ async function send(force = false) {
       box.clear();
       grow();
       stick = true;
+      follow();
     }
   } catch (e) {
-    if (selected === id) replyError = e instanceof TypeError ? "the runner is not reachable" : e.message;
+    if (selected === id) replyError = e instanceof TypeError ? UNREACHABLE : e.message;
   } finally {
     sending = false;
     renderReply();
   }
 }
 
+const forField = enterFor(document, els.text);
 els.text.addEventListener("keydown", (e) => {
   if (e.key !== "Enter" || e.shiftKey || e.isComposing) return;
   e.preventDefault();
-  void send();
+  // Not one that began elsewhere (on Allow, say): its repeats, or its second tap, send nothing.
+  if (forField(e)) void send();
 });
 els.text.addEventListener("input", () => {
   grow();
-  if (replyError) {
-    replyError = "";
-    renderReply();
-  }
+  replyError = "";
+  renderHint();
 });
 els.reply.addEventListener("submit", (e) => e.preventDefault());
 
 // ---------- selecting ----------
 
-/**
- * Shows a session. `reveal`: it was asked for (a click, the search, a link), so a folded group that
- * holds it unfolds; a session picked for the person (the newest) leaves the folds alone.
- */
-function select(id, push = false, reveal = true) {
+/** Under 700px the list and the sheet take turns. */
+const slim = matchMedia("(max-width: 700px)");
+const sheetShown = () => !slim.matches || els.app.dataset.pane === "sheet";
+function showPane(pane) {
+  els.app.dataset.pane = pane;
+  asks.look();
+  if (pane === "sheet") look();
+}
+els.back.addEventListener("click", () => {
+  showPane("list");
+  rows.get(selected)?.link.focus({ preventScroll: false });
+});
+
+/** Shows a session. `push`: the person chose it, so the address says it and Back returns. */
+function select(id, push = false) {
   // Inside the dock there is no address bar: its history stays as it is.
   if (push && !EMBED) history.pushState(null, "", id ? `/?session=${encodeURIComponent(id)}` : "/");
+  if (push) showPane("sheet");
   if (id === selected) return;
   if (selected) {
     if (els.text.value) typed.set(selected, els.text.value);
     else typed.delete(selected);
+    for (const el of [els.stream, els.head]) {
+      el.classList.remove("entering");
+      void el.offsetWidth;
+      el.classList.add("entering");
+    }
   }
-  if (selected) crossFade();
+  asks.release();
   selected = id;
   box.show(id);
-  // A session chosen in a folded group (from the search, or a link) unfolds its group.
-  const workspace = id ? sessions.get(id)?.workspace : undefined;
-  if (reveal && workspace !== undefined) {
-    searchFolded.delete(workspace);
-    if (folded.delete(workspace)) writeFolded(storage(), folded);
-  }
   generation += 1;
   lastSeq = 0;
-  tools.clear();
-  approvals.clear();
-  streamedEl = null;
-  // The stream is emptied below: the old indicator goes with it, its clock stopped.
-  working?.leave();
-  working = null;
-  workingEl = null;
-  turnStart = null;
-  loadErrorEl = null;
-  els.stream.replaceChildren();
+  clearTurns();
+  setText(els.said, "");
   stick = true;
   replyError = "";
   openElsewhere = null;
@@ -1257,18 +1059,15 @@ function select(id, push = false, reveal = true) {
   renderSidebar();
   renderHead();
   renderReply();
+  renderAsks();
   grow();
-  renderStreamed();
   void catchUp();
 }
 
-/** Selects what the URL asks for, else the newest; only the one asked for unfolds its group. */
-function selectWanted(wantedId) {
-  const id = pickFor(wantedId);
-  select(id, false, id !== null && id === wantedId);
-}
-
-window.addEventListener("popstate", () => selectWanted(wanted() ?? selected));
+window.addEventListener("popstate", () => {
+  select(pickFor(wanted() ?? selected));
+  showPane(wanted() ? "sheet" : "list");
+});
 
 // ---------- the connection ----------
 
@@ -1280,20 +1079,29 @@ let build = null;
 function onMessage(message) {
   switch (message?.type) {
     case "hello": {
-      if (pagesChanged(build, message.build)) return location.reload();
+      // New pages: once nobody is typing here, so it goes on as it is until then.
+      if (pagesChanged(build, message.build) && kept.reload()) return;
       build ??= message.build ?? null;
       attempt = 0;
       els.connection.hidden = true;
       sessions.clear();
       for (const session of message.sessions ?? []) sessions.set(session.id, session);
+      // It answers again: the last reply's "isn't answering" is over, and its text is still in the field.
+      if (replyError === UNREACHABLE) replyError = "";
+      box.connected(sessions.values());
       if (selected && sessions.has(selected)) {
         // Connected again: fetch what was missed while away.
+        glance.reset();
         renderSidebar();
         renderHead();
         renderReply();
+        drawSoon();
+        asksSoon();
         void catchUp();
       } else {
-        selectWanted(wanted());
+        // A slim window without a session in its address opens on the list.
+        if (!wanted() && !selected && !EMBED) showPane("list");
+        select(pickFor(wanted() ?? kept.selected));
         renderSidebar();
       }
       break;
@@ -1301,13 +1109,20 @@ function onMessage(message) {
     case "session": {
       const session = message.session;
       if (!session?.id) break;
+      const before = sessions.get(session.id)?.status;
       sessions.set(session.id, session);
       box.update(session);
-      if (!selected) selectWanted(wanted());
-      renderSidebar();
+      if (!selected) select(pickFor(wanted()));
+      sidebarSoon();
+      asksSoon();
       if (session.id === selected) {
-        renderHead();
+        headSoon();
         renderReply();
+        if (before !== session.status) {
+          arriving = true;
+          drawSoon();
+        }
+        look();
       }
       break;
     }
@@ -1317,38 +1132,40 @@ function onMessage(message) {
       streamed.delete(id);
       typed.delete(id);
       box.forget(id);
+      glance.drop(id);
       if (id === selected) {
         const next = pickFor(null);
         if (!EMBED) history.replaceState(null, "", next ? `/?session=${encodeURIComponent(next)}` : "/");
-        select(next, false, false);
+        select(next);
       }
       renderSidebar();
+      asksSoon();
       break;
     }
     case "event": {
       const event = message.event;
       if (!event) break;
+      glance.event(message.sessionId, event);
       // The complete text (or the turn's end) replaces what was streamed.
       if (event.kind === "assistant_text" || event.kind === "result" || event.kind === "error" || event.kind === "stopped") streamed.delete(message.sessionId);
       if (message.sessionId !== selected) break;
       if (loading || event.seq > lastSeq + 1) {
         // Still loading, or one was missed: take it from the stored events, in order.
         void catchUp();
-      } else {
-        live = true;
-        try {
-          apply(event);
-          renderStreamed();
-        } finally {
-          live = false;
-        }
+      } else if (apply(event)) {
+        arriving = true;
+        drawSoon();
+        asksSoon();
       }
       break;
     }
     case "delta":
       if (typeof message.text !== "string") break;
       streamed.set(message.sessionId, (streamed.get(message.sessionId) ?? "") + message.text);
-      if (message.sessionId === selected) streamSoon(!loading);
+      if (message.sessionId === selected && !loading) {
+        arriving = true;
+        drawSoon();
+      }
       break;
     case "settings":
       shellKeys = message.settings?.shell ?? null;
@@ -1372,17 +1189,18 @@ function connect() {
   ws.addEventListener("close", () => {
     // Deltas aren't stored, so a half-streamed text can't be completed: the stored text follows.
     streamed.clear();
-    renderStreamed();
-    els.connection.textContent = "reconnecting";
+    drawSoon();
+    els.connection.textContent = "Reconnecting";
     els.connection.hidden = false;
     setTimeout(connect, backoffMs(attempt));
     attempt += 1;
   });
 }
 
+// The times: "11m ago", and a group's day when it turns.
 setInterval(() => {
-  const now = Date.now();
-  for (const [id, row] of rows) row.time.textContent = relativeTime(sessions.get(id)?.updatedAt ?? "", now);
+  sidebarSoon();
+  headSoon();
 }, 30_000);
 
 // ---------- the keys (D0046) ----------
@@ -1402,8 +1220,8 @@ tooltips(document, document.body);
 function renderTips() {
   const keys = { mac: MAC, shell: shellKeys };
   document.querySelector(".sidebar .new-task").title = tip("New task", "hotkey", keys);
-  els.search.title = tip("Search sessions", "chat.find", keys);
-  if (EMBED) collapse.title = `${tip("Back to the dock", "chat.down", keys)}. ${tip("Close the chat", "chatHotkey", keys)}`;
+  els.search.title = tip("Find a session", "chat.find", keys);
+  if (EMBED) collapse.title = `${tip("Back to the notch", "chat.down", keys)}. ${tip("Close the chat", "chatHotkey", keys)}`;
 }
 renderTips();
 void fetch("/api/settings")
@@ -1418,6 +1236,7 @@ void fetch("/api/settings")
 document.addEventListener("keydown", (e) => {
   if (e.defaultPrevented || e.isComposing || menu.isOpen || els.confirm.open || !commandK(e)) return;
   e.preventDefault();
+  showPane("list");
   els.search.focus();
   els.search.select();
 });
@@ -1436,27 +1255,35 @@ if (EMBED) {
   });
   /**
    * What the dock asks of the page. show: the island grew into it, on a session (its id) or on the
-   * one shown; the keyboard goes to its reply. hide: it shrank away; the keyboard leaves it.
+   * one shown; the keyboard goes to its answer field. hide: it shrank away; the keyboard leaves it.
    * selected: the session shown, for the small dock to step down onto.
    */
   window.cleatEmbed = {
     show(id) {
       active = true;
-      if (typeof id === "string" && id && id !== selected) select(id, false, true);
-      // The stream at its newest, and the keyboard in the reply box (once it is on, if a turn runs).
-      stick = true;
+      stillLedges(document, false);
+      if (typeof id === "string" && id) showPane("sheet");
+      if (typeof id === "string" && id && id !== selected) select(id);
+      // At work, the sheet at its end; and the keyboard in the answer field.
+      if (busyNow()) stick = true;
       follow();
       wantFocus = true;
       renderReply();
+      asks.look();
+      look();
     },
     hide() {
       active = false;
+      asks.look();
       wantFocus = false;
+      stillLedges(document, true);
       menu.close();
       sheet.close(false);
       if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     },
     selected: () => selected,
+    /** Nobody is writing here: the dock may reload its pages. */
+    quiet: kept.quiet,
   };
 }
 

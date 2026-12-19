@@ -85,11 +85,11 @@ export function runnerSpawn(os: ShellOs, where: { wsl?: WslSettings; runner?: Lo
   return { file: where.runner.bun, args: [`${where.runner.repo.replace(/\/+$/, "")}/src/cli.ts`, "start", "--login-env"], detached: true };
 }
 
-/** What the "runner is not running" notification says to do. `tried`: the shell had a way to start it and it did not come up. */
+/** What the "Cleat isn't running" notification says to do. `tried`: the shell had a way to start it and it did not come up. */
 export function runnerDownHint(os: ShellOs, tried: boolean): string {
   const where = os === "windows" ? "in WSL" : "in a terminal";
   return tried
-    ? `The shell tried to start it and it did not come up. ${os === "windows" ? "In WSL" : "In a terminal"}: cleat start, and cleat logs`
+    ? `It was started and didn't come up. Try again ${where}: cleat up. What went wrong is in: cleat logs`
     : `Start it ${where}: cleat up`;
 }
 
@@ -188,6 +188,52 @@ export function dockTransparent(os: ShellOs, env: Env = process.env): boolean {
   return Boolean(env.WAYLAND_DISPLAY) || env.XDG_SESSION_TYPE === "wayland" || COMPOSITED.test(env.XDG_CURRENT_DESKTOP ?? "");
 }
 
+/** True under a bare X11 window manager (openbox, i3), not a desktop: XDG_CURRENT_DESKTOP names none that is known. */
+function bareWindowManager(env: Env): boolean {
+  return !COMPOSITED.test(env.XDG_CURRENT_DESKTOP ?? "");
+}
+
+/** The pop-up's and the snip overlay's kind of window: an ordinary one, but under a bare window manager, where a tiling one (i3) would make it a tile. */
+export function floatingWindowType(os: ShellOs, env: Env = process.env): "splash" | undefined {
+  return os === "linux" && bareWindowManager(env) ? "splash" : undefined;
+}
+
+/** The dock window's options that differ per OS. */
+export interface DockWindowOptions {
+  /** A Mac's non-activating panel takes the keyboard when open without making the shell the active app; elsewhere a tool window, not in the taskbar and not in Alt+Tab. */
+  type: "panel" | "toolbar" | "splash";
+  /** Whether it can take the keyboard as it is made; on Windows and a Mac it is switched with the state (dockFocusable). */
+  focusable: boolean;
+  /** On a Mac a frameless window goes where it is put, over the menu bar too (from a notch), only with this. */
+  enableLargerThanScreen: boolean;
+  /** False only on Linux; elsewhere the drag is refused instead (will-resize). */
+  resizable?: false;
+}
+
+/**
+ * Linux differs in two. A window made unfocusable is one no X11 window manager looks after, and it can
+ * never be given the keyboard later: it is made focusable, and only ever shown without activating it.
+ * And a resizable window keeps the outer 5 px of its edge for resizing, also without a frame: the
+ * pointer at the top of the screen, where the notch is, would never reach the page.
+ * Electron can't say "not in the taskbar" there, so the kind of window has to: a desktop leaves a
+ * toolbar out of Alt+Tab, and a bare window manager (openbox) doesn't, but leaves out a splash, which
+ * KDE in turn would put under other windows.
+ */
+export function dockWindowOptions(os: ShellOs, env: Env = process.env): DockWindowOptions {
+  if (os === "linux") return { type: bareWindowManager(env) ? "splash" : "toolbar", focusable: true, enableLargerThanScreen: false, resizable: false };
+  return { type: os === "macos" ? "panel" : "toolbar", focusable: false, enableLargerThanScreen: os === "macos" };
+}
+
+/**
+ * How the closing dock gives the keyboard back to the window the person was in. Windows: blur() does
+ * it. A Mac: through a window of no size (main.ts, giveKeyboardBack). Linux: blur() leaves the
+ * keyboard where it is, and only a window that goes away makes the window manager hand it on: the
+ * dock's window is hidden and shown again, without being activated.
+ */
+export function keyboardBack(os: ShellOs): "blur" | "sink" | "remap" {
+  return os === "windows" ? "blur" : os === "macos" ? "sink" : "remap";
+}
+
 /** The opaque dock's window: the island of a state, at the top centre of where the transparent window would be. */
 export function opaqueDockBounds(full: Area, island: Area): Area {
   return { x: full.x + Math.round(island.x), y: full.y + island.y, width: island.width, height: island.height };
@@ -222,13 +268,13 @@ export function linuxNotices(env: Env, enabledExtensions: string | null): { titl
   if (isGnome(env) && enabledExtensions !== null && !hasAppIndicator(enabledExtensions)) {
     out.push({
       title: "Cleat: GNOME shows no tray icon",
-      body: "GNOME needs the AppIndicator extension for the tray: install gnome-shell-extension-appindicator and enable it (gnome-extensions enable appindicatorsupport@rgcjonas.gmail.com). The hotkeys work without it.",
+      body: "GNOME needs the AppIndicator extension for the tray: install gnome-shell-extension-appindicator and enable it (gnome-extensions enable appindicatorsupport@rgcjonas.gmail.com). The keys work without it.",
     });
   }
   if (linuxOzone(env) === "wayland") {
     out.push({
-      title: "Cleat: the hotkeys may not work under Wayland",
-      body: "There is no DISPLAY, so the shell runs on Wayland, where global shortcuts may not register. Use the tray's New task and Snip, or start the shell with XWayland (DISPLAY set).",
+      title: "Cleat: the keys may not work here",
+      body: "This desktop (Wayland) may not let a program have keys everywhere. Use the tray's New task, Snip and Chat, or start Cleat with XWayland (DISPLAY set).",
     });
   }
   return out;
@@ -242,7 +288,7 @@ export const SCREEN_RECORDING_PANE = "x-apple.systempreferences:com.apple.prefer
 /** What the shell says when macOS has not given it Screen Recording: the snip cannot see the screens. */
 export const SCREEN_RECORDING_NOTICE = {
   title: "Cleat: the snip needs Screen Recording",
-  body: "macOS has not given cleat (Electron) Screen Recording, so a snip shows nothing. Allow it in System Settings > Privacy & Security > Screen Recording, then quit and start the shell again. Click to open that pane.",
+  body: "macOS has not allowed it (it is listed as Electron), so a snip shows nothing. Allow it in System Settings > Privacy & Security > Screen Recording, then quit Cleat and start it again. Click to open that pane.",
 } as const;
 
 /** True when the snip can capture the screens: anything but macOS, or macOS with Screen Recording granted. */
@@ -258,28 +304,14 @@ export type WindowMaterial = "acrylic" | "vibrancy" | "none";
 /** The windows the shell makes that a material could go on. */
 export type MaterialWindow = "popup" | "dock" | "snip";
 
-/** Windows 11 22H2: the first build where Electron's backgroundMaterial takes effect. */
-export const ACRYLIC_BUILD = 22621;
-
-/** The build number of a Windows release as os.release() gives it ("10.0.22631"), or null when it is not one. */
-export function windowsBuild(release: string): number | null {
-  const m = /^\d+\.\d+\.(\d+)/.exec(release.trim());
-  return m ? Number(m[1]) : null;
-}
-
 /**
- * The material a window gets. Only the pop-up on Windows 11 has one: its page fills the whole window,
- * which the OS rounds, so the material is exactly the pop-up's shape. Not on macOS (D0084): its
- * vibrancy is drawn as a lighter rounded rectangle of its own behind the page, a second frame that
- * shows around the card. The dock never does: its window is a fixed
- * rectangle bigger than the island, and neither acrylic nor vibrancy can be clipped to the island's
- * rounded shape (setShape takes rectangles only, and not on macOS), so a material would be a blurred
- * rectangle across the top of the screen. The snip's overlay covers a display. Settings is in the dock's island (D0088).
- * `transparent`: whether a transparent window shows what is under it here (dockTransparent).
+ * The material a window gets: none, on any OS. The pages are opaque sheets (D0093), so a material
+ * would only show where it should not: as a rectangle around the pop-up's sheet, whose window keeps
+ * clear room for its shadow, or around the dock's island, which no material can be clipped to
+ * (setShape takes rectangles only, and not on macOS). macOS's vibrancy was a second frame behind the
+ * pop-up before that (D0084). The snip's overlay covers a display.
  */
-export function windowMaterial(which: MaterialWindow, os: ShellOs, release: string, transparent: boolean): WindowMaterial {
-  if (which !== "popup" || !transparent) return "none";
-  if (os === "windows") return (windowsBuild(release) ?? 0) >= ACRYLIC_BUILD ? "acrylic" : "none";
+export function windowMaterial(_which: MaterialWindow, _os: ShellOs, _release: string, _transparent: boolean): WindowMaterial {
   return "none";
 }
 

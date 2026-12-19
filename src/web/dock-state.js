@@ -2,6 +2,7 @@
 // dock.js draws what these return. The contract with the shell is docs/protocol.md, "Dock".
 import { byActivity } from "./chat-format.js";
 import { commandDigit, commandK, MAC } from "./keys.js";
+import { askText, seaWord, STATES } from "./states.js";
 
 /**
  * The most the island covers in each state, hanging from the top centre of the window: the same
@@ -12,8 +13,8 @@ import { commandDigit, commandK, MAC } from "./keys.js";
  * the island grown into a panel (D0088): the most it takes, never more than the window (settingsMost).
  */
 export const DOCK_SIZES = {
-  idle: { width: 128, height: 22 },
-  peek: { width: 380, height: 40 },
+  idle: { width: 164, height: 22 },
+  peek: { width: 460, height: 48 },
   open: { width: 460, height: 480 },
   chat: { width: 960, height: 680 },
   first: { width: 460, height: 480 },
@@ -46,10 +47,11 @@ export function parseChat(search) {
 }
 
 /**
- * Beside a Mac's notch, a wing on each side shows the idle pill's dot (left) and words (right): the
- * notch hides what is drawn under it. The same number as the shell's NOTCH_WING.
+ * Beside a Mac's notch, a wing on each side shows the idle pill's mark (left) and words (right): the
+ * notch hides what is drawn under it. As wide as the longest sea word, "Sounding the depths…"
+ * (D0093). The same number as the shell's NOTCH_WING.
  */
-export const NOTCH_WING = 76;
+export const NOTCH_WING = 134;
 
 /**
  * The notch the shell measured, from the page's query (`?notch=179x32`, in CSS pixels), or null: no
@@ -81,22 +83,22 @@ export function dockSizes(notch, chat = DOCK_SIZES.chat) {
 }
 
 /** How wide the island is for each step of the first run (D0085); as tall as the step's content. */
-export const FIRST_WIDTHS = { setup: 400, signin: 420, workspaces: 440, plugins: 440, accounts: 460, shortcut: 420, done: 360 };
+export const FIRST_WIDTHS = { signin: 440, workspaces: 440, plugins: 440, task: 440, done: 380 };
 
 /**
  * Settings' sections in the island (D0088), in the order of their pills: each key, its pill's word, and
- * how wide the island is for it (as tall as its content, up to settingsMost). The first is the one it
- * opens on the first time.
+ * how wide the island is for it: the same for all, so that a pill doesn't move the others (as tall as
+ * its content, up to settingsMost). The first is the one it opens on the first time.
  */
 export const SETTINGS_SECTIONS = [
-  { key: "accounts", name: "Accounts", width: 540 },
-  { key: "general", name: "General", width: 540 },
-  { key: "agents", name: "Agents", width: 540 },
-  { key: "workspaces", name: "Workspaces", width: 580 },
-  { key: "keys", name: "Keys", width: 540 },
-  { key: "plugins", name: "Plugins", width: 560 },
-  { key: "notch", name: "Notch", width: 540 },
-  { key: "about", name: "About", width: 540 },
+  { key: "accounts", name: "Accounts", width: DOCK_SIZES.settings.width },
+  { key: "general", name: "General", width: DOCK_SIZES.settings.width },
+  { key: "agents", name: "Agents", width: DOCK_SIZES.settings.width },
+  { key: "workspaces", name: "Workspaces", width: DOCK_SIZES.settings.width },
+  { key: "keys", name: "Keys", width: DOCK_SIZES.settings.width },
+  { key: "plugins", name: "Plugins", width: DOCK_SIZES.settings.width },
+  { key: "notch", name: "Notch", width: DOCK_SIZES.settings.width },
+  { key: "about", name: "About", width: DOCK_SIZES.settings.width },
 ];
 
 /** The section Settings opens on: the one asked for when it is one, else the one shown last, else Accounts. */
@@ -105,7 +107,7 @@ export function settingsSection(asked, last = null) {
   return known(asked) ? asked : known(last) ? last : SETTINGS_SECTIONS[0].key;
 }
 
-/** The pill with nothing going on is shorter still: a dot in a sliver. */
+/** The pill with nothing going on is shorter still: a sliver, where there is no notch to be. */
 export const QUIET_HEIGHT = 16;
 
 /** How long a peek shows, unless it waits for an approval. */
@@ -116,24 +118,29 @@ export const OPEN_MS = 80;
 export const CLOSE_MS = 400;
 /** The most peeks that wait their turn: older ones are dropped. */
 export const PEEK_MAX = 5;
-/** How many of a session's newest events the open dock draws. */
-export const RECENT_EVENTS = 30;
+/** How many of a session's newest events its sheet asks for first: the newest turn and some before it. The chat has them all. */
+export const SHEET_EVENTS = 120;
+/** A sheet the dock closed on is what it opens on again this long after: the pointer slipped off it, or the person looked something up. */
+export const RETURN_MS = 60_000;
+/** An approval takes no press until its buttons have stood still in view for this long (dock-press.js): a click meant for what was there before must not allow it. */
+export const ASK_GUARD_MS = 600;
 
 const KINDS = ["finished", "needs_approval", "error"];
 
 /**
  * The island's rectangle in a state, inside the window: the same as the shell's islandRect. With a
  * notch, idle's is the notch and its wings while they show (`wings`: something going on, D0064),
- * else the notch alone: nothing is drawn beside it, and the menu bar there takes its clicks.
+ * else the notch alone: nothing is drawn beside it, and the menu bar there takes its clicks. The
+ * wings are as wide as their words (`told`: the size drawn, as setState's third argument says it).
  */
-export function islandRect(state, notch = null, chat = DOCK_SIZES.chat, wings = false) {
-  const { width, height } = state === "idle" && notch && !wings ? notch : dockSizes(notch, chat)[state];
+export function islandRect(state, notch = null, chat = DOCK_SIZES.chat, wings = false, told = null) {
+  const { width, height } = state === "idle" && notch ? (wings ? (told ?? dockSizes(notch, chat).idle) : notch) : dockSizes(notch, chat)[state];
   return { x: (dockWindow(chat).width - width) / 2, y: 0, width, height };
 }
 
 /**
  * The size the island is drawn at: never more than the state's rectangle. Idle is as wide as the
- * pill's content (`measured.pill`, in pixels) and at least as wide as it is tall, and shorter with nothing going on
+ * pill's content (`measured.pill`, in pixels; with a notch, the notch and both wings) and at least as wide as it is tall, and shorter with nothing going on
  * (`measured.quiet`); open is as tall
  * as the panel's content (`measured.panel`); the first run has its step's size (`measured.first`),
  * Settings its section's (`measured.settings`); peek and chat are exactly their rectangles.
@@ -143,7 +150,7 @@ export function islandSize(state, measured, notch = null, chat = DOCK_SIZES.chat
   const most = sizes[state];
   const fit = (value, least, limit) => Math.min(limit, Math.max(least, Math.ceil(Number.isFinite(value) ? value : 0)));
   // With a notch, idle is the notch itself when nothing goes on (black on black: nothing shows), else the notch and its wings.
-  if (state === "idle" && notch) return measured?.quiet ? { width: notch.width, height: notch.height } : { ...most };
+  if (state === "idle" && notch) return { width: measured?.quiet ? notch.width : fit(measured?.pill, notch.width, most.width), height: notch.height };
   if (state === "idle") {
     const height = measured?.quiet ? Math.min(QUIET_HEIGHT, most.height) : most.height;
     return { width: fit(measured?.pill, height, most.width), height };
@@ -211,32 +218,64 @@ export function sideTab(sides, side, { peeking = false, has }) {
  * What a click on the island does (D0042): "chat" grows it into the chat, "down" steps the chat back
  * down to the open dock, null leaves it to what was clicked. One click from the notch: on the pill or
  * the peek; on the open dock, on the notch's band above its head or on the head itself, but not on
- * one of the head's controls (`control`); on the chat, the notch's band steps it back down. `y` is
+ * one of the head's controls (`control`); on the chat, the notch's band steps it back down, again not from a control. `y` is
  * from the island's top edge; the first run is left to its own buttons; `head`: the click was on the open dock's head.
  */
 export function clickAction(state, { y, head = false, control = false }, notch = null) {
   const band = notch !== null && y >= 0 && y < notch.height;
   if (state === "idle" || state === "peek") return "chat";
   if (state === "open") return !control && (band || head) ? "chat" : null;
-  if (state === "chat") return band ? "down" : null;
+  // The button that grew it is in the band too: its own click is not a step back.
+  if (state === "chat") return band && !control ? "down" : null;
   return null;
 }
 
+/** Around the pill's words: from the notch to them and from them to the pill's end (dock.css, .pill: --space-3 twice). */
+const WORDS_PAD = 24;
+
+/** How wide each wing is for words of a width, in pixels: both alike, so the island stays centred on the notch (D0093). */
+export function wingFor(words) {
+  return Math.min(NOTCH_WING, Math.ceil(words) + WORDS_PAD);
+}
+
+/** The widest words the pill takes whole: in a wing, or beside its mark where there is no notch. */
+export function pillRoom(notch) {
+  // The mark and the gap after it (--dot and --space-2).
+  return notch ? NOTCH_WING - WORDS_PAD : DOCK_SIZES.idle.width - WORDS_PAD - 15;
+}
+
+/** Whether a session that didn't finish is still news: it ended after the person last looked. */
+export function failedUnseen(session, seen) {
+  if (session?.status !== "error") return false;
+  const at = seen?.seq?.[session.id];
+  if (typeof at === "number") return session.lastSeq > at;
+  return session.source !== "terminal" && session.updatedAt > (seen?.since ?? "");
+}
+
 /**
- * What the idle pill says for a set of sessions: { tone, text, status, failed }.
- * `status` is the dot's data-status (null: no dot). A session that waits for approval wins over
- * running ones. `failed` is true when the newest session that finished its turn failed: the pill
- * says so when nothing else is going on, and marks it beside "2 running" otherwise.
+ * What the idle pill says for a set of sessions: { tone, mark, text, label }. `tone` is "needs",
+ * "running", "failed" or "none" (nothing is drawn: the notch itself). What waits for the person wins
+ * over what runs, and that over the newest one that didn't finish, which is said until they have looked.
+ * `text` is the question itself when it fits (`fits(text)`, measured by the page), or one sea word; `label` is what a screen reader
+ * hears, the number at work with it. `glance(id)` gives a session's glance (glances.js), `seen` is readSeen's.
  */
-export function pillOf(sessions) {
+export function pillOf(sessions, { glance = () => null, seen = null, fits = () => true } = {}) {
   const all = [...sessions];
-  const finished = byActivity(all.filter((s) => s.status === "idle" || s.status === "error"));
-  const failed = finished[0]?.status === "error";
-  if (all.some((s) => s.status === "waiting_approval")) return { tone: "needs", text: "needs you", status: "waiting_approval", failed };
-  const running = all.filter((s) => s.status === "running").length;
-  if (running > 0) return { tone: "running", text: `${running} running`, status: "running", failed };
-  if (failed) return { tone: "failed", text: "failed", status: "error", failed };
-  return { tone: "none", text: "Cleat", status: null, failed };
+  const waiting = byActivity(all.filter((s) => s.status === "waiting_approval"));
+  if (waiting.length > 1) return { tone: "needs", mark: "ask", text: `${waiting.length} need you`, label: `${waiting.length} sessions need you` };
+  if (waiting.length) {
+    const ask = glance(waiting[0].id)?.asks[0];
+    const question = ask ? askText(ask.toolName, ask.input, { cwd: waiting[0].cwd }).short : "";
+    return { tone: "needs", mark: "ask", text: question && fits(question) ? question : STATES.needs.name, label: question ? `${STATES.needs.name}: ${question}` : STATES.needs.name };
+  }
+  const running = dockOrder(byActivity(all.filter((s) => s.status === "running")));
+  if (running.length) {
+    const text = seaWord(running[0], glance(running[0].id));
+    return { tone: "running", mark: "run", text, label: `${running.length} running: ${text}` };
+  }
+  const newest = byActivity(all.filter((s) => s.status === "idle" || s.status === "error"))[0];
+  if (failedUnseen(newest, seen)) return { tone: "failed", mark: "fail", text: STATES.failed.name, label: `${STATES.failed.name}: ${newest.title || "Untitled"}` };
+  return { tone: "none", mark: "none", text: "", label: "Cleat" };
 }
 
 // ---------- a sign-in in the browser: the island steps aside (D0090) ----------
@@ -262,13 +301,13 @@ export function asideMove(login) {
 
 /**
  * What the idle pill says while the island is aside for a sign-in: "Paste code" while the sign-in waits
- * for the code its page shows (Claude Code's is pasted in the island), else "Signing in"; once it ended
- * without working (`ended`), "Not signed in" in the failure's colour, until the person looks. Short:
- * beside a notch it sits on one wing.
+ * for the code its page shows (Claude Code's is pasted in the island), with the ring of what needs the person, else "Signing in"; once it ended
+ * without working (`ended`), "Not signed in" with the mark of what didn't finish, until the person looks.
  */
 export function asidePill(login, ended = false) {
-  if (ended) return { tone: "failed", text: "Not signed in", status: "error", failed: false };
-  return { tone: "running", text: login?.code === true ? "Paste code" : "Signing in", status: "running", failed: false };
+  const text = ended ? "Not signed in" : login?.code === true ? "Paste code" : "Signing in";
+  const [tone, mark] = ended ? ["failed", "fail"] : login?.code === true ? ["needs", "ask"] : ["running", "run"];
+  return { tone, mark, text, label: text };
 }
 
 /** A notification from the WebSocket, or null when it isn't one the dock can show. */
@@ -329,14 +368,14 @@ export function peekOver(peek, sessions, shownMs) {
   return shownMs >= PEEK_MS;
 }
 
-/** The word beside a peek's title. */
-export function peekLabel(kind) {
-  return kind === "needs_approval" ? "needs you" : kind === "error" ? "failed" : "done";
-}
-
-/** The dot of a peek, as a session status. */
-export function peekStatus(kind) {
-  return kind === "needs_approval" ? "waiting_approval" : kind === "error" ? "error" : "idle";
+/**
+ * A peek's one line: { mark, strong, rest }. One that waits for the person asks its question, then says
+ * whose it is; a result is its session's title, then what came of it ("Didn’t finish: no display" when
+ * nothing did). `ask` is the open approval when the page knows it, for the question in plain words.
+ */
+export function peekWords(peek, ask = null, cwd = "") {
+  if (peek.kind === "needs_approval") return { mark: "ask", strong: ask ? askText(ask.toolName, ask.input, { cwd }).short : peek.body || STATES.needs.name, rest: peek.title };
+  return { mark: peek.kind === "error" ? "fail" : "done", strong: peek.title, rest: peek.body };
 }
 
 /**
@@ -350,9 +389,9 @@ export function mayClose({ pointerInside, pointerDown, replyFocused, replyText }
 }
 
 /**
- * The session the dock opens on: the one peeking now; else the one that peeked last, since the dock
- * was last open (news the person may be opening it for); else the one it was last left on
- * (`remembered`), while it is listed; else the newest that waits for approval; else the newest.
+ * The session the chat grows on when nothing names one: the one peeking now; else the one that peeked
+ * last, since the dock was last open; else the one it was last left on (`remembered`), while it is
+ * listed; else the newest that waits for approval; else the newest.
  */
 export function preselect(sessions, peeking, lastPeeked, remembered = null) {
   const ordered = byActivity(sessions);
@@ -365,9 +404,29 @@ export function preselect(sessions, peeking, lastPeeked, remembered = null) {
   return ordered[0]?.id ?? null;
 }
 
-/** The newest events of a session: all the open dock draws of it. */
-export function recentEvents(events, max = RECENT_EVENTS) {
-  return events.slice(Math.max(0, events.length - max));
+/**
+ * What the dock opens on (D0093): { view: "list" | "session", id }. `id` is the sheet's session, or the
+ * list's active row, the one Enter opens and typing answers (null: the first). Whatever needs the
+ * person is the fewest steps away:
+ * - opened on a peek (`peeking`): a result or a failure is its sheet; a question is the list when it is
+ *   the only one waiting, as it can be answered there, else the sheet that asks
+ * - something waits: the list, where it is first
+ * - the sheet it was closed on (`left`: { id, at, draft }) within RETURN_MS, or with words typed in it,
+ *   unless another session has had news since (`lastPeeked`)
+ * - else the list, on the one that had news last
+ * `sessions` is in the dock's order.
+ */
+export function opening(sessions, { peeking = null, lastPeeked = null, left = null, now = Date.now() } = {}) {
+  const has = (id) => typeof id === "string" && sessions.some((s) => s.id === id);
+  const waiting = sessions.filter((s) => s.status === "waiting_approval");
+  if (peeking && has(peeking.sessionId)) {
+    const inList = peeking.kind === "needs_approval" && waiting.length === 1;
+    return { view: inList ? "list" : "session", id: peeking.sessionId };
+  }
+  if (waiting.length) return { view: "list", id: waiting[0].id };
+  const news = has(lastPeeked) ? lastPeeked : null;
+  if (left && has(left.id) && (!news || news === left.id) && (left.draft || now - left.at < RETURN_MS)) return { view: "session", id: left.id };
+  return { view: "list", id: news };
 }
 
 /** Where the open dock keeps the session it was last left on (localStorage), to open on it again. */
@@ -395,7 +454,7 @@ export function saveSession(storage, id) {
 
 /**
  * What a key does in the open dock, or null (D0040). ⌘K (Ctrl+K off a Mac) opens or closes the
- * switch ({ find: true }); ⌘1..9 shows the session in that row of the switch ({ nth: 1..9 });
+ * list's find ({ find: true }); ⌘1..9 opens the session in that row of the list ({ nth: 1..9 });
  * Ctrl+Tab and Ctrl+Shift+Tab, and Alt+Down and Alt+Up, the next or the one before ({ step }).
  * Never Alt with a digit: on a Finnish or German Mac, Option+2 is @.
  */
@@ -415,7 +474,7 @@ export function dockKey(event, mac = MAC) {
 export const isLive = (session) => session?.status === "waiting_approval" || session?.status === "running";
 
 /**
- * The open dock's order of sessions (its switch, ⌘1..9, the steps): the ones that wait for the
+ * The open dock's order of sessions (its list, ⌘1..9, the steps): the ones that wait for the
  * person first, then the running ones, then the rest as they come (`list` is already pinned first,
  * then the newest: chat-manage.js, visible). So what needs a look is always at the top.
  */
@@ -424,12 +483,10 @@ export function dockOrder(list) {
   return [...list].map((s, i) => [s, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map(([s]) => s);
 }
 
-/** The head's other sessions at work, beside the one shown: in the dock's order, at most `max`. */
-export function liveOthers(order, selected, max = LIVE_MAX) {
-  return order.filter((s) => s.id !== selected && isLive(s)).slice(0, max);
+/** The sessions that wait for the person, beside the one shown (`selected`). */
+export function othersWaiting(order, selected) {
+  return order.filter((s) => s.id !== selected && s.status === "waiting_approval");
 }
-/** The head shows this many other sessions at work at most, as chips; the switch shows them all. */
-export const LIVE_MAX = 2;
 
 /** The session `step` rows from `current` in the list `ids`, stopping at either end; from outside the list, the first (down) or the last (up). */
 export function stepSession(ids, current, step) {
@@ -463,7 +520,7 @@ export function saveWorkspace(storage, workspace) {
 }
 
 /**
- * The workspace switch's choices after "All workspaces": each workspace that has a session the dock
+ * The workspace filter's choices after "All workspaces": each workspace that has a session the dock
  * lists (archived ones are out of the way), by name, and the one chosen even when none is left in it.
  */
 export function dockWorkspaces(sessions, chosen = "") {

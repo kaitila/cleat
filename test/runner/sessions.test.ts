@@ -5,7 +5,7 @@ import type { EventsResponse, ServerMessage, SessionEvent, SessionMeta, Sessions
 import type { AgentDriver } from "../../src/runner/agent";
 import { FAKE_ERROR, fakeReply } from "../../src/runner/agent-fake";
 import { buildId } from "../../src/runner/build";
-import { NO_RESULT } from "../../src/runner/sessions";
+import { NO_RESULT, sameCut, titleOf } from "../../src/runner/sessions";
 import { RESTARTED } from "../../src/runner/store";
 import { connect, settled, testRunner } from "./helpers";
 
@@ -61,9 +61,24 @@ describe("API", () => {
     expect(stored.claudeSessionId).toStartWith("fake-");
   });
 
-  test("a title is cut to 80 characters", async () => {
-    const session = await runner.startSession("x".repeat(200));
-    expect(session.title).toBe("x".repeat(80));
+  test("a title is cut to 80 characters, after a whole word, and says so", async () => {
+    expect((await runner.startSession("x".repeat(200))).title).toBe(`${"x".repeat(79)}…`);
+    const task = "Make the notch step aside when a full-screen window is under it, and bring it back once the window has gone";
+    expect((await runner.startSession(task)).title).toBe("Make the notch step aside when a full-screen window is under it, and bring it…");
+    expect(titleOf("Short\nand more")).toBe("Short");
+    expect(titleOf("y".repeat(80))).toBe("y".repeat(80));
+    // Cutting a cut title changes nothing, and an emoji is never halved.
+    expect(titleOf(titleOf(task))).toBe(titleOf(task));
+    expect(titleOf(`${"z".repeat(78)}😀😀`)).toBe(`${"z".repeat(78)}…`);
+    expect(titleOf(`${"a".repeat(39)} ${"b ".repeat(19)}, then the rest of it all`)).not.toMatch(/[\s,]…$/);
+  });
+
+  test("a title cut at the 80th character, as before, is the same title", () => {
+    const task = "Make the notch step aside when a full-screen window is under it, and bring it back once the window has gone";
+    expect(sameCut(task.slice(0, 80), titleOf(task))).toBe(true);
+    expect(sameCut("My own name", titleOf(task))).toBe(false);
+    expect(sameCut(titleOf(task), titleOf(task))).toBe(false);
+    expect(sameCut("Short", "Short one")).toBe(false);
   });
 
   test("GET /api/sessions lists the newest first", async () => {
@@ -215,7 +230,7 @@ describe("a driver that misbehaves", () => {
 });
 
 describe("restart", () => {
-  test("sessions survive, and one that was running becomes error with 'the runner restarted'", async () => {
+  test("sessions survive, and one that was running becomes error with 'Cleat restarted'", async () => {
     // A driver that never finishes, so the session is still running when the runner stops.
     const stuck: AgentDriver = {
       async *run(input) {

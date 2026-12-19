@@ -10,7 +10,7 @@
 /** Google's scopes by their last part (a scope is its full URL, …/auth/calendar.readonly). */
 const SCOPE_WORDS = { "calendar.readonly": "Calendar", "gmail.readonly": "Gmail" };
 
-import { loginView } from "./login-dialog.js";
+import { loginOver, loginView } from "./login-dialog.js";
 
 /**
  * What a row with a sign-in shows while one runs or after it ended (D0088): its line is the sign-in's
@@ -19,10 +19,10 @@ import { loginView } from "./login-dialog.js";
  * cancelled, and once a good one has been seen in the row's own state (the caller forgets it then).
  */
 export function loginRow(login, base) {
-  if (!login || login.status === "cancelled") return base;
+  if (!login || (login.status === "cancelled" && !loginOver(login))) return base;
   const view = loginView(login);
   if (login.status === "running") return { ...base, line: view.status || "Answer below.", tone: "muted", action: "cancel", actionLabel: "Cancel" };
-  if (login.status === "failed") return { ...base, line: view.status, tone: "bad", action: "retry", actionLabel: "Try again" };
+  if (loginOver(login)) return { ...base, line: view.status, tone: "bad", action: "retry", actionLabel: "Try again" };
   return { ...base, line: view.status, tone: "ok", action: null, actionLabel: null };
 }
 
@@ -67,13 +67,13 @@ export function googleAccounts(doc, list, { link, note = null, help = null, say 
       const answer = await res.json().catch(() => null);
       if (!res.ok) {
         button.disabled = false;
-        return say(answer?.error ?? `Not removed: the runner answered ${res.status}`, "error");
+        return say(answer?.error ?? `Not removed: Cleat answered ${res.status}`, "error");
       }
       set(answer.accounts);
-      say(answer.revoked ? `Removed ${email}` : `Removed ${email} here; Google couldn't be told, so remove Cleat in your Google account's settings too`, answer.revoked ? "saved" : "error");
+      say(answer.revoked ? `Removed ${email}` : `Removed ${email} here; Google couldn’t be told, so remove Cleat in your Google account’s settings too`, answer.revoked ? "saved" : "error");
     } catch {
       button.disabled = false;
-      say("Not removed: the runner is not reachable", "error");
+      say("Not removed: Cleat isn’t answering", "error");
     }
   }
 
@@ -95,7 +95,7 @@ export function googleAccounts(doc, list, { link, note = null, help = null, say 
       if (button.dataset.confirm !== "true") {
         button.dataset.confirm = "true";
         button.textContent = "Remove and revoke";
-        button.setAttribute("aria-label", `Remove ${a.email} and revoke Cleat's access at Google`);
+        button.setAttribute("aria-label", `Remove ${a.email} and revoke Cleat’s access at Google`);
         return;
       }
       void remove(a.email, button);

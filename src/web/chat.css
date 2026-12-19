@@ -1,126 +1,59 @@
-/* The chat view's layout. Every colour, size, radius and border is a token or a component of
-   base.css (docs/design.md); nothing here is a raw value. Glass (D0028): two frosted panels, the
-   sessions and the selected one, over the window's own backdrop (<body class="backdrop">). */
+/* The chat view's layout (D0093). Every colour, size, radius and border is a token or a component of
+   base.css; nothing here is a raw value. One surface in two columns, a hairline between them: the
+   sessions, and the one shown as a sheet. */
 .app {
   display: grid;
-  grid-template-columns: var(--sidebar) minmax(0, 1fr);
-  gap: var(--space-2);
+  grid-template-columns: calc(var(--sidebar) + var(--space-5)) minmax(0, 1fr);
   height: 100%;
-  padding: var(--space-2);
 }
 
-/* Sidebar */
+/* A small control is still easy to hit. */
+.app :is(button, .button, .select).small { height: var(--target); }
+
+/* ---------- the sessions ---------- */
 .sidebar {
   display: flex;
   flex-direction: column;
+  min-width: 0;
   min-height: 0;
-  overflow: hidden;
-  border-radius: var(--radius);
+  border-right: var(--hairline) solid var(--line);
 }
-.sidebar-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: var(--space-3) var(--space-2) var(--space-2) var(--space-4);
-}
-.brand { display: inline-flex; align-items: center; gap: var(--space-1); font-weight: var(--semibold); letter-spacing: var(--track-l); }
-/* The Ledge beside the name, in the text's own colour: black on light, white on dark (D0044). */
-.brand .mark { width: var(--text-l); height: var(--text-l); flex: none; }
-/* "New task" and the settings gear, a square quiet button with a line icon in the button's colour (stroke="currentColor" in the markup). */
-.sidebar-actions { display: flex; align-items: center; gap: var(--space-1); }
-.settings-link { width: var(--control); padding: 0; }
-.keys-button { width: var(--control); padding: 0; font-weight: var(--medium); color: var(--muted); }
-.gear { width: var(--space-4); height: var(--space-4); fill: none; stroke-width: 1.25; stroke-linejoin: round; }
-.sessions {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  overflow-x: hidden;
-  display: grid;
-  /* One column that may shrink below its content: without it a grid's column is as wide as its
-     widest row's unwrapped title, and the row runs past the sidebar instead of ending in "…". */
-  grid-template-columns: minmax(0, 1fr);
-  align-content: start;
-  gap: var(--hairline);
-  list-style: none;
-  margin: 0;
-  padding: 0 var(--space-2) var(--space-2);
-}
-/* The sessions by workspace (D0033): a heading per workspace, a hairline between groups. With one
-   workspace (or one chosen in the filter) the heading isn't drawn and the list is a plain list. */
-.group { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--hairline); }
-.sessions.grouped > .group + .group { border-top: var(--hairline) solid var(--line); padding-top: var(--space-1); margin-top: var(--space-1); }
-.group-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--hairline); list-style: none; margin: 0; padding: 0; }
-/* A heading: the workspace's name and a muted count, its chevron at the end; folds its group. */
-.group-head {
-  justify-content: flex-start;
-  width: 100%;
-  height: auto;
-  border: 0;
-  background: transparent;
-  color: var(--muted);
-  font-size: var(--text-s);
-  font-weight: var(--medium);
-  text-align: left;
-  cursor: pointer;
-}
-.group-head:hover { color: var(--text); }
-.group-head:hover .group-chevron { border-color: var(--text); }
-.group-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.group-count { font-weight: var(--regular); color: var(--muted); }
-/* The chevron: two hairlines turned into a "v" when open, a ">" when folded, on the gentle spring. */
-.group-chevron {
-  flex: none;
-  width: var(--space-1);
-  height: var(--space-1);
-  margin: 0 var(--space-1) 0 auto;
-  border-right: var(--hairline) solid var(--muted);
-  border-bottom: var(--hairline) solid var(--muted);
-  transform: rotate(-45deg);
-  transition: transform var(--dur-gentle) var(--ease-gentle);
-}
-.group-head[aria-expanded="true"] .group-chevron { transform: translateY(calc(var(--space-1) / -2)) rotate(45deg); }
-/* Unfolding, a group's rows drop in from under its heading and fade in (chat.js, .unfolding). */
-.session-item.unfolding { animation: drop-in var(--dur-gentle) var(--ease-gentle), fade-in var(--dur-fade) var(--ease); }
-@keyframes drop-in { from { transform: translateY(calc(var(--rise) * -1)); } }
-/* A session: one line, its dot, the terminal mark if it has one, its title, Pinned, its time. */
-.session { line-height: var(--leading-tight); }
-.session[aria-current="true"] .session-title { font-weight: var(--medium); }
-.session-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.session-time { flex: none; }
-/* A session started in the terminal: a quiet glyph before its title. */
-.terminal-mark { flex: none; color: var(--muted); }
-/* The agent a session runs on: a quiet glyph after its dot, the agent's name as its tooltip. */
-.agent-mark { flex: none; display: inline-flex; color: var(--muted); }
-.session[aria-current="true"] .agent-mark { color: var(--text); }
-.sessions-empty, .connection { padding: var(--space-2) var(--space-4); }
+.sidebar-head { display: flex; align-items: center; gap: var(--space-1); padding: var(--space-3) var(--space-3) var(--space-1); }
+/* Search is a word and a glyph until it is used. */
+.finder { display: flex; flex: 1; align-items: center; gap: var(--space-2); min-width: 0; height: var(--control); padding-inline: calc(var(--space-2) + var(--space-1) / 2); border-radius: var(--radius-s); cursor: text; transition: background-color var(--motion) var(--ease); }
+.finder:hover { background: var(--hover); }
+.finder:focus-within { background: var(--selected); outline: var(--hairline) solid var(--accent); outline-offset: calc(var(--hairline) * -1); }
+.finder-mark { flex: none; width: var(--text-s); height: var(--text-s); fill: none; stroke-width: 1.5; stroke-linecap: round; color: var(--muted); }
+.finder > .search { flex: 1; min-width: 0; height: auto; min-height: 0; padding: 0; border: 0; background: transparent; outline: none; font-size: var(--text-s); }
+.finder > .search::placeholder { color: var(--muted); }
+.sessions { flex: 1; min-height: 0; overflow: hidden auto; padding: 0 var(--space-3) var(--space-3); }
+.group-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--hairline); margin: 0; padding: 0; list-style: none; }
+.sessions-empty { padding: var(--space-3) calc(var(--space-4) + var(--space-1)); }
+.session-item { position: relative; min-width: 0; }
+/* Which agent, and that it began in a terminal: quiet, for the few that aren't the usual. */
+.agent-mark, .terminal-mark { flex: none; display: inline-flex; color: var(--muted); font-size: var(--text-xs); }
+.entry .rename { flex: 1; min-width: 0; min-height: 0; height: calc(var(--text-m) * var(--leading-tight)); padding: 0; border: 0; border-bottom: var(--hairline) solid var(--line-strong); border-radius: 0; background: transparent; outline: none; }
+/* "…" takes the time's place under the pointer or with the keyboard on the row. */
+.session-item > .more { position: absolute; top: calc(var(--space-1) / 2); right: var(--space-1); min-width: var(--target); padding: 0; opacity: 0; }
+.session-item:hover > .more, .session-item > .more:focus-visible, .session-item > .more[aria-expanded="true"] { opacity: 1; }
+.session-item:hover .entry-time, .session-item:has(> .more:is(:focus-visible, [aria-expanded="true"])) .entry-time { visibility: hidden; }
 
-/* Finding a session: the search box, the workspace filter and the Archived view, above the list. */
-.finder { display: grid; gap: var(--space-1); padding: 0 var(--space-2) var(--space-2); }
-.filters { display: flex; align-items: center; gap: var(--space-1); }
-.filter { flex: 1; }
+.undo, .connection { padding: var(--space-2) calc(var(--space-4) + var(--space-1)); }
+.undo { display: flex; align-items: center; gap: var(--space-2); }
+.undo-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.undo:not([hidden]) { animation: rise var(--dur-soft) var(--ease-soft), fade-in var(--dur-fade) var(--ease); }
+/* One project, the archive, the keys and Settings: the foot of the list. */
+.sidebar-foot { display: flex; align-items: center; gap: var(--space-1); padding: var(--space-2) var(--space-3) var(--space-3); border-top: var(--hairline) solid transparent; }
+/* A hairline only while the list goes on behind it. */
+.sessions[data-more] ~ .sidebar-foot { border-top-color: var(--line); }
+.sidebar-foot > .filter { flex: 0 1 auto; min-width: 0; margin-right: auto; }
+.sidebar-foot > .button, .sidebar-foot > .keys-button { width: var(--target); padding: 0; }
 #archived-view[aria-pressed="true"] { background: var(--selected); color: var(--text); }
-/* The row's "…": in the place of its time, under the pointer, with the focus, or on the row shown. */
-.session-item { position: relative; }
-.session-item .more {
-  position: absolute;
-  top: var(--space-1);
-  right: var(--space-1);
-  min-width: var(--control-s);
-  opacity: 0;
-}
-.session-item:hover .more, .session-item:focus-within .more, .more[aria-expanded="true"] { opacity: 1; }
-.session-item:hover .session-time, .session-item:focus-within .session-time { visibility: hidden; }
-.pin-mark { flex: none; color: var(--accent); }
-.session .rename { min-height: var(--control-s); padding-block: 0; padding-inline: var(--space-1); }
-.head .rename { font-size: var(--text-l); font-weight: var(--semibold); }
-/* What was just done, with Undo, for a few seconds. */
-.undo { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4); border-top: var(--hairline) solid var(--line); }
-.undo-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.undo:not([hidden]) { animation: rise-in var(--dur-gentle) var(--ease-gentle); }
-@keyframes rise-in { from { opacity: 0; transform: translateY(var(--rise)); } }
+.gear { width: var(--space-3); height: var(--space-3); fill: none; stroke-width: 1.4; stroke-linejoin: round; }
+.collapse { width: var(--target); height: var(--target); padding: 0; border-radius: var(--radius-xs); }
+.collapse-mark, .back-mark { width: var(--space-4); height: var(--space-4); fill: none; stroke-width: 1.25; stroke-linecap: round; stroke-linejoin: round; }
 
-/* A session's menu, floating over the page. */
+/* ---------- menu and confirmation ---------- */
 .menu {
   position: fixed;
   z-index: 10;
@@ -128,179 +61,176 @@
   min-width: calc(var(--sidebar) / 2);
   padding: var(--space-1);
   border-radius: var(--radius-m);
-  animation: pop-in var(--dur-bouncy) var(--ease-bouncy);
-  transform-origin: top right;
+  animation: fade-in var(--dur-fade) var(--ease);
 }
-@keyframes pop-in { from { opacity: 0; transform: scale(var(--pop)); } 30% { opacity: 1; } }
-.menu-item { justify-content: flex-start; color: var(--text); font-weight: var(--regular); }
-.menu-item.danger, .menu-item.danger:hover { color: var(--danger); }
-.confirm button.danger { border-color: var(--danger); color: var(--danger); }
-.confirm button.danger:hover { background: var(--hover); }
-
-/* The delete confirmation: a card in the middle of a dimmed page. */
-.confirm {
-  max-width: calc(var(--measure) * 0.6);
-  padding: var(--space-5);
-  border: 0;
-  border-radius: var(--radius-l);
-  color: var(--text);
-}
+button.menu-item { justify-content: flex-start; color: var(--text); font-weight: var(--regular); }
+button.menu-item.danger, button.menu-item.danger:hover { color: var(--danger); }
+.confirm { max-width: calc(var(--measure) * 0.6); padding: var(--space-5); border: 0; border-radius: var(--radius); color: var(--text); }
 .confirm::backdrop { background: var(--bg); opacity: 0.6; }
 .confirm-form { display: grid; gap: var(--space-3); }
 .confirm-actions { display: flex; justify-content: flex-end; gap: var(--space-2); margin-top: var(--space-2); }
-.connection { border-top: var(--hairline) solid var(--line); }
+.confirm button.danger { border-color: var(--danger); color: var(--danger); }
+.confirm button.danger:hover { background: var(--hover); }
 
-/* The selected session */
-.main { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; border-radius: var(--radius); }
-/* The head, the stream and the reply box share one column, so their left edges line up. */
-.head { display: grid; gap: var(--space-1); padding-block: var(--space-3); border-bottom: var(--hairline) solid var(--line); }
-.head > *, .stream, .reply { width: 100%; max-width: var(--measure); margin-inline: auto; padding-inline: var(--space-5); }
-.head .title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.meta { display: flex; align-items: center; gap: var(--space-2); }
-.meta #workspace::after, .meta .agent::after { content: "·"; margin-left: var(--space-2); }
-.meta .agent { display: inline-flex; align-items: center; gap: var(--space-1); }
-/* Inside the flex row its separator already has the gap: the margin makes up the rest. */
-.meta .agent::after { margin-left: calc(var(--space-2) - var(--space-1)); }
-.meta .resume { margin-left: auto; }
-.meta .stop:not([hidden]) + .resume { margin-left: var(--space-2); }
-.meta .stop { margin-left: auto; }
-.scroller { flex: 1; min-height: 0; overflow-y: auto; }
-.stream { display: flex; flex-direction: column; gap: var(--space-3); padding-block: var(--space-5); }
-.empty { display: grid; gap: var(--space-1); padding: var(--space-5); text-align: center; margin-top: 24vh; }
+/* ---------- the sheet ---------- */
+/* The head, the turns and the answer field share one column, so their left edges line up. */
+.head, .stream, .reply { padding-inline: max(calc(var(--space-5) + var(--space-2)), calc(50% - var(--measure) / 2)); }
+.main { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.head { display: flex; align-items: flex-start; gap: var(--space-1); padding-block: var(--space-6) var(--space-3); border-bottom: var(--hairline) solid transparent; transition: border-color var(--motion) var(--ease); }
+/* A hairline only while something is behind it. */
+.head[data-scrolled] { border-bottom-color: var(--line); }
+.head > .lead { flex: 1; }
+.head .lead-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.head .lead-title:has(.rename) { display: block; }
+.head .rename { width: 100%; height: auto; min-height: 0; padding: 0; border: 0; border-bottom: var(--hairline) solid var(--line-strong); border-radius: 0; background: transparent; outline: none; }
+.head > .more { min-width: var(--target); padding: 0; margin-right: calc(var(--space-1) * -1); }
+.head > .back { display: none; width: var(--target); padding: 0; margin-left: calc(var(--space-2) * -1); }
+/* Whatever waits at the foot, a readable part of the sheet stays. */
+.scroller { flex: 1; min-height: max(calc(var(--control) * 3), 25%); overflow-y: auto; }
+/* A form is read and answered whole: it takes the room it needs, and the sheet gives way. */
+.main:has(.ask-questions) > .scroller { min-height: var(--control); }
+.stream { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; padding-block: var(--space-2) var(--space-5); }
+.load-error { padding-block: var(--space-3); }
+.empty { display: grid; gap: var(--space-1); margin-top: 28vh; padding: var(--space-5); text-align: center; }
 
-.msg { overflow-wrap: anywhere; }
-/* The person's message: a card on the right. */
-.msg.user { align-self: flex-end; max-width: 85%; padding: var(--space-2) var(--space-3); }
-.msg.user:not(:first-child) { margin-top: var(--space-3); }
-.user-text { white-space: pre-wrap; }
-.attachment { margin-top: var(--space-1); }
-/* The pictures pasted into a message (D0056): small thumbnails under its text. */
-.msg-images { display: flex; flex-wrap: wrap; gap: var(--space-1); margin-top: var(--space-2); }
+/* A turn: what was asked, what came of it, what changed, and the rest behind one line. */
+.turn { min-width: 0; }
+.turn-body { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; padding-top: var(--space-2); }
+.turn-body > * { min-width: 0; }
+.turn-body > .asked { margin: 0; color: var(--muted); line-height: var(--leading); white-space: pre-wrap; overflow-wrap: anywhere; }
+.asked-text { margin: 0; padding-block: calc((var(--target) - var(--text-m) * var(--leading)) / 2); }
+.asked[data-clip] > .asked-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+div.asked:hover { color: var(--text); }
+/* Words that open and fold: the button lies under them, so they can be selected; its ring is round them all. */
+div.asked, .turn-row { position: relative; cursor: pointer; }
+button.text-toggle { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; border: 0; border-radius: var(--radius-xs); background: transparent; }
+.text-toggle ~ * { position: relative; }
+.turn-pictures { margin-top: var(--space-2); }
+.msg-images { display: flex; flex-wrap: wrap; gap: var(--space-1); }
 .msg-image { height: calc(var(--control) * 2); max-width: calc(var(--control) * 5); border-radius: var(--radius-s); object-fit: cover; }
+.turn-held > .outcome, .turn-body > .outcome { margin-top: calc(var(--space-3) + var(--space-1) / 2); }
+.turn-body > .asked[hidden] + .turn-pictures[hidden] + .turn-held + .outcome { margin-top: 0; }
+/* Said on the way to the next step: there to read, but not the end of it. */
+.turn-held > .outcome, .outcome[data-passed] { color: var(--muted); }
+.outcome { transition: color var(--dur-gentle) var(--ease); }
+.turn-note { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--mark-gap); margin-top: var(--space-4); color: var(--muted); }
+.turn-note > .state-mark { margin-top: calc((var(--text-m) * var(--leading) - var(--dot)) / 2); align-self: flex-start; }
+.turn-why { flex: 1; min-width: 0; margin: 0; color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; }
+.turn-more { flex: 1 0 100%; min-width: 0; margin: 0; padding-left: calc(var(--dot) + var(--mark-gap)); white-space: pre-wrap; overflow-wrap: anywhere; }
+.turn-raw { flex: 1 0 100%; padding-left: calc(var(--dot) + var(--mark-gap)); }
+.turn-raw > .well { margin: 0; }
+.turn-note > .show-all { margin-left: calc(var(--dot) + var(--mark-gap) - var(--space-2)); }
+.turn-work { margin-top: var(--space-5); }
+/* Nothing above it on the sheet: the head's own air is enough. */
+.turn-body > .asked[hidden] + .turn-pictures[hidden] + .turn-held:empty + .outcome[hidden] + .turn-note[hidden] + .turn-work { margin-top: 0; }
+.turn-work .trail, .turn-ghost .trail { margin-top: var(--space-3); }
+.turn-ghost { position: absolute; inset-inline: 0; pointer-events: none; animation: fade-out var(--dur-out) var(--ease) forwards; }
+.turn-body:has(> .turn-ghost) > :is(.turn-changed, .fold-links) { opacity: 0; }
+.turn-changed { margin-top: var(--space-5); }
+.turn-body > .fold-links { margin-top: calc(var(--space-3) + var(--space-1) / 2); }
+button.fold-link { height: var(--target); padding: 0; border: 0; border-radius: var(--radius-xs); background: transparent; }
+.turn-took { color: var(--muted); font-size: var(--text-s); font-variant-numeric: tabular-nums; }
 
-/* The end of a turn (and other one-line notes): quiet text, then a hairline to the edge. */
-.note { display: flex; align-items: center; gap: var(--space-3); min-width: 0; white-space: nowrap; overflow: hidden; }
-.note::after { content: ""; flex: 1; border-top: var(--hairline) solid var(--line); }
-.note.error { color: var(--danger); }
-.error:not(.note) { padding: var(--space-2) var(--space-3); border: var(--hairline) solid var(--danger); border-radius: var(--radius); color: var(--danger); white-space: pre-wrap; overflow-wrap: anywhere; }
+/* An earlier turn: two quiet lines, opened in place. */
+.earlier { justify-self: start; margin-bottom: var(--space-2); }
+.turn[data-past] { border-bottom: var(--hairline) solid var(--line); }
+.turn[data-past] + .turn:not([data-past]) { padding-top: var(--space-4); }
+.turn-row { display: grid; grid-template-columns: minmax(0, 1fr); gap: calc(var(--space-1) / 2); padding: var(--space-3) 0; line-height: var(--leading-tight); }
+.turn-head { display: flex; align-items: baseline; gap: var(--space-3); min-width: 0; }
+.turn-asked, .turn-came { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.turn-asked { flex: 1; color: var(--muted); transition: color var(--motion) var(--ease); }
+.turn-row:hover .turn-asked { color: var(--text); }
+.turn-came { font-size: var(--text-s); color: var(--text); }
+.turn-when { flex: none; color: var(--muted); font-size: var(--text-s); }
+.turn[data-open] > .turn-row .turn-asked { white-space: pre-wrap; overflow-wrap: anywhere; line-height: var(--leading); }
+.turn[data-past] > .turn-body { padding: 0 0 var(--space-5); }
+.turn[data-past] > .turn-body > .outcome { margin-top: 0; }
+
+/* The steps: everything that happened, in order. */
+.turn-steps { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--hairline); margin: var(--space-3) calc(var(--space-2) * -1) 0; }
+.step-text, .step-note { min-width: 0; max-width: var(--reading); margin: 0; padding: var(--space-2); }
+.step-note { color: var(--muted); font-size: var(--text-s); overflow-wrap: anywhere; white-space: pre-wrap; }
+/* The end of the steps is the outcome's own: the chevron and the red of the old cards give way to words. */
+.turn-steps .tool-mark { color: var(--muted); }
+.turn-steps .tool[data-error] .tool-mark { color: var(--rose); }
+.turn-steps .tool[data-error] .tool-result { border-color: var(--line); }
+.turn-steps .step-ask[data-state="open"] .tool-mark { color: var(--sand); }
+.tool-body > .tool-why, .tool-body > .tool-none { margin: 0; overflow-wrap: anywhere; }
+.tool-before { color: var(--muted); }
 .show-all { justify-self: start; }
 
-/* Reply box */
-/* Full width, so its hairline closes the stream; its padding keeps the box in the shared column. */
-.reply {
-  max-width: none;
-  padding-block: var(--space-3) var(--space-2);
-  padding-inline: max(var(--space-5), calc(50% - var(--measure) / 2 + var(--space-5)));
-  border-top: var(--hairline) solid var(--line);
-}
-.reply textarea { max-height: 40vh; }
-.send-anyway { margin-left: var(--space-1); }
-.reply-hint { margin-top: var(--space-1); min-height: calc(var(--text-s) * var(--leading)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* Above the box (reply-box.js, D0066): the replies queued for when the turn ends, then the pictures
-   pasted into this one. A queued reply is a quiet dashed row: what it says on one line, its × at the
-   end; a click takes it back into the box. The pictures are the pop-up's chips, a size smaller. */
-.queue { display: grid; gap: var(--space-1); margin-bottom: var(--space-2); }
-.queued {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  min-width: 0;
-  min-height: var(--control-s);
-  padding-inline: var(--space-2) 0;
-  border: var(--hairline) dashed var(--line-strong);
-  border-radius: var(--radius-s);
-  animation: rise var(--dur-gentle) var(--ease-gentle) backwards, fade-in var(--dur-fade) var(--ease) backwards;
-}
-.queued-mark { flex: none; }
-.queued-text {
-  flex: 1;
-  min-width: 0;
-  height: auto;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  font-size: var(--text-s);
-  text-align: start;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  cursor: pointer;
-}
-.queued-text:hover { background: transparent; color: var(--accent); transform: none; }
-.queued-text:active { transform: none; }
+/* ---------- one place to answer ---------- */
+.reply { display: flex; flex: 0 1 auto; flex-direction: column; min-height: 0; padding-block: var(--space-3); border-top: var(--hairline) solid transparent; transition: border-color var(--motion) var(--ease); }
+.reply[data-more] { border-top-color: var(--line); }
+/* The request stands out to both sides, its words on the sheet's edge (slide 13). */
+.ask-place { display: flex; flex: 0 1 auto; flex-direction: column; min-height: calc(var(--control) * 2); margin: 0 calc(var(--space-3) * -1) var(--space-4); }
+.ask-place[hidden] { display: none; }
+.ask-place > .ask { min-height: 0; }
+.reply > :not(.ask-place) { flex: none; }
+.ask-place > .ask:not([data-over]) { animation: rise var(--dur-soft) var(--ease-soft) backwards, fade-in var(--dur-fade) var(--ease) backwards; }
+.ask[data-arming] .ask-actions { pointer-events: none; }
+/* Allow would lie where the pointer just pressed: the buttons go under what is asked, on the other side (dock-press.js). */
+.ask-place > .ask[data-aside] > .ask-row > .ask-actions { grid-area: auto / 2 / auto / -1; justify-self: start; margin-top: var(--space-2); }
+.ask[data-over] { color: var(--muted); }
+.ask-error { flex: none; margin: 0; padding-left: calc(var(--dot) + var(--space-3)); color: var(--muted); overflow-wrap: anywhere; }
+.tell > textarea { max-height: 40vh; }
+.ask-place:not([hidden]) ~ .tell > textarea { max-height: 15vh; }
+.reply-hint { min-height: calc(var(--text-s) * var(--leading)); margin: var(--space-1) 0 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Replies queued for when the turn ends, then the pictures pasted into this one (reply-box.js, D0066). */
+.queue { margin-bottom: var(--space-3); }
+.queued { display: flex; align-items: center; gap: var(--space-2); min-width: 0; min-height: var(--file-row); border-top: var(--hairline) solid var(--line); font-size: var(--text-s); }
+.queued:last-of-type { border-bottom: var(--hairline) solid var(--line); }
+.queued-mark { flex: none; color: var(--muted); }
+button.queued-text { flex: 1; justify-content: flex-start; min-width: 0; height: auto; padding: 0; border: 0; background: transparent; font-size: var(--text-s); font-weight: var(--regular); text-align: start; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .queued-send { flex: none; }
-.queued-remove { flex: none; width: var(--control-s); padding: 0; }
-.queue-note { padding-inline: var(--space-1); }
+.queued-remove { flex: none; width: var(--target); padding: 0; }
+.queue-note { margin: var(--space-1) 0 0; }
 .reply-pictures { display: flex; flex-wrap: wrap; gap: var(--space-1); margin-bottom: var(--space-2); }
 .reply-pictures .chip { height: var(--control-s); margin: 0; }
 .reply-pictures .chip-thumb { height: calc(var(--control-s) - var(--space-2)); }
-/* A picture dragged over the reply: the box lights up, and the picture goes in at the caret. */
-.reply[data-drop] textarea { outline: var(--ring) dashed var(--accent); outline-offset: calc(var(--ring) * -2); }
+.reply[data-drop] .tell { border-bottom-color: var(--accent); }
 
-/* Motion (docs/design.md, "Motion"): springs and fades from base.css's tokens only.
-   What just happened rises in softly; loaded history doesn't (chat.js marks the new with .arrive). */
-.stream > .arrive { animation: rise var(--dur-gentle) var(--ease-gentle) backwards, fade-in var(--dur-fade) var(--ease) backwards; }
-/* An approval card arrives with a small bounce, from a little below and a little small. It is wide,
-   so it rises twice the usual travel: from --rise alone its overshoot didn't show. */
-.stream > .approval.arrive { transform-origin: 50% 100%; animation: card-pop var(--dur-bouncy) var(--ease-bouncy) backwards, fade-in var(--dur-fade) var(--ease) backwards; }
-/* A tool row: its body springs open from under the row (the rows below glide down with it, chat.js)
-   and fades out before it closes; its chevron turns on the same spring. */
-.tool > summary::before, .steps > summary::before { transition: transform var(--dur-bouncy) var(--ease-bouncy); }
-.tool[open] > .tool-body, .steps[open] > .steps-body { transform-origin: 50% 0; animation: drop var(--dur-bouncy) var(--ease-bouncy), fade-in var(--dur-fade) var(--ease); }
-.tool[data-closing] > .tool-body, .steps[data-closing] > .steps-body { animation: fade-out var(--dur-out) var(--ease) forwards; }
-.tool[data-closing] > summary::before, .steps[data-closing] > summary::before { transform: none; }
-/* A call that joins a run of steps while the page watches rises into it (D0055). */
-.steps-body > .arrive { animation: rise var(--dur-gentle) var(--ease-gentle) backwards, fade-in var(--dur-fade) var(--ease) backwards; }
-/* Selecting a session: the old stream, copied over the new one, fades away as the new one fades in. */
-.main { position: relative; }
-.stream-leaving { position: absolute; inset-inline: 0; overflow: hidden; background: transparent; pointer-events: none; animation: fade-out var(--dur-out) var(--ease) forwards; }
+/* ---------- motion: things come to rest ---------- */
+.arrive { animation: rise var(--dur-soft) var(--ease-soft) backwards, fade-in var(--dur-fade) var(--ease) backwards; }
 .entering { animation: fade-in var(--dur-gentle) var(--ease); }
+/* A step done: it comes in on top, and the ones before it settle a line down. */
+.trail.stepped > .trail-step { animation: step-down var(--dur-soft) var(--ease-soft); }
+.trail.stepped > .trail-step:first-child { animation: fade-in var(--dur-soft) var(--ease-soft); }
+@keyframes step-down { from { transform: translateY(calc((var(--text-s) * var(--leading) + var(--space-2)) * -1)); } }
 @keyframes rise { from { transform: translateY(var(--rise)); } }
-@keyframes card-pop { from { transform: translateY(calc(var(--rise) * 2)) scale(var(--pop)); } }
-@keyframes drop { from { transform: translateY(calc(var(--rise) * -1)) scaleY(var(--pop)); } }
 @keyframes fade-in { from { opacity: 0; } }
 @keyframes fade-out { to { opacity: 0; } }
-/* Reduced motion: no rise, no bounce, nothing glides; only short plain fades. */
 @media (prefers-reduced-motion: reduce) {
-  .stream > .arrive, .stream > .approval.arrive, .tool[open] > .tool-body, .steps[open] > .steps-body, .entering { animation: fade-in var(--dur-fade) var(--ease) !important; }
-  .stream-leaving { animation: fade-out var(--dur-out) var(--ease) forwards !important; }
+  .arrive, .entering, .ask-place > .ask:not([data-over]), .trail.stepped > .trail-step { animation: fade-in var(--dur-fade) var(--ease) !important; }
+  .turn-ghost { animation: fade-out var(--dur-out) var(--ease) forwards !important; }
 }
 
-/* Inside the dock, grown into the chat (/?embed=dock, D0042): the page is the island's content, on
-   the notch's black (or the dock's dark glass) that the dock draws behind it. No backdrop, no panels
-   of glass: the sessions and the session are two columns of one surface, a hairline between them.
-   The island's bottom corners are round: the lists and the reply box keep clear of them. */
-/* Dark at its root, as the frame that holds it is (the dock's body.dark): a frame whose scheme differs
-   from its page's is painted opaque, and the notch's black would not show through. */
+/* ---------- inside the dock, grown into the sheet (/?embed=dock, D0042) ---------- */
+/* The dock draws the surface behind it. Dark at its root, as the frame that holds it is: a frame whose
+   scheme differs from its page's is painted opaque. The island's bottom corners are round: keep clear. */
 :root[data-embed] { color-scheme: dark; }
 :root[data-embed] body { background: transparent; }
-:root[data-embed] .app { gap: 0; padding: 0; }
-:root[data-embed] .sidebar, :root[data-embed] .main { background: transparent; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; border-radius: 0; }
-:root[data-embed] .sidebar { border-right: var(--hairline) solid var(--line); }
-:root[data-embed] .sidebar-head { padding-top: var(--space-2); }
-:root[data-embed] .sessions { padding-bottom: var(--radius-l); }
-:root[data-embed] .reply { border-top-color: transparent; padding-bottom: var(--space-3); }
-:root[data-embed] .reply textarea { border-color: var(--line); background: var(--surface); }
-:root[data-embed] .reply textarea:focus-visible { border-color: var(--line-strong); outline-color: transparent; }
-:root[data-embed] .head { border-bottom-color: transparent; }
-/* Back to the dock: a square quiet button beside the gear, two arrows drawn inwards. */
-.collapse { width: var(--control); padding: 0; }
-.collapse-mark { width: var(--space-4); height: var(--space-4); fill: none; stroke-width: 1.25; stroke-linecap: round; stroke-linejoin: round; }
+:root[data-embed] .sidebar-foot { padding: var(--space-2) var(--space-3) var(--space-4) var(--space-4); }
+:root[data-embed] .reply { padding-bottom: var(--space-4); }
 
-/* A slim window: the sessions go above the stream. */
+/* ---------- a slim window: the list and the sheet take turns ---------- */
 @media (max-width: 700px) {
-  .app { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
-  .sidebar { max-height: 34vh; }
-  .head > *, .stream, .reply { padding-inline: var(--space-4); }
+  .app { grid-template-columns: minmax(0, 1fr); }
+  .app[data-pane="sheet"] > .sidebar, .app[data-pane="list"] > .main { display: none; }
+  .sidebar { border-right: 0; }
+  .head, .stream, .reply { padding-inline: calc(var(--space-4) + var(--space-1)); }
+  .head { padding-top: var(--space-4); }
+  .head > .back { display: inline-flex; }
+  .ask-place { margin-inline: calc(var(--space-2) * -1); }
 }
 
-/* The keyboard shortcuts (D0046): a calm sheet over the chat, near its top, two columns where there is room. */
-body > .sheet {
-  inset: var(--space-6) 0 auto;
-  width: min(var(--measure), calc(100% - var(--space-5) * 2));
-  max-height: calc(100% - var(--space-6) * 2);
-  margin-inline: auto;
-  backdrop-filter: var(--frost);
+/* A short window (or one at 200%): the head gives its air to the sheet. */
+@media (max-height: 480px) {
+  .head { padding-block: var(--space-3) var(--space-2); }
+  .ask-place { margin-bottom: var(--space-2); }
 }
+
+/* The keyboard shortcuts (D0046): a calm sheet over the page, two columns where there is room. */
+body > .sheet { inset: var(--space-6) 0 auto; width: min(var(--measure), calc(100% - var(--space-5) * 2)); max-height: calc(100% - var(--space-6) * 2); margin-inline: auto; }
 body > .sheet .guide { display: block; column-width: calc(var(--sidebar) + var(--space-5)); column-gap: var(--space-5); }
 body > .sheet .guide-section { break-inside: avoid; margin-bottom: var(--space-4); }

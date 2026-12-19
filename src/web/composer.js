@@ -75,7 +75,7 @@ export async function pngBase64(blob) {
 /**
  * Makes `box` (a contenteditable element) the task box. `changed()` is called after anything that can
  * change its size; `upload(base64)` posts a picture and resolves to its path. Returns { read(),
- * clear(), isEmpty(), focus() }; read() waits for pictures still uploading and throws the line to show
+ * clear(), take(), isEmpty(), focus() }; read() waits for pictures still uploading and throws the line to show
  * when one failed.
  */
 export function composer(box, { changed = () => {}, upload }) {
@@ -204,7 +204,7 @@ export function composer(box, { changed = () => {}, upload }) {
       .catch((e) => {
         info.failed = true;
         chip.dataset.state = "failed";
-        chip.title = `This picture didn't upload: ${e?.message ?? e}. Remove it, or paste it again.`;
+        chip.title = `Couldn’t upload this picture: ${e?.message ?? e}. Remove it, or paste it again.`;
       })
       // Its label says how it went.
       .finally(() => tidy());
@@ -220,8 +220,9 @@ export function composer(box, { changed = () => {}, upload }) {
       const name = `Image ${n}`;
       const label = chip.querySelector(".chip-label");
       if (label.textContent !== name) label.textContent = name;
-      const state = chip.dataset.state === "uploading" ? ", uploading" : chip.dataset.state === "failed" ? ", didn't upload" : "";
+      const state = chip.dataset.state === "uploading" ? ", uploading" : chip.dataset.state === "failed" ? ", didn’t upload" : "";
       chip.setAttribute("aria-label", `${name}${state}`);
+      if (chip.dataset.state !== "failed") chip.title = name;
     }
     if (!box.querySelector(".chip") && box.textContent.replace(/​/g, "") === "" && box.childNodes.length > 0) box.replaceChildren();
     box.classList.toggle("empty", box.childNodes.length === 0);
@@ -283,8 +284,8 @@ export function composer(box, { changed = () => {}, upload }) {
 
   box.addEventListener("input", tidy);
 
-  /** The box's contents as parts, in reading order. */
-  function parts() {
+  /** The contents of the box, or of what was taken out of it, as parts in reading order. */
+  function parts(root = box) {
     const out = [];
     const walk = (node, first) => {
       for (const child of node.childNodes) {
@@ -301,23 +302,62 @@ export function composer(box, { changed = () => {}, upload }) {
         }
       }
     };
-    walk(box, true);
+    walk(root, true);
     return out;
   }
 
+  async function readAll(root) {
+    const pictures = parts(root).filter((p) => p.kind === "image");
+    await Promise.all(pictures.map((p) => p.info.pending));
+    if (pictures.some((p) => p.info.failed)) throw new Error("a picture didn’t upload. Remove it, or paste it again");
+    return serializeParts(parts(root));
+  }
+
+  function release(root) {
+    for (const chip of root.querySelectorAll(".chip")) {
+      const info = chips.get(chip);
+      if (info?.url) URL.revokeObjectURL(info.url);
+    }
+  }
+
   return {
-    async read() {
-      const now = parts();
-      const pictures = now.filter((p) => p.kind === "image");
-      await Promise.all(pictures.map((p) => p.info.pending));
-      if (pictures.some((p) => p.info.failed)) throw new Error("a picture didn't upload: remove it, or paste it again");
-      return serializeParts(parts());
+    read: () => readAll(box),
+    /**
+     * Takes all the box holds out of it, to be sent: the box is empty, and what is typed next is
+     * another task's. Returns { el, read(), back(), drop() }: `el` holds what was taken, for the page
+     * to show or not; read() as the box's own; back() puts it in the box again, above what was typed
+     * since (true when there was something); drop() lets it go, once sent.
+     */
+    take() {
+      const el = doc.createElement("div");
+      el.className = `${box.className} sent`;
+      el.inert = true;
+      el.append(...box.childNodes);
+      tidy();
+      return {
+        el,
+        read: () => readAll(el),
+        back() {
+          const newer = box.querySelector(".chip") !== null || box.textContent.trim() !== "";
+          if (!newer) box.replaceChildren();
+          const nodes = [...el.childNodes, ...(newer ? [doc.createTextNode("\n\n")] : [])];
+          // The caret stays where it was in what is being typed; a place said as "the box's nth child" has moved on.
+          const sel = doc.getSelection();
+          const at = sel?.rangeCount > 0 && box.contains(sel.anchorNode) ? { node: sel.anchorNode, offset: sel.anchorOffset + (sel.anchorNode === box ? nodes.length : 0) } : null;
+          box.prepend(...nodes);
+          el.remove();
+          if (at) sel.collapse(at.node, newer ? at.offset : box === at.node ? box.childNodes.length : 0);
+          tidy();
+          return newer;
+        },
+        drop() {
+          release(el);
+          el.remove();
+        },
+      };
     },
     clear() {
-      for (const chip of box.querySelectorAll(".chip")) {
-        const info = chips.get(chip);
-        if (info?.url) URL.revokeObjectURL(info.url);
-      }
+      release(box);
       box.replaceChildren();
       tidy();
     },

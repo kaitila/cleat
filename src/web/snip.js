@@ -19,6 +19,8 @@ import { renderHint, tooltips } from "./shortcuts-sheet.js";
 
 /** A selection narrower or shorter than this, in CSS pixels, shows no corner marks: they would cover it. */
 const SMALL = 32;
+/** Only a start that takes longer than this says "Starting…". */
+const STARTING_AFTER_MS = 400;
 
 /** Fetches JSON from the runner. Throws an Error whose message is the line to show, with the answer's `status`. */
 async function api(path, init) {
@@ -57,7 +59,6 @@ function start() {
   const status = $("status");
   const agentButton = $("agent");
   const targetAgent = $("target-agent");
-  const targetKey = $("target-key");
   const keys = $("keys");
   const picker = $("picker");
   const find = $("find");
@@ -89,6 +90,7 @@ function start() {
   const say = (text, kind = "") => {
     status.replaceChildren(text);
     status.dataset.kind = kind;
+    placeBox();
   };
   const tell = (text, kind = "") => {
     hint.replaceChildren(text);
@@ -98,19 +100,17 @@ function start() {
 
   function drawWorkspace() {
     if (target.kind === "reply") return;
-    chipName.textContent = workspace ?? "no workspace";
+    chipName.textContent = workspace ?? "No workspace";
     const i = workspaces.findIndex((w) => w.name === workspace);
     chip.title = `Workspace${i >= 0 ? ` ${i + 1} of ${workspaces.length}` : ""}: the next one (${keyText("task.step")}, ${keyText("task.workspace")})`;
     drawAgent();
   }
 
-  /** The switch shows the agent the task starts on: its glyph and name; the task box asks who does it. */
+  /** The word for the agent the task starts on; the task box asks who does it. */
   function drawAgent() {
     const kind = agent();
     agentButton.dataset.agent = kind;
-    const name = document.createElement("span");
-    name.textContent = agentName(kind);
-    agentButton.replaceChildren(agentSvg(document, kind), name);
+    agentButton.textContent = agentName(kind);
     agentButton.title = `Starts on ${agentName(kind)}. ${tip(`Switch to ${agentName(flipAgent(kind))}`, "task.agent")}`;
     agentButton.setAttribute("aria-label", `Agent: ${agentName(kind)}. Switch to ${agentName(flipAgent(kind))}`);
     task.placeholder = taskPlaceholder(kind, true);
@@ -130,13 +130,10 @@ function start() {
       targetAgent.replaceChildren(agentSvg(document, kind));
       targetAgent.title = agentName(kind);
       chipName.textContent = sessionTitle(target.session);
-      // Its key is in the hint line, beside it: the title has the room.
-      targetKey.hidden = true;
       chip.title = `${targetText(target)}, on ${agentName(kind)}. ${tip("Back to a new task", "task.reply")}`;
       chip.setAttribute("aria-keyshortcuts", MAC ? "Meta+K" : "Control+K");
       task.placeholder = taskPlaceholder(kind, true);
     } else {
-      targetKey.hidden = false;
       chip.setAttribute("aria-keyshortcuts", "Tab");
       drawWorkspace();
     }
@@ -163,7 +160,7 @@ function start() {
     offered = offeredSession(replyList, savedSession(storage()));
     const session = replyList.find((s) => s.id === offered);
     if (!session) {
-      say("no session to reply to yet", "error");
+      say("No session to reply to yet", "error");
       return;
     }
     target = { kind: "reply", session };
@@ -276,19 +273,17 @@ function start() {
     why.title = text;
     status.replaceChildren(why, anyway);
     status.dataset.kind = "error";
+    placeBox();
   }
 
   function flip() {
     agentOverride = flipAgent(agent());
     drawAgent();
-    agentButton.removeAttribute("data-in");
-    void agentButton.offsetWidth;
-    agentButton.setAttribute("data-in", "");
   }
 
   /** As noWorkspaceText in prompt.js. */
   const noWorkspaceText = (list) =>
-    list.length === 0 ? "no workspaces yet: add one in Settings, from the tray menu" : "no workspace folder exists: fix the paths in Settings, from the tray menu";
+    list.length === 0 ? "No workspaces yet: add one in Settings" : "No workspace folder was found: fix the paths in Settings";
 
   async function loadWorkspaces() {
     const { workspaces: list, lastUsed } = await api("/api/workspaces");
@@ -335,6 +330,8 @@ function start() {
 
   /** The task box grows with its text, up to its max-height, and the box is placed again. */
   function fit() {
+    // The sent task shows until there is another to show in its place.
+    if (task.value !== "") sent?.remove();
     task.style.height = "auto";
     task.style.height = `${task.scrollHeight}px`;
     placeBox();
@@ -395,19 +392,60 @@ function start() {
     showBox();
   }
 
+  /** The task on its way to the runner, drawn where it was: fixed at Enter. What is typed after is the next one's. */
+  let sent = null;
+
+  /** Takes the task out of its box, to be sent. Returns what puts it back, above what was typed since (true when there was something). */
+  function take() {
+    const text = task.value;
+    sent = document.createElement("div");
+    sent.className = "task sent";
+    sent.inert = true;
+    sent.textContent = text;
+    task.before(sent);
+    task.value = "";
+    fit();
+    return () => {
+      const newer = task.value.trim() !== "";
+      const before = newer ? `${text}\n\n` : text;
+      const caret = newer ? task.selectionStart : 0;
+      task.value = newer ? before + task.value : text;
+      task.setSelectionRange(before.length + caret, before.length + caret);
+      sent.remove();
+      sent = null;
+      fit();
+      return newer;
+    };
+  }
+
+  /** On its way. With another task begun in the box, about the same snip, the box stays for that one. */
+  function done(text) {
+    if (task.value.trim() === "") return close(true);
+    sent.remove();
+    sent = null;
+    say(`${text}. Enter sends this one, with the same snip`);
+  }
+
   /** Sends the task: starts a session in the workspace, or replies to the target. `force`: send anyway, though it looks open in a terminal. */
   async function submit(force = false) {
     const prompt = task.value;
     if (busy || sel === null || !prompt.trim() || picking()) return;
     const reply = target.kind === "reply" ? target.session : null;
     busy = true;
+    const back = take();
+    // Only one that takes a while says so.
+    if (status.dataset.kind === "error" && (reply || workspace !== null)) say("");
+    const slow = setTimeout(() => say(reply ? "Sending…" : "Starting…"), STARTING_AFTER_MS);
     try {
       if (!reply && !loaded) await loadWorkspaces();
       if (!reply && workspace === null) {
-        if (!status.textContent) say("pick a workspace", "error");
+        back();
+        say(noWorkspaceText(workspaces), "error");
         return;
       }
-      say(reply ? "Sending…" : "Starting…");
+      // Where it goes is fixed too: the words under the box are the next task's from here.
+      const to = workspace;
+      const by = agent();
       const rect = { x: sel.x, y: sel.y, width: sel.width, height: sel.height };
       const same = cropped && ["x", "y", "width", "height"].every((k) => cropped.rect[k] === rect[k]);
       let imagePath = same ? cropped.path : null;
@@ -415,7 +453,7 @@ function start() {
         try {
           imagePath = await bridge.crop(rect);
         } catch (e) {
-          throw new Error(`the snip was not saved: ${e instanceof Error ? e.message : String(e)}`);
+          throw new Error(`the snip wasn’t saved: ${e instanceof Error ? e.message : String(e)}`);
         }
         cropped = { rect, path: imagePath };
       }
@@ -427,24 +465,24 @@ function start() {
         });
         // The dock (and the chat in the notch) opens on that session next.
         saveSession(storage(), reply.id);
-        say("Sent");
-        close();
+        done("Sent");
         return;
       }
       await api("/api/sessions", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify(sessionBody(workspace, prompt, imagePath, agent())),
+        body: JSON.stringify(sessionBody(to, prompt, imagePath, by)),
       });
-      say("Started");
-      close();
+      done("Started");
     } catch (e) {
-      // The task stays in the box, to send again. A reply refused while a turn runs or an approval is
+      // The task is in the box again, to send again. A reply refused while a turn runs or an approval is
       // open says so in the runner's words; one refused as open in a terminal offers to send anyway.
+      const newer = back();
       const refusal = reply && typeof e.status === "number" ? replyRefusal(e.status, e.message) : null;
       if (refusal?.anyway) offerAnyway(refusal.text);
-      else say(e.message, "error");
+      else say(`Couldn’t ${reply ? "send" : "start"}: ${e.message}${newer ? ". That task is back, above the new one" : ""}`, "error");
     } finally {
+      clearTimeout(slow);
       busy = false;
     }
   }
@@ -467,7 +505,7 @@ function start() {
     if (box.hidden) return;
     if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
       e.preventDefault();
-      void submit();
+      if (!e.repeat) void submit();
       return;
     }
     // A reply goes to the session's own agent, in its own workspace: Tab, ⌘1..9 and Alt+A do nothing.
@@ -497,18 +535,28 @@ function start() {
     }
   }
 
-  /** Closes every overlay, after the marks have faded back to the frozen screen (--dur-out). */
+  /**
+   * Closes every overlay, after the marks have faded back to the frozen screen (--dur-out). `sent`:
+   * the task is on its way, and the box lets go as the pop-up's sheet does, up to where the notch is
+   * (--dur-let-go, D0093); without motion it fades with the rest.
+   */
   let closing = false;
-  function close() {
+  function close(sent = false) {
     if (!bridge || closing) return;
     closing = true;
+    if (sent) {
+      const at = box.getBoundingClientRect();
+      box.style.setProperty("--go-x", `${window.innerWidth / 2 - (at.x + at.width / 2)}px`);
+      box.style.setProperty("--go-y", `${-at.y}px`);
+      box.dataset.leaving = "";
+    }
     document.body.dataset.closing = "";
-    const ms = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--dur-out")) || 0;
+    const ms = Math.max(...getComputedStyle(sent ? box : shade).animationDuration.split(",").map(parseFloat)) * 1000 || 0;
     setTimeout(() => bridge.close(), ms);
   }
 
   if (!bridge) {
-    tell("The snip opens from the shell's snip hotkey.", "error");
+    tell("The snip opens with its own keys, not in a browser", "error");
     return;
   }
   document.addEventListener("pointerdown", onDown);
@@ -533,7 +581,7 @@ function start() {
   // Another display's overlay took the focus (a press there): this one lets its selection go, so
   // only one box is up. What was typed stays in its task box.
   window.addEventListener("blur", () => {
-    if (busy || sel === null) return;
+    if (busy || closing || sel === null) return;
     sel = null;
     press = null;
     box.hidden = true;
@@ -545,7 +593,7 @@ function start() {
   });
   tooltips(document, document.body);
   drawTarget();
-  void loadWorkspaces().catch((e) => say(e.message, "error"));
+  void loadWorkspaces().catch((e) => say(`Couldn’t read the workspaces: ${e.message}`, "error"));
 
   // The shell waits for this before it shows the window, so the screen never flashes unfrozen.
   window.snipReady = (async () => {
@@ -556,7 +604,7 @@ function start() {
       // Told below.
     }
     if (typeof url !== "string" || !url) {
-      tell("Nothing was captured: Windows may be locked. Esc closes.", "error");
+      tell("Couldn’t capture the screen: it may be locked. Esc closes", "error");
       return false;
     }
     frozen.src = url;

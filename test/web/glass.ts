@@ -1,6 +1,6 @@
-// What text on Glass (docs/design.md, D0028) actually sits on: translucent tokens composited over
-// the ground under them, so a contrast is checked on the colour a reader sees. design.test.ts and
-// theme.test.ts use it for every scheme and forced theme.
+// What text actually sits on (D0093): translucent tokens composited over the ground
+// under them, so a contrast is checked on the colour a reader sees. design.test.ts and theme.test.ts
+// use it for every scheme and forced theme. (The file's name is older than the look, D0093.)
 
 /** An sRGB colour with its alpha, channels 0..255, alpha 0..1. */
 export interface Rgba { r: number; g: number; b: number; a: number }
@@ -34,27 +34,15 @@ export function contrast(a: Rgba, b: Rgba): number {
   return (hi! + 0.05) / (lo! + 0.05);
 }
 
-/**
- * The grain's reach: a fractal noise between about a quarter and three quarters grey, blended as an
- * overlay at `strength`. The darkest and lightest a ground becomes under it, a channel at a time.
- */
-export function grained(c: Rgba, strength: number): Rgba[] {
-  const overlay = (b: number, g: number) => (b < 0.5 ? 2 * b * g : 1 - 2 * (1 - b) * (1 - g));
-  return [0.25, 0.75].map((g) => {
-    const ch = (v: number) => 255 * ((1 - strength) * (v / 255) + strength * overlay(v / 255, g));
-    return { r: ch(c.r), g: ch(c.g), b: ch(c.b), a: 1 };
-  });
-}
-
 /** The grounds a scheme's text can sit on, by name, each as every colour it can be. */
 export type Grounds = Record<string, Rgba[]>;
 
 /**
  * Every ground of a scheme, from its tokens:
- * - backdrop: the window's ground, alone and under each colour field at full strength, with the grain;
- * - glass: a frosted panel over each of those (the frost smooths the grain away; it is kept anyway);
- * - float: the denser glass over the real desktop, which may be anything from black to white;
- * - surface, sunken, hover, selected, bubble: each over glass and over float.
+ * - backdrop: the window's ground, a sheet; glass and float: a panel's and a floating thing's;
+ * - paper: what a sheet lies on;
+ * - notch, in a dark scheme: a Mac's notch, the black the always dark dock is drawn in out of one (D0035);
+ * - surface, sunken, hover, selected: each over a sheet, a panel, what floats and the notch.
  */
 export function grounds(t: Map<string, string>): Grounds {
   const tok = (name: string) => {
@@ -62,18 +50,10 @@ export function grounds(t: Map<string, string>): Grounds {
     if (!v) throw new Error(`no --${name}`);
     return parse(v);
   };
-  const strength = Number(t.get("--grain-strength"));
-  const bg = tok("bg");
-  const fields = [bg, ...["field-1", "field-2", "field-3"].map((f) => over(tok(f), bg))];
-  const backdrop = fields.flatMap((c) => [c, ...grained(c, strength)]);
-  const glass = backdrop.map((c) => over(tok("glass"), c));
-  const desktops = [{ r: 0, g: 0, b: 0, a: 1 }, { r: 255, g: 255, b: 255, a: 1 }, { r: 128, g: 128, b: 128, a: 1 }];
-  // The floating grounds: the island's glass over any desktop, and, in a dark scheme (the dock is
-  // always dark), the notch's opaque black it is drawn in out of a Mac's notch (D0035).
-  const notch = luminance(bg) < 0.2 ? [tok("notch")] : [];
-  const float = [...desktops.map((c) => over(tok("glass-float"), c)), ...notch];
-  const on = (name: string) => [...glass, ...float].map((c) => over(tok(name), c));
-  return { backdrop, glass, float, surface: on("surface"), sunken: on("sunken"), hover: on("hover"), selected: on("selected"), bubble: on("bubble") };
+  const notch = luminance(tok("bg")) < 0.2 ? [tok("notch")] : [];
+  const sheets = [tok("bg"), tok("glass"), tok("glass-float"), ...notch];
+  const on = (name: string) => sheets.map((c) => over(tok(name), c));
+  return { backdrop: [tok("bg")], glass: [tok("glass")], float: [tok("glass-float"), ...notch], paper: [tok("paper")], surface: on("surface"), sunken: on("sunken"), hover: on("hover"), selected: on("selected") };
 }
 
 /** The lowest contrast of the colour token `fg` (drawn over each ground if translucent) on `ground`. */

@@ -1,19 +1,20 @@
 import { describe, expect, test } from "bun:test";
-import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { parseArgs } from "../../shell/src/args";
 import { captureBody, clipFileName, clipsToPrune, isPng, KEEP_CLIPS, MAX_TEXT, PNG_SIGNATURE, saveClip } from "../../shell/src/clip";
 import { acceptedRect, acceptedSender, captureSize, cropPlan, isSnipPage, matchSources, SELF_TEST_CROP, SNIP_CAPTURE, SNIP_CLOSE, SNIP_CROP, SNIP_PATH, SNIP_PRELOAD, snipUrl, toPixels } from "../../shell/src/snip";
-import { acceptedState, chatSize, DOCK_AWAY_CHANNEL, DOCK_CHANNEL, DOCK_CHAT_CHANNEL, DOCK_CHAT_KEY_CHANNEL, DOCK_FIRST_CHANNEL, DOCK_SETTINGS_CHANNEL, firstSize, dockWindow, DOCK_CHECK_MS, DOCK_MISSES, DOCK_STALE_RUNNER, DOCK_PRELOAD, DOCK_NEAR, DOCK_SIZES, DOCK_STATES, DOCK_WATCH_FAR_MS, DOCK_WATCH_NEAR_MS, DOCK_WINDOW, dockBounds, type DockState, dockFocusable, isDockState, islandDistance, islandRect, settingsMost, settingsSize, takesMouse, toldSize, watchMs } from "../../shell/src/dock";
+import { acceptedState, chatSize, DOCK_AWAY_CHANNEL, DOCK_CHANNEL, DOCK_CHAT_CHANNEL, DOCK_CHAT_KEY_CHANNEL, DOCK_FIRST_CHANNEL, DOCK_SETTINGS_CHANNEL, firstSize, dockWindow, DOCK_CHECK_MS, DOCK_MISSES, dockStaleRunner, showDockLabel, DOCK_PRELOAD, DOCK_NEAR, DOCK_SIZES, DOCK_STATES, DOCK_WATCH_FAR_MS, DOCK_WATCH_NEAR_MS, DOCK_WINDOW, dockBounds, type DockState, dockFocusable, isDockState, islandDistance, islandRect, settingsMost, settingsSize, takesMouse, toldSize, watchMs } from "../../shell/src/dock";
 import { centred, markBitmap, tileBitmap } from "../../shell/src/geometry";
 import { APP_ID, loginItem, parseLogin } from "../../shell/src/login";
 import { chatUrl, dockUrl, externalLink, isSettingsLink, promptUrl, sameOrigin, sessionOf, windowTarget } from "../../shell/src/origin";
 import { hotkeyNotice, migratedPrefs, parseRunnerSettings, releaseBoth, parseShellPrefs, RECONNECT_MAX_MS, reconnectMs, type RunnerSettings, SELF_TEST_PREFS, SHELL_DEFAULTS, settingsMessage, socketUrl, swapHotkey, withShell } from "../../shell/src/prefs";
 import type { SelfTestResult } from "../../shell/src/result";
+import { platformFor } from "../../src/shell/platform";
 import { DEFAULT_SETTINGS, dropLegacy, hasLegacy, loadSettings, parseSettings, PID_FILE, SETTINGS_FILE, withoutLegacy, withWsl } from "../../shell/src/settings";
 import { parseWsl, RUNNER_START_MS, runnerCommand } from "../../shell/src/wsl";
-import { acceptedFit, fittedHeight, POPUP_FIT, POPUP_MAX_HEIGHT, POPUP_MIN_HEIGHT, POPUP_PRELOAD, POPUP_WIDTH } from "../../shell/src/popup";
+import { acceptedFit, fittedHeight, LET_GO_MS, letGoY, POPUP_FIT, POPUP_MAX_HEIGHT, POPUP_MIN_HEIGHT, POPUP_PRELOAD, POPUP_ROOM, POPUP_WIDTH, popupBounds } from "../../shell/src/popup";
 import { acceptedPick, PICK_FOLDER, runnerPath } from "../../shell/src/folder";
 import { shellRunning } from "../../src/cli/up";
 import { buildShell, BUNDLE, isCurrent, isInstalled, pidFile, runnerLocation, wantedElectron, writeRunnerLocation } from "../../src/shell/install";
@@ -90,7 +91,7 @@ describe("bundle", () => {
     expect(src.match(/ipcRenderer\.\w+\([^)]*\)/g)).toEqual(["ipcRenderer.invoke(SNIP_CAPTURE)", "ipcRenderer.invoke(SNIP_CROP, rect)", "ipcRenderer.send(SNIP_CLOSE)"]);
   });
 
-  test("the pop-up's preload is its own small file, and exposes fit and nothing else (D0056)", async () => {
+  test("the pop-up's preload is its own small file, and exposes its five functions and nothing else (D0056, D0093)", async () => {
     const out = join(dir, "bundle-popup-preload");
     await buildShell(out);
     const code = readFileSync(join(out, POPUP_PRELOAD), "utf8");
@@ -103,9 +104,9 @@ describe("bundle", () => {
     expect(src.match(/exposeInMainWorld\(/g)).toHaveLength(1);
     expect(src).toContain('contextBridge.exposeInMainWorld("cleatPopup", {');
     const bridge = src.slice(src.indexOf("exposeInMainWorld"));
-    expect([...bridge.matchAll(/^  (\w+):/gm)].map((m) => m[1])).toEqual(["fit"]);
-    // One way out, a number only; nothing comes back in.
-    expect(src.match(/ipcRenderer\.\w+\([^)]*\)/g)).toEqual(["ipcRenderer.send(POPUP_FIT, height)"]);
+    expect([...bridge.matchAll(/^  (\w+):/gm)].map((m) => m[1])).toEqual(["fit", "leave", "ownEscape", "keep", "hide"]);
+    // Only ways out, a number, three yes or no, and a plain ask; nothing comes back in.
+    expect(src.match(/ipcRenderer\.\w+\([^)]*\)/g)).toEqual(["ipcRenderer.send(POPUP_FIT, height)", "ipcRenderer.send(POPUP_LEAVE, moves === true)", "ipcRenderer.send(POPUP_ESCAPE, on === true)", "ipcRenderer.send(POPUP_KEEP, on === true)", "ipcRenderer.send(POPUP_HIDE)"]);
   });
 
   test("the first run is in the island: no window of its own, offered once the dock's page is up, and only the dock's own page may pick a folder (D0085)", () => {
@@ -166,6 +167,16 @@ describe("bundle", () => {
     expect(toldSize("settings", section)).toEqual(section);
     expect(toldSize("first", { width: 400, height: 200 })).toEqual({ width: 400, height: 200 });
     expect(toldSize("open", section)).toBeNull();
+    // Idle: the notch with its wings, as wide as their words (D0093), as tall as the notch.
+    const notch = { x: 666, width: 179, height: 38 };
+    expect(toldSize("idle", { width: 333, height: 999 }, undefined, notch)).toEqual({ width: 333, height: 38 });
+    for (const width of [178, 448, 333.5, "333", null]) expect(toldSize("idle", { width, height: 38 }, undefined, notch)).toBeNull();
+    expect(toldSize("idle", { width: 164, height: 22 })).toBeNull();
+    const wings = { width: 333, height: 38 };
+    expect(takesMouse(win, "idle", { x: 960 + 165, y: 10 }, notch, undefined, true, wings)).toBe(true);
+    expect(takesMouse(win, "idle", { x: 960 + 168, y: 10 }, notch, undefined, true, wings)).toBe(false);
+    // Nothing going on: the notch alone, whatever was told.
+    expect(islandRect("idle", notch, undefined, false, wings).width).toBe(179);
     for (const bad of [null, "540x300", {}, { width: 581, height: 300 }, { width: 540, height: 641 }, { width: 0, height: 300 }, { width: 540.5, height: 300 }]) expect(settingsSize(bad)).toBeNull();
     // A small screen's chat makes the window smaller: Settings fits in it.
     const small = { width: 460, height: 480 };
@@ -199,7 +210,12 @@ describe("bundle", () => {
   });
 
   test("the pop-up opens small and grows with its task, within its range, and only its own page may ask (D0056)", () => {
-    expect(POPUP_WIDTH).toBe(520);
+    // Slide 11's sheet, and the page's own numbers: the window must fit what base.css draws.
+    expect(POPUP_WIDTH).toBe(640);
+    const css = readFileSync(join(REPO, "src", "web", "base.css"), "utf8");
+    const token = (name: string) => Number(new RegExp(`--${name}: (\\d+)(?:px|ms);`).exec(css)?.[1]);
+    expect({ width: token("popup"), max: token("popup-max"), letGo: token("dur-let-go") }).toEqual({ width: POPUP_WIDTH, max: POPUP_MAX_HEIGHT, letGo: LET_GO_MS });
+    expect({ top: token("float-top"), side: token("float-side"), bottom: token("float-bottom") }).toEqual(POPUP_ROOM);
     expect(POPUP_MIN_HEIGHT).toBeLessThan(POPUP_MAX_HEIGHT);
     expect(fittedHeight(10)).toBe(POPUP_MIN_HEIGHT);
     expect(fittedHeight(300.2)).toBe(301);
@@ -215,6 +231,49 @@ describe("bundle", () => {
     const main = readFileSync(join(REPO, "shell", "src", "main.ts"), "utf8");
     // The hotkey opens the pop-up and captures nothing for it.
     expect(main).toMatch(/function newTask\(\): void \{\n  void openPopup\(\);\n\}/);
+  });
+
+  test("the pop-up's window: the sheet, and the room for its shadow where a window can be see-through (D0093)", () => {
+    expect(popupBounds({ x: 400, y: 200 }, 88, true)).toEqual({ x: 348, y: 168, width: 744, height: 192 });
+    expect(popupBounds({ x: 400, y: 200 }, 88, false)).toEqual({ x: 400, y: 200, width: 640, height: 88 });
+  });
+
+  test("letting go: the window goes from its place to the top of the screen, slowly and then fast, and no further (D0093)", () => {
+    expect(letGoY(190, -32, 0)).toBe(190);
+    expect(letGoY(190, -32, LET_GO_MS)).toBe(-32);
+    expect(letGoY(190, -32, LET_GO_MS * 4)).toBe(-32);
+    expect(letGoY(190, -32, -5)).toBe(190);
+    const path = Array.from({ length: 17 }, (_, i) => letGoY(190, -32, i * 20));
+    expect(path.every((y, i) => i === 0 || y <= path[i - 1]!)).toBe(true);
+    expect(190 - letGoY(190, -32, LET_GO_MS / 2)).toBeLessThan((190 + 32) / 3);
+    const main = readFileSync(join(REPO, "shell", "src", "main.ts"), "utf8");
+    const leave = main.slice(main.indexOf("function onPopupLeave("), main.indexOf("function onPopupEscape("));
+    // A window letting go is no longer the pop-up: the hotkey opens a new one at once, and clicks go through it.
+    expect(leave.indexOf("popup = null;")).toBeGreaterThan(leave.indexOf("fromPopup(event)"));
+    expect(leave).toContain("win.setIgnoreMouseEvents(true);");
+    expect(leave).toContain("GONE_MS");
+    expect(main).toContain('win.on("blur", () => popup === win && win.hide())');
+    // Esc hides the pop-up even when its page is stuck, but for a list the page has open; each load starts without one.
+    expect(main).toContain('input.key === "Escape" && popup === win && !popupOwnsEscape');
+    expect(main).toMatch(/popupOwnsEscape = false;\n\s+await win\.loadURL\(promptUrl\(/);
+  });
+
+  test("a task not yet started is kept: the hidden pop-up's page is not loaded again while it holds one (D0093)", () => {
+    const main = readFileSync(join(REPO, "shell", "src", "main.ts"), "utf8");
+    const open = main.slice(main.indexOf("async function openPopup("), main.indexOf("function newTask("));
+    expect(open).toContain("const kept = popupKeeps;");
+    expect(open.match(/win\.loadURL\(/g)).toHaveLength(1);
+    expect(open).toMatch(/if \(!kept\) \{\n\s+popupOwnsEscape = false;\n\s+await win\.loadURL\(/);
+    // A new window, a dead page and a task that started hold nothing: never shown twice.
+    expect(open).toMatch(/popup = win;\n\s+popupKeeps = false;/);
+    expect(open).toMatch(/"render-process-gone", \(\) => \{\n\s+if \(popup === win\) popupKeeps = false;/);
+    const leave = main.slice(main.indexOf("function onPopupLeave("), main.indexOf("function onPopupEscape("));
+    expect(leave).toMatch(/popup = null;\n\s+popupKeeps = false;/);
+    // Only the pop-up's own page says so, and quitting is not held up by it.
+    expect(main).toContain("if (fromPopup(event)) popupKeeps = on === true;");
+    expect(main).toContain("fromPopup(event)?.hide();");
+    expect(open).toContain("if (popup !== win || !popupKeeps || quitting) return;");
+    expect(main).toMatch(/app\.on\("before-quit", \(\) => \{\n\s+quitting = true;/);
   });
 
   test("an install without the preload counts as not installed, so `up` installs again", () => {
@@ -284,7 +343,7 @@ describe("bundle", () => {
     // up runs it under a spinner: shellInstall is installCurrentShell(platform, log).
     expect(cli).toContain("(log) => installCurrentShell(platform, log)");
     expect(up.indexOf("await shellInstall(platform)")).toBeGreaterThan(-1);
-    expect(up.indexOf("await shellInstall(platform)")).toBeLessThan(up.indexOf("startShell();"));
+    expect(up.indexOf("await shellInstall(platform)")).toBeLessThan(up.indexOf("await startShell()"));
     // The shell writes its pid beside its settings, and removes it as it quits.
     expect(pidFile(join("/x", SETTINGS_FILE))).toBe(join("/x", PID_FILE));
     const main = readFileSync(join(REPO, "shell", "src", "main.ts"), "utf8");
@@ -487,10 +546,10 @@ describe("settings from the runner", () => {
 
   test("the notification names the hotkey that failed and the one that still works", () => {
     const n = hotkeyNotice("hotkey", "Control+Alt+T", "Alt+F9");
-    expect(n.title).toBe("Cleat: the hotkey could not be set");
-    expect(n.body).toContain("Control+Alt+T could not be registered");
+    expect(n.title).toBe("Cleat: the keys for New task don't work");
+    expect(n.body).toContain("Control+Alt+T is taken by another program");
     expect(n.body).toContain("Alt+F9 still works.");
-    expect(hotkeyNotice("snip hotkey", "X", null)).toEqual({ title: "Cleat: the snip hotkey could not be set", body: expect.stringContaining("No snip hotkey works") });
+    expect(hotkeyNotice("snip hotkey", "X", null)).toEqual({ title: "Cleat: the keys for Snip don't work", body: expect.stringContaining("Snip has no keys until") });
   });
 
   test("main.ts: applied at start and at every message; the tray writes through PUT; the theme follows", () => {
@@ -498,8 +557,8 @@ describe("settings from the runner", () => {
     expect(main).toContain("new net.WebSocket(shellSocketUrl(settings.runnerUrl))");
     expect(main).toContain("if (s) applySettings(s);");
     expect(main).toContain("nativeTheme.themeSource = next.theme;");
-    expect(main).toContain('{ label: "Show dock", type: "checkbox", checked: prefs.dock, click: (item) => void changePrefs({ dock: item.checked }) }');
-    expect(main).toContain('{ label: "Start on login", type: "checkbox", checked: onLogin, click: (item) => void changePrefs({ startOnLogin: item.checked }) }');
+    expect(main).toContain('{ label: showDockLabel(dockNotch !== null), type: "checkbox", checked: prefs.dock, click: (item) => void changePrefs({ dock: item.checked }) }');
+    expect(main).toContain('{ label: "Start when you log in", type: "checkbox", checked: onLogin, click: (item) => void changePrefs({ startOnLogin: item.checked }) }');
     expect(main).toContain('{ label: "Settings…", click: () => void openSettings() }');
     // The hotkeys are registered in one place, through swapHotkey; the plugins' in registerPluginKeys (D0057).
     expect(main.match(/globalShortcut\.register\(/g)).toHaveLength(4);
@@ -610,6 +669,7 @@ describe("origin", () => {
 
   test("the pages' addresses", () => {
     expect(promptUrl(RUNNER)).toBe("http://127.0.0.1:4777/prompt");
+    expect(promptUrl(RUNNER, true)).toBe("http://127.0.0.1:4777/prompt?float");
     expect(chatUrl(RUNNER)).toBe("http://127.0.0.1:4777/");
     expect(chatUrl(RUNNER, "a b&c")).toBe("http://127.0.0.1:4777/?session=a+b%26c");
     expect(sessionOf(chatUrl(RUNNER, "a b&c"))).toBe("a b&c");
@@ -708,7 +768,7 @@ describe("the dock", () => {
   test("six states, one window as large as the largest, and the most the island covers in each", () => {
     expect([...DOCK_STATES]).toEqual(["idle", "peek", "open", "chat", "first", "settings"]);
     expect(DOCK_WINDOW).toEqual({ width: 960, height: 680 });
-    expect(DOCK_SIZES).toEqual({ idle: { width: 128, height: 22 }, peek: { width: 380, height: 40 }, open: { width: 460, height: 480 }, chat: { width: 960, height: 680 }, first: { width: 460, height: 480 }, settings: { width: 580, height: 640 } });
+    expect(DOCK_SIZES).toEqual({ idle: { width: 164, height: 22 }, peek: { width: 460, height: 48 }, open: { width: 460, height: 480 }, chat: { width: 960, height: 680 }, first: { width: 460, height: 480 }, settings: { width: 580, height: 640 } });
     // The chat the shell works out for a display sizes the window (D0042): never smaller than the open dock.
     expect(dockWindow({ width: 1180, height: 820 })).toEqual({ width: 1180, height: 820 });
     expect(dockWindow({ width: 300, height: 300 })).toEqual({ width: 460, height: 480 });
@@ -730,8 +790,8 @@ describe("the dock", () => {
   });
 
   test("the island's rectangle in each state hangs from the top centre of the window", () => {
-    expect(islandRect("idle")).toEqual({ x: 416, y: 0, width: 128, height: 22 });
-    expect(islandRect("peek")).toEqual({ x: 290, y: 0, width: 380, height: 40 });
+    expect(islandRect("idle")).toEqual({ x: 398, y: 0, width: 164, height: 22 });
+    expect(islandRect("peek")).toEqual({ x: 250, y: 0, width: 460, height: 48 });
     expect(islandRect("open")).toEqual({ x: 250, y: 0, width: 460, height: 480 });
     expect(islandRect("chat")).toEqual({ x: 0, y: 0, width: 960, height: 680 });
     expect(islandRect("open", null, { width: 1180, height: 820 })).toEqual({ x: 360, y: 0, width: 460, height: 480 });
@@ -744,21 +804,21 @@ describe("the dock", () => {
 
   test("the hit test: the window takes the mouse only on the island of the state the page last reported", () => {
     const win = dockBounds(display); // x 730..1189, y 0..479
-    // Idle: 128x22 at 896..1023.
+    // Idle: 164x22 at 878..1041.
     expect(takesMouse(win, "idle", { x: 960, y: 10 })).toBe(true);
-    expect(takesMouse(win, "idle", { x: 896, y: 0 })).toBe(true);
-    expect(takesMouse(win, "idle", { x: 1023, y: 21 })).toBe(true);
+    expect(takesMouse(win, "idle", { x: 878, y: 0 })).toBe(true);
+    expect(takesMouse(win, "idle", { x: 1041, y: 21 })).toBe(true);
     // One pixel off each edge, all of them inside the window.
-    expect(takesMouse(win, "idle", { x: 895, y: 10 })).toBe(false);
-    expect(takesMouse(win, "idle", { x: 1024, y: 10 })).toBe(false);
+    expect(takesMouse(win, "idle", { x: 877, y: 10 })).toBe(false);
+    expect(takesMouse(win, "idle", { x: 1042, y: 10 })).toBe(false);
     expect(takesMouse(win, "idle", { x: 960, y: 22 })).toBe(false);
     expect(takesMouse(win, "idle", { x: 960, y: -1 })).toBe(false);
     // The middle of the window, where the open island would be: through, in idle and in peek.
     expect(takesMouse(win, "idle", { x: 960, y: 200 })).toBe(false);
     expect(takesMouse(win, "peek", { x: 960, y: 200 })).toBe(false);
-    expect(takesMouse(win, "peek", { x: 770, y: 39 })).toBe(true);
-    expect(takesMouse(win, "peek", { x: 769, y: 39 })).toBe(false);
-    expect(takesMouse(win, "peek", { x: 960, y: 40 })).toBe(false);
+    expect(takesMouse(win, "peek", { x: 730, y: 47 })).toBe(true);
+    expect(takesMouse(win, "peek", { x: 729, y: 47 })).toBe(false);
+    expect(takesMouse(win, "peek", { x: 960, y: 48 })).toBe(false);
     expect(takesMouse(win, "open", { x: 960, y: 200 })).toBe(true);
     expect(takesMouse(win, "open", { x: 730, y: 479 })).toBe(true);
     expect(takesMouse(win, "open", { x: 729, y: 200 })).toBe(false);
@@ -781,8 +841,8 @@ describe("the dock", () => {
     const win = dockBounds(display);
     expect(islandDistance(win, "idle", { x: 960, y: 10 })).toBe(0);
     expect(islandDistance(win, "idle", { x: 960, y: 31 })).toBe(10);
-    expect(islandDistance(win, "idle", { x: 885, y: 10 })).toBe(11);
-    expect(islandDistance(win, "idle", { x: 1026, y: 25 })).toBe(5);
+    expect(islandDistance(win, "idle", { x: 867, y: 10 })).toBe(11);
+    expect(islandDistance(win, "idle", { x: 1044, y: 25 })).toBe(5);
     expect(watchMs(win, "idle", { x: 960, y: 10 })).toBe(DOCK_WATCH_NEAR_MS);
     expect(watchMs(win, "idle", { x: 960, y: 21 + DOCK_NEAR })).toBe(DOCK_WATCH_NEAR_MS);
     expect(watchMs(win, "idle", { x: 960, y: 22 + DOCK_NEAR })).toBe(DOCK_WATCH_FAR_MS);
@@ -847,7 +907,7 @@ describe("the dock", () => {
   test("main.ts: the window is frameless, clear, on top, out of the taskbar, shown without activating, focused only when open, and placed from the display's bounds", () => {
     const main = readFileSync(join(REPO, "shell", "src", "main.ts"), "utf8");
     const create = main.slice(main.indexOf("function createDock()"), main.indexOf("async function loadDock()"));
-    for (const option of ["frame: false", "...materialOptions(DOCK_MATERIAL, DOCK_TRANSPARENT, OPAQUE_BACKGROUND)", "hasShadow: false", "alwaysOnTop: true", "skipTaskbar: true", 'type: OS === "macos" ? "panel" : "toolbar"', "focusable: false", "show: false", "movable: false"]) expect(create).toContain(option);
+    for (const option of ["frame: false", "...materialOptions(DOCK_MATERIAL, DOCK_TRANSPARENT, OPAQUE_BACKGROUND)", "hasShadow: false", "alwaysOnTop: true", "skipTaskbar: true", "...dockWindowOptions(OS)", "show: false", "movable: false"]) expect(create).toContain(option);
     expect(create).toContain('win.on("will-resize", (event) => event.preventDefault());');
     const dockCode = main.slice(main.indexOf("// --- Dock ---"), main.indexOf("// --- Self-test ---"));
     // Shown without activating. Focused once, in setDockState, and only when the state lets it take the keyboard ("open").
@@ -856,7 +916,12 @@ describe("the dock", () => {
     // The other: the Mac's keyboard sink, which takes the keyboard from the dock for a moment to give it back.
     expect(dockCode.match(/\.focus\(\)/g)).toEqual([".focus()", ".focus()"]);
     expect(dockCode).toContain("sink.focus();\n  sink.blur();");
-    expect(dockCode).toContain("if (giveBack && OS === \"macos\") giveKeyboardBack(win);");
+    expect(dockCode).toContain('if (giveBack && KEYBOARD_BACK === "blur") win.blur();');
+    expect(dockCode).toContain('if (giveBack && KEYBOARD_BACK !== "blur") giveKeyboardBack(win);');
+    // Linux: handed the keyboard while it is closed (the snip or the pop-up went), it hands it on. And a snip's press is the snip's.
+    expect(create).toContain('if (OS === "linux") win.on("focus", () => {');
+    expect(dockCode).toContain("setDockMouse(win, !snipShown && takesMouse(");
+    expect(main.slice(main.indexOf("async function openSnip("))).toContain("o.win.moveTop();");
     expect(dockCode).toContain("if (focusable && !resized && !win.isFocused()) win.focus();");
     // From the primary display, through dockArea: its bounds on Windows and Linux, from the work area's top on a Mac, or from its notch.
     expect(dockCode).toContain("return dockBounds(dockArea(OS, display.bounds, display.workArea, dockNotch), dockChat);");
@@ -874,7 +939,8 @@ describe("the dock", () => {
     expect(dockCode).toContain("if (movesDock(changed)) displays();");
     expect(dockCode).toContain('spawn("osascript", [...NOTCH_PROBE], { stdio: ["ignore", "pipe", "ignore"], shell: false, timeout: 5000 })');
     // Over the menu bar from a notch: a frameless window goes there only with enableLargerThanScreen, at the status level.
-    expect(create).toContain('enableLargerThanScreen: OS === "macos"');
+    // (dockWindowOptions in os.ts, read by native.test.ts.)
+    expect(create).toContain("...dockWindowOptions(OS),");
     expect(dockCode).toContain('win.setAlwaysOnTop(true, dockNotch ? "status" : "floating")');
     // Every load waits for the first measurement, whoever asks first: the start, the runner coming up or the settings.
     const load = main.slice(main.indexOf("async function loadDock()"), main.indexOf("function showDock()"));
@@ -885,31 +951,32 @@ describe("the dock", () => {
   test("main.ts: one listener on the dock's channel, and it takes a state only through the validation", () => {
     const main = readFileSync(join(REPO, "shell", "src", "main.ts"), "utf8");
     // The dock's one channel, the pop-up's, the snip's three (see "the snip" for those) and the first run's folder picker (D0085).
-    expect(main.match(/ipcMain\.\w+\([^)]*\)/g)).toEqual(["ipcMain.on(POPUP_FIT, onPopupFit)", "ipcMain.handle(SNIP_CAPTURE, onSnipCapture)", "ipcMain.handle(SNIP_CROP, onSnipCrop)", "ipcMain.on(SNIP_CLOSE, onSnipClose)", "ipcMain.handle(PICK_FOLDER, onPickFolder)", "ipcMain.on(DOCK_CHANNEL, onDockState)"]);
+    expect(main.match(/ipcMain\.\w+\([^)]*\)/g)).toEqual(["ipcMain.on(POPUP_FIT, onPopupFit)", "ipcMain.on(POPUP_LEAVE, onPopupLeave)", "ipcMain.on(POPUP_ESCAPE, onPopupEscape)", "ipcMain.on(POPUP_KEEP, onPopupKeep)", "ipcMain.on(POPUP_HIDE, onPopupHide)", "ipcMain.handle(SNIP_CAPTURE, onSnipCapture)", "ipcMain.handle(SNIP_CROP, onSnipCrop)", "ipcMain.on(SNIP_CLOSE, onSnipClose)", "ipcMain.handle(PICK_FOLDER, onPickFolder)", "ipcMain.on(DOCK_CHANNEL, onDockState)"]);
     expect(main).toContain("ipcMain.on(DOCK_CHANNEL, onDockState);");
     const handler = main.slice(main.indexOf("function onDockState("), main.indexOf("/** Listens for the page's setState"));
     expect(handler).toContain("event.sender === dock.webContents");
     expect(handler).toContain("frame.parent === null");
     expect(handler).toContain("acceptedState(");
-    expect(handler).toContain("setDockState(state, wings === true, toldSize(state, size, dockChat));");
+    expect(handler).toContain("setDockState(state, wings === true, toldSize(state, size, dockChat, dockNotch));");
   });
 
-  test("main.ts: a page that fails to load, a 404 or a crashed page hides the dock; 'Show dock' is in the tray", () => {
+  test("main.ts: a page that fails to load, a 404 or a crashed page hides the dock; its switch is in the tray", () => {
     const main = readFileSync(join(REPO, "shell", "src", "main.ts"), "utf8");
     expect(main).toContain("if (dockStatus < 200 || dockStatus >= 300) throw");
     expect(main).toContain('win.webContents.on("render-process-gone", () => hideDock());');
     expect(main).toContain("if (isMainFrame && code !== -3) hideDock();");
-    expect(main).toContain('{ label: "Show dock", type: "checkbox", checked: prefs.dock, click: (item) => void changePrefs({ dock: item.checked }) }');
+    expect(main).toContain('{ label: showDockLabel(dockNotch !== null), type: "checkbox", checked: prefs.dock, click: (item) => void changePrefs({ dock: item.checked }) }');
   });
 
   test("main.ts: a runner that answers but has no dock is said once, and the check keeps loading the page", () => {
-    expect(DOCK_STALE_RUNNER.title).toContain("the runner is older than the shell");
-    expect(DOCK_STALE_RUNNER.body).toContain("cleat up");
+    expect(dockStaleRunner("macos").title).toBe("Cleat needs a restart");
+    expect([dockStaleRunner("windows").body, dockStaleRunner("linux").body]).toEqual([expect.stringContaining("In WSL: cleat up"), expect.stringContaining("In a terminal: cleat up")]);
+    expect([showDockLabel(true), showDockLabel(false)]).toEqual(["Show Cleat in the notch", "Show Cleat at the top of the screen"]);
     const main = readFileSync(join(REPO, "shell", "src", "main.ts"), "utf8");
     const load = main.slice(main.indexOf("async function loadDock()"), main.indexOf("/** Loads the dock's page and shows it"));
     expect(load).toContain("if (!staleRunnerSaid && !args.selfTest && dockStatus >= 400 && (await runnerAnswers())) {");
     expect(load).toContain("staleRunnerSaid = true;");
-    expect(load).toContain("notify(DOCK_STALE_RUNNER.title, DOCK_STALE_RUNNER.body);");
+    expect(load).toContain("const n = dockStaleRunner(OS);");
     // A dock that loads clears it, so a later stale runner is said again.
     expect(load.indexOf("dockLoaded = true;")).toBeLessThan(load.indexOf("staleRunnerSaid = false;"));
     // The retry: every check while the runner answers loads the page again when no dock is shown.
@@ -1057,9 +1124,9 @@ describe("no toasts for sessions", () => {
     expect(main.match(/new Notification\(/g)).toHaveLength(2);
     expect(main).toContain("new Notification({ title: SCREEN_RECORDING_NOTICE.title, body: SCREEN_RECORDING_NOTICE.body })");
     expect(main.match(/\bnotify\(/g)).toHaveLength(9);
-    expect(main).toContain("notify(DOCK_STALE_RUNNER.title, DOCK_STALE_RUNNER.body);");
+    expect(main).toContain("const n = dockStaleRunner(OS);");
     expect(main).toContain("notify(n.title, n.body);");
-    for (const title of ["Cleat: the runner is not running", "Cleat: the setting was not changed", "Cleat: start on login was not changed"]) expect(main).toContain(`notify("${title}"`);
+    for (const title of ["Cleat isn't running", "Cleat: the setting wasn't changed", "Cleat: Start when you log in wasn't changed"]) expect(main).toContain(`notify("${title}"`);
     expect(main).toContain("app.setAppUserModelId(");
   });
 });
@@ -1069,7 +1136,7 @@ describe("self-test runner", () => {
   const display = { x: 0, y: 0, width: 2560, height: 1440 };
   const good: SelfTestResult = {
     hotkeyRegistered: true, trayCreated: true, textCaptured: true, textPosted: true, imageCaptured: true, imagePosted: true, imagePath,
-    notificationsSupported: true, popupCreated: true, popupWidth: 520, popupHeight: 172, popupUrl: "http://127.0.0.1:5000/prompt",
+    notificationsSupported: true, popupCreated: true, popupWidth: 744, popupHeight: 192, popupUrl: "http://127.0.0.1:5000/prompt?float",
     popupVisible: true, popupCentred: true, foreignNavigationRefused: true, foreignWindowRefused: true, pageClosedPopup: true,
     noWindowWithoutRunner: true, clipboardRestored: true, loginItemRead: true, openAtLogin: false,
     // On 2560x1440 the chat is 1180x860 (chatSize), and the window is as large as that.
@@ -1081,7 +1148,7 @@ describe("self-test runner", () => {
     dockChatBounds: { x: 690, y: 0, width: 1180, height: 860 }, dockChatFocusable: true, dockMouseOnChatIsland: true,
     dockBackBounds: { x: 690, y: 0, width: 1180, height: 860 }, dockBackFocusable: false, dockForeignOriginIgnored: true,
     dockIgnoresMouseUnreported: true, dockIgnoresMouseAfterCrash: true,
-    dockChatSession: STUB_SESSION, dockChatNoWindow: true, dockChatKeyToDock: true, dockOpenedPromptUrl: "http://127.0.0.1:5000/prompt", dockAwayForPrompt: true,
+    dockChatSession: STUB_SESSION, dockChatNoWindow: true, dockChatKeyToDock: true, dockOpenedPromptUrl: "http://127.0.0.1:5000/prompt?float", dockAwayForPrompt: true,
     dockOtherWindowRefused: true, dockHiddenWithoutRunner: true, dockShownAgain: true,
     snipHotkeyRegistered: true, snipDisplays: [{ bounds: display, scaleFactor: 1.5 }, { bounds: { x: 2560, y: 0, width: 1920, height: 1080 }, scaleFactor: 1 }],
     snipOverlayBounds: [display, { x: 2560, y: 0, width: 1920, height: 1080 }], snipOverlaysShown: true, snipUrl: "http://127.0.0.1:5000/assets/snip.html",
@@ -1096,7 +1163,7 @@ describe("self-test runner", () => {
     settingsInDock: ["", ""], settingsDockForSettings: true, settingsNoWindow: true, settingsDockFocusable: true, settingsDockClosedAfter: true,
     externalLinks: expectedExternal("http://127.0.0.1:5000"), errors: [],
     os: "windows", dockTransparent: true, primaryWorkArea: { ...display, height: 1400 }, screenAccess: "granted",
-    windowsRelease: "10.0.22631", popupMaterial: "acrylic", dockMaterial: "none", snipMaterial: "none",
+    windowsRelease: "10.0.22631", popupMaterial: "none", dockMaterial: "none", snipMaterial: "none",
   };
   const posts = [{ text: "cleat self-test 1" }, { imagePath }];
   const base = stubSettings(5000);
@@ -1221,16 +1288,16 @@ describe("self-test runner", () => {
       expect(at({ ...mac, dockMaterial: "vibrancy" }, { layout: "macos" })).toEqual([expect.stringContaining("the dock's material")]);
       expect(at({ ...mac, windowsRelease: "10.0.22631" }, { layout: "macos" }).length).toBeGreaterThan(0);
       expect(materials(mac)).toBe("materials: pop-up none, dock none, snip none");
-      expect(materials(good)).toBe("materials (Windows 10.0.22631): pop-up acrylic, dock none, snip none");
+      expect(materials(good)).toBe("materials (Windows 10.0.22631): pop-up none, dock none, snip none");
     });
 
     test("an opaque dock is judged as the island of each state", () => {
       const island = (s: DockState) => opaqueDockBounds(linuxPlace, islandRect(s, null, chatSize(macDisplay)));
-      const opaque = { ...linux, dockTransparent: false, dockIdleBounds: island("idle"), dockPeekBounds: island("peek"), dockOpenBounds: island("open"), dockChatBounds: island("chat"), dockBackBounds: island("idle") };
+      const opaque = { ...linux, dockTransparent: false, popupWidth: 640, popupHeight: 88, popupUrl: "http://127.0.0.1:5000/prompt", dockOpenedPromptUrl: "http://127.0.0.1:5000/prompt", dockIdleBounds: island("idle"), dockPeekBounds: island("peek"), dockOpenBounds: island("open"), dockChatBounds: island("chat"), dockBackBounds: island("idle") };
       // Grown into the chat, an opaque dock is the whole window's place.
       expect(island("chat")).toEqual(linuxPlace);
       expect(at(opaque, { layout: "linux" })).toEqual([]);
-      expect(at({ ...opaque, dockTransparent: true }, { layout: "linux" })).toHaveLength(4);
+      expect(at({ ...opaque, dockTransparent: true }, { layout: "linux" })).toHaveLength(7);
     });
   });
 
@@ -1507,7 +1574,7 @@ describe("start on login", () => {
     const selfTest = main.slice(main.indexOf("async function selfTest()"), main.indexOf("// --- Start ---"));
     expect(selfTest).toContain("startsOnLogin()");
     expect(selfTest).not.toMatch(/setStartOnLogin|setLoginItemSettings/);
-    expect(main).toContain('label: "Start on login"');
+    expect(main).toContain('label: "Start when you log in"');
     // Outside the shell, only `shell login` in the command line passes --login, with the word the person typed.
     const sources = Bun.spawnSync(["git", "grep", "-l", "-e", "--login\"", "--", "src", "scripts", "test"], { cwd: REPO }).stdout.toString().trim().split("\n");
     expect(sources.sort()).toEqual(["src/shell/install.ts", "test/shell/shell.test.ts"]);
@@ -1521,5 +1588,28 @@ describe("the repo", () => {
     const files = Bun.spawnSync(["git", "ls-files", "--cached", "--others", "--exclude-standard"], { cwd: REPO }).stdout.toString().split("\n");
     expect(files.length).toBeGreaterThan(10);
     expect(files.filter((f) => /\.(ahk|ps1|cmd|bat|sh)$/i.test(f))).toEqual(["site/install.sh"]);
+  });
+});
+
+describe("the shell's pid file after a crash", () => {
+  const native = process.platform === "win32" ? null : platformFor(process.platform === "darwin" ? "macos" : "linux");
+
+  test.skipIf(!native)("a number that now belongs to another program is not the shell; its own Electron is", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "cleat-pid-"));
+    const exe = join(dir, "node_modules", "electron", "dist", "electron");
+    mkdirSync(dirname(exe), { recursive: true });
+    symlinkSync("/bin/sleep", exe);
+    const other = Bun.spawn(["/bin/sleep", "20"]);
+    const own = Bun.spawn([exe, "20"]);
+    try {
+      expect(native!.pidAlive(other.pid)).toBe(false);
+      expect(native!.pidAlive(own.pid)).toBe(true);
+    } finally {
+      other.kill();
+      own.kill();
+      await Promise.all([other.exited, own.exited]);
+      rmSync(dir, { recursive: true, force: true });
+    }
+    expect(native!.pidAlive(own.pid)).toBe(false);
   });
 });
