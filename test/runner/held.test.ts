@@ -103,7 +103,7 @@ test("a failed process's error is said once", () => {
   expect(turnError("It broke", "")).toBe("It broke");
 });
 
-describe("moving a turn to the terminal (D0111)", () => {
+describe("moving a turn to the terminal (D0113)", () => {
   const says = (stdout: string, more: Partial<CommandRun> = {}): CommandRun => ({ cmd: [], code: 0, stdout, stderr: "", ms: 1, timedOut: false, error: null, ...more });
   /** What `claude` is run with, and where, when `agents --json --all` lists `jobs` and `--bg` says `bg`. */
   async function moved(jobs: object[] | null, bg = says("backgrounded · c1")) {

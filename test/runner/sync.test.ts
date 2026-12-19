@@ -122,7 +122,15 @@ describe("eventsOf", () => {
     expect(eventsOf(user("<local-command-caveat>Caveat: ...</local-command-caveat>"))).toEqual([]);
     expect(eventsOf(user("<system-reminder>x</system-reminder>"))).toEqual([]);
     expect(eventsOf(user("<task-notification> <task-id>bx1p4z5ju</task-id> <status>completed</status></task-notification>"))).toEqual([]);
+    expect(eventsOf(user('<system-reminder id="1bec00cd199361c6">\nx</system-reminder>'))).toEqual([]);
+    expect(eventsOf(user('<agent-message from="a6ca7514a0ea0c3b7">\n[Subagent hand-back] The report follows:\n  Findings</agent-message>'))).toEqual([]);
+    expect(eventsOf(user('<cross-session-message from="b8d571cb">hello</cross-session-message>'))).toEqual([]);
     expect(eventsOf(base("system", { content: "compacted" }))).toEqual([]);
+  });
+
+  test("keeps the person's text that only looks like such a tag", () => {
+    expect(eventsOf(user("<agent-messages> are what?"))).toEqual([{ kind: "user", text: "<agent-messages> are what?" }]);
+    expect(eventsOf(user('what does <agent-message from="x"> mean?'))).toEqual([{ kind: "user", text: 'what does <agent-message from="x"> mean?' }]);
   });
 
   test("titleFrom: custom title, else summary, else first prompt, cut to 80 characters", () => {
@@ -510,7 +518,7 @@ describe("a transcript that can't be read", () => {
   });
 });
 
-describe("a turn moved to the terminal (D0111)", () => {
+describe("a turn moved to the terminal (D0113)", () => {
   /** A turn that works until it is stopped. `hears`: its prompt reached the conversation before that. */
   const working = (t: FakeTranscripts, hears: boolean): AgentDriver => ({
     async *run(input) {

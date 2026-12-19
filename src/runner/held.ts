@@ -3,7 +3,7 @@
 // only waits: "That session is running in the background". So before a reply the runner asks Claude Code
 // (`claude agents --json`), and lets go of a background session that is at rest (`claude stop`, which
 // keeps the conversation). One at work is stopped only when the person says so (force).
-// The other way round (D0111), the person moves a turn the runner ran into such a background session:
+// The other way round (D0113), the person moves a turn the runner ran into such a background session:
 // the agent view then shows it at work and opens it, which it refuses for any process but its own.
 import type { PermissionMode } from "../shared/protocol";
 import { failure, runCommand, succeeded, type CommandRun, type Run } from "./agent-status";

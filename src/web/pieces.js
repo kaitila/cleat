@@ -1,7 +1,7 @@
 // The sheet's and the lists' pieces as elements (D0093): drawn once here, so the notch and the chat
 // view show the same thing. base.css has their look, states.js and changes.js their words.
 // Every text is set as textContent: titles, commands and paths are untrusted.
-import { changeText, shortPath } from "./changes.js";
+import { shortPath } from "./changes.js";
 import { toolLabel, toolSummary } from "./chat-format.js";
 import { ledge } from "./ledge.js";
 import { renderMarkdown } from "./markdown.js";
@@ -72,23 +72,6 @@ export function fillMeta(el, session, options = {}) {
     if (marked && i === parts.length - 1) el.append(ledge(doc));
     el.append(h(doc, "span", "", part));
   });
-}
-
-/** "Changed": the turn's files and their numbers (changesOf), or null when none is known to have changed. */
-export function changedList(doc, changes, cwd = "") {
-  if (!changes.files.length) return null;
-  const el = h(doc, "section", "changed");
-  el.append(h(doc, "h4", "label", "Changed"));
-  const list = h(doc, "ul", "changed-files");
-  for (const file of changes.files) {
-    const row = h(doc, "li", "changed-file");
-    const path = h(doc, "span", "changed-path", shortPath(file.path, cwd));
-    path.title = file.path;
-    row.append(path, h(doc, "span", "changed-count", changeText(file)));
-    list.append(row);
-  }
-  el.append(list);
-  return el;
 }
 
 /** "Open PR #117", beside the steps' link, for a turn whose outcome names one pull request (pullRequest); else null. */

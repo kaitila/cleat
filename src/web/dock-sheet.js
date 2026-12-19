@@ -1,5 +1,5 @@
-// One session's sheet in the open dock (D0093): what was asked, how it goes, what came of it, the files
-// it changed, and the steps and the earlier turns behind a quiet link each. It draws from the session's
+// One session's sheet in the open dock (D0093): what was asked, how it goes, what came of it, and the
+// steps and the earlier turns behind a quiet link each (not the files it changed: D0111). It draws from the session's
 // events (turns.js) and redraws only the parts that changed, so a link opened, a selection and the
 // scroll position stay while a turn goes on. dock.js has the head over it and the answer field under it.
 // Everything here is untrusted text: it is set as textContent, or drawn by markdown.js.
@@ -7,7 +7,7 @@ import { decidedLabel, resultLine, toolLabel, toolSummary, unknownNote } from ".
 import { askText } from "./ask.js";
 import { shortPath } from "./changes.js";
 import { lastCalls, stepsText, turnsOf } from "./turns.js";
-import { changedList, pullLink, stateMark, trail } from "./pieces.js";
+import { pullLink, stateMark, trail } from "./pieces.js";
 import { renderMarkdown } from "./markdown.js";
 import { messagePictures } from "./pictures.js";
 import { answersList, questionDecidedLabel, questionsOf } from "./questions.js";
@@ -47,7 +47,7 @@ export function sheetView(doc, el, { onChat }) {
     el.append(box);
     return box;
   };
-  const parts = Object.fromEntries(["asked", "outcome", "work", "ended", "changed", "links", "steps", "earlier"].map((name) => [name, place(name)]));
+  const parts = Object.fromEntries(["asked", "outcome", "work", "ended", "links", "steps", "earlier"].map((name) => [name, place(name)]));
   /** What each part was drawn from: it is drawn again only when that is another. */
   let drawn = {};
   let events = [];
@@ -276,7 +276,6 @@ export function sheetView(doc, el, { onChat }) {
       const text = streamed || turn?.outcome?.text || "";
       part("outcome", text ? (streamed ? `s${streamed.length}` : `${turn.outcome.seq}`) : null, () => [markdown(text, "outcome md", streamed !== "")]);
       part("ended", problem || (turn?.state === "failed" ? `f${turn.events.at(-1).seq}` : null), () => [problem ? h("p", "muted", problem) : didnt(turn.error)]);
-      part("changed", !live && turn?.changes.files.length ? `${turn.events.at(-1).seq}` : null, () => [changedList(doc, turn.changes, session.cwd)]);
 
       // While it works the last steps are in sight: the link comes with the ones before them.
       const steps = turn && turn.steps.length && (!live || turn.count > 3) ? stepsText(turn.count) : "";

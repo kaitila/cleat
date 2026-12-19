@@ -2,7 +2,7 @@
 // the agent's own UI. It runs `claude --resume <claudeSessionId>` (`codex resume <thread id>` for a
 // Codex session) in the session's folder and hands the terminal over (stdin, stdout and stderr
 // inherited) until the agent exits. A Claude Code session that is at work in Cleat is moved to the
-// terminal first (D0111): Claude Code opens none that another process has open.
+// terminal first (D0113): Claude Code opens none that another process has open.
 import { existsSync } from "node:fs";
 import { NOT_RUNNING, type SessionMeta, type SessionsResponse } from "../shared/protocol";
 import { runnerUrl } from "./runner";

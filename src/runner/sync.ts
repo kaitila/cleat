@@ -177,9 +177,13 @@ export function titleFrom(info: SDKSessionInfo): string {
 /** What Claude Code writes as the reply when a conversation is resumed with nothing to answer: nobody said it. */
 const NO_RESPONSE = "No response requested.";
 
-/** Text a transcript keeps for Claude Code itself, not something the person said: also the note that a background task ended. */
+/**
+ * Text a transcript keeps for Claude Code itself, not something the person said: also the note that a
+ * background task ended, and what another agent sent (a subagent's hand-back, another session's
+ * message). The tag may carry attributes: `<agent-message from="…">`, `<system-reminder id="…">`.
+ */
 function hidden(text: string): boolean {
-  return /^\s*<(local-command-caveat|system-reminder|task-notification)>/.test(text);
+  return /^\s*<(local-command-caveat|system-reminder|task-notification|agent-message|cross-session-message)[\s>]/.test(text);
 }
 
 /**
@@ -666,7 +670,7 @@ export class Sync implements TurnWatcher {
   }
 
   /**
-   * A runner turn that was stopped goes on as a background session of Claude Code (D0111), which `start`
+   * A runner turn that was stopped goes on as a background session of Claude Code (D0113), which `start`
    * starts: the session shows running from now, not only once the transcript grows, and as a terminal's
    * turn once it is one (until then a restart of the runner would cut it off: at-work.ts). `start` waits
    * for the stopped turn's end to be caught up with, so what it writes is all new. It is told whether

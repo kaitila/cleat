@@ -52,7 +52,7 @@ function settled(session) {
 }
 
 /**
- * A turn the runner runs that can go on in the terminal instead (D0111): Claude Code's agent view opens
+ * A turn the runner runs that can go on in the terminal instead (D0113): Claude Code's agent view opens
  * no session that is at work here. Codex has nothing that would go on with it.
  */
 export function canMove(session) {

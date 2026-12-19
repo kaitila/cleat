@@ -129,7 +129,7 @@ export class Manage {
   }
 
   /**
-   * Moves the turn the runner runs to the terminal (D0111): it is stopped here and goes on as a
+   * Moves the turn the runner runs to the terminal (D0113): it is stopped here and goes on as a
    * background session of Claude Code, which `start` starts. Claude Code's agent view refuses to open a
    * conversation another process has open, so this is how the person gets into one at work here. A turn
    * that ends by itself meanwhile is left at that. When `start` fails the session is stopped, and can be

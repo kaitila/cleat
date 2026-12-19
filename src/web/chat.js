@@ -822,7 +822,7 @@ async function act(id, action) {
 
 /**
  * Continue in terminal: the command that resumes the session there, on the clipboard (D0093: in the
- * menu). One at work here moves there first (D0111), and the same command opens it.
+ * menu). One at work here moves there first (D0113), and the same command opens it.
  */
 async function copyCommand(session) {
   const command = resumeCommand(session);
@@ -1256,7 +1256,7 @@ function onMessage(message) {
       const event = message.event;
       if (!event) break;
       glance.event(message.sessionId, event);
-      // Stopped from another page, or moved to the terminal (D0111): what was queued here waits for the person too.
+      // Stopped from another page, or moved to the terminal (D0113): what was queued here waits for the person too.
       if (event.kind === "stopped") box.pause(message.sessionId, "stopped");
       // The complete text (or the turn's end) replaces what was streamed.
       if (event.kind === "assistant_text" || event.kind === "result" || event.kind === "error" || event.kind === "stopped") streamed.delete(message.sessionId);

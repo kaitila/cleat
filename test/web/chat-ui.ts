@@ -384,7 +384,7 @@ try {
     await tied();
   }
 
-  // ---- a turn at work here moves to the terminal (D0111) ----
+  // ---- a turn at work here moves to the terminal (D0113) ----
   {
     const moving = testRunner();
     try {
@@ -689,11 +689,10 @@ try {
       await page.locator(".turn:not([data-past])").waitFor();
     };
     const note = page.locator(".turn:not([data-past]) .turn-note");
-    const changed = () => page.locator(".turn:not([data-past]) .changed-file").evaluateAll((els: Element[]) => els.map((e) => [...e.children].map((x) => x.textContent).join(" "))) as Promise<string[]>;
     try {
       await open("Installer: calm output");
       check((await outcome().textContent()) === "One calm line per step, and every failure links to its own page. PR #117 is merged.", "slide 12: the outcome, alone, in reading size");
-      check((await changed()).join("|") === "src/cli/errors.ts +212|site/error/index.html +148|src/cli/ui.ts +31 −40", `what changed, with real counts (${(await changed()).join("|")})`);
+      check((await page.locator(".turn:not([data-past]) :is(.changed, .changed-file)").count()) === 0 && !(await page.locator(".turn:not([data-past])").textContent())?.includes("src/cli/errors.ts"), "the files it changed aren't listed (D0111)");
       check((await fold().textContent()) === "The 14 steps", "and The 14 steps");
       await shot("sheet-12-light");
       await page.emulateMedia({ colorScheme: "dark" });
@@ -715,8 +714,6 @@ try {
       check((await outcome().textContent()) === "I'll rename them in one pass." && (await asked().isHidden()), "with no closing text, the last thing it said stands");
       await open("Moved from the terminal");
       check((await outcome().textContent()) === "Both are from the same author." && (await page.locator(".turn-took:visible").count()) === 0 && (await fold().count()) === 1 && (await fold().isHidden()), "a session from a terminal, without times or steps, is only its words");
-      await open("Port the parser");
-      check((await changed()).map((x) => x.split(" ")[0]).join("|") === "src/parser.ts|src/parser.py", `Codex's changes are named, without counts it never gave (${(await changed()).join("|")})`);
       await open("The runner went away");
       check((await note.textContent())?.includes("Cleat restarted") && (await outcome().textContent()) === "Halfway there.", "a turn the runner lost says so, under what it had said");
 

@@ -1,5 +1,5 @@
-// A turn on the sheet (D0093): what was asked as one quiet line, what came of it in reading size,
-// the files it changed, and everything it did behind one line ("The 14 steps"), drawn only when opened.
+// A turn on the sheet (D0093): what was asked as one quiet line, what came of it in reading size, and
+// everything it did behind one line ("The 14 steps"), drawn only when opened. Not the files it changed (D0111).
 // While it works: the living mark and the last few steps, fading down. An earlier turn is a quiet
 // two-line row that opens in place. chat.js keeps the turns; turns.js works them out of the events.
 // Every text is the person's, the agent's or a tool's: it is set as textContent, never as markup.
@@ -8,7 +8,7 @@ import { cutResult, inputText, relativeTime, resultLine, toolLabel, toolSummary,
 import { renderMarkdown } from "./markdown.js";
 import { messagePictures } from "./pictures.js";
 import { shortPath } from "./changes.js";
-import { changedList, pullLink, stateMark, trail } from "./pieces.js";
+import { pullLink, stateMark, trail } from "./pieces.js";
 import { answersList, questionDecidedLabel, questionsOf } from "./questions.js";
 import { failure, firstLine } from "./states.js";
 import { iconByKey, toolIcon } from "./tool-icons.js";
@@ -184,20 +184,19 @@ export function turnSheet(doc, { session, resized = () => {}, atEnd = () => true
     const outcome = h("div", "outcome md");
     const note = h("div", "turn-note");
     const work = h("div", "turn-work");
-    const changed = h("div", "turn-changed");
     const links = h("div", "fold-links");
     const fold = button("fold-link");
     const took = h("span", "turn-took");
     const steps = h("div", "turn-steps");
-    for (const part of [note, work, changed, steps]) part.hidden = true;
+    for (const part of [note, work, steps]) part.hidden = true;
     steps.id = `steps-${(foldSeq += 1)}`;
     fold.setAttribute("aria-controls", steps.id);
     fold.setAttribute("aria-expanded", "false");
     links.append(fold, took);
-    body.append(h("p", "asked"), pictures, held, outcome, note, work, changed, links, steps);
+    body.append(h("p", "asked"), pictures, held, outcome, note, work, links, steps);
     const failed = h("span", "turn-took");
     fold.after(failed);
-    const b = { failed, body, asked: body.firstElementChild, askedOpen: false, pictures, held, outcome, shown: null, shownText: null, note, noteKey: "", work, working: null, trailKey: "", changed, changedKey: "", links, fold, took, pull: null, steps, rows: new Map() };
+    const b = { failed, body, asked: body.firstElementChild, askedOpen: false, pictures, held, outcome, shown: null, shownText: null, note, noteKey: "", work, working: null, trailKey: "", links, fold, took, pull: null, steps, rows: new Map() };
     fold.addEventListener("click", () => {
       steps.hidden = !steps.hidden;
       fold.setAttribute("aria-expanded", String(!steps.hidden));
@@ -324,11 +323,11 @@ export function turnSheet(doc, { session, resized = () => {}, atEnd = () => true
       b.work.replaceChildren();
       if (now.live) {
         b.body.append(ghost);
-        // What changed and the steps come up once it has gone, not through it (chat.css).
+        // The steps come up once it has gone, not through it (chat.css).
         const gone = () => {
           if (!ghost.isConnected) return;
           ghost.remove();
-          for (const part of [b.changed, b.links]) arrive(part);
+          arrive(b.links);
         };
         setTimeout(gone, 400);
         ghost.addEventListener("animationend", (e) => e.target === ghost && gone());
@@ -358,19 +357,6 @@ export function turnSheet(doc, { session, resized = () => {}, atEnd = () => true
     b.work.querySelector(".trail")?.remove();
     if (before.length) b.work.append(list);
     if (grew) list.classList.add("stepped");
-  }
-
-  function drawChanged(b) {
-    // The numbers are the whole turn's: only once it has ended.
-    const key = turn.state === "running" ? "" : String(turn.events.at(-1)?.seq ?? 0);
-    if (key === b.changedKey) return;
-    b.changedKey = key;
-    b.changed.replaceChildren();
-    const list = key ? changedList(doc, turn.changes, session()?.cwd ?? "") : null;
-    b.changed.hidden = !list;
-    if (!list) return;
-    b.changed.append(list);
-    if (now.live) arrive(b.changed);
   }
 
   function drawFold(b) {
@@ -644,7 +630,6 @@ export function turnSheet(doc, { session, resized = () => {}, atEnd = () => true
     drawOutcome(built);
     drawNote(built);
     drawWork(built);
-    drawChanged(built);
     drawFold(built);
     if (tall || turn.state === "running") built.body.style.minHeight = tall ? `${tall}px` : "";
   }

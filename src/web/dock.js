@@ -1236,7 +1236,7 @@ async function act(id, action) {
   }
 }
 
-/** Copies the command that continues the session in a terminal, and says so for a moment. One at work here moves there first (D0111). */
+/** Copies the command that continues the session in a terminal, and says so for a moment. One at work here moves there first (D0113). */
 async function copyResume(session) {
   const command = resumeCommand(session);
   if (!command) return;
@@ -2375,7 +2375,7 @@ function onMessage(message) {
       // The complete text (or the turn's end) replaces what was streamed.
       if (event.kind === "assistant_text" || event.kind === "result" || event.kind === "error" || event.kind === "stopped") streamed.delete(message.sessionId);
       known.event(message.sessionId, event);
-      // Stopped from another page, or moved to the terminal (D0111): what was queued here waits for the person too.
+      // Stopped from another page, or moved to the terminal (D0113): what was queued here waits for the person too.
       if (event.kind === "stopped") box.pause(message.sessionId, "stopped");
       // Out of sight, the sheet isn't drawn: showing it fetches what was missed.
       if (state !== "open" || view !== "session" || message.sessionId !== selected) break;
