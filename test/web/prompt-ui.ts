@@ -298,6 +298,12 @@ try {
   await Bun.sleep(80);
   s = await again.evaluate(state);
   check("Space on the workspace's word opens the list, on the chosen one", s.listOpen && (await at()) === "beta", JSON.stringify([s.listOpen, await at()]));
+  await again.keyboard.press("Escape");
+  await again.evaluate(() => document.getElementById("workspace")!.focus());
+  await again.keyboard.press("Enter");
+  await Bun.sleep(80);
+  s = await again.evaluate(state);
+  check("Enter on the word opens it too, and starts nothing", !again.isClosed() && s.listOpen && (await at()) === "beta", JSON.stringify([s.listOpen, await at()]));
   let a1 = await again.evaluate(sheet);
   check("the list is under the line, and the window has grown to hold it", a1.height > POPUP_MIN_HEIGHT + 80 && a1.bottom === POPUP_ROOM.bottom, JSON.stringify(a1));
   await shot(again, "dark-workspaces");
@@ -307,7 +313,7 @@ try {
   await Bun.sleep(80);
   s = await again.evaluate(state);
   check("Esc closes the list, not the pop-up, and typing is back in the task", !again.isClosed() && !s.listOpen && s.focus === "task", JSON.stringify(s));
-  check("the shell was told whose Esc it was", (await again.evaluate<string[]>("window.__asked")).join() === "escape true,escape false", JSON.stringify(await again.evaluate("window.__asked")));
+  check("the shell was told whose Esc it was", (await again.evaluate<string[]>("window.__asked")).join() === "escape true,escape false,escape true,escape false", JSON.stringify(await again.evaluate("window.__asked")));
   await again.click("#workspace");
   await again.click(".place:last-child");
   await Bun.sleep(80);

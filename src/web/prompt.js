@@ -436,8 +436,8 @@ function start() {
       else closeList();
       return;
     }
-    // Enter on a link in the line follows it; in the list it takes the workspace.
-    if (e.key === "Enter" && !e.shiftKey && !e.isComposing && !(e.target instanceof HTMLAnchorElement)) {
+    // Enter on a link or a word of the line does what that one does; in the list it takes the workspace.
+    if (e.key === "Enter" && !e.shiftKey && !e.isComposing && !(e.target instanceof HTMLAnchorElement) && e.target !== word && e.target !== agentButton) {
       e.preventDefault();
       if (list.contains(e.target)) closeList();
       else void submit();
