@@ -621,6 +621,30 @@ try {
     check("sent, it is a reply in that session, and no new one", texts.at(-1) === "Also print the error code in the installer’s last line" && texts.length === 2 && (await sessions()).length === count, JSON.stringify(texts));
     if (!p.isClosed()) await p.close();
   }
+  // The row opens and closes as one movement: what is under it glides, and the window is never smaller than the sheet.
+  {
+    const p = await open("dark");
+    await p.keyboard.press("ControlOrMeta+2");
+    await Bun.sleep(400);
+    const frames = async (act: () => Promise<void>) => {
+      await p.evaluate(`(() => { window.__f = []; const on = () => { if (!window.__f) return; const b = document.getElementById("prompt").getBoundingClientRect(); window.__f.push([Math.round(document.querySelector(".aim").getBoundingClientRect().top * 10) / 10, Number(getComputedStyle(document.getElementById("route")).opacity), innerHeight - b.bottom, innerHeight]); requestAnimationFrame(on); }; on(); })()`);
+      await act();
+      await Bun.sleep(900);
+      return p.evaluate<[number, number, number, number][]>("(() => { const f = window.__f; window.__f = null; return f; })()");
+    };
+    const glides = (f: [number, number, number, number][], way: 1 | -1) => {
+      const tops = f.map((x) => x[0]);
+      const far = Math.abs(tops.at(-1)! - tops[0]!);
+      const steps = tops.slice(1).map((t, i) => (t - tops[i]!) * way);
+      return { ok: far > 40 && new Set(tops).size > 6 && Math.max(...steps) < far / 2 && Math.min(...steps) > -0.5 && f.every((x) => x[2] >= 0) && new Set(f.map((x) => x[3])).size <= 2 && f.at(-1)![2] === POPUP_ROOM.bottom, far, places: new Set(tops).size, most: Math.max(...steps), windows: [...new Set(f.map((x) => x[3]))], room: Math.min(...f.map((x) => x[2])), end: f.at(-1)![2] };
+    };
+    const opening = await frames(() => p.keyboard.type("Also print the installer output"));
+    const opened = glides(opening, 1);
+    check("the row opens as one movement, inside the window", opened.ok && opening.some((x) => x[1] > 0.1 && x[1] < 0.9), JSON.stringify(opened));
+    const closing = glides(await frames(() => p.keyboard.press("ControlOrMeta+3")), -1);
+    check("and closes as one, the window after it", closing.ok, JSON.stringify(closing));
+    await p.close();
+  }
   const plainly = await open("light");
   await plainly.keyboard.press("ControlOrMeta+2");
   await plainly.keyboard.type("Write a haiku about the sea");

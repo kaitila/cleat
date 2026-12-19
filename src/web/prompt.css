@@ -79,9 +79,16 @@ body[data-in="flush"] .prompt { height: 100%; overflow: hidden; }
 .status[data-kind="needs"] { color: var(--sand); }
 
 /* The session it goes on with: its ground reaches out, its arrow starts on the task's own left edge. */
-.onward { flex: none; padding: 0 var(--space-3) var(--space-3); }
-.onward:has(> [hidden]) { padding: 0; }
-.route:not([hidden]) { animation: fade-in var(--dur-fade) var(--ease) backwards; }
+/* The sheet makes room for it and closes up after it, and the row fades meanwhile: what is under it
+   glides. The window already has the size it ends at (prompt.js, fit). */
+.onward { flex: none; height: 0; overflow: clip; overflow-clip-margin: var(--ring); transition: height var(--dur-snappy) var(--ease-snappy); }
+.onward:has(.route:not([hidden])) { height: calc(var(--route) + var(--space-3)); transition: height var(--dur-gentle) var(--ease-gentle); }
+.onward-row { padding: 0 var(--space-3) var(--space-3); }
+.onward .route { transition: opacity var(--dur-gentle) var(--ease), background-color var(--motion) var(--ease), box-shadow var(--motion) var(--ease); }
+.onward .route[hidden] { opacity: 0; pointer-events: none; transition: opacity var(--dur-out) var(--ease), display var(--dur-out) allow-discrete; }
+@starting-style { .onward .route:not([hidden]) { opacity: 0; } }
+/* Another session in the same row, or the row taken: the new words come in, the row stays. */
+.route-words, .route-keys { animation: fade-in var(--dur-fade) var(--ease) backwards; }
 
 .prompt .aim { flex: none; padding: 0 var(--space-5) var(--space-4); }
 /* The keys are there before the first letter, and while a list of commands is open. Then only the task is. */
@@ -114,7 +121,8 @@ body[data-in="flush"] .prompt { height: 100%; overflow: hidden; }
 
 /* Reduced motion: base.css stops every animation; the fades come back, plain. */
 @media (prefers-reduced-motion: reduce) {
-  .prompt, .chip, .places, .route:not([hidden]) { animation: fade-in var(--dur-fade) linear backwards !important; }
+  .prompt, .chip, .places, .route-words, .route-keys { animation: fade-in var(--dur-fade) linear backwards !important; }
+  .onward, .onward:has(.route:not([hidden])) { transition: none; }
   .prompt[data-leaving] { animation: fade-out var(--dur-let-go) linear forwards !important; }
   .prompt[data-leaving]::after { display: none; }
 }

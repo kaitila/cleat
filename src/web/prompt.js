@@ -103,6 +103,7 @@ function start() {
   const list = document.getElementById("workspaces");
   const agentButton = document.getElementById("agent");
   const route = document.getElementById("route");
+  const onward = document.getElementById("onward");
   /** The shell's bridge: { fit(height), leave(moves), ownEscape(on), keep(on), hide() }. None in a browser tab; an older shell has only fit. */
   const shell = window.cleatPopup;
   // Where it is shown (prompt.css): a see-through window with room for the shadow, one the sheet's own size, or a tab.
@@ -133,15 +134,27 @@ function start() {
   /**
    * The window's height follows what the sheet needs (D0056): each of its parts, the task with its
    * whole content, asked of the shell once a frame at most. In a browser tab there is no bridge,
-   * and the sheet simply grows on the page.
+   * and the sheet simply grows on the page. The row of the session it goes on with opens and closes
+   * over a moment: opening, the window takes the whole of it at once, and closing, only when it has closed.
    */
   let fitQueued = false;
+  /** The row and the space under it, as tall as they are open. */
+  let rowHeight = 0;
   const fit = () => {
     if (fitQueued || typeof shell?.fit !== "function") return;
     fitQueued = true;
     requestAnimationFrame(() => {
       fitQueued = false;
-      shell.fit([...form.children].reduce((sum, part) => sum + (part === task ? (sent?.el.isConnected ? 0 : task.scrollHeight) : part === sent?.el ? part.scrollHeight : part.offsetHeight), 0));
+      const needs = (part) => {
+        if (part === task) return sent?.el.isConnected ? 0 : task.scrollHeight;
+        if (part === sent?.el) return part.scrollHeight;
+        if (part === onward) {
+          if (!route.hidden) rowHeight = onward.firstElementChild.offsetHeight;
+          return route.hidden && onward.getAnimations().length === 0 ? 0 : rowHeight;
+        }
+        return part.offsetHeight;
+      };
+      shell.fit([...form.children].reduce((sum, part) => sum + needs(part), 0));
     });
   };
   const box = composer(task, {
@@ -225,7 +238,8 @@ function start() {
   const came = glances({ onChange: () => lookSoon() });
 
   function offer(session, take = false) {
-    const change = session?.id !== offered?.id || take !== taken;
+    const other = session?.id !== offered?.id;
+    const change = other || take !== taken;
     offered = session;
     taken = session !== null && take;
     if (!change) return;
@@ -238,9 +252,13 @@ function start() {
         return el;
       };
       const title = sessionTitle(session);
-      const arrow = part("route-arrow", "\u21b3");
-      arrow.setAttribute("aria-hidden", "true");
-      route.replaceChildren(arrow, part("route-words", "Continue ", part("route-title", title)), part("route-keys", taken ? "Enter sends it there" : keyText("task.reply")));
+      const keys = part("route-keys", taken ? "Enter sends it there" : keyText("task.reply"));
+      // Only what changed comes in anew: taking it leaves its name as it stands.
+      if (other) {
+        const arrow = part("route-arrow", "\u21b3");
+        arrow.setAttribute("aria-hidden", "true");
+        route.replaceChildren(arrow, part("route-words", "Continue ", part("route-title", title)), keys);
+      } else route.lastElementChild.replaceWith(keys);
       route.setAttribute("aria-pressed", String(taken));
       route.setAttribute("aria-label", `Continue ${title}`);
       route.setAttribute("aria-keyshortcuts", `${commandAria()}+K`);
@@ -532,6 +550,9 @@ function start() {
   agentButton.addEventListener("click", (e) => {
     flip();
     if (e.detail > 0) box.focus();
+  });
+  onward.addEventListener("transitionend", (e) => {
+    if (e.target === onward) fit();
   });
   route.addEventListener("click", (e) => {
     take();

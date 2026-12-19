@@ -100,7 +100,7 @@ Things arrive and are at rest. The springs are made by `src/web/motion.js` as `l
 - **A task handed over** isn't a spring: the sheet draws together and is gone, on `--ease-let-go` over `--dur-let-go` (320ms).
 - **Colour changes** take `--motion` (150ms). Fades take `--dur-fade` in and `--dur-out` out: opacity doesn't spring.
 - **Travel is small**: `--rise` (6px) and `--pop` (0.98).
-- **Move `transform` and `opacity` only.** A change of size is drawn from where it was with a transform (a FLIP), never animated as a size. The island's `clip-path` is the exception.
+- **Move `transform` and `opacity` only.** A change of size is drawn from where it was with a transform (a FLIP), never animated as a size. The exceptions are the island's `clip-path`, and the height of the pop-up's row for the session a task goes on with, as a transform would pull the sheet's edge and shadow out of shape.
 - **What follows the pointer follows it exactly**, with no easing.
 - **A button changes colour and nothing else.** It doesn't lift, squash or spring.
 - **Animate what just happened, not what was there.** A session's history is drawn at once.
