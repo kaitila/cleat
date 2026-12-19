@@ -886,7 +886,7 @@ button.aim-word[hidden] { display: none; }
    scrolls inside it, .ask-more says how much is out of sight, and the buttons stay in view. */
 .ask { container-type: inline-size; display: flex; flex-direction: column; min-width: 0; max-height: 50vh; padding: var(--space-2) var(--space-3); border-radius: var(--radius-m); background: var(--surface); box-shadow: inset 0 0 0 var(--hairline) var(--line); }
 .ask-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-rows: auto minmax(0, 1fr); align-items: center; gap: 0 var(--space-3); min-height: 0; }
-.ask-say { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-3); min-width: 0; }
+.ask-say { grid-column: 2; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-3); min-width: 0; }
 .ask-words { flex: 0 1 auto; min-width: 0; margin: 0; overflow-wrap: anywhere; }
 .ask-from { font-weight: var(--medium); }
 .ask-why { flex: 1 1 8em; min-width: 0; margin: 0; color: var(--muted); overflow-wrap: anywhere; }
@@ -896,6 +896,8 @@ button.ask-deny { padding: 0 var(--space-2); color: var(--text); }
 .ask-all { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
 .ask-full, .ask-text > pre, .ask-rest, .ask-tool { min-width: 0; margin: 0; overflow-wrap: anywhere; }
 .ask-full { color: var(--text); }
+/* One thing scrolls, .ask-body, so what it counts is all there is: a page gives the ask a height, never these. */
+.ask .ask-body :is(.ask-full, .ask-text > pre) { max-height: none; overflow: visible; }
 /* The tool's own name, and the fields the question doesn't hold: quiet, and all there. */
 .ask-tool { color: var(--muted); }
 .ask-rest { display: grid; grid-template-columns: fit-content(40%) minmax(0, 1fr); gap: 0 var(--space-3); }
@@ -916,14 +918,14 @@ button.ask-deny { padding: 0 var(--space-2); color: var(--text); }
 .ask-questions .ask-row { grid-template-rows: minmax(0, 1fr); }
 .ask-questions .ask-actions { grid-column: 2 / -1; justify-self: end; margin-top: var(--space-2); }
 /* Narrow: the question, why, what it will do, and only then the buttons. */
-@container (max-width: 420px) {
+@container (max-width: 360px) {
   .ask-row > .state-mark { align-self: start; margin-top: calc((var(--text-m) * var(--leading) - var(--dot)) / 2); }
   .ask-say { grid-column: 2 / -1; }
   .ask-why { flex-basis: 100%; }
   .ask-row > .ask-actions { grid-column: 2 / -1; justify-self: end; margin-top: var(--space-2); }
 }
 /* Wide: the buttons end the question's own line, though they come after all of it for the keyboard. */
-@container (min-width: 420.02px) {
+@container (min-width: 360.02px) {
   .ask:not(.ask-questions) > .ask-row > .ask-actions { grid-area: 1 / 3; }
 }
 /* For a screen reader alone. */

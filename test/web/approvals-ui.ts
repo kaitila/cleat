@@ -177,8 +177,8 @@ try {
       const name = `${width}x${height}, ${whose}`;
       check(at.sheet.height >= 80 && !at.over, `${name}: the sheet keeps ${Math.round(at.sheet.height)}px`);
       check(at.body.height >= 30 && at.more.height > 0 && [at.allow, at.deny, at.more, at.field].every((b) => b.top >= at.sheet.bottom - 1 && b.bottom <= height) && at.deny.right <= at.ask.right && at.more.bottom <= at.ask.bottom, `${name}: the command, what is below it and both buttons are in view (${await more.textContent()}; ${Math.round(at.body.height)}px of it)`);
-      check(width >= 400 || at.ask.width < 420, `${name}: ${Math.round(at.ask.width)}px wide`);
-      if (at.ask.width < 420) check(at.why.top >= at.words.bottom - 1 && at.body.top >= at.why.bottom - 1 && at.allow.top >= at.more.bottom - 1 && at.why.width > at.ask.width * 0.7, `${name}: question, reason, command, then the buttons`);
+      check(width >= 400 || at.ask.width < 384, `${name}: ${Math.round(at.ask.width)}px wide`);
+      if (at.ask.width < 384) check(at.why.top >= at.words.bottom - 1 && at.body.top >= at.why.bottom - 1 && at.allow.top >= at.more.bottom - 1 && at.why.width > at.ask.width * 0.7, `${name}: question, reason, command, then the buttons`);
       else check(at.allow.top < at.body.top, `${name}: the buttons end the question's line`);
       await shot(`long-${width}x${height}-${whose}`);
     }
