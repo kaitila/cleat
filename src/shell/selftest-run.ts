@@ -218,6 +218,8 @@ export function problems(r: Partial<SelfTestResult>, seen: Seen, runnerUrl: stri
   const popupPage = promptUrl(runnerUrl, r.dockTransparent !== false);
   need(r.popupUrl === popupPage, `the pop-up loaded ${r.popupUrl}, not ${popupPage}`);
   need(r.popupVisible, "the pop-up was not shown");
+  // On a Mac, off every Space it would slide the screen to the one it was first shown on (D0101).
+  need(r.popupOnEverySpace === (layout === "macos"), `the pop-up is ${r.popupOnEverySpace ? "" : "not "}on every Space`);
   need(r.popupCentred, "the pop-up was not placed on the display under the cursor as a fully grown one is centred");
   need(r.foreignNavigationRefused, "a navigation to another origin was not refused");
   need(r.foreignWindowRefused, "a new window on another origin was not refused");

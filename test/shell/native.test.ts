@@ -15,7 +15,7 @@ const islandRect = (state: Parameters<typeof rectFor>[0], notch: Notch | null = 
 const takesMouse = (win: Area, state: Parameters<typeof mouseFor>[1], cursor: { x: number; y: number }, notch: Notch | null = null, _chat?: undefined, wings = false) => mouseFor(win, state, cursor, notch, SMALL, wings);
 import { autostartEntry, autostartFile, LAUNCH_AGENT, launchAgentFile, launchAgentPlist } from "../../shell/src/login";
 import {
-  CLEAR, defaultHotkeys, dockArea, dockNotchOf, dockWindowOptions, floatingWindowType, keyboardBack, NOTCH_BLEED, NOTCH_PROBE, STAND_IN_NOTCH_HEIGHT, STAND_IN_NOTCH_WIDTH, parseNotch, materialOptions, windowMaterial, dockTransparent, hasAppIndicator, isGnome, linuxNotices, linuxOzone, opaqueDockBounds, parseLocalRunner,
+  CLEAR, defaultHotkeys, dockArea, dockNotchOf, dockWindowOptions, floatingWindowType, popupWindowType, keyboardBack, NOTCH_BLEED, NOTCH_PROBE, STAND_IN_NOTCH_HEIGHT, STAND_IN_NOTCH_WIDTH, parseNotch, materialOptions, windowMaterial, dockTransparent, hasAppIndicator, isGnome, linuxNotices, linuxOzone, opaqueDockBounds, parseLocalRunner,
   parseLoginSession, runnerDownHint, runnerFromOtherLogin, runnerSpawn, SCREEN_RECORDING_PANE, screenAllowed, shellOs,
 } from "../../shell/src/os";
 import { parseAsid as runnerParseAsid } from "../../src/runner/login-session";
@@ -219,9 +219,10 @@ describe("the dock per OS", () => {
     expect([keyboardBack("windows"), keyboardBack("macos"), keyboardBack("linux")]).toEqual(["blur", "sink", "remap"]);
   });
 
-  test("the pop-up and the snip are ordinary windows, but under a bare window manager on Linux", () => {
+  test("the snip is an ordinary window, and the pop-up too but for a Mac's panel (D0101), except under a bare window manager on Linux", () => {
     for (const env of [{}, { XDG_CURRENT_DESKTOP: "i3" }]) expect([floatingWindowType("windows", env), floatingWindowType("macos", env), floatingWindowType("linux", env)]).toEqual([undefined, undefined, "splash"]);
     expect(floatingWindowType("linux", { XDG_CURRENT_DESKTOP: "KDE" })).toBeUndefined();
+    expect([popupWindowType("windows", {}), popupWindowType("macos", {}), popupWindowType("linux", {}), popupWindowType("linux", { XDG_CURRENT_DESKTOP: "KDE" })]).toEqual([undefined, "panel", "splash", undefined]);
   });
 });
 

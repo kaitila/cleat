@@ -99,7 +99,7 @@ const state = () => ({
   placeholder: document.querySelector<HTMLElement>("#task")!.dataset.placeholder ?? "",
   agent: document.querySelector<HTMLElement>("#agent")!.hidden ? null : (document.querySelector<HTMLElement>("#agent")!.dataset.agent ?? null),
   agentText: document.querySelector<HTMLElement>("#agent")!.textContent ?? "",
-  word: document.querySelector<HTMLElement>("#workspace")!.hidden ? "" : (document.querySelector("#workspace")!.textContent ?? ""),
+  word: document.querySelector<HTMLButtonElement>('.aim-pill[aria-checked="true"]')?.value ?? "",
   listOpen: !document.querySelector<HTMLElement>("#workspaces")!.hidden,
   status: document.querySelector("#status")!.textContent ?? "",
   link: document.querySelector<HTMLAnchorElement>("#status a")?.getAttribute("href") ?? null,
@@ -156,7 +156,7 @@ const motion = () => {
 const sheet = () => {
   const r = (q: string) => document.querySelector(q)!.getBoundingClientRect();
   const s = r("#prompt");
-  return { x: s.x, y: s.y, right: innerWidth - s.right, bottom: innerHeight - s.bottom, width: s.width, height: s.height, task: r("#task").bottom, aim: r(".aim").top, pill: r("#workspace").bottom, from: r("#task").top };
+  return { x: s.x, y: s.y, right: innerWidth - s.right, bottom: innerHeight - s.bottom, width: s.width, height: s.height, task: r("#task").bottom, aim: r(".aim").top, pill: r("#where").bottom, from: r("#task").top };
 };
 const blank = async () => (await (await browser.newContext({ viewport: { width: 1200, height: 400 }, colorScheme: "light" })).newPage()) as unknown as FramePage;
 
@@ -192,6 +192,8 @@ try {
   let g = await page.evaluate(sheet);
   check("one sheet: the task, and one line under it, with the room for its shadow around it", g.width === POPUP_WIDTH && g.height === POPUP_MIN_HEIGHT && g.y === POPUP_ROOM.top && g.x === POPUP_ROOM.side && g.right === POPUP_ROOM.side && g.bottom === POPUP_ROOM.bottom && g.task <= g.aim, JSON.stringify(g));
   check("the line says where it goes, in words: the workspace and the agent", s.word === "alpha" && s.agentText === "Claude Code" && !s.listOpen, JSON.stringify([s.word, s.agentText]));
+  const pillsOf = () => [...document.querySelectorAll<HTMLElement>("#where button")].filter((b) => !b.hidden).map((b) => `${b.textContent}${b.getAttribute("aria-checked") === "true" ? "*" : ""}`).join();
+  check("the workspaces are side by side, each with its key, and the missing one is behind \"1 more\"", (await page.evaluate(pillsOf)) === "alpha⌘2*,beta⌘3,1 more", await page.evaluate(pillsOf));
   const hairline = () => getComputedStyle(document.documentElement).getPropertyValue("--hairline").trim();
   check("a hairline is 1px where a CSS pixel is one device pixel", (await page.evaluate(hairline)) === "1px", await page.evaluate(hairline));
 
@@ -279,15 +281,18 @@ try {
   await again.keyboard.press("Alt+A");
   check("Alt+A again turns it back to Codex", (await again.evaluate(state)).agent === "codex");
 
-  // Shift+Tab goes back to the workspace's pill, Tab on to the agent's word. The arrows step the workspace; a click or Space opens the list.
+  // Shift+Tab goes back to "1 more" and the chosen workspace's pill, Tab on to the agent's word. The arrows step the workspace.
   const at = () => again.evaluate(() => (document.activeElement as HTMLInputElement | null)?.value || document.activeElement?.id || "");
   await again.keyboard.press("Shift+Tab");
-  check("Shift+Tab from the task reaches the workspace's pill", (await at()) === "workspace", await at());
+  check("Shift+Tab from the task reaches the way to the list (a folder is missing)", (await at()) === "more", await at());
+  await again.keyboard.press("Shift+Tab");
+  check("and then the chosen workspace's pill", (await at()) === "beta", await at());
   await again.keyboard.press("ArrowRight");
   check("the arrows step the workspace, past the missing one", (await again.evaluate(state)).word === "alpha");
   await again.keyboard.press("ArrowLeft");
   check("and back", (await again.evaluate(state)).word === "beta");
   await shot(again, "dark-workspace-focus");
+  await again.keyboard.press("Tab");
   await again.keyboard.press("Tab");
   await again.keyboard.press("Tab");
   check("Tab past the task reaches the agent's word", (await at()) === "agent", await at());
@@ -299,9 +304,9 @@ try {
   await again.keyboard.press("Space");
   await Bun.sleep(80);
   s = await again.evaluate(state);
-  check("Space on the workspace's word opens the list, on the chosen one", s.listOpen && (await at()) === "beta", JSON.stringify([s.listOpen, await at()]));
+  check("Space on 1 more opens the list, on the chosen one", s.listOpen && (await at()) === "beta", JSON.stringify([s.listOpen, await at()]));
   await again.keyboard.press("Escape");
-  await again.evaluate(() => document.getElementById("workspace")!.focus());
+  await again.evaluate(() => document.getElementById("more")!.focus());
   await again.keyboard.press("Enter");
   await Bun.sleep(80);
   s = await again.evaluate(state);
@@ -316,12 +321,16 @@ try {
   s = await again.evaluate(state);
   check("Esc closes the list, not the pop-up, and typing is back in the task", !again.isClosed() && !s.listOpen && s.focus === "task", JSON.stringify(s));
   check("the shell was told whose Esc it was", (await again.evaluate<string[]>("window.__asked")).join() === "escape true,escape false,escape true,escape false", JSON.stringify(await again.evaluate("window.__asked")));
-  await again.click("#workspace");
+  await again.click("#more");
   await again.click(".place:last-child");
   await Bun.sleep(80);
   s = await again.evaluate(state);
   check("by mouse: a click on the word, a click on a row, and typing again", s.word === "beta" && !s.listOpen && s.focus === "task" && s.task.startsWith("A longer task"), JSON.stringify(s));
-  await again.click("#workspace");
+  await again.click('.aim-pill[value="alpha"]');
+  s = await again.evaluate(state);
+  check("a click on a pill picks it, and typing is back in the task", s.word === "alpha" && checkedOf(s) === "alpha" && !s.listOpen && s.focus === "task", JSON.stringify([s.word, s.focus]));
+  await again.click('.aim-pill[value="beta"]');
+  await again.click("#more");
   await again.keyboard.press("Enter");
   check("Enter in the list takes the workspace and starts nothing", !(await again.evaluate(state)).listOpen && !(await sessions()).some((x) => x.title?.startsWith("A longer task")));
   await again.close();
@@ -459,7 +468,20 @@ try {
   await many.route("**/api/workspaces", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ workspaces: NAMES.map((name) => ({ name, path: `/code/${name}`, exists: name !== "repo-3", agent: "claude" })), lastUsed: null }) }));
   await many.goto(`${runner.url}/prompt?float`);
   await many.waitForFunction(ready);
-  await many.click("#workspace");
+  const inRow = () => many.evaluate(() => {
+    const where = document.querySelector("#where")!;
+    const shown = [...where.querySelectorAll<HTMLElement>("button")].filter((b) => !b.hidden);
+    const rects = shown.map((b) => b.getBoundingClientRect());
+    return { words: shown.map((b) => b.textContent), one: rects.every((r) => r.top === rects[0]!.top), inside: Math.max(...rects.map((r) => r.right)) <= document.querySelector("#task")!.getBoundingClientRect().right - 23, chosen: where.querySelector<HTMLButtonElement>('[aria-checked="true"]')?.offsetWidth ?? 0 };
+  });
+  const few = await inRow();
+  check("the pills that fit are on one line, and the rest are counted", few.one && few.inside && few.words.length > 2 && few.words.at(-1) === `${NAMES.length - few.words.length + 1} more`, JSON.stringify(few));
+  await shot(many, "light-many-pills");
+  await many.keyboard.press("ControlOrMeta+9");
+  const ninth = await inRow();
+  check("one picked that had no room is in the row", ninth.one && ninth.inside && ninth.chosen > 0 && (await many.evaluate(state)).word === NAMES[8], JSON.stringify(ninth));
+  await many.keyboard.press("ControlOrMeta+1");
+  await many.click("#more");
   await Bun.sleep(150);
   g = await many.evaluate(sheet);
   const line = await many.evaluate(() => {

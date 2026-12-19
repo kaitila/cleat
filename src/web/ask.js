@@ -294,7 +294,7 @@ export function askText(toolName, input, { cwd = "" } = {}) {
     const questions = questionsOf(tool, input);
     if (questions) {
       const texts = questions.map((q) => readableText(q.question).replace(/\s+/g, " ").trim());
-      // Answering runs nothing, so what the form (questions.js) doesn't draw is not listed under it (D0101).
+      // Answering runs nothing, so what the form (questions.js) doesn't draw is not listed under it (D0103).
       return make("question", plainPart(texts[0]), texts.join("\n"), Object.keys(fields), { verbatim: texts.length === 1 });
     }
     const first = (Array.isArray(fields.questions) ? fields.questions : []).find((q) => typeof q?.question === "string" && q.question.trim());

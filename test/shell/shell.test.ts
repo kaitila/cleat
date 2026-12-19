@@ -1137,7 +1137,7 @@ describe("self-test runner", () => {
   const good: SelfTestResult = {
     hotkeyRegistered: true, trayCreated: true, textCaptured: true, textPosted: true, imageCaptured: true, imagePosted: true, imagePath,
     notificationsSupported: true, popupCreated: true, popupWidth: 744, popupHeight: 226, popupUrl: "http://127.0.0.1:5000/prompt?float",
-    popupVisible: true, popupCentred: true, foreignNavigationRefused: true, foreignWindowRefused: true, pageClosedPopup: true,
+    popupVisible: true, popupOnEverySpace: false, popupCentred: true, foreignNavigationRefused: true, foreignWindowRefused: true, pageClosedPopup: true,
     noWindowWithoutRunner: true, clipboardRestored: true, loginItemRead: true, openAtLogin: false,
     // On 2560x1440 the chat is 1180x860 (chatSize), and the window is as large as that.
     dockOffNoWindow: true, dockCreated: true, dockUrl: "http://127.0.0.1:5000/dock?chat=1180x860", dockNotch: null, dockVisible: true, dockBridge: "object:setState,onChat,onChatKey,onPlugin,onAway,onFirstRun,onSettings,pickFolder:undefined:undefined",
@@ -1216,7 +1216,7 @@ describe("self-test runner", () => {
     const macArea = dockArea("macos", macDisplay, macWork);
     const macPlace = placed(macArea);
     const mac: SelfTestResult = {
-      ...good, os: "macos", primaryDisplay: macDisplay, primaryWorkArea: macWork, ...placeAt(macPlace), dockUrl: `http://127.0.0.1:5000/dock?${chatQuery(macArea)}`,
+      ...good, os: "macos", popupOnEverySpace: true, primaryDisplay: macDisplay, primaryWorkArea: macWork, ...placeAt(macPlace), dockUrl: `http://127.0.0.1:5000/dock?${chatQuery(macArea)}`,
       imagePath: `${native}/clip-20261115-090507-042.png`, snipCropPath: `${native}/snip-20261115-090508-000.png`,
       snipDisplays: [{ bounds: macDisplay, scaleFactor: 1.5 }], snipOverlayBounds: [macDisplay],
       windowsRelease: null, popupMaterial: "none",
@@ -1224,7 +1224,7 @@ describe("self-test runner", () => {
     const macPosts = [{ text: "cleat self-test 1" }, { imagePath: mac.imagePath! }];
     const at = (r: Partial<SelfTestResult>, where: Where) => problems(r, { posts: macPosts, puts: puts() }, "http://127.0.0.1:5000", png, where);
     const linuxPlace = placed(macDisplay);
-    const linux: SelfTestResult = { ...mac, os: "linux", primaryWorkArea: macDisplay, ...placeAt(linuxPlace), dockUrl: `http://127.0.0.1:5000/dock?${chatQuery(macDisplay)}`, popupMaterial: "none" };
+    const linux: SelfTestResult = { ...mac, os: "linux", popupOnEverySpace: false, primaryWorkArea: macDisplay, ...placeAt(linuxPlace), dockUrl: `http://127.0.0.1:5000/dock?${chatQuery(macDisplay)}`, popupMaterial: "none" };
 
     test("a clean Mac result has no problems, and its dock is judged below the menu bar", () => {
       expect(at(mac, { layout: "macos" })).toEqual([]);
@@ -1283,6 +1283,7 @@ describe("self-test runner", () => {
 
     test("each window's material is judged against this OS, and printed", () => {
       // The pop-up has no material on a Mac (D0084): vibrancy drew a second, lighter frame behind it.
+      expect(at({ ...mac, popupOnEverySpace: false }, { layout: "macos" })).toEqual([expect.stringContaining("not on every Space")]);
       expect(at({ ...mac, popupMaterial: "vibrancy" }, { layout: "macos" })).toEqual([expect.stringContaining("the pop-up's material is \"vibrancy\", not \"none\"")]);
       expect(at({ ...linux, popupMaterial: "acrylic" }, { layout: "linux" })).toHaveLength(1);
       expect(at({ ...mac, dockMaterial: "vibrancy" }, { layout: "macos" })).toEqual([expect.stringContaining("the dock's material")]);
