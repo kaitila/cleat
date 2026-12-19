@@ -4,7 +4,7 @@
 // takes port 4777 and uses sudo, so it refuses to run anywhere else.
 // The line is site/install.sh of this commit ($DRIVER/new.sh) with one line changed: the commit it fetches ($SHA).
 // What was on the terminal (.txt, .cast) and on the screen (.png) goes to $OUT. Exit 1 when a check failed.
-import { appendFileSync, chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, readlinkSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir, userInfo } from "node:os";
 import { join } from "node:path";
 import { render } from "./screen";
@@ -338,14 +338,24 @@ const SETTINGS = {
   plugins: { gone: { enabled: false, options: { key: "kept" } } },
 };
 
-/** main's version, installed by its own install.sh and running, with a config, keys and a session of a person's. */
-async function oldVersion(name: string, sandbox: boolean): Promise<{ build: string; pids: number[]; kept: Map<string, string> }> {
+interface Old { build: string; app: string; runners: number[]; shells: number[]; kept: Map<string, string> }
+
+/** The app's own files as installed, hashed: `up` leaves a running app alone when they stay the same. */
+function appFiles(): string {
+  const hash = new Bun.CryptoHasher("sha256");
+  for (const name of readdirSync(SHELL_APP).filter((n) => /\.cjs$|^package\.json$/.test(n)).sort()) hash.update(name).update(readFileSync(join(SHELL_APP, name)));
+  return hash.digest("hex");
+}
+
+/**
+ * main's version, installed by its own install.sh and running, with a config, keys and a session of a person's.
+ * `sandbox`: the answer to its question on Linux. After a no, main's app doesn't run there.
+ */
+async function oldVersion(name: string, sandbox: boolean): Promise<Old> {
   await wipe();
-  const old = await install(name, 120, undefined, line("main.sh", null));
+  const old = await install(name, 120, answer(sandbox), line("main.sh", null));
   console.log(`main's own line exits ${old.code}`);
-  // main's own line leaves bun's folder off the person's PATH: they have to name it.
-  const withBun = (command: string) => newTerminal(`PATH="$HOME/.bun/bin:$PATH"; ${command}`).out;
-  console.log(withBun("cleat shell stop; cleat stop"));
+  console.log(newTerminal("cleat shell stop; cleat stop").out);
   mkdirSync(WORK, { recursive: true });
   mkdirSync(CONFIG, { recursive: true });
   mkdirSync(join(DATA, "events"), { recursive: true });
@@ -358,12 +368,7 @@ async function oldVersion(name: string, sandbox: boolean): Promise<{ build: stri
   ]);
   for (const [file, text] of kept) writeFileSync(file, text, { mode: 0o600 });
   writeFileSync(join(DATA, "sessions.json"), JSON.stringify([{ id: SESSION, claudeSessionId: null, workspace: "site", cwd: WORK, title: "Fix the footer", source: "cleat", status: "idle", createdAt: at, updatedAt: at, lastSeq: 1 }]));
-  if (sandbox && !MAC) {
-    // What Electron's own message tells a person to do, when main's version doesn't start here.
-    sudo("chown", "root", SANDBOX);
-    sudo("chmod", "4755", SANDBOX);
-  }
-  console.log(withBun("cleat start; cleat shell start"));
+  console.log(newTerminal("cleat start; cleat shell start").out);
   const health = await get<{ build: string }>("/health");
   check(health !== null, `${name}: main's runner answers`);
   if (MAC || sandbox) check(await until(() => processes().apps.length === 1, 15_000), `${name}: main's app runs`);
@@ -373,15 +378,21 @@ async function oldVersion(name: string, sandbox: boolean): Promise<{ build: stri
   await fetch(`${URL_}/api/welcome/done`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
   await firstRun(name, false);
   await picture(name, sandbox);
-  return { build: health?.build ?? "", pids: processes().all.map((p) => p.pid), kept };
+  const { runners, all } = processes();
+  const running = runners.map((p) => p.pid);
+  return { build: health?.build ?? "", app: appFiles(), runners: running, shells: all.map((p) => p.pid).filter((pid) => !running.includes(pid)), kept };
 }
 
-async function upgraded(name: string, old: Awaited<ReturnType<typeof oldVersion>>): Promise<void> {
+async function upgraded(name: string, old: Old): Promise<void> {
   await ready(name);
   const health = await get<{ build: string }>("/health");
-  check(health !== null && health.build !== old.build, `${name}: the runner is the new one`, `${health?.build}`);
+  const build = sh([process.execPath, "-e", `console.log((await import(${JSON.stringify(join(PACKAGE, "src", "runner", "build.ts"))})).buildId())`]).out.trim();
+  check(health !== null && health.build === build, `${name}: the runner is the new one`, `it runs ${health?.build}, installed is ${build}`);
   check(readFileSync(join(HOME, ".bun", "install", "global", "bun.lock"), "utf8").includes(SHA.slice(0, 7)), `${name}: the package is this commit`);
-  const left = processes().all.filter((p) => old.pids.includes(p.pid));
+  // A commit that changes nothing in the runner's code, or in the app's, leaves that one running, as `up` does.
+  const replaced = [...(build === old.build ? [] : old.runners), ...(appFiles() === old.app ? [] : old.shells)];
+  console.log(`       this commit changes the runner: ${build !== old.build}, the app: ${appFiles() !== old.app}`);
+  const left = processes().all.filter((p) => replaced.includes(p.pid));
   check(left.length === 0, `${name}: no old process is left`, left.map((p) => `${p.pid} ${p.command.slice(0, 160)}`).join("\n"));
   const config = join(CONFIG, "config.json");
   const now = JSON.parse(readFileSync(config, "utf8")) as Record<string, unknown>;
@@ -396,30 +407,23 @@ async function upgraded(name: string, old: Awaited<ReturnType<typeof oldVersion>
   await picture(name);
 }
 
-/** main's line left the cleat command off the PATH: the new one says which line to add to the profile. The person does. */
-function asTold(ran: Ran): void {
-  const told = /add this to\s+~\/(\S+):\s+(export PATH=.*)$/m.exec(ran.screen);
-  if (check(told !== null, "it says how to get the cleat command")) appendFileSync(join(HOME, told![1]!), `\n${told![2]}\n`);
-}
-
 async function fromMain(): Promise<void> {
   title("main's version, then the new line");
   const one = await oldVersion("main-1", false);
   const up = await install("upgrade-line", 80, answer(true));
   check(up.code === 0, "it exits 0", String(up.code));
-  asTold(up);
   await upgraded("upgrade-line", one);
 
   title("main's version, then cleat update");
   const two = await oldVersion("main-2", true);
   // `cleat update` fetches main's newest commit; here that is the one being checked.
-  appendFileSync(join(HOME, MAC ? ".zshrc" : ".bashrc"), '\nexport PATH="$HOME/.bun/bin:$PATH"\n');
   const file = join(PACKAGE, "src", "cli", "update.ts");
   const text = readFileSync(file, "utf8");
-  const asks = "return (await latestFromApi()) ?? (await latestFromGit());";
-  if (text.split(asks).length !== 2) throw new Error("main's update.ts no longer asks for the newest commit on one line");
+  // By the function's own line, not what is in it.
+  const asks = /^export async function latestCommit\(.*\{$/gm;
+  if (text.match(asks)?.length !== 1) throw new Error("main's update.ts no longer has latestCommit");
   if (lstatSync(file).nlink > 1) rmSync(file); // bun hard-links its cache: the copy there stays as it was
-  writeFileSync(file, text.replace(asks, `return "${SHA}";`));
+  writeFileSync(file, text.replace(asks, (start) => `${start}\n  return "${SHA}";`));
   const update = await terminal("upgrade-update", 80, [ENV.SHELL!, "-lic", "cleat update"], answer(true));
   check(update.code === 0, "it exits 0", String(update.code));
   await upgraded("upgrade-update", two);

@@ -1,8 +1,10 @@
-// The motion of the site's pages (D0092): the brand page's heavy scroll (site/brand/glide.js) and the
-// landing page's lean toward the pointer (site/lean.js), as plain sums, with no browser.
+// The motion of the site's pages (D0092, D0102): the heavy scroll (site/brand/glide.js), the light in the landing
+// page's gallery (site/gallery.js) and its lean toward the pointer (site/lean.js), as plain sums, with no browser.
 import { describe, expect, test } from "bun:test";
 // @ts-ignore: a page's plain module
 import { aim, FEEL, pixels, rest, step, still, wheel } from "../site/brand/glide.js";
+// @ts-ignore: a page's plain module
+import { FEEL as WALK, light } from "../site/gallery.js";
 // @ts-ignore: a page's plain module
 import { FEEL as LEAN, notice, spring } from "../site/lean.js";
 
@@ -84,6 +86,48 @@ describe("the brand page's heavy scroll", () => {
     // Half a second to most of the way, and at rest within a second and a half.
     expect(path.findIndex((x) => x > 5.9) / 60).toBeLessThan(0.9);
     expect(path.length / 60).toBeLessThan(1.8);
+  });
+});
+
+describe("the landing page's gallery (D0102)", () => {
+  const COUNT = 6;
+  const rooms = (at: number) => Array.from({ length: COUNT }, (_, i) => light(i, at, COUNT));
+
+  test("at rest one work is in the light, whole, with its wall and its words", () => {
+    for (let at = 0; at < COUNT; at++) {
+      for (const [i, l] of rooms(at).entries()) {
+        expect({ at, i, work: l.work }).toEqual({ at, i, work: i === at ? 1 : 0 });
+        expect({ at, i, words: l.words }).toEqual({ at, i, words: i === at ? 1 : 0 });
+        // Walls lie over one another: every one up to here is up, and none after.
+        expect({ at, i, wall: l.wall }).toEqual({ at, i, wall: i <= at ? 1 : 0 });
+      }
+    }
+  });
+  test("two works are never seen through each other, and halfway there is the bare wall", () => {
+    for (let at = 0; at <= COUNT - 1; at += 0.01) {
+      const seen = rooms(at).map((l) => l.work).sort((a, b) => b - a);
+      expect(seen[1]!).toBeLessThan(0.02);
+    }
+    for (let i = 0; i < COUNT - 1; i++) expect(Math.max(...rooms(i + 0.5).map((l) => l.work))).toBeLessThan(0.02);
+  });
+  test("nothing jumps: a small step of the page is a small change of the light", () => {
+    for (let at = 0; at < COUNT - 1; at += 0.005) {
+      const [a, b] = [rooms(at), rooms(at + 0.005)];
+      for (const [i, l] of a.entries()) for (const k of ["d", "wall", "work", "words"] as const) expect(Math.abs(l[k] - b[i]![k])).toBeLessThan(0.03);
+    }
+  });
+  test("it is heavier than the brand page, and still lands without passing the room", () => {
+    const run = (feel: typeof FEEL) => {
+      let s = wheel(rest(COUNT), { dy: 120, at: 0, page: PAGE }, feel);
+      const path: number[] = [];
+      for (let at = 0; !still(s) && at < 5000; at += 1000 / 60) path.push((s = step(s, 1000 / 60, at, feel)).x);
+      return path;
+    };
+    const [walk, slide] = [run(WALK), run(FEEL)];
+    expect(walk.at(-1)).toBe(1);
+    expect(Math.max(...walk)).toBeLessThanOrEqual(1);
+    expect(walk.length).toBeGreaterThan(slide.length);
+    expect(walk.length / 60).toBeLessThan(2.5);
   });
 });
 

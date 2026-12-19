@@ -1,5 +1,5 @@
 /* The pop-up (D0056, D0093): one quiet sheet over the desktop. The task is the sheet: one field,
-   over it the workspace as a small ink pill, under it the session it goes on with when there is one
+   over it the workspaces as small pills, the chosen one in ink, under it the session it goes on with when there is one
    (D0099) and the agent in fog. Layout only: every colour,
    size, radius and border is a token or a component of base.css.
    The page is clear and the shell's window a little larger than the sheet (--float-*, the same as
@@ -27,8 +27,10 @@ body[data-in="tab"] { background: var(--paper); overflow: auto; }
 body[data-in="flush"] .prompt { height: 100%; overflow: hidden; }
 
 /* Over the field, and over the sent task, whose emptied field lies on the same place. */
-.where { position: relative; z-index: 1; flex: none; display: flex; height: var(--pill); box-sizing: content-box; padding: var(--space-4) var(--space-5) 0; }
+.where { position: relative; z-index: 1; flex: none; display: flex; gap: var(--space-1); height: var(--pill); box-sizing: content-box; padding: var(--space-4) var(--space-5) 0; }
 .where[hidden] { display: none; }
+/* No box of its own: the pills and "2 more" share the one line, which prompt.js fills (fillRow). */
+.pills { display: contents; }
 
 /* The field holds the focus from the start, and its caret says so: no border, no ring. As tall as
    what it holds; past the sheet's largest it scrolls. */
@@ -96,7 +98,7 @@ body[data-in="flush"] .prompt { height: 100%; overflow: hidden; }
 .prompt .task:not(.empty) ~ .aim .keys { opacity: 0; }
 .prompt .task ~ .slash:not([hidden]) ~ .aim .keys { opacity: 1; }
 
-/* The workspaces, under their pill: real radio buttons (the arrow keys work), a quiet row each.
+/* All the workspaces, under the pills: real radio buttons (the arrow keys work), a quiet row each.
    The chosen one is the one with the focus, and its ground says both. */
 .places { flex: 0 1 auto; min-height: 0; max-height: calc(var(--control) * 7.5); overflow-y: auto; padding: var(--space-2) var(--space-4) 0; animation: places-in var(--dur-snappy) var(--ease-snappy) backwards, fade-in var(--dur-fade) var(--ease) backwards; }
 .place { position: relative; min-width: 0; min-height: var(--control); cursor: pointer; }

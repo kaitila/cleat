@@ -32,7 +32,9 @@ async function bundle(entry: string, outDir: string, name: string): Promise<stri
   if (!result.success || !output) throw new Error(`bundling ${entry} failed:\n${result.logs.join("\n")}`);
   mkdirSync(outDir, { recursive: true });
   const file = join(outDir, name);
-  await Bun.write(file, await output.text());
+  // bun heads each module with its path from the folder the command runs in: without those lines the same
+  // source gives the same bytes from anywhere, and `up` doesn't restart the app for nothing (isCurrent).
+  await Bun.write(file, (await output.text()).replace(/^\/\/ \S.*\.[cm]?[jt]s\n/gm, ""));
   return file;
 }
 
