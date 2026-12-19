@@ -59,7 +59,7 @@
   /* A sheet letting go: lighter than the dark sheet, or a dark desktop would hide it. */
   --going: #faf9f7;
   /* The rim of the dock's island, where an edge is drawn as a ring. */
-  /* What opens below the notch (D0095) and its edge: a sheet in light; in dark the notch's own black. */
+  /* The sheet the notch's black fades into as it opens (D0096), the theme's own, and its edge. */
   --glass-rim: rgb(18 21 23 / 0.12);
   --island: #faf9f7;
   --island-edge: rgb(18 21 23 / 0.24);
@@ -227,7 +227,6 @@
   --first-band: 32px;
   --first-half: 0px; /* half the step's width, for what sits at the band's ends */
   --settings-ground: var(--island); /* what Settings stands on: the sheet in a browser */
-  --ground-top: 0px; /* where the sheet under the notch's strip begins (dock.css) */
   /* The open dock (D0093): the line along its top, the notch's own height beside one (dock.css), and how far a sheet's text is in from the edge, under its title. */
   --band: 32px;
   --sheet-inset: 32px;
@@ -252,7 +251,7 @@
     --glass-float: #15181a;
     --going: #2e353a;
     --glass-rim: rgb(217 222 224 / 0.12);
-    --island: rgb(0 0 0);
+    --island: #15181a;
     --island-edge: rgb(0 0 0);
     --notch: rgb(0 0 0);
     --sunken: rgb(217 222 224 / 0.04);
@@ -291,7 +290,7 @@
   --glass-float: #15181a;
   --going: #2e353a;
   --glass-rim: rgb(217 222 224 / 0.12);
-  --island: rgb(0 0 0);
+  --island: #15181a;
   --island-edge: rgb(0 0 0);
   --notch: rgb(0 0 0);
   --sunken: rgb(217 222 224 / 0.04);
@@ -369,7 +368,7 @@
   --glass-float: #15181a;
   --going: #2e353a;
   --glass-rim: rgb(217 222 224 / 0.12);
-  --island: rgb(0 0 0);
+  --island: #15181a;
   --island-edge: rgb(0 0 0);
   --notch: rgb(0 0 0);
   --sunken: rgb(217 222 224 / 0.04);

@@ -1,6 +1,6 @@
 /* Settings in the island (D0088, settings.js): the dock's island grown from the notch into a panel,
    its section pills in the head and one section under them. Its ground is the
-   theme's sheet under the notch's black strip (dock.css, D0095): one calm column of hairline rows, a name
+   theme's sheet (dock.css, D0096): one calm column of hairline rows, a name
    and a line on the left, the control on the right. The island springs to the section's size, height
    first and width a moment later (dock.css); the rows come into focus after, out of a blur, on the
    gentle spring. Layout only: every colour, size, radius and border is a token or a component of
