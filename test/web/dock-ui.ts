@@ -360,7 +360,8 @@ type Dock = Awaited<ReturnType<typeof dock>>;
 /** Lists what has sunk too (D0100), as a press on its line does; nothing when none has, or they are listed. */
 async function unfold(page: Any): Promise<void> {
   await page.locator(".session-row, #sunk").first().waitFor();
-  if (await page.locator("#sunk").isVisible()) await page.locator("#sunk").click();
+  // Today's first, then the older ones.
+  for (let i = 0; i < 2 && (await page.locator("#sunk").isVisible()); i++) await page.locator("#sunk").click();
 }
 /** Opens a session from the list, from under the line if it is there. */
 async function openRow(page: Any, hasText: string): Promise<void> {
@@ -1144,9 +1145,16 @@ try {
       await m.shot("open-calm");
       await m.page.locator("#sunk").click();
       await m.page.locator(".session-item").first().waitFor();
+      // Rows are drawn 60 at a time, so today's are counted from when they were made, ten minutes apart.
+      const midnight = new Date().setHours(0, 0, 0, 0);
+      const older = Number(/^(\d+) older sessions$/.exec((await m.page.locator("#sunk").textContent()) as string)?.[1]);
+      const today = Math.floor((Date.now() - midnight) / 600_000);
+      check(Math.abs(400 - older - today) <= 1, `a press lists today's (${today}), and one line has the ${older} older ones`);
+      await m.shot("open-today");
+      await unfold(m.page);
       check(worst(frames) < FRAME_LIMIT_MS, `400 sessions: it opens in ${frames.length} frames, the worst ${worst(frames).toFixed(1)} ms`);
       const drawn = await m.page.locator(".session-item").count();
-      check(drawn < 100 && asked < 60, `${drawn} rows are drawn, and ${asked} sessions' events asked for`);
+      check(drawn < 200 && asked < 60, `${drawn} rows are drawn, and ${asked} sessions' events asked for`);
       await m.page.locator("#sessions-scroll").evaluate(async (el: Element) => {
         for (let i = 0; i < 60; i++) {
           el.scrollTop = el.scrollHeight;

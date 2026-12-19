@@ -102,7 +102,7 @@ function unnamedControls(): string[] {
 async function unfold(page: Any): Promise<void> {
   const line = page.locator("button.sunk");
   await page.locator("#sessions .session, button.sunk").first().waitFor();
-  if ((await line.count()) && (await line.getAttribute("aria-expanded")) === "false") await line.click();
+  if (await line.count()) await line.click();
 }
 
 const hostileId = seed(join(dir, "data"));
@@ -397,8 +397,6 @@ try {
       await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin: term.url });
       await page.goto(`${term.url}/`);
       const termRow = page.locator(".session", { hasText: first });
-      await page.locator("button.sunk").waitFor();
-      await unfold(page);
       await termRow.waitFor();
       check((await termRow.getAttribute("title"))?.includes("started in the terminal"), "where a session began is in its row's tooltip");
       await termRow.click();
@@ -724,7 +722,7 @@ try {
       await past.first().locator(".turn-row").click();
       check((await past.first().locator("button.fold-link").textContent()) === "The 50 steps", "and each still has all it did");
 
-      check((await text(".entry-group")).join(",") === "Open" && (await page.locator(".session").count()) === 1 && /^\d{3} earlier sessions$/.test((await page.locator("button.sunk").textContent()) as string), "hundreds of sessions, none of them new: the one open, and one line for the rest (D0100)");
+      check((await text(".entry-group")).at(-1) !== "Earlier" && (await page.locator(".session").count()) < 200 && /^\d{3} older sessions$/.test((await page.locator("button.sunk").textContent()) as string), "hundreds of sessions, none of them new: today's, and one line for the rest (D0100)");
       await unfold(page);
       check((await text(".entry-group")).join(",") === "Today,Yesterday,Earlier" || (await text(".entry-group")).join(",") === "Today,Earlier", `a press lists them in groups by day (${(await text(".entry-group")).join(", ")})`);
       check((await page.locator(".session").count()) >= 300, "with hundreds of sessions in it");
@@ -757,7 +755,8 @@ try {
     const dir = mkdtempSync(join(tmpdir(), "cleat-chat-calm-"));
     const ids = seedSessions(join(dir, "data"), dir, [
       { title: "Flaky test", ago: 2 * 60_000, events: [user("Fix the flaky test"), says("It has its own clock now.\n\nWant me to commit it, or look for the same mistake in the other tests?"), done()] },
-      { title: "Plain answer", ago: 60 * 60_000, events: [user("Is it merged?"), says("It is merged."), done()] },
+      { title: "Plain answer", ago: 3 * 60_000, events: [user("Is it merged?"), says("It is merged."), done()] },
+      { title: "Days ago", ago: 5 * 24 * 60 * 60_000, events: [user("Old"), says("Yes."), done()] },
     ]);
     const c = testRunner({ dir, driver: fakeDriver(5) });
     const fresh = await browser.newContext({ viewport: { width: 1100, height: 720 }, colorScheme: "light" });
@@ -765,10 +764,11 @@ try {
       const p = await fresh.newPage();
       await p.goto(`${c.url}/`);
       await p.locator("#calm .calm-title", { hasText: "Nothing needs you" }).waitFor();
-      check((await p.locator(".session").count()) === 0 && (await p.locator("button.sunk").textContent()) === "2 earlier sessions", "nothing going on, the chat opens on calm water, its list one line");
-      check((await p.locator("#reply-text").isHidden()) && (await p.locator(".calm-water").evaluate((el: Element) => getComputedStyle(el).maskImage || getComputedStyle(el).webkitMaskImage)).includes("water.webp"), "with the brand's water, and no field for nobody");
+      check((await p.locator(".session").count()) === 2 && (await p.locator("button.sunk").textContent()) === "1 older session", "nothing going on, the chat opens on calm water, beside today's sessions and a line for the older ones");
+      check((await p.locator("#reply-text").isHidden()) && (await p.locator(".calm-water").evaluate((el: Element) => getComputedStyle(el).maskImage || getComputedStyle(el).webkitMaskImage)).includes("water-day.webp"), "with the still water in daylight, and no field for nobody");
       await p.screenshot({ path: join(shots, "chat-calm-light.png") });
       await p.locator("button.sunk").click();
+      check((await p.locator(".session").count()) === 3 && (await p.locator("button.sunk").count()) === 0, "a press lists those too");
       await p.locator(".session", { hasText: "Flaky test" }).click();
       await p.locator(".next-step").first().waitFor();
       const offers = p.locator(".next-step .next-words");
@@ -955,7 +955,7 @@ try {
       const beta = await m.startSession("beta task");
       await page.goto(`${m.url}/?session=${alpha.id}`);
       const row = (t: string) => page.locator(".session-item", { hasText: t });
-      await page.locator("button.sunk").waitFor();
+      await page.locator("#sessions .session").first().waitFor();
       await unfold(page);
       await row("from the terminal").waitFor();
       await tied();

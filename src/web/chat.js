@@ -11,7 +11,7 @@ import { nextRows, nextSteps } from "./next-steps.js";
 import { calmWater, entry, fillMeta, setMark } from "./pieces.js";
 import { keepReplies } from "./kept-replies.js";
 import { enterFor, replyBox } from "./reply-box.js";
-import { AFLOAT, calmText, failure, glanceOf, groupSessions, inbox, isUnseen, markOf, markSeen, readSeen, SEEN_KEY, seaWord, stateLine, stateOf, STATES, stepText, sunkText, tellText } from "./states.js";
+import { AFLOAT, calmText, failure, glanceOf, groupSessions, inbox, isUnseen, markOf, markSeen, readSeen, SEEN_KEY, seaWord, stateLine, stateOf, STATES, stepText, sunkText, surface, tellText } from "./states.js";
 import { turnSheet } from "./turn-sheet.js";
 import { turnsOf } from "./turns.js";
 import { stepSession } from "./dock-state.js";
@@ -530,18 +530,21 @@ function wantGlances() {
 
 /** What was afloat since the list was last come back to: it stays, however it has been read (states.js, inbox). */
 const up = new Set();
-/** The sunk sessions are listed too. */
-let unfolded = false;
-const fold = h("button", "sunk");
-fold.type = "button";
-fold.addEventListener("click", () => {
-  unfolded = !unfolded;
+/** How much of what has sunk is listed too: 1 today's, as it opens, 2 all (states.js, surface). */
+let depth = 1;
+/** Under today's: the line for the ones before. Pressed, the keyboard goes on to the first of them. */
+const older = h("button", "sunk");
+older.type = "button";
+older.addEventListener("click", () => {
+  const first = older.dataset.first;
+  depth = 2;
   renderSidebar();
+  rows.get(first)?.link.focus({ preventScroll: true });
 });
-/** The list as it is when it is opened: what has been read is under the one line. */
+/** The list as it is when it is opened: today's, and the older ones under the one line. */
 function settleList() {
   up.clear();
-  unfolded = false;
+  depth = 1;
   sidebarSoon();
 }
 
@@ -642,7 +645,7 @@ let drawnOrder = null;
 const calm = calmWater(document);
 els.calm.append(calm.el);
 
-/** Looked for, or the archive: all of them by day. Else what is afloat, and the rest behind one line. */
+/** Looked for, or the archive: all of them by day. Else what is afloat, today's, and the rest behind one line. */
 function listParts(list, now) {
   const all = view.archived || view.query.trim() !== "";
   return all ? { groups: groupSessions(list, now), sunk: [] } : inbox(list, { seen, up });
@@ -652,12 +655,13 @@ function renderSidebar() {
   const list = visible(sessions.values(), view);
   const now = Date.now();
   const { groups: afloat, sunk } = listParts(list, now);
-  const open = unfolded ? undefined : sunk.find((s) => s.id === selected);
+  const { shown: risen, under } = surface(sunk, depth, now);
+  const open = under.find((s) => s.id === selected);
   // The one on the sheet is in the list too, wherever it was opened from.
   if (open) afloat.splice(afloat.at(-1)?.key === "pinned" ? -1 : afloat.length, 0, { key: "open", name: AFLOAT.open, sessions: [open] });
-  const grouped = unfolded ? [...afloat, ...groupSessions(sunk, now).map((g) => ({ ...g, under: true }))] : afloat;
+  const grouped = [...afloat, ...groupSessions(risen, now)];
   const order = grouped.map((g) => `${g.key}:${g.sessions.map((s) => s.id).join()}`).join("|");
-  const scope = `${view.archived} ${view.workspace} ${view.query} ${unfolded}`;
+  const scope = `${view.archived} ${view.workspace} ${view.query} ${depth}`;
   const moves = drawnOrder !== null && drawnOrder.scope === scope && drawnOrder.order !== order;
   glide(moves, () => {
     const shown = new Set(grouped.flatMap((g) => g.sessions.map((s) => s.id)));
@@ -670,12 +674,12 @@ function renderSidebar() {
     }
     const named = new Set(grouped.map((g) => g.key));
     for (const [key, group] of groups) if (!named.has(key)) group.el.remove();
-    const folded = sunk.length - (open ? 1 : 0);
-    setText(fold, sunkText(folded));
-    fold.setAttribute("aria-expanded", String(unfolded));
-    if (folded === 0) fold.remove();
+    const left = under.filter((s) => s !== open);
+    setText(older, sunkText(left.length, true));
+    older.dataset.first = left[0]?.id ?? "";
+    if (left.length === 0) older.remove();
     const parts = grouped.map((g) => ({ g, el: groupFor(g).el }));
-    if (folded) parts.splice(afloat.length, 0, { g: null, el: fold });
+    if (left.length) parts.push({ g: null, el: older });
     parts.forEach(({ g, el }, n) => {
       if (els.sessions.children[n] !== el) els.sessions.insertBefore(el, els.sessions.children[n] ?? null);
       if (!g) return;
