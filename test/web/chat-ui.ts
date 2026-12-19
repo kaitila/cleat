@@ -198,7 +198,7 @@ try {
   // Tooltips: the page's own, with the keys.
   await page.locator("#keys-button").hover();
   await page.locator(".tip:not([hidden])").waitFor({ timeout: 2000 });
-  check((await page.locator(".tip").textContent()) === "Keyboard shortcuts (?)", "the ? button's tooltip says what it is and its key");
+  check((await page.locator(".tip").textContent()) === "Keys (?)", "the ? button's tooltip says what it is and its key");
   await page.locator(".sidebar .new-task").hover();
   await page.waitForFunction(() => document.querySelector(".tip:not([hidden])")?.textContent === "New task (⌘⇧Space)", null, { timeout: 2000 });
   check(true, "New task's tooltip has the global hotkey: New task (⌘⇧Space)");
@@ -625,7 +625,7 @@ try {
     const plan = "# The plan\n\n1. Read it\n2. Write it";
     const extra: Seed[] = [
       { title: "A plan and a helper", ago: 2 * DAY, events: [user("Plan it, then do it"), ...call("Agent", { description: "Find the callers", prompt: "Find every caller", subagent_type: "Explore" }, "Four callers."), { kind: "approval_request", approvalId: "p1", toolUseId: "plan-1", toolName: "ExitPlanMode", input: { plan } }, { kind: "approval_resolved", approvalId: "p1", decision: "allow" }, { kind: "auto_denied", toolUseId: "d1", toolName: "Bash", input: "curl example.com", reason: "it reaches the network" }, { kind: "permission_mode", requested: "auto", mode: "default" }, says("Planned, and done."), done()] },
-      { title: "The runner went away", ago: 2 * DAY + 1000, meta: { status: "error" }, events: [user("Do a long thing"), says("Halfway there."), { kind: "approval_request", approvalId: "r1", toolName: "Bash", input: { command: "git push" } }, { kind: "approval_resolved", approvalId: "r1", decision: "deny" }, { kind: "error", message: "the runner restarted" }] },
+      { title: "The runner went away", ago: 2 * DAY + 1000, meta: { status: "error" }, events: [user("Do a long thing"), says("Halfway there."), { kind: "approval_request", approvalId: "r1", toolName: "Bash", input: { command: "git push" } }, { kind: "approval_resolved", approvalId: "r1", decision: "deny" }, { kind: "error", message: "Cleat restarted" }] },
       { title: "A very long prompt", ago: 2 * DAY + 2000, events: [user(`${"Please look at every file in the folder and say what it is for. ".repeat(12)}\n\nThen stop.`), says("Done."), done()] },
       { title: "Forty turns", ago: 2 * DAY + 3000, events: longSession(40, 50) },
       ...Array.from({ length: 300 }, (_, i) => ({ title: `Number ${i}`, ago: (4 + i) * DAY, events: [user("x"), says("y"), done()] })),
@@ -667,7 +667,7 @@ try {
       await open("Port the parser");
       check((await changed()).map((x) => x.split(" ")[0]).join("|") === "src/parser.ts|src/parser.py", `Codex's changes are named, without counts it never gave (${(await changed()).join("|")})`);
       await open("The runner went away");
-      check((await note.textContent())?.includes("the runner restarted") && (await outcome().textContent()) === "Halfway there.", "a turn the runner lost says so, under what it had said");
+      check((await note.textContent())?.includes("Cleat restarted") && (await outcome().textContent()) === "Halfway there.", "a turn the runner lost says so, under what it had said");
 
       await open("A plan and a helper");
       await fold().click();

@@ -114,7 +114,7 @@ try {
     await page.screenshot({ path: join(shots, `claude-code-${scheme}.png`) });
     await page.fill(`${claude} .inline-code`, "good");
     await page.keyboard.press("Enter");
-    await page.waitForFunction(() => (window as unknown as { said: string[] }).said.includes("Logged in to Claude Code."));
+    await page.waitForFunction(() => (window as unknown as { said: string[] }).said.includes("Signed in to Claude Code."));
     await page.waitForFunction(() => !document.querySelector('#agents [data-agent="claude"] .account-slot input, #agents [data-agent="claude"] .account-slot button') && document.querySelector('#agents [data-agent="claude"] .account-action')?.textContent === "Sign in again");
     check(`${scheme}: done, the row said so, then went back to its own line`, true);
 

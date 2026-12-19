@@ -102,12 +102,12 @@ export function workspaceDigit(event, mac = MAC) {
   return digit === null ? null : digit - 1;
 }
 
-export const UNREACHABLE = "Cleat isn't answering";
+export const UNREACHABLE = "Cleat isn’t answering";
 
 /** The line shown for an answer that isn't a success: the runner's own error text if it sent one. */
 export function errorText(status, body) {
   const text = body && typeof body === "object" && typeof body.error === "string" ? body.error.trim() : "";
-  return text || `the runner answered ${status}`;
+  return text || `Cleat answered ${status}. Try again, or in a terminal: cleat restart`;
 }
 
 /** The body of POST /api/sessions for a snip. */

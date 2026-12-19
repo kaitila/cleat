@@ -349,7 +349,7 @@ async function errorText(res) {
   } catch {
     // Not JSON: the status says enough.
   }
-  return `the runner answered ${res.status}`;
+  return `Cleat answered ${res.status}. Try again, or in a terminal: cleat restart`;
 }
 
 /** Fetches the selected session's events after the newest one on the page (all of them at first). */

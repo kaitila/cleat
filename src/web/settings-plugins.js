@@ -115,11 +115,11 @@ export function pluginSettings(doc, list, { filter = null, mac, taken, say, onPl
   function hotkeyRow(p) {
     const keys = h("div", "setting");
     const name = h("span", "setting-text");
-    name.append(h("span", "", "Hotkey"));
+    name.append(h("span", "", "Keys"));
     const button = h("button", "shortcut quiet");
     button.type = "button";
     button.dataset.focus = "hotkey";
-    button.setAttribute("aria-label", `${p.title} hotkey`);
+    button.setAttribute("aria-label", `${p.title} keys`);
     const shown = h("span", "keycaps");
     button.append(shown);
     caps(shown, p.hotkey);
@@ -157,9 +157,9 @@ export function pluginSettings(doc, list, { filter = null, mac, taken, say, onPl
         return;
       }
       const lower = got.accelerator.toLowerCase();
-      const clash = taken().some((k) => k?.toLowerCase() === lower) ? "one of Cleat’s own shortcuts" : plugins.find((o) => o.id !== p.id && o.hotkey?.toLowerCase() === lower)?.title;
+      const clash = taken().some((k) => k?.toLowerCase() === lower) ? "Cleat" : plugins.find((o) => o.id !== p.id && o.hotkey?.toLowerCase() === lower)?.title;
       if (clash) {
-        error.textContent = `This is already ${clash.startsWith("one of") ? clash : `the ${clash} plugin’s`}.`;
+        error.textContent = `${clash} already has these keys.`;
         error.hidden = false;
         return;
       }

@@ -453,7 +453,7 @@ function start() {
         try {
           imagePath = await bridge.crop(rect);
         } catch (e) {
-          throw new Error(`the snip wasn't saved: ${e instanceof Error ? e.message : String(e)}`);
+          throw new Error(`the snip wasn’t saved: ${e instanceof Error ? e.message : String(e)}`);
         }
         cropped = { rect, path: imagePath };
       }
@@ -480,7 +480,7 @@ function start() {
       const newer = back();
       const refusal = reply && typeof e.status === "number" ? replyRefusal(e.status, e.message) : null;
       if (refusal?.anyway) offerAnyway(refusal.text);
-      else say(`Couldn't ${reply ? "send" : "start"}: ${e.message}${newer ? ". That task is back, above the new one" : ""}`, "error");
+      else say(`Couldn’t ${reply ? "send" : "start"}: ${e.message}${newer ? ". That task is back, above the new one" : ""}`, "error");
     } finally {
       clearTimeout(slow);
       busy = false;
@@ -556,7 +556,7 @@ function start() {
   }
 
   if (!bridge) {
-    tell("The snip opens with its own hotkey, not in a browser", "error");
+    tell("The snip opens with its own keys, not in a browser", "error");
     return;
   }
   document.addEventListener("pointerdown", onDown);
@@ -593,7 +593,7 @@ function start() {
   });
   tooltips(document, document.body);
   drawTarget();
-  void loadWorkspaces().catch((e) => say(`Couldn't read the workspaces: ${e.message}`, "error"));
+  void loadWorkspaces().catch((e) => say(`Couldn’t read the workspaces: ${e.message}`, "error"));
 
   // The shell waits for this before it shows the window, so the screen never flashes unfrozen.
   window.snipReady = (async () => {
@@ -604,7 +604,7 @@ function start() {
       // Told below.
     }
     if (typeof url !== "string" || !url) {
-      tell("Couldn't capture the screen: it may be locked. Esc closes", "error");
+      tell("Couldn’t capture the screen: it may be locked. Esc closes", "error");
       return false;
     }
     frozen.src = url;

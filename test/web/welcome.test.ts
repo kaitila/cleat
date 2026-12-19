@@ -83,7 +83,7 @@ describe("an agent's sign-in", () => {
     expect(signInRow(out, "claude", { status: "running", url: "https://a.example", code: true }).line).toContain("paste the code");
     expect(signInRow(out, "claude", { status: "running", url: "https://a.example", lines: ["Code given: checking it…"] }).line).toBe("Checking the code…");
     const agent = { target: { agent: "claude" } };
-    expect(signInRow(out, "claude", { ...agent, status: "failed", result: "Claude Code's login ended without logging in: OAuth error: Invalid code" })).toMatchObject({ line: "Didn’t sign in: OAuth error: Invalid code", button: "Try again", tone: "bad" });
+    expect(signInRow(out, "claude", { ...agent, status: "failed", result: "Claude Code's sign-in ended without signing in: OAuth error: Invalid code" })).toMatchObject({ line: "Didn’t sign in: OAuth error: Invalid code", button: "Try again", tone: "bad" });
     expect(signInRow(out, "claude", { ...agent, status: "failed", result: "Codex's login ended without logging in (exit 1)" }).line).toBe("Didn’t sign in");
     // Cancelled by the person it is as before; given up on by the runner, it says so.
     expect(signInRow(out, "claude", { ...agent, status: "cancelled", result: "Cancelled." })).toMatchObject({ line: "Not signed in", button: "Sign in" });

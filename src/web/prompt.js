@@ -17,9 +17,9 @@ import { slashList } from "./slash.js";
 export { sessionBody };
 
 /** How the line begins when the workspaces could not be read. */
-const UNREAD = "Couldn't read the workspaces";
+const UNREAD = "Couldn’t read the workspaces";
 
-export const UNREACHABLE = "Cleat isn't answering";
+export const UNREACHABLE = "Cleat isn’t answering";
 
 /**
  * The workspace selected when the page opens: the last one used if its folder is there,
@@ -42,7 +42,7 @@ export function workspaceDigit(event, mac = MAC) {
 /** The line shown for an answer that isn't a success: the runner's own error text if it sent one. */
 export function errorText(status, body) {
   const text = body && typeof body === "object" && typeof body.error === "string" ? body.error.trim() : "";
-  return text || `the runner answered ${status}`;
+  return text || `Cleat answered ${status}. Try again, or in a terminal: cleat restart`;
 }
 
 /** Why no workspace can be picked: there are none yet, or none of their folders exists. Settings adds and fixes them. */
@@ -57,8 +57,8 @@ export function noWorkspaceText(workspaces) {
 export function agentNeed(agents, kind) {
   const status = agents?.find((a) => a.agent === kind);
   if (!status) return "";
-  if (!status.installed) return `${agentName(kind)} isn't installed: see Settings`;
-  return status.login === "out" ? `${agentName(kind)} isn't signed in: sign in from Settings` : "";
+  if (!status.installed) return `${agentName(kind)} isn’t installed: see Settings`;
+  return status.login === "out" ? `${agentName(kind)} isn’t signed in: sign in from Settings` : "";
 }
 
 /** The next workspace whose folder exists, `step` from the current one, going round; the current one when there is no other. */
@@ -394,7 +394,7 @@ function start() {
       else started(session);
     } catch (e) {
       const newer = back();
-      say(`Couldn't start: ${e.message}${newer ? ". That task is back, above the new one" : ""}`, "error");
+      say(`Couldn’t start: ${e.message}${newer ? ". That task is back, above the new one" : ""}`, "error");
     } finally {
       clearTimeout(slow);
       busy = false;

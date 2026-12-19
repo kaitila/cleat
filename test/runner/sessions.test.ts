@@ -230,7 +230,7 @@ describe("a driver that misbehaves", () => {
 });
 
 describe("restart", () => {
-  test("sessions survive, and one that was running becomes error with 'the runner restarted'", async () => {
+  test("sessions survive, and one that was running becomes error with 'Cleat restarted'", async () => {
     // A driver that never finishes, so the session is still running when the runner stops.
     const stuck: AgentDriver = {
       async *run(input) {

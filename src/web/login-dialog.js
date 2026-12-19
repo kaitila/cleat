@@ -26,7 +26,7 @@ export function loginOver(login) {
 function loginWhy(login) {
   // The runner's two own reasons (logins.ts), in the words of a row.
   if (login.status === "cancelled") return login.result.startsWith("It waited") ? "it took too long" : "Cleat stopped meanwhile";
-  return String(login.result ?? "").replace(/^.*?'s login ended without logging in(?:: | (?=\())?/, "").replace(/^\(exit \d+\)$/, "").replace(/\.$/, "");
+  return String(login.result ?? "").replace(/^.*?'s (?:sign-in ended without signing|login ended without logging) in(?:: | (?=\())?/, "").replace(/^\(exit \d+\)$/, "").replace(/\.$/, "");
 }
 
 /**

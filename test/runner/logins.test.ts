@@ -170,7 +170,7 @@ describe("an agent's login in the runner", () => {
     expect(h.logins.code(login.id, "two\nlines")).toEqual({ error: "the code is one line", status: 400 });
     expect(h.logins.code(login.id, "  good-code  ")).toMatchObject({ code: false });
     const end = await until(() => h.logins.get(login.id)?.status === "done" && h.logins.get(login.id));
-    expect(end.result).toBe("Logged in to Claude Code.");
+    expect(end.result).toBe("Signed in to Claude Code.");
     expect(end.lines).toContain("Login successful.");
     expect(h.done).toEqual([{ agent: "claude" }]);
   });
@@ -182,7 +182,7 @@ describe("an agent's login in the runner", () => {
     await until(() => h.logins.get(login.id)?.code);
     h.logins.code(login.id, "bad");
     const end = await until(() => h.logins.get(login.id)?.status === "failed" && h.logins.get(login.id));
-    expect(end.result).toBe("Codex's login ended without logging in: OAuth error: Invalid code");
+    expect(end.result).toBe("Codex's sign-in ended without signing in: OAuth error: Invalid code");
     expect(h.done).toEqual([]);
   });
 

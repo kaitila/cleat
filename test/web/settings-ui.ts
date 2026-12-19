@@ -129,7 +129,7 @@ function invalid(s: Record<string, unknown>): { error: string; field: string } |
     if (typeof shell !== "object") return { error: "shell must be an object or null", field: "shell" };
     if (typeof shell.hotkey !== "string" || !shell.hotkey) return { error: "A shortcut is needed.", field: "shell.hotkey" };
     if (typeof shell.snipHotkey !== "string" || !shell.snipHotkey) return { error: "A shortcut is needed.", field: "shell.snipHotkey" };
-    if (shell.snipHotkey === shell.hotkey) return { error: "This is already the New task shortcut.", field: "shell.snipHotkey" };
+    if (shell.snipHotkey === shell.hotkey) return { error: "New task already has these keys.", field: "shell.snipHotkey" };
     if (shell.chatHotkey !== undefined && (typeof shell.chatHotkey !== "string" || !shell.chatHotkey)) return { error: "A shortcut is needed.", field: "shell.chatHotkey" };
     for (const k of ["dock", "startOnLogin"]) if (typeof shell[k] !== "boolean") return { error: `${k} must be true or false`, field: `shell.${k}` };
   }
@@ -145,8 +145,8 @@ let platform = {
 /** GET /api/agents as the runner answers it: Claude Code ready, Codex installed but not logged in. */
 const agentStatus = {
   agents: [
-    { agent: "claude", installed: true, version: "2.1.325 (Claude Code)", loggedIn: true, detail: "2.1.325 (Claude Code), logged in", fix: "" },
-    { agent: "codex", installed: true, version: "codex-cli 0.169.0", loggedIn: false, detail: "codex-cli 0.169.0, not logged in", fix: "Log in: codex login" },
+    { agent: "claude", installed: true, version: "2.1.325 (Claude Code)", loggedIn: true, detail: "2.1.325 (Claude Code), signed in", fix: "" },
+    { agent: "codex", installed: true, version: "codex-cli 0.169.0", loggedIn: false, detail: "codex-cli 0.169.0, not signed in", fix: "Log in: codex login" },
   ],
   checkedAt: new Date().toISOString(),
 };
@@ -305,6 +305,7 @@ try {
   check("it shows the workspaces, in order, each with its own mode", shown.names.join() === "alpha,gone" && shown.modes.join() === ",default", JSON.stringify(shown));
   // The chat's from before it was set: its default (D0046).
   check("the shortcuts are keycaps", shown.caps.join("|") === (MAC ? "⌃ ⌥ Space|⌃ ⌥ S|⌘ ⇧ J" : "Ctrl Alt Space|Ctrl Alt S|Ctrl Alt J"), JSON.stringify(shown.caps));
+  check("with no notch, the switch doesn't speak of one", (await page.evaluate(() => document.querySelector("#show-dock")!.textContent)) === "Show Cleat at the top of the screen");
   check("dock and startup show their switches", shown.dock && !shown.login);
   check("About shows the version and the port", shown.version === "0.1.0" && shown.port === String(server.port), JSON.stringify(shown));
   check("nothing is wider than the window", !shown.overflow);
@@ -349,7 +350,7 @@ try {
   const agentRows = () => page.evaluate(() => [...document.querySelectorAll("#agents > li")].map((li) => ({ agent: (li as HTMLElement).dataset.agent, tone: (li as HTMLElement).dataset.tone, line: li.querySelector(".account-line")!.textContent, detail: (li as HTMLElement).title, glyph: li.querySelector(".account-name svg") !== null })));
   await until("Agents: one line per agent, from GET /api/agents", async () => (await agentRows()).map((r) => `${r.agent}:${r.tone}`).join() === "claude:ok,codex:off", () => agentRows());
   const [claudeRow, codexRow] = await agentRows();
-  check("Accounts → agents: each row says whether it is signed in, after its glyph; what doctor found on hover", claudeRow!.line?.startsWith("Signed in") === true && codexRow!.line === "Not signed in" && claudeRow!.detail === "Needs Claude Code installed and logged in. Found 2.1.325 (Claude Code), logged in." && codexRow!.detail === "Needs Codex installed and logged in. Log in: codex login" && claudeRow!.glyph && codexRow!.glyph, JSON.stringify([claudeRow, codexRow]));
+  check("Accounts → agents: each row says whether it is signed in, after its glyph; what doctor found on hover", claudeRow!.line?.startsWith("Signed in") === true && codexRow!.line === "Not signed in" && claudeRow!.detail === "Needs Claude Code installed and signed in. Found 2.1.325 (Claude Code), signed in." && codexRow!.detail === "Needs Codex installed and signed in. Log in: codex login" && claudeRow!.glyph && codexRow!.glyph, JSON.stringify([claudeRow, codexRow]));
   check("Agents: the default agent shows the stored one", (await page.evaluate(() => document.querySelector<HTMLInputElement>('input[name="agent"]:checked')?.value)) === "claude");
   await page.click('.segments label:has(input[value="codex"])');
   await until("Agents: Codex as the default is saved", () => stored.agent === "codex");
@@ -422,7 +423,7 @@ try {
   const putsBefore = puts.length;
   await page.click('[data-shortcut="chatHotkey"]');
   await page.keyboard.press("Alt+F9");
-  await until("Shortcuts: the Snip shortcut's keys are refused for Chat, under its row", async () => ((await visibleError(page, '[data-error-for="shell.chatHotkey"]')) ?? "") === "This is already the Snip shortcut.", () => "");
+  await until("Shortcuts: the Snip shortcut's keys are refused for Chat, under its row", async () => ((await visibleError(page, '[data-error-for="shell.chatHotkey"]')) ?? "") === "Snip already has these keys.", () => "");
   check("and not sent", puts.length === putsBefore && stored.shell?.chatHotkey === (MAC ? "Command+Shift+J" : "Control+Alt+J"));
   await page.click('[data-shortcut="chatHotkey"]');
   await page.keyboard.press("Control+Alt+K");
@@ -446,7 +447,7 @@ try {
   await page.click('[data-shortcut="snipHotkey"]');
   await page.keyboard.press("Control+Shift+K");
   await until("a 400 for the snip shortcut shows under it", async () => ((await visibleError(page, '[data-error-for="shell.snipHotkey"]')) ?? "").includes("already"), () => "");
-  check("the field is marked invalid, and the status says it wasn't saved", await page.evaluate(() => document.querySelector('[data-shortcut="snipHotkey"]')!.getAttribute("aria-invalid") === "true" && document.querySelector("#status")!.textContent === "Not saved"));
+  check("the field is marked invalid, and the status says it wasn’t saved", await page.evaluate(() => document.querySelector('[data-shortcut="snipHotkey"]')!.getAttribute("aria-invalid") === "true" && document.querySelector("#status")!.textContent === "Not saved"));
   check("nothing was stored", stored.shell?.snipHotkey === "Alt+F9");
   await tab(page, "workspaces");
   await page.fill(".workspace:nth-child(2) .path", "relative/folder");

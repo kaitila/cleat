@@ -133,6 +133,6 @@ export function glances({ onChange = () => {}, load = loadEvents, retryMs = RETR
 
 async function loadEvents(id, after) {
   const res = await fetch(`/api/sessions/${encodeURIComponent(id)}/events?after=${after}`);
-  if (!res.ok) throw new Error(`the runner answered ${res.status}`);
+  if (!res.ok) throw new Error(`Cleat answered ${res.status}. Try again, or in a terminal: cleat restart`);
   return (await res.json()).events;
 }

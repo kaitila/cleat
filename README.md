@@ -4,16 +4,16 @@ Website: <https://cleat.kaitila.dev/>
 
 Hand a task to a Claude Code agent from anywhere on your computer, without opening a terminal.
 
-Press a hotkey and a small pop-up appears in the middle of the screen with whatever you just copied already attached: text, or a screenshot. Pick a workspace (a project folder), type what you want done, press Enter, and go back to what you were doing. The agent works in the background. A chat window lists every session and shows the selected one streaming as it works, and when a tool call needs your say it waits there for your Allow or Deny. A small dock at the top of the screen tells you when a session has finished or needs you.
+Press a few keys and a small pop-up appears in the middle of the screen with whatever you just copied already attached: text, or a screenshot. Pick a workspace (a project folder), type what you want done, press Enter, and go back to what you were doing. The agent works in the background. A chat window lists every session and shows the selected one streaming as it works, and when a tool call needs your say it waits there for your Allow or Deny. A small dock at the top of the screen tells you when a session has finished or needs you.
 
 There is also a snip key: the screen freezes, you drag a box around something, and type the task right beside it.
 
-Plugins add tabs to the dock, each with a hotkey if you want one: your calendar for today, a search of your CRM, anything that is a list of rows. A plugin is one TypeScript file; `cleat plugin new <name>` writes one to start from. See [plugins](docs/plugins.md).
+Plugins add tabs to the dock, each with keys of its own if you want them: your calendar for today, a search of your CRM, anything that is a list of rows. A plugin is one TypeScript file; `cleat plugin new <name>` writes one to start from. See [plugins](docs/plugins.md).
 
 <!-- Screenshot to come: docs/images/ will hold one from the browser checks. -->
 *What it looks like:* the pop-up is one quiet sheet that opens small and grows as you type or paste: a text field where pasted text and pictures go in at the cursor, and under it a line with the workspace and the agent. Press Enter and it drops into the notch. The chat view is a two-pane window: sessions on the left, and on the right the one you picked: what came of the turn, the files it changed, its steps behind one line, and in one place above the answer field whatever it asks you.
 
-Cleat runs the agents with the [Claude Code](https://docs.claude.com/en/docs/claude-code/overview) you already have, logged in as you, with your own settings and permissions. It is not a hosted service: nothing leaves your machine except what Claude Code itself sends.
+Cleat runs the agents with the [Claude Code](https://docs.claude.com/en/docs/claude-code/overview) you already have, signed in as you, with your own settings and permissions. It is not a hosted service: nothing leaves your machine except what Claude Code itself sends.
 
 ## Install
 In a terminal (on Windows, a WSL terminal):
@@ -36,7 +36,7 @@ To work on cleat itself, clone it instead: `git clone https://github.com/kaitila
 1. **Sign in**, only when no agent is signed in (Claude Code, or Codex if that is the one you use);
 2. **Folders** sessions may run in, from the git repositories and `CLAUDE.md` folders in your home, newest first, or one by its path;
 3. **Permission**: auto (recommended: routine tool calls run, the rest ask you) or ask for everything;
-4. **Keep these?**: the hotkeys (Ctrl+Alt+Space for a new task, Ctrl+Alt+S for the snip and Ctrl+Alt+J for the chat on Windows and Linux; Cmd+Shift+Space, Cmd+Shift+S and Cmd+Shift+J on a Mac), start at login (on) and plugins (off). **Change** asks for each, and for the workspace the pop-up offers first.
+4. **Keep these?**: the keys (Ctrl+Alt+Space for a new task, Ctrl+Alt+S for the snip and Ctrl+Alt+J for the chat on Windows and Linux; Cmd+Shift+Space, Cmd+Shift+S and Cmd+Shift+J on a Mac), start at login (on) and plugins (off). **Change** asks for each, and for the workspace the pop-up offers first.
 
 Then it installs the app (the first time, a download of Electron of about 110 MB, from its own release), starts Cleat and opens the pop-up, so you can send a first task. A step that fails says what happened and what to do, with a link to its page at `cleat.kaitila.dev/error/<code>` (the details ride in the link's `#fragment`, never sent to a server) and a full log in the data folder. Running it again goes on from there, and the install line again changes none of your settings ([D0094](docs/decisions/D0094-seamless-install.md)).
 
@@ -44,10 +44,10 @@ On Ubuntu 23.10 and later the app's sandbox is blocked until you allow it: setup
 
 Esc or Ctrl+C at any question stops it with nothing written. For scripts: `bun run setup --yes` takes every default, and `--workspace [name=]<folder>` (repeatable), `--hotkey`, `--snip-hotkey`, `--chat-hotkey` (optional), `--permission-mode auto|default`, `--no-login` and `--plugins calendar,codes` (optional; empty for none) give the answers; without a terminal, setup needs `--yes` or all of them. Running `setup` again changes the answers; running plain `cleat` before there is any configuration starts it too. `cleat help` lists every command, and `cleat doctor --json` is the check for scripts.
 
-Then press the hotkey anywhere. Every other key is in the dock's and the chat's keyboard shortcuts: press ? there (away from a text box), or pick Keyboard shortcuts in the dock's "…"; Settings lists them too.
+Then press the keys for a new task anywhere. Every other key is in the dock's and the chat's list: press ? there (away from a text box), or pick Keys in the dock's "…"; Settings lists them too.
 
 ## Start at login
-`setup` turns it on unless you say no. Change it later with `cleat shell login on` or `off` (`status` says which it is), or with "Start on login" in the tray icon's menu. At login the tray app starts, and it starts the runner itself the first time you press the hotkey or open the chat. On Windows, WSL boots first, so allow a few seconds after signing in.
+`setup` turns it on unless you say no. Change it later with `cleat shell login on` or `off` (`status` says which it is), or with "Start when you log in" in the tray icon's menu. At login the tray app starts, and it starts the runner itself the first time you press the keys or open the chat. On Windows, WSL boots first, so allow a few seconds after signing in.
 
 ## Update
 ```sh
@@ -66,8 +66,8 @@ It turns start at login off, quits and removes the tray app, stops the runner an
 ## Where settings live
 | What | Where |
 |---|---|
-| Configuration: workspaces, port, permission mode, the agent (`"claude"` or `"codex"`, see [agents](docs/agents.md)), the theme, and the tray app's hotkeys, dock and start on login (Settings, in the dock's island, edits them) | `~/.config/cleat/config.json` |
-| Your plugins, one folder each ([plugins](docs/plugins.md)); turning them on, their hotkeys and options are under `plugins` in the configuration | `~/.config/cleat/plugins/<name>/plugin.ts` |
+| Configuration: workspaces, port, permission mode, the agent (`"claude"` or `"codex"`, see [agents](docs/agents.md)), the theme, and the tray app's keys, dock and start at login (Settings, in the dock's island, edits them) | `~/.config/cleat/config.json` |
+| Your plugins, one folder each ([plugins](docs/plugins.md)); turning them on, their keys and options are under `plugins` in the configuration | `~/.config/cleat/plugins/<name>/plugin.ts` |
 | Sessions, their events, the runner's log | `~/.local/share/cleat/` |
 | Windows: where the tray app finds the runner (`runnerUrl` and `wsl` only) | `%APPDATA%\cleat-shell\settings.json` |
 | Windows: the installed tray app | `%LOCALAPPDATA%\cleat\` |
@@ -94,7 +94,7 @@ Sessions sync with Claude Code both ways ([D0015](docs/decisions/D0015-transcrip
 ## Commands
 | Command | What it does |
 |---|---|
-| `cleat setup [--yes]` | Check requirements, ask for workspaces and hotkeys, install and start everything. With `--yes` it asks nothing (but the sandbox, on Ubuntu); on a new config the app's first run, in the notch, asks the rest |
+| `cleat setup [--yes]` | Check requirements, ask for workspaces and keys, install and start everything. With `--yes` it asks nothing (but the sandbox, on Ubuntu); on a new config the app's first run, in the notch, asks the rest |
 | `cleat up`, or `cleat` alone | Start the runner and the tray app, installing or updating the tray app if needed |
 | `cleat login [claude\|codex]` | Log the agent in: Claude Code's own login, or Codex's |
 | `cleat update` | Get the newest version, then `up` |
@@ -112,7 +112,7 @@ Without the tray app, the chat view is a web page at `http://127.0.0.1:4777/`.
 ## How it is built
 - **Runner** (`src/runner/`, bun and TypeScript): a small server on `127.0.0.1:4777` that starts and resumes Claude Code sessions through the Claude Agent SDK, or OpenAI Codex sessions through the Codex SDK ([agents](docs/agents.md)), streams their events over a WebSocket and stores session metadata. On Windows it runs in WSL.
 - **Pages** (`src/web/`): the pop-up (`/prompt`), the chat view (`/`) and the dock, plain HTML, CSS and JavaScript served by the runner.
-- **Tray app** (`shell/`, Electron and TypeScript): the tray icon, the global hotkeys, the pop-up, the snip, the dock and start at login.
+- **Tray app** (`shell/`, Electron and TypeScript): the tray icon, the global keys, the pop-up, the snip, the dock and start at login.
 - **Plugins** (`plugins/`, and yours beside the configuration): tabs in the dock, loaded by the runner; the API is `src/plugin.ts` ([plugins](docs/plugins.md)).
 
 How the parts talk: [protocol](docs/protocol.md). The tray app in detail: [the Windows shell](docs/windows-shell.md). Why it is built this way: [decisions](docs/decisions/README.md). Security: [SECURITY.md](SECURITY.md).

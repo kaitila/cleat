@@ -73,8 +73,8 @@ describe("agentNeed", () => {
     expect(agentNeed(agent({ login: "out" }), "codex")).toBe("");
   });
   test("signed out, and not installed, with where to go", () => {
-    expect(agentNeed(agent({ login: "out" }), "claude")).toBe("Claude Code isn't signed in: sign in from Settings");
-    expect(agentNeed([{ agent: "codex", installed: false, login: "out" }], "codex")).toBe("Codex isn't installed: see Settings");
+    expect(agentNeed(agent({ login: "out" }), "claude")).toBe("Claude Code isn’t signed in: sign in from Settings");
+    expect(agentNeed([{ agent: "codex", installed: false, login: "out" }], "codex")).toBe("Codex isn’t installed: see Settings");
   });
 });
 
@@ -134,11 +134,11 @@ describe("workspaceDigit", () => {
 describe("errorText", () => {
   test("is the runner's error text", () => expect(errorText(400, { error: 'unknown workspace "x"' })).toBe('unknown workspace "x"'));
   test("names the status when the answer has no error text", () => {
-    expect(errorText(500, null)).toBe("the runner answered 500");
-    expect(errorText(502, { error: 7 })).toBe("the runner answered 502");
-    expect(errorText(400, { error: "  " })).toBe("the runner answered 400");
+    expect(errorText(500, null)).toBe("Cleat answered 500. Try again, or in a terminal: cleat restart");
+    expect(errorText(502, { error: 7 })).toBe("Cleat answered 502. Try again, or in a terminal: cleat restart");
+    expect(errorText(400, { error: "  " })).toBe("Cleat answered 400. Try again, or in a terminal: cleat restart");
   });
-  test("the line for a runner that doesn't answer", () => expect(UNREACHABLE).toBe("Cleat isn't answering"));
+  test("the line for a runner that doesn't answer", () => expect(UNREACHABLE).toBe("Cleat isn’t answering"));
 });
 
 describe("sessionBody", () => {

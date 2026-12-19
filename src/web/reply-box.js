@@ -77,7 +77,7 @@ async function errorText(res) {
   } catch {
     // Not JSON: the status says enough.
   }
-  return `the runner answered ${res.status}`;
+  return `Cleat answered ${res.status}. Try again, or in a terminal: cleat restart`;
 }
 
 /** A picture's file name, when the runner saved it (and serves it at /api/images/<name>). */

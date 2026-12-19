@@ -805,7 +805,7 @@ async function errorText(res) {
   } catch {
     // Not JSON: the status says enough.
   }
-  return `the runner answered ${res.status}`;
+  return `Cleat answered ${res.status}. Try again, or in a terminal: cleat restart`;
 }
 
 const UNREACHABLE = "Cleat isn’t answering";
@@ -1162,7 +1162,7 @@ els.more.addEventListener("click", () => {
     items.push(...menuItems(session, false));
   } else if (onSessions && shown().length > 0) items.push({ action: "find", label: "Find a session" });
   // Settings grows out of the same island (D0088): never a window of its own.
-  items.push({ action: "keys", label: "Keyboard shortcuts" }, { action: "settings", label: "Settings" });
+  items.push({ action: "keys", label: "Keys" }, { action: "settings", label: "Settings" });
   els.more.setAttribute("aria-expanded", "true");
   menu.open(items, els.more, (action) => {
     if (action === "keys") sheet.open();

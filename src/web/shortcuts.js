@@ -44,7 +44,7 @@ export const PAGE_KEYS = [
       { id: "dock.send", keys: [["Enter"]], what: "Send the reply" },
       { id: "dock.newline", keys: [["shift", "Enter"]], what: "New line in the reply" },
       { id: "dock.close", keys: [["Esc"]], what: "Back to the list, then put Cleat away" },
-      { id: "dock.guide", keys: [["?"]], what: "Show these shortcuts" },
+      { id: "dock.guide", keys: [["?"]], what: "Show these keys" },
     ],
   },
   {
@@ -57,7 +57,7 @@ export const PAGE_KEYS = [
       { id: "chat.rename", keys: [["F2"]], what: "Rename the session" },
       { id: "chat.archive", keys: [["Delete"]], what: "Archive the session" },
       { id: "chat.down", keys: [["Esc"]], what: "Clear the search, or back to the notch" },
-      { id: "chat.guide", keys: [["?"]], what: "Show these shortcuts" },
+      { id: "chat.guide", keys: [["?"]], what: "Show these keys" },
     ],
   },
   {
