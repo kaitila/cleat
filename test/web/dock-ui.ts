@@ -682,10 +682,12 @@ try {
     await box.press("Enter");
     const q = page.locator(".ask-questions");
     await q.locator(".questions").waitFor();
-    check((await q.locator(".ask-actions button").allTextContents()).join(",") === "Answer,Skip", "an agent's questions have Answer and Skip");
-    const send = q.locator("button", { hasText: "Answer" });
-    check(await send.isDisabled(), "Answer is off until every question has an answer");
+    check((await q.locator(".ask-actions button").allTextContents()).join(",") === "Back,Next,Skip all", "an agent's questions come one at a time: Next, and Skip all");
+    const send = q.locator("button.primary");
+    check((await send.isDisabled()) && (await q.locator(".question:visible").count()) === 1, "one is shown, and Next is off until it is answered");
     await q.locator(".option", { hasText: "Green" }).click();
+    await q.locator(".question-at", { hasText: "2 of 2" }).waitFor();
+    check((await send.textContent()) === "Answer" && (await send.isDisabled()), "a click on an option goes on to the next; the last one has Answer, off until it is answered");
     await page.keyboard.press("Escape");
     await page.locator("#list").waitFor();
     check((await page.locator(".session-item .ask-questions").count()) === 1 && (await page.locator(".ask-questions input:checked").count()) === 1 && (await send.isDisabled()), "in the list they are the same form, with what was picked so far");
@@ -695,6 +697,7 @@ try {
     await d.settle("open");
     await d.fits("open");
     await d.shot("open-question");
+    await page.waitForTimeout(700);
     await send.click();
     await page.locator(".session-item", { hasText: "You answered: Which colour should the button be? Green; Which pages should get it? Chat, Dock" }).waitFor();
     check((await q.count()) === 0, "and the agent got the answers");

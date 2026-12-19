@@ -128,19 +128,20 @@ try {
   await end(plan);
 
   const questions = await start("ask");
-  await show(questions, "Answer");
+  await show(questions, "Next");
   const asked = await ask.innerText();
   check(asked.includes("Question 1, gi\\u{202e}t?") && asked.includes("Tw\\u{200b}o"), "a question and its options write out their hidden characters");
   await page.setViewportSize({ width: 550, height: 360 });
   await page.waitForTimeout(200);
-  check((await more.textContent()) === "3 more questions", `questions that don't fit say how many more there are (${await more.textContent()})`);
+  check((await ask.locator(".question:visible").count()) === 1 && (await ask.locator(".question-at:visible").textContent()) === "1 of 4" && (await ask.locator("button.primary").isVisible()), "four questions are one at a time in the smallest window too, the buttons in view");
   await shot("questions-550x360");
   await page.setViewportSize({ width: 1100, height: 720 });
 
   // ---- a half-filled answer is kept until its request is over ----
   const row = (id: string) => page.locator(`.session-item[data-id="${id}"] .session`);
   const own = ask.locator(".option-own").nth(1);
-  await ask.locator("input[type=radio]").nth(1).check();
+  await ask.locator(".option").nth(1).click();
+  await ask.locator(".question-at", { hasText: "2 of 4" }).and(ask.locator(":visible")).waitFor();
   await own.fill("Half an answer");
   const kept = async () => (await ask.locator("input[type=radio]").nth(1).isChecked()) && (await own.inputValue()) === "Half an answer";
   for (const n of [1, 2]) {

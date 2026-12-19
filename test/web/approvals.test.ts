@@ -2,7 +2,7 @@
 // it isn't showing, everything the call will do. The pure half; what is drawn is in approvals-ui.ts.
 import { describe, expect, test } from "bun:test";
 import { askText, glanceOf, stateLine } from "../../src/web/states.js";
-import { moreQuestions, moreText, readableText, saysAll, sizeText, textParts, visibleText } from "../../src/web/visible.js";
+import { moreQuestion, moreText, readableText, saysAll, sizeText, textParts, visibleText } from "../../src/web/visible.js";
 import { nextAsk, OVER_TEXT } from "../../src/web/ask-place.js";
 import { glances } from "../../src/web/glances.js";
 import { renderMarkdown } from "../../src/web/markdown.js";
@@ -97,17 +97,12 @@ describe("text that hides something says so", () => {
     expect(moreText({ lines: 61, above: 45, below: 0 })).toBe("61 lines, 45 above");
     expect(moreText({ lines: 5, above: 0, below: 0 })).toBe("");
   });
-  test("a form counts its questions", () => {
-    const ends = [200, 400, 600];
-    expect(moreQuestions({ ends, top: 0, bottom: 600 })).toBe("");
-    expect(moreQuestions({ ends, top: 0, bottom: 450 })).toBe("1 more question");
-    expect(moreQuestions({ ends, top: 0, bottom: 150 })).toBe("2 more questions");
-    expect(moreQuestions({ ends, top: 250, bottom: 600 })).toBe("1 earlier question");
-    expect(moreQuestions({ ends, top: 450, bottom: 600 })).toBe("2 earlier questions");
-    expect(moreQuestions({ ends, top: 420, bottom: 560 })).toBe("More of this question below");
-    expect(moreQuestions({ ends: [900], top: 0, bottom: 300 })).toBe("More of this question below");
-    expect(moreQuestions({ ends: [900], top: 600, bottom: 900 })).toBe("More of this question above");
+  test("a question that doesn't fit says so", () => {
+    expect(moreQuestion({ end: 300, top: 0, bottom: 300 })).toBe("");
+    expect(moreQuestion({ end: 900, top: 0, bottom: 300 })).toBe("More of this question below");
+    expect(moreQuestion({ end: 900, top: 600, bottom: 900 })).toBe("More of this question above");
   });
+
   test("the size of what is folded", () => {
     expect([sizeText("a"), sizeText("a\nb\n"), sizeText("x".repeat(5000))]).toEqual(["1 line", "2 lines", "1 line, 5,000 characters"]);
   });
