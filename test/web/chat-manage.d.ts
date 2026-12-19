@@ -5,6 +5,7 @@ declare module "*/web/chat-manage.js" {
   export function visible<T extends SessionLike>(sessions: Iterable<T>, view?: { archived?: boolean; workspace?: string; query?: string }): T[];
   interface StorageLike { getItem(key: string): string | null; setItem(key: string, value: string): void; removeItem(key: string): void }
   export function workspacesOf(sessions: Iterable<SessionLike>): string[];
+  export function namesWorkspace(sessions: Iterable<SessionLike>, view?: { archived?: boolean; workspace?: string }): boolean;
   export function canStop(session: SessionLike | undefined): boolean;
   export function canDelete(session: SessionLike | undefined): boolean;
   export function canFork(session: SessionLike | undefined): boolean;

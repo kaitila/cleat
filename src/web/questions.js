@@ -24,7 +24,7 @@ export function questionsOf(toolName, input) {
     seen.add(q.question);
     const options = (Array.isArray(q.options) ? q.options : [])
       .filter((o) => typeof o === "object" && o !== null && typeof o.label === "string" && o.label)
-      .map((o) => ({ label: o.label, description: typeof o.description === "string" ? o.description : "" }));
+      .map((o) => ({ label: o.label, description: typeof o.description === "string" ? o.description : "", preview: typeof o.preview === "string" && o.preview.trim() ? o.preview : "" }));
     out.push({ question: q.question, header: typeof q.header === "string" ? q.header : "", multiSelect: q.multiSelect === true, options });
   }
   return out;
@@ -60,6 +60,38 @@ const SEEN_MS = 220;
 const SETTLE_MS = 700;
 
 /**
+ * The options' previews (a mockup, a snippet) in one block under them, or null when none has one. It
+ * shows the one of the option that is pointed at or has the keyboard, else the picked one's, at first
+ * the first option's, and marks that option. The block is always as high as its longest, so that
+ * nothing moves under the pointer.
+ * follow(row, box, n, boxes): option n shows its own; `boxes` is filled by the form.
+ */
+function optionPreviews(options) {
+  if (!options.some((o) => o.preview)) return null;
+  const el = h("div", "option-previews well");
+  const texts = options.map((o) => el.appendChild(h("pre", "", readableText(o.preview))));
+  const rows = [];
+  const show = (n) => {
+    texts.forEach((pre, i) => pre.toggleAttribute("data-shown", i === n));
+    rows.forEach((row, i) => row.toggleAttribute("data-shown", i === n));
+  };
+  return {
+    el,
+    follow(row, box, n, boxes) {
+      rows.push(row);
+      if (n === 0) show(0);
+      row.addEventListener("pointerenter", () => show(n));
+      row.addEventListener("pointerleave", () => {
+        const picked = boxes.findIndex((b) => b.checked);
+        if (picked >= 0) show(picked);
+      });
+      box.addEventListener("focus", () => show(n));
+      box.addEventListener("change", () => box.checked && show(n));
+    },
+  };
+}
+
+/**
  * The questions as a form, one at a time (D0096): a fieldset each, only the current one shown, its
  * options as radio buttons (checkboxes for a multiSelect one), then a line for the person's own words.
  * With one option to pick, typing there clears it and picking one clears the words; a click on an
@@ -93,6 +125,7 @@ export function questionForm(questions, { counts = () => true, send = () => {}, 
     if (many) legend.append(" ", h("span", "question-at num", `${i + 1} of ${questions.length}`));
     set.append(legend);
     const boxes = [];
+    const previews = optionPreviews(q.options);
     q.options.forEach((o, n) => {
       const row = h("label", "option");
       const box = h("input");
@@ -110,11 +143,13 @@ export function questionForm(questions, { counts = () => true, send = () => {}, 
       }
       set.append(row);
       boxes.push(box);
+      previews?.follow(row, box, n, boxes);
       // A click with the pointer; the arrow keys' own clicks have no detail, and only move the pick.
       row.addEventListener("click", (e) => {
         if (e.detail > 0 && !q.multiSelect) goOnSoon();
       });
     });
+    if (previews) set.append(previews.el);
     const own = h("input", "input option-own");
     own.type = "text";
     own.maxLength = MAX_ANSWER;
