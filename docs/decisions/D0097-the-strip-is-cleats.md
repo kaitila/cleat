@@ -1,6 +1,6 @@
 # D0097: The strip over the chat is Cleat's
 
-Date: 2026-12-19. Changes a part of D0042 and D0095.
+Date: 2026-12-19. Changes a part of D0042 and D0095. The strip is the theme's sheet, not black, since [D0099](D0099-rest-of-still-water.md).
 
 ## Why
 With light below the notch (D0095) the strip level with it was an empty black bar over the chat and Settings. The owner: "it's weird that the Cleat logo is not visible when the chat is open. Make it feel more like Cleat."

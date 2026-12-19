@@ -139,7 +139,7 @@ try {
 
   // ---- a half-filled answer is kept until its request is over ----
   const row = (id: string) => page.locator(`.session-item[data-id="${id}"] .session`);
-  // Pressed from under the line of the earlier ones if it is there (D0099).
+  // Pressed from under the line of the earlier ones if it is there (D0100).
   const press = async (id: string) => {
     if ((await row(id).count()) === 0) await page.locator("button.sunk").click();
     await row(id).click();

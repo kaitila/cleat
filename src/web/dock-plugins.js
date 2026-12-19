@@ -69,7 +69,7 @@ export function pluginDeck(doc, panel, { onTab, onTask }) {
     if (text !== undefined) el.textContent = text;
     return el;
   };
-  const tabs = h("nav", "tabs dark");
+  const tabs = h("nav", "tabs");
   tabs.setAttribute("role", "tablist");
   tabs.setAttribute("aria-label", "Tabs");
   tabs.hidden = true;

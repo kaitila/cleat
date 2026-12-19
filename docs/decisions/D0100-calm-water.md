@@ -1,4 +1,4 @@
-# D0099: Calm water, an inbox of what is afloat, and what to say next
+# D0100: Calm water, an inbox of what is afloat, and what to say next
 
 Date: 2026-12-19. Changes how D0093 groups the list and what the chat and the notch open on (D0036, D0042).
 

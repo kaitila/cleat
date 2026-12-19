@@ -389,7 +389,7 @@ export function mayClose({ pointerInside, pointerDown, replyFocused, replyText }
  * The session the chat grows on when nothing names one: the one peeking now; else the one that peeked
  * last, since the dock was last open; else the one the chat was closed on (`left`: { id, at }) within
  * RETURN_MS, unless something waits; else null: the chat's own pick (pickSession), which is calm water
- * when nothing is going on (D0099).
+ * when nothing is going on (D0100).
  */
 export function preselect(sessions, peeking, lastPeeked, left = null, now = Date.now()) {
   const has = (id) => typeof id === "string" && sessions.some((s) => s.id === id);

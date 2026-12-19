@@ -98,8 +98,8 @@ describe("pages reload when the runner serves new ones (D0054)", () => {
 });
 
 describe("the working line (D0051, D0053, D0093)", () => {
-  test("its word is one of five sea words, none of them the word for finished, ending in an ellipsis", () => {
-    expect(WORKING_WORDS).toEqual(["Reading the tides", "Casting off", "Charting the reef", "Sounding the depths", "Trimming the sails"]);
+  test("its word is one of six sea words, ending in an ellipsis", () => {
+    expect(WORKING_WORDS).toEqual(["Reading the tides", "Casting off", "Charting the reef", "Sounding the depths", "Trimming the sails", "Tying up"]);
     expect(new Set(WORKING_WORDS).size).toBe(WORKING_WORDS.length);
     expect(workingWord(0)).toBe(`${WORKING_WORDS[0]}…`);
     expect(workingWord(0.9999)).toBe(`${WORKING_WORDS.at(-1)}…`);
@@ -264,7 +264,7 @@ describe("the rest of the helpers", () => {
     const list = [s("a", "2026-11-12T10:00:00.000Z"), s("b", "2026-11-12T12:00:00.000Z"), s("c", "2026-11-12T11:00:00.000Z")];
     expect(byActivity(list).map((x) => x.id)).toEqual(["b", "c", "a"]);
   });
-  test("the chat opens on the session asked for, else the one that waits, else the one at work here, else on calm water (D0099)", () => {
+  test("the chat opens on the session asked for, else the one that waits, else the one at work here, else on calm water (D0100)", () => {
     const calm = [s("a", "2026-11-12T10:00:00.000Z"), s("b", "2026-11-12T12:00:00.000Z")];
     const runs = { ...s("r", "2026-11-12T09:00:00.000Z", "running") };
     const away = { ...s("t", "2026-11-12T13:00:00.000Z", "running"), terminalTurn: true };

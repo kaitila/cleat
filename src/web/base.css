@@ -59,7 +59,7 @@
   /* A sheet letting go: lighter than the dark sheet, or a dark desktop would hide it. */
   --going: #faf9f7;
   /* The rim of the dock's island, where an edge is drawn as a ring. */
-  /* What opens below the notch (D0095) and its edge: a sheet in light; in dark the notch's own black. */
+  /* The sheet the notch's black fades into as it opens (D0099), the theme's own, and its edge. */
   --glass-rim: rgb(18 21 23 / 0.12);
   --island: #faf9f7;
   --island-edge: rgb(18 21 23 / 0.24);
@@ -145,6 +145,8 @@
   /* The living mark (ledge.js): beside a line of text, and the small one in a row's mark or a meta line. */
   --ledge: 18px;
   --ledge-s: 13px;
+  /* The workspace's ink pill over the pop-up's field. */
+  --pill: 22px;
   /* The pop-up (shell/src/popup.ts has the same numbers): its sheet's width, the most it grows to,
      and the clear room its window keeps around it for the shadow. */
   --popup: 640px;
@@ -225,7 +227,6 @@
   --first-band: 32px;
   --first-half: 0px; /* half the step's width, for what sits at the band's ends */
   --settings-ground: var(--island); /* what Settings stands on: the sheet in a browser */
-  --ground-top: 0px; /* where the sheet under the notch's strip begins (dock.css) */
   /* The open dock (D0093): the line along its top, the notch's own height beside one (dock.css), and how far a sheet's text is in from the edge, under its title. */
   --band: 32px;
   --sheet-inset: 32px;
@@ -250,7 +251,7 @@
     --glass-float: #15181a;
     --going: #2e353a;
     --glass-rim: rgb(217 222 224 / 0.12);
-    --island: rgb(0 0 0);
+    --island: #15181a;
     --island-edge: rgb(0 0 0);
     --notch: rgb(0 0 0);
     --sunken: rgb(217 222 224 / 0.04);
@@ -289,7 +290,7 @@
   --glass-float: #15181a;
   --going: #2e353a;
   --glass-rim: rgb(217 222 224 / 0.12);
-  --island: rgb(0 0 0);
+  --island: #15181a;
   --island-edge: rgb(0 0 0);
   --notch: rgb(0 0 0);
   --sunken: rgb(217 222 224 / 0.04);
@@ -367,7 +368,7 @@
   --glass-float: #15181a;
   --going: #2e353a;
   --glass-rim: rgb(217 222 224 / 0.12);
-  --island: rgb(0 0 0);
+  --island: #15181a;
   --island-edge: rgb(0 0 0);
   --notch: rgb(0 0 0);
   --sunken: rgb(217 222 224 / 0.04);
@@ -679,6 +680,35 @@ button.aim-word {
 button.aim-word:hover, button.aim-word[aria-expanded="true"] { background: transparent; color: var(--text); }
 button.aim-word:focus-visible { color: var(--text); outline-offset: var(--ring); }
 button.aim-word[hidden] { display: none; }
+/* The workspace, over the pop-up's field: the one small ink pill. */
+button.aim-pill {
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+  height: var(--pill);
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--ink);
+  color: var(--ink-text);
+  font-size: var(--text-s);
+  font-weight: var(--regular);
+  line-height: var(--pill);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+button.aim-pill:hover { background: var(--ink); color: var(--ink-text); }
+button.aim-pill[hidden] { display: none; }
+/* The session a task goes on with, under the field (D0099): offered on a quiet ground, taken on a fuller one with a ring. */
+button.route { display: flex; align-items: center; justify-content: flex-start; gap: var(--space-2); width: 100%; min-width: 0; height: 36px; padding: 0 var(--space-3); border: 0; border-radius: var(--radius-s); background: var(--surface); font-weight: var(--regular); text-align: left; }
+button.route:hover { background: var(--hover); }
+button.route[aria-pressed="true"] { background: var(--selected); box-shadow: inset 0 0 0 var(--hairline) var(--line-strong); }
+button.route[hidden] { display: none; }
+.route-arrow, .route-keys { flex: none; color: var(--muted); }
+.route-words { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.route-title { font-weight: var(--medium); }
+.route-keys { font-size: var(--text-xs); }
 /* The agent's name is short, and the last to give way. */
 .aim-word:not([hidden]) + button.aim-word { flex: none; }
 .aim-word:not([hidden]) + .aim-word:not([hidden])::before { content: "\00b7"; margin: 0 var(--space-1); color: var(--muted); }
@@ -800,12 +830,13 @@ button.aim-word[hidden] { display: none; }
 /* ---------- state mark (stateMark in pieces.js, markOf in states.js) ----------
    What a session is, told by shape as well as colour, always one --dot wide so titles line up:
    run a fog dot, or the tiny living Ledge inside it; ask a hollow sand ring; done a filled sea dot;
-   fail a rose pie, a quarter out; none nothing. It is still: data-in plays its one arrival. */
+   fail a rose pie, a quarter out; stop a fog ring, smaller and thinner than ask; none nothing. It is still: data-in plays its one arrival. */
 .state-mark { position: relative; flex: none; display: inline-block; width: var(--dot); height: var(--dot); border-radius: 50%; }
 .state-mark[data-mark="run"]:not(:has(.ledge)) { background: var(--fog); }
 .state-mark[data-mark="ask"] { box-shadow: inset 0 0 0 1.5px var(--sand); }
 .state-mark[data-mark="done"] { background: var(--sea); }
 .state-mark[data-mark="fail"] { background: conic-gradient(var(--rose) 0 270deg, transparent 0); }
+.state-mark[data-mark="stop"]::before { content: ""; position: absolute; inset: 1px; border-radius: 50%; box-shadow: inset 0 0 0 1px var(--fog); }
 .state-mark > .ledge { position: absolute; top: 50%; left: 50%; width: var(--ledge-s); height: var(--ledge-s); margin: calc(var(--ledge-s) / -2) 0 0 calc(var(--ledge-s) / -2); }
 .state-mark[data-in] { animation: mark-in var(--dur-soft) var(--ease-soft) backwards; }
 @keyframes mark-in { from { opacity: 0; transform: scale(0.4); } }
@@ -848,11 +879,11 @@ button.aim-word[hidden] { display: none; }
 .entry-line { display: block; padding-left: calc(var(--dot) + var(--mark-gap)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: var(--text-s); }
 .entry-line[data-tone="sand"] { color: var(--sand); }
 
-/* The line that stands for the sessions that have sunk (D0099), on the titles' edge. */
+/* The line that stands for the sessions that have sunk (D0100), on the titles' edge. */
 button.sunk { justify-content: flex-start; width: 100%; height: var(--control); padding: 0 10px 0 calc(10px + var(--dot) + var(--mark-gap)); border: 0; background: transparent; color: var(--muted); font-size: var(--text-s); font-weight: var(--regular); }
 button.sunk:hover { background: var(--hover); color: var(--text); }
 
-/* ---------- calm water (D0099, calmWater in pieces.js) ----------
+/* ---------- calm water (D0100, calmWater in pieces.js) ----------
    Nothing needs the person: the brand's still water, and that said once. water.webp is only a mask,
    drawn in the text's colour: ink on paper, ice on the dark and on the notch. It never moves. */
 .calm { display: grid; justify-items: center; text-align: center; animation: calm-in var(--dur-soft) var(--ease); }
@@ -861,7 +892,7 @@ button.sunk:hover { background: var(--hover); color: var(--text); }
 .calm-title { margin: 0; font-size: var(--text-l); font-weight: var(--medium); line-height: var(--leading-tight); letter-spacing: var(--track-l); }
 .calm-line { margin: var(--space-1) 0 0; color: var(--muted); font-size: var(--text-s); font-variant-numeric: tabular-nums; }
 
-/* ---------- what to say next (D0099, next-steps.js) ----------
+/* ---------- what to say next (D0100, next-steps.js) ----------
    The agent's own offers, as lines over the answer field: pressed, one is in the field. */
 .next { display: grid; grid-template-columns: minmax(0, 1fr); }
 .next[hidden] { display: none; }
@@ -1341,6 +1372,7 @@ kbd {
   .state-mark[data-mark="ask"], .dot[data-status="waiting_approval"] { background: transparent; box-shadow: inset 0 0 0 2px CanvasText; }
   .state-mark[data-mark="done"], .strength-bar[data-on] { background: CanvasText; }
   .state-mark[data-mark="fail"], .dot[data-status="error"] { background: conic-gradient(CanvasText 0 270deg, transparent 0); }
+  .state-mark[data-mark="stop"]::before { box-shadow: inset 0 0 0 1px CanvasText; }
   .ledge { forced-color-adjust: none; color: CanvasText; }
   .ledge[data-move] .ledge-dot { color: CanvasText; }
   :is(.entry, .row)[aria-current="true"], .row[aria-selected="true"], button[aria-pressed="true"], [role="tab"][aria-selected="true"], [role="option"][aria-selected="true"] { outline: var(--ring) solid Highlight; outline-offset: -2px; }

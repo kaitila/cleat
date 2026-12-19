@@ -5,7 +5,7 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
-import type { EventsResponse, SessionsResponse, WorkspacesResponse } from "../../src/shared/protocol";
+import { type EventsResponse, OPEN_IN_TERMINAL, type SessionsResponse, type WorkspacesResponse } from "../../src/shared/protocol";
 import { loadConfig } from "../../src/runner/config";
 import { startServer } from "../../src/runner/server";
 import { LET_GO_MS, letGoY, POPUP_MAX_HEIGHT, POPUP_MIN_HEIGHT, POPUP_ROOM, POPUP_WIDTH, popupBounds } from "../../shell/src/popup";
@@ -156,7 +156,7 @@ const motion = () => {
 const sheet = () => {
   const r = (q: string) => document.querySelector(q)!.getBoundingClientRect();
   const s = r("#prompt");
-  return { x: s.x, y: s.y, right: innerWidth - s.right, bottom: innerHeight - s.bottom, width: s.width, height: s.height, task: r("#task").bottom, aim: r(".aim").top };
+  return { x: s.x, y: s.y, right: innerWidth - s.right, bottom: innerHeight - s.bottom, width: s.width, height: s.height, task: r("#task").bottom, aim: r(".aim").top, pill: r("#workspace").bottom, from: r("#task").top };
 };
 const blank = async () => (await (await browser.newContext({ viewport: { width: 1200, height: 400 }, colorScheme: "light" })).newPage()) as unknown as FramePage;
 
@@ -279,20 +279,22 @@ try {
   await again.keyboard.press("Alt+A");
   check("Alt+A again turns it back to Codex", (await again.evaluate(state)).agent === "codex");
 
-  // Tab goes on to the workspace's word, then the agent's. The arrows step the workspace; a click or Space opens the list.
+  // Shift+Tab goes back to the workspace's pill, Tab on to the agent's word. The arrows step the workspace; a click or Space opens the list.
   const at = () => again.evaluate(() => (document.activeElement as HTMLInputElement | null)?.value || document.activeElement?.id || "");
-  await again.keyboard.press("Tab");
-  check("Tab from the task reaches the workspace's word", (await at()) === "workspace", await at());
+  await again.keyboard.press("Shift+Tab");
+  check("Shift+Tab from the task reaches the workspace's pill", (await at()) === "workspace", await at());
   await again.keyboard.press("ArrowRight");
   check("the arrows step the workspace, past the missing one", (await again.evaluate(state)).word === "alpha");
   await again.keyboard.press("ArrowLeft");
   check("and back", (await again.evaluate(state)).word === "beta");
   await shot(again, "dark-workspace-focus");
   await again.keyboard.press("Tab");
-  check("Tab again reaches the agent's word", (await at()) === "agent", await at());
+  await again.keyboard.press("Tab");
+  check("Tab past the task reaches the agent's word", (await at()) === "agent", await at());
   await again.keyboard.press("Space");
   check("Space flips it", (await again.evaluate(state)).agent === "claude");
   await again.keyboard.press("Space");
+  await again.keyboard.press("Shift+Tab");
   await again.keyboard.press("Shift+Tab");
   await again.keyboard.press("Space");
   await Bun.sleep(80);
@@ -575,6 +577,57 @@ try {
     check("and nothing is kept of it", !(await kept(draft)) && (await draft.evaluate(state)).task === "");
     await draft.close();
   }
+  // "Continue <session>" (D0099): offered when the task plainly goes on from one of the workspace's sessions, taken by the person, never by itself.
+  const made = (await (await fetch(`${runner.url}/api/sessions`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ workspace: "alpha", prompt: "Installer: calm output" }) })).json()) as { session: { id: string } };
+  await Bun.sleep(400);
+  const row = (p: Page) => p.evaluate<{ words: string; keys: string; taken: boolean } | null>(`(() => { const r = document.getElementById("route"); return r.hidden ? null : { words: r.querySelector(".route-words").textContent, keys: r.querySelector(".route-keys").textContent, taken: r.getAttribute("aria-pressed") === "true" }; })()`);
+  for (const scheme of ["light", "dark"] as const) {
+    const p = await open(scheme);
+    await p.keyboard.press("ControlOrMeta+1");
+    await p.keyboard.press("ControlOrMeta+2");
+    await p.keyboard.type("Also print the error code in the installer’s last line");
+    await Bun.sleep(600);
+    let r = await row(p);
+    check(`${scheme}: the session the task goes on with is offered, not taken`, r?.words === "Continue Installer: calm output" && r.taken === false, JSON.stringify(r));
+    const g = await p.evaluate(sheet);
+    check("the window has grown to hold the row", g.bottom === POPUP_ROOM.bottom && g.height > POPUP_MIN_HEIGHT + 30, JSON.stringify(g));
+    await shot(p, `${scheme}-continue`);
+    await p.keyboard.press("ControlOrMeta+k");
+    r = await row(p);
+    check("⌘K takes it, and the keyboard stays in the task", r?.taken === true && r.keys === "Enter sends it there" && (await p.evaluate(state)).focus === "task", JSON.stringify(r));
+    await shot(p, `${scheme}-continue-taken`);
+    if (scheme === "light") {
+      await p.keyboard.press("ControlOrMeta+k");
+      check("⌘K again goes back to a new task", (await row(p))?.taken === false);
+      await p.click("#route");
+      check("a click takes it too", (await row(p))?.taken === true && (await p.evaluate(state)).focus === "task");
+      await p.keyboard.press("ControlOrMeta+3");
+      await Bun.sleep(300);
+      check("another workspace has other sessions: the row goes", (await row(p)) === null);
+      await p.close();
+      continue;
+    }
+    // Open in a terminal: it says so, the task and where it goes stay, and Send anyway sends it.
+    await p.route("**/messages", (route) => (JSON.parse(route.request().postData()!).force ? route.continue() : route.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ error: OPEN_IN_TERMINAL }) })));
+    const count = (await sessions()).length;
+    await p.keyboard.press("Enter");
+    await Bun.sleep(400);
+    s = await p.evaluate(state);
+    check("refused as open in a terminal, it keeps the task and its target", s.status.includes("Send anyway") && s.task.startsWith("Also print") && (await row(p))?.taken === true, JSON.stringify([s.status, s.task]));
+    await shot(p, "dark-continue-terminal");
+    await p.click("#status button");
+    await Bun.sleep(600);
+    const texts = (await userTexts(made.session.id)).map((e) => e.text);
+    check("sent, it is a reply in that session, and no new one", texts.at(-1) === "Also print the error code in the installer’s last line" && texts.length === 2 && (await sessions()).length === count, JSON.stringify(texts));
+    if (!p.isClosed()) await p.close();
+  }
+  const plainly = await open("light");
+  await plainly.keyboard.press("ControlOrMeta+2");
+  await plainly.keyboard.type("Write a haiku about the sea");
+  await Bun.sleep(500);
+  check("a task of its own is offered nothing", (await row(plainly)) === null);
+  await plainly.close();
+
   // What is sent is fixed at Enter: what comes after is the next task's, whatever becomes of the first (D0093).
   /** The runner's answer to a start, held until it is let go: the real one, or a refusal. */
   const held = async (p: Page, refuse = false) => {

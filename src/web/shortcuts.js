@@ -73,7 +73,7 @@ export const PAGE_KEYS = [
       { id: "task.workspace", keys: [["cmd", "1–9"]], what: "Pick a workspace" },
       { id: "task.step", keys: [["Tab"], ["shift", "Tab"]], what: "Next or previous workspace (snip)" },
       { id: "task.agent", keys: [["alt", "A"]], what: "Switch between Claude and Codex" },
-      { id: "task.reply", keys: [["cmd", "K"]], what: "Snip: reply to a session instead, or back to a new task" },
+      { id: "task.reply", keys: [["cmd", "K"]], what: "Continue the session offered (snip: pick one), or back to a new task" },
       { id: "task.paste", keys: [["cmd", "V"]], what: "Paste text or a picture at the cursor" },
       { id: "task.close", keys: [["Esc"]], what: "Close without starting" },
     ],

@@ -149,12 +149,12 @@ async function dock(notch: { width: number; height: number } | null = null) {
     await page.waitForTimeout(500);
   };
   const row = (id: string) => page.locator(`.session-item[data-id="${id}"] > .session-row`);
-  /** Lists the earlier ones too (D0099). */
+  /** Lists the earlier ones too (D0100). */
   const unfold = async () => {
     await page.locator(".session-item, #sunk").first().waitFor();
     if (await page.locator("#sunk").isVisible()) await page.locator("#sunk").click();
   };
-  /** Presses a row, from under the line of the earlier ones if it is there (D0099). */
+  /** Presses a row, from under the line of the earlier ones if it is there (D0100). */
   const press = async (id: string, options?: Any) => {
     if ((await row(id).count()) === 0) await unfold();
     await row(id).click(options);

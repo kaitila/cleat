@@ -221,13 +221,13 @@ describe("a state: one name and one mark", () => {
     expect(Object.values(STATES).map((s) => s.name)).toEqual(["Running", "Needs you", "Tied up", "Didn’t finish", "Stopped"]);
   });
 
-  test("a finished one is marked until it is seen; a stopped one never", () => {
+  test("a finished one is marked until it is seen; a stopped one has its ring", () => {
     expect(markOf(meta({ status: "running" }))).toBe("run");
     expect(markOf(meta({ status: "waiting_approval" }))).toBe("ask");
     expect(markOf(meta({ status: "error" }))).toBe("fail");
     expect(markOf(meta(), { unseen: true })).toBe("done");
     expect(markOf(meta())).toBe("none");
-    expect(markOf(meta(), { unseen: true, glance: glanceOf([ev("stopped")]) })).toBe("none");
+    expect(markOf(meta(), { unseen: true, glance: glanceOf([ev("stopped")]) })).toBe("stop");
   });
 });
 
@@ -280,6 +280,19 @@ describe("the line under the title", () => {
     expect(line({}, events, true).text).toBe("Done");
     expect(line({}, events, false).text).toBe("");
     expect(line({}, null, true).text).toBe("");
+  });
+  test("seen, how many files it changed: counted from the whole turn, or not said", () => {
+    const edit = (id: string, path: string, isError = false) => [ev("tool_use", { toolUseId: id, name: "Edit", input: { file_path: path, old_string: "a", new_string: "b" } }), ev("tool_result", { toolUseId: id, content: "", isError })];
+    const user = ev("user", { text: "Go" });
+    const did = [...edit("1", "/w/a.ts"), ...edit("2", "/w/b.ts"), ...edit("3", "/w/a.ts"), ...edit("4", "/w/c.ts", true), ev("assistant_text", { text: "Moved it." }), ev("result", { ok: true })];
+    expect(line({}, [user, ...did]).text).toBe("2 files changed");
+    expect(line({}, [user, ...did], true).text).toBe("Moved it");
+    expect(line({}, [user, ...edit("1", "/w/a.ts"), ev("result", { ok: true })], true).text).toBe("1 file changed");
+    // Read from its middle: the count could be too low, so there is none.
+    expect(line({}, did).text).toBe("");
+    // The next turn begins from nothing, and no edit's text is kept once its turn is over.
+    expect(line({}, [user, ...did, ev("user", { text: "Why?" }), ev("result", { ok: true })]).text).toBe("");
+    expect(glanceOf([user, ...did])!.edits).toBeNull();
   });
   test("failed says why, stopped says by whom and when", () => {
     expect(line({ status: "error" }, [ev("error", { message: "No display.\nat x" })]).text).toBe("Didn’t finish: no display");
@@ -339,7 +352,7 @@ describe("the order and the groups", () => {
   });
 });
 
-describe("what is afloat (D0099)", () => {
+describe("what is afloat (D0100)", () => {
   const seen = { since: ago(120), seq: { read: 9, failedread: 9 } };
   const list = [
     meta({ id: "read" }),

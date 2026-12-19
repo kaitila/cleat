@@ -6,6 +6,7 @@
 // events into one; glances.js keeps them for a page. Titles, commands and outcomes are untrusted text:
 // they reach the page only as textContent.
 import { askText } from "./ask.js";
+import { changesOf } from "./changes.js";
 import { byActivity, errorParts, relativeTime, toolLabelText, WORKING_WORDS } from "./chat-format.js";
 
 export { ASK_MAX, askText, SHORT_MAX, readableText, visibleText } from "./ask.js";
@@ -13,14 +14,15 @@ export { ASK_MAX, askText, SHORT_MAX, readableText, visibleText } from "./ask.js
 /**
  * The five states. `name`: as a person reads it. `says`: the same inside a line ("tied up 11m ago").
  * `mark`: what stateMark draws (sheet.js, base.css .state-mark): "run" a fog dot or the living Ledge,
- * "ask" a hollow sand ring, "done" a filled sea dot (only until seen), "fail" a rose three-quarter pie.
+ * "ask" a hollow sand ring, "done" a filled sea dot (only until seen), "fail" a rose three-quarter pie,
+ * "stop" a small thin fog ring.
  */
 export const STATES = {
   running: { name: "Running", says: "working", mark: "run" },
   needs: { name: "Needs you", says: "waiting for you", mark: "ask" },
   tied: { name: "Tied up", says: "tied up", mark: "done" },
   failed: { name: "Didn’t finish", says: "didn’t finish", mark: "fail" },
-  stopped: { name: "Stopped", says: "stopped", mark: "none" },
+  stopped: { name: "Stopped", says: "stopped", mark: "stop" },
 };
 
 const BY_STATUS = { running: "running", waiting_approval: "needs", idle: "tied", error: "failed" };
@@ -31,7 +33,7 @@ export function stateOf(session, glance = null) {
   return state === "tied" && glance?.end === "stopped" ? "stopped" : state;
 }
 
-/** The mark a session's row carries: "run", "ask", "done", "fail" or "none". */
+/** The mark a session's row carries: "run", "ask", "done", "fail", "stop" or "none". */
 export function markOf(session, { glance = null, unseen = false } = {}) {
   const state = stateOf(session, glance);
   if (state === "tied") return unseen ? "done" : "none";
@@ -40,13 +42,17 @@ export function markOf(session, { glance = null, unseen = false } = {}) {
 
 // ---------- the glance: what a session's events say about it now ----------
 
-const EMPTY = { seq: 0, since: null, asks: [], allowed: [], step: null, steps: 0, outcome: "", error: "", end: null, endedAt: null };
+const EMPTY = { seq: 0, since: null, asks: [], allowed: [], step: null, steps: 0, outcome: "", error: "", edits: null, changed: null, end: null, endedAt: null };
+
+/** The calls that change a file (changesOf). */
+const EDITS = new Set(["Edit", "MultiEdit", "Write", "NotebookEdit"]);
 
 /**
  * One event more. A glance: { seq, since (ms: when the turn began), asks: [{ approvalId, toolName,
  * input, reason }] (open, oldest first), step: { id, name, input } | null (the call under way),
  * steps (calls in this turn), outcome (the turn's newest text), error, end: "done" | "failed" |
- * "stopped" | null, endedAt (ms) }.
+ * "stopped" | null, endedAt (ms), edits (the turn's edits so far, while it works; null when its
+ * beginning wasn't seen), changed (how many files it changed, once it has ended; null when not known) }.
  * A new person's message begins the turn and clears the rest.
  */
 export function glance(prev, event) {
@@ -57,10 +63,10 @@ export function glance(prev, event) {
   }
   const at = Date.parse(event?.ts ?? "");
   const when = Number.isNaN(at) ? null : at;
-  const over = (end) => Object.assign(g, { end, endedAt: when, asks: [], step: null });
+  const over = (end) => Object.assign(g, { end, endedAt: when, asks: [], step: null, changed: g.edits && changesOf(g.edits).files.length, edits: null });
   switch (event?.kind) {
     case "user":
-      return { ...EMPTY, seq: g.seq, since: when, asks: [] };
+      return { ...EMPTY, seq: g.seq, since: when, asks: [], edits: [] };
     case "assistant_text":
       if (event.text?.trim()) g.outcome = event.text;
       g.step = null;
@@ -68,9 +74,11 @@ export function glance(prev, event) {
     case "tool_use":
       g.step = { id: event.toolUseId, name: event.name, input: event.input };
       g.steps += 1;
+      if (g.edits && EDITS.has(event.name)) g.edits = [...g.edits, event];
       break;
     case "tool_result":
       if (g.step?.id === event.toolUseId) g.step = null;
+      if (g.edits?.some((e) => e.toolUseId === event.toolUseId)) g.edits = [...g.edits, event];
       break;
     case "approval_request":
       g.asks = [...g.asks.filter((a) => a.approvalId !== event.approvalId), { approvalId: event.approvalId, toolName: event.toolName, input: event.input, ...(event.reason ? { reason: event.reason } : {}) }];
@@ -248,9 +256,15 @@ export function failure(error) {
   return { line: reason ? `${STATES.failed.name}: ${reason}` : STATES.failed.name, more, raw };
 }
 
+/** "3 files changed"; "" for none, or when it isn't known. */
+export function filesText(count) {
+  return count ? `${count} ${count === 1 ? "file" : "files"} changed` : "";
+}
+
 /**
  * The line under a session's title: { text, tone } with tone "sand" for what needs the person and ""
- * else. `text` is "" when there is nothing worth a line: a finished session already seen is its title alone.
+ * else. A finished session says what came of it until it is seen, then how many files it changed.
+ * `text` is "" when there is nothing worth a line: one that changed none, or it isn't known.
  * `cwd` is the session's own, for askText.
  */
 export function stateLine(session, { glance: g = null, unseen = false, now = Date.now() } = {}) {
@@ -272,7 +286,7 @@ export function stateLine(session, { glance: g = null, unseen = false, now = Dat
       return plain(`You stopped it ${agoText(new Date(g.endedAt ?? session.updatedAt).toISOString(), now)}`);
     default:
       // A line in a list, not a sentence: its full stop goes.
-      return plain(unseen ? firstLine(g?.outcome).replace(/(?<!\.)\.$/, "") : "");
+      return plain((unseen && firstLine(g?.outcome).replace(/(?<!\.)\.$/, "")) || filesText(g?.changed));
   }
 }
 
@@ -334,7 +348,7 @@ export function groupSessions(sessions, now = Date.now()) {
   return [...groups].filter(([, list]) => list.length).map(([key, list]) => ({ key, name: GROUPS[key], sessions: list }));
 }
 
-// ---------- afloat: what the person is shown before they ask for more (D0099) ----------
+// ---------- afloat: what the person is shown before they ask for more (D0100) ----------
 
 /** The groups of what is afloat, in their order. "Open" is a page's own: the one it shows, when that has sunk. */
 export const AFLOAT = { needs: "Needs you", running: "At work", news: "New", open: "Open", pinned: "Pinned" };

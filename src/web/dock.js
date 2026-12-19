@@ -139,7 +139,7 @@ let peekMark = $("peek-mark");
 /** The box's pictures and its queue (reply-box.js, D0066). */
 const box = replyBox({ form: els.reply, text: els.text, session: (id) => sessions.get(id), changed: () => renderNext() });
 
-/** What the agent offers to do next, over the answer field (D0099, next-steps.js): picked, it is the person's own words. */
+/** What the agent offers to do next, over the answer field (D0100, next-steps.js): picked, it is the person's own words. */
 const next = nextRows(document, els.text, () => focusReply(false));
 els.reply.before(next.el);
 function renderNext() {
@@ -2114,7 +2114,7 @@ let chatLeft = null;
 
 /**
  * Grows the island into the chat, on a session: the one given, else the one the small dock is
- * on (open), the one peeking, or the chat's own pick (calm water when nothing is going on, D0099). The chat's page is already laid out in it; it
+ * on (open), the one peeking, or the chat's own pick (calm water when nothing is going on, D0100). The chat's page is already laid out in it; it
  * comes into sight as the shape grows, and the keyboard goes to its reply box.
  */
 function goChat(id = null) {

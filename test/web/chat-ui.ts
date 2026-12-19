@@ -98,7 +98,7 @@ function unnamedControls(): string[] {
   return out;
 }
 
-/** Lists what has sunk too (D0099), as a press on its line does; nothing when none has, or they are listed. */
+/** Lists what has sunk too (D0100), as a press on its line does; nothing when none has, or they are listed. */
 async function unfold(page: Any): Promise<void> {
   const line = page.locator("button.sunk");
   await page.locator("#sessions .session, button.sunk").first().waitFor();
@@ -143,7 +143,7 @@ try {
   // ---- a session started through the API, with a tool call ----
   const prompt = "Please use tool and then tell me";
   const session = await api.startSession(prompt);
-  // It may have ended before this first look, and so have sunk (D0099): asked for, it is there.
+  // It may have ended before this first look, and so have sunk (D0100): asked for, it is there.
   await page.goto(`${runner.url}/?session=${session.id}`);
   await page.locator(".session", { hasText: prompt }).waitFor();
   check(true, "the session is in the sidebar");
@@ -724,7 +724,7 @@ try {
       await past.first().locator(".turn-row").click();
       check((await past.first().locator("button.fold-link").textContent()) === "The 50 steps", "and each still has all it did");
 
-      check((await text(".entry-group")).join(",") === "Open" && (await page.locator(".session").count()) === 1 && /^\d{3} earlier sessions$/.test((await page.locator("button.sunk").textContent()) as string), "hundreds of sessions, none of them new: the one open, and one line for the rest (D0099)");
+      check((await text(".entry-group")).join(",") === "Open" && (await page.locator(".session").count()) === 1 && /^\d{3} earlier sessions$/.test((await page.locator("button.sunk").textContent()) as string), "hundreds of sessions, none of them new: the one open, and one line for the rest (D0100)");
       await unfold(page);
       check((await text(".entry-group")).join(",") === "Today,Yesterday,Earlier" || (await text(".entry-group")).join(",") === "Today,Earlier", `a press lists them in groups by day (${(await text(".entry-group")).join(", ")})`);
       check((await page.locator(".session").count()) >= 300, "with hundreds of sessions in it");
@@ -752,7 +752,7 @@ try {
     }
   }
 
-  // ---- calm water, and what the agent offers to do next (D0099) ----
+  // ---- calm water, and what the agent offers to do next (D0100) ----
   {
     const dir = mkdtempSync(join(tmpdir(), "cleat-chat-calm-"));
     const ids = seedSessions(join(dir, "data"), dir, [
@@ -975,7 +975,7 @@ try {
       check((await titles()).join("|") === "gamma notes", "and narrows the list to one");
       await page.locator("#workspace-filter").selectOption("");
 
-      // Groups by what is afloat (D0099).
+      // Groups by what is afloat (D0100).
       const group = (key: string) => page.locator(`.group[data-group="${key}"]`);
       const shownTitles = (key: string) => group(key).locator(".entry-title").allTextContents() as Promise<string[]>;
       check((await shownTitles("news")).join("|") === "beta task|alpha task", `what ended since the person last looked is New, newest first (${(await text(".entry-group, .entry-title")).join("|")})`);
@@ -1092,7 +1092,7 @@ try {
       await page.locator("#confirm-ok").click();
       await row("alpha renamed (fork)").waitFor({ state: "detached" });
       check(!(await listed()).some((x) => x.id === fork.id), "confirmed, the session is deleted and leaves the list");
-      check((await page.locator(".session[aria-current]").count()) === 0 && (await page.locator("#calm").isVisible()) && (await page.locator("#stream").isHidden()), "and no other takes its place: calm water (D0099)");
+      check((await page.locator(".session[aria-current]").count()) === 0 && (await page.locator("#calm").isVisible()) && (await page.locator("#stream").isHidden()), "and no other takes its place: calm water (D0100)");
 
       // Stop.
       const slow = await m.startSession("please count slowly");

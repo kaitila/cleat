@@ -1,4 +1,4 @@
-// What the agent offers to do next, read from its closing words (src/web/next-steps.js, D0099).
+// What the agent offers to do next, read from its closing words (src/web/next-steps.js, D0100).
 import { describe, expect, test } from "bun:test";
 import { nextSteps, STEP_CHARS } from "../../src/web/next-steps.js";
 

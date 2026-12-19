@@ -4,9 +4,9 @@ declare module "*/web/states.js" {
   type Meta = import("../../src/shared/protocol").SessionMeta;
   type Event = import("../../src/shared/protocol").SessionEvent;
   export type State = "running" | "needs" | "tied" | "failed" | "stopped";
-  export type Mark = "run" | "ask" | "done" | "fail" | "none";
+  export type Mark = "run" | "ask" | "done" | "fail" | "stop" | "none";
   export interface OpenAsk { approvalId: string; toolName: string; input: unknown; reason?: string }
-  export interface Glance { seq: number; since: number | null; asks: OpenAsk[]; allowed: string[]; step: { id: string; name: string; input: unknown } | null; steps: number; outcome: string; error: string; end: "done" | "failed" | "stopped" | null; endedAt: number | null }
+  export interface Glance { seq: number; since: number | null; asks: OpenAsk[]; allowed: string[]; step: { id: string; name: string; input: unknown } | null; steps: number; outcome: string; error: string; edits: Event[] | null; changed: number | null; end: "done" | "failed" | "stopped" | null; endedAt: number | null }
   export interface Line { text: string; tone: "" | "sand" }
   export interface Ask { kind: "command" | "file" | "web" | "agent" | "plan" | "question" | "tool"; question: string; short: string; parts: { text: string; mono?: boolean }[]; full: string; verbatim: boolean; detail: string; removed?: string; rest: { name: string; value: string }[]; raw: string; says: string; tool: string }
   export interface Seen { since: string; seq: Record<string, number> }
@@ -30,6 +30,7 @@ declare module "*/web/states.js" {
   export function spanText(ms: number): string;
   export function stepText(name: string, input?: unknown): string;
   export function seaWord(session: Partial<Meta>, glance?: Glance | null): string;
+  export function filesText(count: number | null | undefined): string;
   export function stateLine(session: Meta, about?: About): Line;
   export function metaParts(session: Meta, about?: About): { parts: string[]; ledge: boolean };
   export function tellText(session: Partial<Meta> | undefined, options?: { after?: boolean }): string;
@@ -65,6 +66,7 @@ declare module "*/web/turns.js" {
   export interface Turn { user: Event | null; events: Event[]; outcome: { text: string; seq: number | null } | null; steps: Event[]; count: number; state: "running" | "done" | "failed" | "stopped"; error: string; startedAt: number | null; endedAt: number | null; durationMs: number | null; changes: import("*/web/changes.js").Changes }
   export function turnsOf(events: Event[], options?: { live?: boolean }): Turn[];
   export function stepsText(count: number): string;
+  export function pullRequest(turn: Pick<Turn, "state" | "outcome">): { url: string; number: number } | null;
   export function lastCalls(turn: Turn, max?: number): Event[];
 }
 declare module "*/web/glances.js" {
@@ -101,6 +103,7 @@ declare module "*/web/pieces.js" {
   export function entry(doc: Document, row: { mark: Mark; title: string; time?: string; line?: Line; living?: boolean; arrive?: boolean; tag?: "a" | "button" }): HTMLElement;
   export function fillMeta(el: HTMLElement, session: Meta, options?: { glance?: Glance | null; now?: number }): void;
   export function changedList(doc: Document, changes: import("*/web/changes.js").Changes, cwd?: string): HTMLElement | null;
+  export function pullLink(doc: Document, turn: import("*/web/turns.js").Turn | null): HTMLAnchorElement | null;
   export function trail(doc: Document, calls: Event[], cwd?: string): HTMLElement;
   export function calmWater(doc: Document): { el: HTMLElement; say(words: { title: string; line: string }): void };
   export function askFrame(doc: Document, parts: { say?: HTMLElement | null; body?: Node[]; actions?: Node[] }): { el: HTMLElement; row: HTMLElement };
@@ -121,4 +124,12 @@ declare module "*/web/next-steps.js" {
   export const STEP_CHARS: number;
   export function nextSteps(text: string | null | undefined): string[];
   export function nextRows(doc: Document, field: HTMLTextAreaElement, taken?: () => void): { el: HTMLElement; show(steps: string[]): void };
+}
+declare module "*/web/continue.js" {
+  interface Session { id: string; title?: string; workspace?: string; updatedAt?: string; archived?: true; status?: string }
+  export const CONTINUE_MAX: number;
+  export function wordsOf(text: string): Set<string>;
+  export function continuable<T extends Session>(sessions: Iterable<T>, workspace: string | null): T[];
+  export function sessionFor<T extends Session>(text: string, sessions: Iterable<T>, options: { workspace: string | null; outcome?: (id: string) => string; shown?: string | null }): T | null;
+  export function continueBody(prompt: string, images?: string[], force?: boolean): { prompt: string; images?: string[]; force?: true };
 }

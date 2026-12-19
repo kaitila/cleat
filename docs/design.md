@@ -31,7 +31,7 @@ This file has the rules; the decisions have the reasons. The values are in `src/
 | `--fjord` | `#2f5a60` | `#8fb0b6` | Links and focus |
 
 - **Quiet grounds** are ink at a few per cent: `--sunken` and `--surface` (wells, an approval), `--hover`, `--selected`. A selected row with a sand line in it takes `--selected-ask`, as sand on `--selected` is too weak in light: the ground gives, not the colour.
-- **The notch** is `--notch`, pure black in every theme, so that it and a Mac's own notch are one shape: at rest, at work, in a peek, and the strip level with it when it is open. **What opens below** is `--island`: the light sheet in light, the same black in dark ([D0095](decisions/D0095-light-below-the-notch.md)).
+- **The notch** is `--notch`, pure black in every theme, so that it and a Mac's own notch are one shape: at rest, at work and in a peek. **Opened**, all of it fades into `--island`, the theme's sheet, to its very top ([D0099](decisions/D0099-rest-of-still-water.md)).
 - **Older names** still work with the new values: `--accent` is fjord, `--warn` sand, `--danger` rose, `--running` fog. Use the new ones. `--glass` and `--glass-float` are opaque sheets now.
 - **Contrast.** Text, muted text and the four colours as text are at least 4.5:1 on the grounds they are used on, and the marks at least 3:1. `design.test.ts` measures the colour a reader sees, with translucent grounds laid over what is under them (`test/web/glass.ts`).
 - **Text is never faded with opacity**, only with a quieter colour. What is switched off is the exception.
@@ -39,7 +39,7 @@ This file has the rules; the decisions have the reasons. The values are in `src/
 ## Themes
 The setting `theme` is `system`, `light` or `dark` ([D0018](decisions/D0018-themes-and-settings-page.md)). `src/web/theme.js` puts `data-theme="light"` or `"dark"` on `<html>`, and nothing for `system`, which leaves it to `prefers-color-scheme`. A page that follows the setting loads it first, as a plain script before its stylesheets.
 
-One palette is designed per scheme, and base.css repeats it where it is needed: `:root`, `prefers-color-scheme: dark`, `:root[data-theme]`, and `.light` and `.dark`, which give one part of a page a scheme of its own. `test/web/theme.test.ts` and `test/web/dock.test.ts` fail when two copies differ. In the dock, the notch, its wings, the peek and the strip beside the notch have `class="dark"`; everything below the strip, Settings and the chat too, follows the theme.
+One palette is designed per scheme, and base.css repeats it where it is needed: `:root`, `prefers-color-scheme: dark`, `:root[data-theme]`, and `.light` and `.dark`, which give one part of a page a scheme of its own. `test/web/theme.test.ts` and `test/web/dock.test.ts` fail when two copies differ. In the dock, the notch with its wings and the peek have `class="dark"`; everything it opens into, Settings and the chat too, follows the theme.
 
 ## Type
 Geist for everything, Geist Mono for code and the snip's size. Both are served from `src/web/fonts`: the pages ask no other host for anything.
@@ -60,7 +60,7 @@ Geist for everything, Geist Mono for code and the snip's size. Both are served f
 ## Space and shape
 - **Space**: `--space-1` to `--space-6` are 4, 8, 12, 16, 24 and 40px.
 - **Hairlines**: every border is `--hairline`, 1px, or 0.5px where the screen has two device pixels to one. `--line` between things, `--line-strong` round controls.
-- **Corners**: 6px key hints (`--radius-xs`), 8px rows and buttons (`--radius-s`), 10px inputs and an approval (`--radius-m`), 12px panels and windows (`--radius`), 22px the island (`--radius-island`). Full round (`--radius-pill`) is for dots and switches: a button is not a pill.
+- **Corners**: 6px key hints (`--radius-xs`), 8px rows and buttons (`--radius-s`), 10px inputs and an approval (`--radius-m`), 12px panels and windows (`--radius`), 22px the island (`--radius-island`). Full round (`--radius-pill`) is for dots and switches: a button is not a pill, but for the workspace over the pop-up's field.
 - **Shadow**: only for what floats (`--shadow` on the pop-up, a menu, the snip's box, a dialog): a hairline ring and one soft shadow. Nothing in a page has one, nor has the dock.
 - **Heights**: 28px for buttons, inputs and rows (`--control`), 20px for small ones (`--control-s`). These are desktop windows used with a pointer and a keyboard, so controls are not touch sized.
 
@@ -71,9 +71,9 @@ Geist for everything, Geist Mono for code and the snip's size. Both are served f
 |---|---|---|
 | Running | "Running", or the step: "Editing notch.ts" | A fog dot, or the living mark |
 | Needs you | The question itself, else "Needs you" | A hollow sand ring |
-| Finished | What came of it, else "Tied up" | A filled sea dot until you have seen it, then nothing |
+| Finished | What came of it, then "3 files changed" once seen | A filled sea dot until you have seen it, then nothing |
 | Didn't finish | "Didn’t finish: no display" | A rose pie, a quarter out |
-| Stopped | "Stopped" | Nothing |
+| Stopped | "You stopped it 2m ago" | A fog ring, smaller and thinner than the sand one |
 
 A mark is one `--dot` (7px) wide, so titles line up. It stands still, after one small arrival.
 
@@ -132,10 +132,10 @@ The styles are in base.css, with the markup in a comment over each. The scripts 
 - **Input** (`.input`): a hairline box; focus is a fjord edge and a soft halo. **The answer field** (`.tell`) is words on a hairline, with no box.
 - **Dropdown** (`.select`), **switch** (`.switch`), **segments** (`.segments`, a choice of a few words): real form controls, so the keyboard and a screen reader work them as they are.
 - **Row** (`.row`): one line, 28px. **Entry** (`.entry`): a session in a list, its mark, title and time, and under them what it is doing or what came of it.
-- **Afloat and sunk** ([D0099](decisions/D0099-calm-water.md)): a list of sessions shows what needs you, is at work, is new or is pinned. The rest is one quiet line (`.sunk`), "42 earlier sessions". Nothing sinks while it is being read.
+- **Afloat and sunk** ([D0100](decisions/D0100-calm-water.md)): a list of sessions shows what needs you, is at work, is new or is pinned. The rest is one quiet line (`.sunk`), "42 earlier sessions". Nothing sinks while it is being read.
 - **Calm water** (`.calm`, `calmWater` in `pieces.js`): the brand's still water in the text colour, a short title ("Nothing needs you") and at most one line. Where there is nothing to do, not where something is missing or broken.
 - **What to say next** (`.next`, `next-steps.js`): what the agent offers, as the person's reply, a line each over an empty answer field. A press fills the field and never sends.
-- **Sheet**: from the top, `.lead` (title and one meta line), `.asked` (what was asked, quiet), `.outcome` (what came of it, in reading size), `.changed` (the files, with counted lines, never estimated), `.fold` ("The 14 steps"), and one place to answer. The class `.sheet` is something else: the overlay with the keys.
+- **Sheet**: from the top, `.lead` (title and one meta line), `.asked` (what was asked, quiet), `.outcome` (what came of it, in reading size), `.changed` (the files, with counted lines, never estimated), `.fold` ("The 14 steps", with "Open PR #117" beside it when the outcome links to exactly one), and one place to answer. The class `.sheet` is something else: the overlay with the keys.
 - **Trail** (`.trail`): the last few steps while it works, the newest first, each quieter than the one above.
 - **Approval** (`.ask`): the sand ring, the question, why, Deny and Allow, and under them all of what is being allowed. That part scrolls inside its limit, what is out of sight is counted ("61 lines, 45 below"), and the buttons stay in view. An agent's own questions take the same place, one at a time ([D0096](decisions/D0096-questions-one-at-a-time.md)): a click on an option goes on to the next, and only the last one has Answer.
 - **Tool call** (`.tool`): one quiet line until opened.
@@ -147,9 +147,9 @@ The styles are in base.css, with the markup in a comment over each. The scripts 
 **Pressing Allow.** Allow, Deny and Answer go through one guard (`dock-press.js`): a press counts only on buttons that have stood still for 600 ms, and never as the second click of a double click that was meant for something else. A held Enter is one press. Any new place with an Allow uses the same guard.
 
 ## The surfaces
-- **The notch** (`dock.html`). Black, with a sheet in the theme below it when it is open, hanging from the top edge, out of a Mac's own notch where there is one. At rest it is the notch itself, and nothing runs. At work it has a mark on one side and a few words on the other, as wide as the words need. A peek is one line; one that needs you stays until it is answered. Open, it is what is afloat, with what waits first, or calm water; a session's sheet is one step in, and Esc undoes one step at a time. The same shape grows into Settings, the first run and the chat: never a window of its own.
-- **The chat** (`chat.html`). In the notch, under a black strip with the living mark, the name, New task and the way back ([D0097](decisions/D0097-the-strip-is-cleats.md)). What is afloat beside one sheet, or beside calm water when no session is picked. On a narrow window, one or the other.
-- **The pop-up** (`prompt.html`). One field on one line. Where the task goes and which agent does it are words under it. It lets go upwards, towards the notch, when the task has started and not before. Closing it doesn't lose what was typed.
+- **The notch** (`dock.html`). Black until it opens, then a sheet in the theme, hanging from the top edge, out of a Mac's own notch where there is one. At rest it is the notch itself, and nothing runs. At work it has a mark on one side and a few words on the other, as wide as the words need. A peek is one line; one that needs you stays until it is answered. Open, it is what is afloat, with what waits first, or calm water; a session's sheet is one step in, and Esc undoes one step at a time. The same shape grows into Settings, the first run and the chat: never a window of its own.
+- **The chat** (`chat.html`). In the notch, under a strip with the living mark, the name, New task and the way back ([D0097](decisions/D0097-the-strip-is-cleats.md)). What is afloat beside one sheet, or beside calm water when no session is picked. On a narrow window, one or the other.
+- **The pop-up** (`prompt.html`). One field on one line. The workspace is an ink pill over it, the agent a word under it. When the task plainly goes on from a session, a row offers it, "↳ Continue <session>", and ⌘K takes it: never by itself. It lets go upwards, towards the notch, when the task has started and not before. Closing it doesn't lose what was typed.
 - **The snip** (`snip.html`). The frozen screen, dimmed, with the selection cut clear. Its marks are white and neutral, the same in both themes (the `--snip-` tokens), and its box is the pop-up's, smaller.
 - **The first run** ([D0085](decisions/D0085-first-run-in-the-island.md)). In the island, at most four steps, one at a time: a line, what there is to answer, one primary button. What is already answered is left out.
 - **Settings** ([D0088](decisions/D0088-settings-in-the-island.md)). In the island, one section at a time. A name on the left, its control on the right, a hairline between rows. An explanation only where a person would otherwise go wrong.
