@@ -10,6 +10,7 @@
 // It only reads transcripts. Nothing here writes under ~/.claude or ~/.codex: the runner's own turns go through
 // the SDK's query, and the person's rename, fork and delete through manage.ts, which tells the sync
 // (own, hold, adopt, forget) so none of them is taken for another process's write. The SDK changes often: read its sdk.d.ts before changing this.
+import { statSync } from "node:fs";
 import { join } from "node:path";
 import type { SDKSessionInfo, SessionMessage } from "@anthropic-ai/claude-agent-sdk";
 import type { AgentKind, ServerMessage, SessionMeta, Workspace } from "../shared/protocol";
@@ -37,11 +38,20 @@ export const UNTITLED = "Terminal session";
 
 /** Claude Code's transcripts, as the SDK gives them. A test passes its own. */
 export interface Transcripts {
-  /** The newest `limit` sessions of the project folder `dir`, newest first. */
+  /** The newest `limit` sessions of the project folder `dir` and, when it is a repo's main checkout, of its git worktrees, newest first. */
   list(dir: string, limit: number): Promise<SDKSessionInfo[]>;
   info(sessionId: string, dir: string): Promise<SDKSessionInfo | undefined>;
   /** The conversation's user and assistant messages, oldest first. */
   messages(sessionId: string, dir: string): Promise<SessionMessage[]>;
+}
+
+/**
+ * Whether `dir` is a repo's main checkout: its `.git` is a folder (a worktree's is a file). Only its
+ * list takes in the worktrees (D0103): the SDK gives every checkout of the repo for any of them, so a
+ * workspace that is itself a worktree would show the main checkout's sessions and its siblings'.
+ */
+export function isMainCheckout(dir: string): boolean {
+  return statSync(join(dir, ".git"), { throwIfNoEntry: false })?.isDirectory() ?? false;
 }
 
 /** The real transcripts, through the SDK's read-only session functions. */
@@ -49,8 +59,7 @@ export function sdkTranscripts(): Transcripts {
   const sdk = () => import("@anthropic-ai/claude-agent-sdk");
   return {
     async list(dir, limit) {
-      // Not the git worktrees' sessions: they belong to other folders.
-      return (await sdk()).listSessions({ dir, limit, includeWorktrees: false });
+      return (await sdk()).listSessions({ dir, limit, includeWorktrees: isMainCheckout(dir) });
     },
     async info(sessionId, dir) {
       return (await sdk()).getSessionInfo(sessionId, { dir });
@@ -317,6 +326,8 @@ export class Sync implements TurnWatcher {
             const since = this.options.now() - MAX_AGE_MS;
             for (const info of infos.filter((i) => i.lastModified >= since).slice(0, MAX_PER_WORKSPACE)) {
               if (this.stopped) return;
+              // A worktree that is a workspace of its own: its sessions are that one's.
+              if (info.cwd !== workspace.path && this.workspaces.some((w) => w !== workspace && w.path === info.cwd)) continue;
               try {
                 await this.see(workspace, agent, info);
               } catch (e) {
@@ -364,6 +375,10 @@ export class Sync implements TurnWatcher {
     const session = this.store.get(id);
     if (!session) return;
     const tracked = this.file.sessions[id];
+    // Claude Code moved it into a git worktree, or back out, and its transcript with it: a reply resumes it there.
+    if (session.source === "terminal" && info.cwd && info.cwd !== session.cwd) {
+      this.send({ type: "session", session: this.store.update(id, { cwd: info.cwd, updatedAt: session.updatedAt }) });
+    }
     if (session.source === "terminal" && tracked) {
       // Only a title the transcript changed replaces the session's: a Codex session renamed in the
       // runner keeps its name (its thread isn't renamed), and so does a Claude Code one whose

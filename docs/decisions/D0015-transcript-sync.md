@@ -1,6 +1,6 @@
 # D0015: Sessions sync with Claude Code in WSL through its transcripts
 
-Date: 2026-11-13. Status: active.
+Date: 2026-11-13. Status: active; the listing takes in git worktrees since [D0103](D0103-worktree-sessions.md).
 
 ## Context
 The owner asked on 2026-11-13: "can we make it so that it syncs the sessions so that they show up also when I have claude code open on wsl?" Read as both directions: the runner's sessions in the terminal, and the terminal's in intuition.
