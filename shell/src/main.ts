@@ -22,7 +22,7 @@ import { REPORT_PATH, type ShellReport, shellAction, shellReport, shellSocketUrl
 import type { SelfTestResult } from "./result";
 import { dropLegacy, hasLegacy, loadSettings, PID_FILE, SETTINGS_FILE, type Settings } from "./settings";
 import { acceptedRect, acceptedSender, captureSize, cropPlan, matchSources, SNIP_CAPTURE, SNIP_CLOSE, SNIP_CROP, SNIP_PRELOAD, SELF_TEST_CROP, SNIP_SHOW_MS, SNIP_VIEW_QUALITY, snipUrl } from "./snip";
-import { dockArea, dockNotchOf, dockTransparent, dockWindowOptions, materialOptions, NOTCH_PROBE, parseNotch, windowMaterial, isGnome, keyboardBack, linuxNotices, linuxOzone, opaqueDockBounds, parseLoginSession, runnerDownHint, runnerFromOtherLogin, runnerSpawn, SCREEN_RECORDING_NOTICE, SCREEN_RECORDING_PANE, screenAllowed, shellOs, floatingWindowType } from "./os";
+import { dockArea, dockNotchOf, dockTransparent, dockWindowOptions, materialOptions, NOTCH_PROBE, parseNotch, windowMaterial, isGnome, keyboardBack, linuxNotices, linuxOzone, opaqueDockBounds, parseLoginSession, runnerDownHint, runnerFromOtherLogin, runnerSpawn, SCREEN_RECORDING_NOTICE, SCREEN_RECORDING_PANE, screenAllowed, shellOs, floatingWindowType, popupWindowType } from "./os";
 import { RUNNER_START_MS } from "./wsl";
 import { type PluginKey, pluginKeys, pluginsMessage, PLUGINS_PATH } from "./plugin-keys";
 import { acceptedFit, fittedHeight, GONE_MS, LET_GO_MS, letGoY, POPUP_ESCAPE, POPUP_FIT, POPUP_HIDE, POPUP_KEEP, POPUP_LEAVE, POPUP_MAX_HEIGHT, POPUP_MIN_HEIGHT, POPUP_PRELOAD, POPUP_WIDTH, popupBounds } from "./popup";
@@ -44,8 +44,9 @@ const DOCK_GATHER_MS = 1000;
 const OPAQUE_BACKGROUND = "#0f0f11";
 /** The OS material behind the pop-up's page (acrylic, vibrancy or none); the dock and the snip never get one (os.ts windowMaterial). */
 const POPUP_MATERIAL = windowMaterial("popup", OS, release(), DOCK_TRANSPARENT);
-/** The pop-up's and the snip's kind of window, where it has to be said (os.ts). */
+/** The snip's and the pop-up's kind of window, where it has to be said (os.ts). */
 const FLOATING = ((type) => (type ? { type } : {}))(floatingWindowType(OS));
+const POPUP_TYPE = ((type) => (type ? { type } : {}))(popupWindowType(OS));
 /** How the dock gives the keyboard back as it closes (os.ts). */
 const KEYBOARD_BACK = keyboardBack(OS);
 const DOCK_MATERIAL = windowMaterial("dock", OS, release(), DOCK_TRANSPARENT);
@@ -382,10 +383,15 @@ async function openPopup(inactive = false): Promise<BrowserWindow | null> {
         alwaysOnTop: true,
         skipTaskbar: true,
         title: "Cleat",
-        ...FLOATING,
+        ...POPUP_TYPE,
         // Its preload's one function: fit(height), the room its task needs (D0056).
         webPreferences: { ...WEB_PREFERENCES, preload: join(app.getAppPath(), POPUP_PRELOAD) },
       });
+      // The window is kept between openings, and a Mac keeps a window on the Space it was first shown
+      // on: shown again, it slid the screen back there. On every Space, it opens on the one the person
+      // is on, beside a full-screen app too (D0101). The shell is already out of the Dock (app.dock.hide),
+      // so the process needs no changing, which would blink its other windows.
+      if (OS === "macos") win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
       win.on("closed", () => {
         if (popup === win) popup = null;
       });
@@ -1828,7 +1834,7 @@ async function selfTest(): Promise<SelfTestResult> {
   const r: SelfTestResult = {
     hotkeyRegistered: false, trayCreated: false, textCaptured: false, textPosted: false, imageCaptured: false, imagePosted: false,
     imagePath: null, notificationsSupported: false, popupCreated: false, popupWidth: 0, popupHeight: 0, popupUrl: null,
-    popupVisible: false, popupCentred: false, foreignNavigationRefused: false, foreignWindowRefused: false, pageClosedPopup: false,
+    popupVisible: false, popupOnEverySpace: false, popupCentred: false, foreignNavigationRefused: false, foreignWindowRefused: false, pageClosedPopup: false,
     noWindowWithoutRunner: false, clipboardRestored: false, loginItemRead: false, openAtLogin: null,
     dockOffNoWindow: false, dockCreated: false, dockUrl: null, dockVisible: false, dockBridge: null, primaryDisplay: null,
     dockIgnoresMouseBeforeLoad: false, dockIdleBounds: null, dockIdleFocusable: null, dockIdleFocused: null, dockMouseOnIdleIsland: false,
@@ -1907,6 +1913,7 @@ async function selfTest(): Promise<SelfTestResult> {
     r.popupHeight = bounds.height;
     r.popupUrl = win.webContents.getURL();
     r.popupVisible = win.isVisible();
+    r.popupOnEverySpace = OS === "macos" && win.isVisibleOnAllWorkspaces();
     const area = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
     // Placed as a fully grown pop-up would be centred (D0056): across the middle, its top that one's.
     const middle = popupBounds(centred(area, POPUP_WIDTH, POPUP_MAX_HEIGHT), POPUP_MIN_HEIGHT, DOCK_TRANSPARENT);
