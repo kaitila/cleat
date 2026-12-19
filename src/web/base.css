@@ -893,6 +893,8 @@ button.route[hidden] { display: none; }
 .entry-head { display: flex; align-items: center; gap: var(--mark-gap); min-width: 0; }
 .entry-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .entry-time { flex: none; color: var(--muted); font-size: var(--text-s); }
+/* Which workspace, beside the time, while the list holds more than one (D0106): quiet, and short. */
+.entry-where { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: var(--text-s); }
 .entry-line { display: block; padding-left: calc(var(--dot) + var(--mark-gap)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: var(--text-s); }
 .entry-line[data-tone="sand"] { color: var(--sand); }
 
