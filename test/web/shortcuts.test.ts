@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { defaultHotkeys as shellDefaults } from "../../shell/src/os";
 import { dockKey } from "../../src/web/dock-state.js";
-import { commandK } from "../../src/web/keys.js";
+import { commandK, sessionStep } from "../../src/web/keys.js";
 import { isAgentKey } from "../../src/web/agent.js";
 import { capsText, comboCaps, defaultHotkeys, GLOBAL, guide, HINTS, hintLine, hotkeysOf, isGuideKey, keyText, PAGE_KEYS, pageRow, tip, typingIn } from "../../src/web/shortcuts.js";
 
@@ -138,6 +138,8 @@ describe("the guide and the handlers agree", () => {
     test(`the chat's find, the workspace digits and the agent's key (${os})`, () => {
       const checks: [string, (e: Ev) => boolean][] = [
         ["chat.find", (e) => commandK(e, mac)],
+        ["chat.next", (e) => sessionStep(e) === 1],
+        ["chat.previous", (e) => sessionStep(e) === -1],
         ["task.reply", (e) => commandK(e, mac)],
         ["task.workspace", (e) => workspaceDigit(e, mac) !== null],
         ["task.agent", (e) => isAgentKey(e)],

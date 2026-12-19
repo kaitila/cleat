@@ -334,7 +334,7 @@ export function groupSessions(sessions, now = Date.now()) {
   return [...groups].filter(([, list]) => list.length).map(([key, list]) => ({ key, name: GROUPS[key], sessions: list }));
 }
 
-// ---------- afloat: what the person is shown before they ask for more (D0098) ----------
+// ---------- afloat: what the person is shown before they ask for more (D0099) ----------
 
 /** The groups of what is afloat, in their order. "Open" is a page's own: the one it shows, when that has sunk. */
 export const AFLOAT = { needs: "Needs you", running: "At work", news: "New", open: "Open", pinned: "Pinned" };

@@ -1,4 +1,4 @@
-// What the agent offers to do next (D0098), as replies one press away: "Want me to push it?" gives
+// What the agent offers to do next (D0099), as replies one press away: "Want me to push it?" gives
 // "Yes, push it". Only the agent's own closing words are read, by plain rules: no model guesses, and
 // what isn't surely an offer gives nothing. A reply picked goes into the answer field, where it can be
 // read whole and changed; sending it is the person's own Enter.

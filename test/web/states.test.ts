@@ -339,7 +339,7 @@ describe("the order and the groups", () => {
   });
 });
 
-describe("what is afloat (D0098)", () => {
+describe("what is afloat (D0099)", () => {
   const seen = { since: ago(120), seq: { read: 9, failedread: 9 } };
   const list = [
     meta({ id: "read" }),

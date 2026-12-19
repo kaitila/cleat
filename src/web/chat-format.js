@@ -114,7 +114,7 @@ export function byActivity(sessions) {
 
 /**
  * The session to show: the one asked for if it exists; else the newest that waits for the person; else
- * the newest at work here (one in a terminal is watched there); else null, calm water (D0098).
+ * the newest at work here (one in a terminal is watched there); else null, calm water (D0099).
  */
 export function pickSession(sessions, wanted) {
   if (wanted && sessions.some((s) => s.id === wanted)) return wanted;

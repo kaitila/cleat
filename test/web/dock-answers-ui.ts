@@ -149,11 +149,21 @@ async function dock(notch: { width: number; height: number } | null = null) {
     await page.waitForTimeout(500);
   };
   const row = (id: string) => page.locator(`.session-item[data-id="${id}"] > .session-row`);
+  /** Lists the earlier ones too (D0099). */
+  const unfold = async () => {
+    await page.locator(".session-item, #sunk").first().waitFor();
+    if (await page.locator("#sunk").isVisible()) await page.locator("#sunk").click();
+  };
+  /** Presses a row, from under the line of the earlier ones if it is there (D0099). */
+  const press = async (id: string, options?: Any) => {
+    if ((await row(id).count()) === 0) await unfold();
+    await row(id).click(options);
+  };
   const view = () => page.locator("#panel").getAttribute("data-view") as Promise<string>;
   const focus = () => page.evaluate(() => document.activeElement?.id || document.activeElement?.className || document.activeElement?.tagName) as Promise<string>;
   const shot = (name: string) => page.screenshot({ path: join(shots, `${name}.png`) });
   const box = (sel: string) => page.locator(sel).first().boundingBox() as Promise<{ x: number; y: number; width: number; height: number }>;
-  return { context, page, sent, state, hover, leave, closed, reconnect, row, view, focus, shot, box };
+  return { context, page, sent, state, hover, leave, closed, reconnect, row, press, unfold, view, focus, shot, box };
 }
 
 async function part(name: string, run: () => Promise<void>): Promise<void> {
@@ -194,7 +204,7 @@ try {
       await d.hover();
       await d.page.locator("#sessions .questions").waitFor();
       if (where === "sheet") {
-        await d.row(ask).click();
+        await d.press(ask);
         await d.page.locator("#ask .questions").waitFor();
       }
       const form = d.page.locator(".ask-questions");
@@ -222,7 +232,7 @@ try {
     await until(long, "waiting_approval");
     await d.hover();
     for (const where of ["list", "sheet"]) {
-      if (where === "sheet") await d.row(long).click();
+      if (where === "sheet") await d.press(long);
       const ask = d.page.locator(where === "list" ? "#sessions .ask" : "#ask .ask");
       await ask.waitFor();
       await d.page.waitForTimeout(900);
@@ -379,9 +389,9 @@ try {
       };
       await d.page.locator("#more").click();
       await measure("the list's menu");
-      await d.row(calm).click({ button: "right" });
+      await d.press(calm, { button: "right" });
       await measure("a row's menu");
-      await d.row(calm).click();
+      await d.press(calm);
       await d.page.locator("#more").click();
       await measure("the sheet's menu");
       for (const id of ["#more", "#expand", "#back"]) {
@@ -398,7 +408,7 @@ try {
     for (const id of ["calendar", "codes"]) await fetch(`${api.url}/api/plugins/${id}`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ enabled: true }) });
     await d.page.waitForTimeout(400);
     await d.hover();
-    await d.row(calm).click();
+    await d.press(calm);
     check((await tabs()) >= 2, `there is a plugin's tab (${await tabs()})`);
     await d.page.locator("#panel [role=tab]").nth(1).click();
     await d.page.waitForTimeout(400);
@@ -414,7 +424,7 @@ try {
     const busy = await start("busy work");
     await until(busy, "running");
     await d.hover();
-    await d.row(busy).click();
+    await d.press(busy);
     await d.page.waitForTimeout(600);
     check((await d.page.locator(".working [role=status], .working[role=status]").evaluateAll((all: Element[]) => all.every((e) => !e.querySelector(".working-time") && !e.matches(".working-time")))) === true, "the working line's clock is not read out");
     await d.leave();
@@ -427,7 +437,7 @@ try {
   await part("What is typed goes to the answer field", async () => {
     const d = await dock();
     await d.hover();
-    await d.row(calm).click();
+    await d.press(calm);
     await d.page.locator("#stream summary, #stream .fold-line, #stream button:not(.asked)").first().click();
     await d.page.waitForTimeout(200);
     await d.page.keyboard.type("and then?");
@@ -437,7 +447,7 @@ try {
     const push = await start("push it");
     await until(push, "waiting_approval");
     await d.hover();
-    await d.row(push).click();
+    await d.press(push);
     await d.page.locator("#ask button.primary").waitFor();
     await d.page.waitForTimeout(900);
     await d.page.mouse.move(480, 12);
@@ -452,7 +462,7 @@ try {
   await part("A task started elsewhere", async () => {
     const d = await dock();
     await d.hover();
-    await d.row(calm).click();
+    await d.press(calm);
     const title = await d.page.locator("#title").textContent();
     await d.page.waitForTimeout(200);
     await d.page.keyboard.type("to the first ");
@@ -487,7 +497,7 @@ try {
     const slow = await start("slow push");
     await until(slow, "running");
     await d.hover();
-    await d.row(slow).click();
+    await d.press(slow);
     check((await d.page.locator('#session [role=log], #session [aria-live]:not([aria-live="off"])').count()) === 0 && (await d.page.locator("#session [role=status]:not(:empty)").count()) === 0, "no live log; opened, the sheet says nothing of what was there");
     await until(slow, "waiting_approval");
     await d.page.waitForTimeout(300);
@@ -508,13 +518,13 @@ try {
     await until(busy, "running");
     const field = d.page.locator("#reply-text");
     await d.hover();
-    await d.row(busy).click();
+    await d.press(busy);
     await field.fill("and after that");
     await d.page.keyboard.press("Enter");
     await d.page.locator(".queued").waitFor();
     await field.fill("half a tho");
     await d.page.keyboard.press("Escape");
-    await d.row(calm).click();
+    await d.press(calm);
     await field.fill("another draft");
     const before = (await list()).find((s) => s.id === busy).lastSeq;
     await d.page.reload();
@@ -522,12 +532,12 @@ try {
     check(before > 0 && (await d.page.evaluate(() => sessionStorage.getItem("cleat.kept.dock"))) === null, "taken out of the window's storage as it comes back");
     await d.hover();
     if ((await d.view()) === "session") await d.page.keyboard.press("Escape");
-    await d.row(busy).click();
+    await d.press(busy);
     check((await field.inputValue()) === "half a tho" && (await d.page.locator(".queued-text").allTextContents()).join() === "and after that", `the sheet has its draft and its queued reply (${await field.inputValue()}; ${await d.page.locator(".queued").allTextContents()})`);
     await d.page.waitForTimeout(700);
     await d.shot("kept");
     await d.page.keyboard.press("Escape");
-    await d.row(calm).click();
+    await d.press(calm);
     check((await field.inputValue()) === "another draft", "and the other session its own");
     await field.fill("");
     // The turn ends, and the queued one goes in by itself, once.
@@ -613,7 +623,7 @@ try {
     await d.page.waitForTimeout(300);
     if ((await d.view()) === "session") await d.page.keyboard.press("Escape");
     await d.page.mouse.move(480, 10);
-    await d.row(beta).click();
+    await d.press(beta);
     await d.page.keyboard.press("Escape");
     await d.page.mouse.move(480, 10);
     check((await current()) === beta, "beta is the active row");
@@ -628,6 +638,7 @@ try {
     // The arrows go on from where the keyboard is, and the pointer takes the row it moves on.
     await d.page.keyboard.press("Escape");
     await d.page.waitForTimeout(200);
+    await d.unfold();
     const order = (await d.page.locator(".sessions .session-item").evaluateAll((all: HTMLElement[]) => all.map((e) => e.dataset.id))) as string[];
     await d.row(order[2]!).focus();
     await d.page.keyboard.press("ArrowUp");
@@ -651,7 +662,7 @@ try {
     await end(push);
 
     // ---- a held Enter: one press ----
-    await d.row(alpha).click();
+    await d.press(alpha);
     await d.page.locator("#reply-text").fill("a kept draft");
     await d.page.keyboard.press("Escape");
     await d.row(alpha).focus();
@@ -716,6 +727,8 @@ try {
 
     // Impatient: eight clicks in two seconds, one every 250 ms, as the browser counts them (1 to 8).
     id = await fresh();
+    // The first one not in the opening's first frames, where the pointer is not over the row yet.
+    await d.page.waitForTimeout(120);
     const b = (await allow.boundingBox())!;
     const [x, y] = [b.x + b.width / 2, b.y + b.height / 2];
     await d.page.mouse.move(x, y);
@@ -770,7 +783,7 @@ try {
     const slow = await start("slow push");
     await until(slow, "waiting_approval");
     await d.hover();
-    await d.row(slow).click();
+    await d.press(slow);
     await d.page.locator("#stream .outcome").waitFor();
     await d.page.waitForTimeout(700);
     const sheet = await d.page.evaluate(() => {
@@ -786,6 +799,7 @@ try {
     // ---- the list: one ground, the pointer's or the keys' ----
     if ((await d.view()) === "session") await d.page.keyboard.press("Escape");
     const grounds = () => d.page.evaluate(() => [...document.querySelectorAll(".sessions .session-row")].filter((e) => getComputedStyle(e).backgroundColor !== "rgba(0, 0, 0, 0)").map((e) => (e.parentElement as HTMLElement).dataset.id)) as Promise<string[]>;
+    await d.unfold();
     const rows = (await d.page.locator(".sessions .session-item").evaluateAll((all: HTMLElement[]) => all.map((e) => e.dataset.id))) as string[];
     await d.row(rows[1]!).hover();
     await d.page.waitForTimeout(400);
@@ -844,7 +858,12 @@ try {
 
   await part("What a row says", async () => {
     const d = await dock();
+    const stopped = await start("push that is stopped");
+    await until(stopped, "waiting_approval");
+    await end(stopped);
     await d.hover();
+    if ((await d.view()) === "session") await d.page.keyboard.press("Escape");
+    await d.unfold();
     await d.page.locator("#sessions .entry-line").first().waitFor();
     const lines = (await d.page.locator("#sessions .entry-line").allTextContents()) as string[];
     const all = (await d.page.evaluate(async () => ((await import("/assets/states.js" as string)) as Any).firstLine("Changed __init__.py, **two** and __bold__ ones"))) as string;

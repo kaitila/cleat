@@ -53,9 +53,11 @@ export const PAGE_KEYS = [
     title: "Chat",
     rows: [
       { id: "chat.find", keys: [["cmd", "K"]], what: "Find a session" },
+      { id: "chat.next", keys: [["ctrl", "Tab"], ["alt", "↓"]], what: "Next session" },
+      { id: "chat.previous", keys: [["ctrl", "shift", "Tab"], ["alt", "↑"]], what: "Session before" },
       { id: "chat.send", keys: [["Enter"]], what: "Send the reply" },
       { id: "chat.newline", keys: [["shift", "Enter"]], what: "New line in the reply" },
-      { id: "chat.next", keys: [["↑"]], what: "In an empty reply: pick what to say next" },
+      { id: "chat.offer", keys: [["↑"]], what: "In an empty reply: pick what to say next" },
       { id: "chat.rename", keys: [["F2"]], what: "Rename the session" },
       { id: "chat.archive", keys: [["Delete"]], what: "Archive the session" },
       { id: "chat.down", keys: [["Esc"]], what: "Clear the search, or put the chat away" },

@@ -139,15 +139,20 @@ try {
 
   // ---- a half-filled answer is kept until its request is over ----
   const row = (id: string) => page.locator(`.session-item[data-id="${id}"] .session`);
+  // Pressed from under the line of the earlier ones if it is there (D0099).
+  const press = async (id: string) => {
+    if ((await row(id).count()) === 0) await page.locator("button.sunk").click();
+    await row(id).click();
+  };
   const own = ask.locator(".option-own").nth(1);
   await ask.locator(".option").nth(1).click();
   await ask.locator(".question-at", { hasText: "2 of 4" }).and(ask.locator(":visible")).waitFor();
   await own.fill("Half an answer");
   const kept = async () => (await ask.locator("input[type=radio]").nth(1).isChecked()) && (await own.inputValue()) === "Half an answer";
   for (const n of [1, 2]) {
-    await row(calm).click();
+    await press(calm);
     await ask.locator(".ask-from").waitFor();
-    await row(questions).click();
+    await press(questions);
     await ask.locator(".questions").waitFor();
     check(await kept(), `another session opened and back, ${n}: the half-filled answer is there`);
   }
@@ -155,12 +160,12 @@ try {
   await page.waitForFunction(() => (window as Any).sockets.at(-1).readyState === 1 && (window as Any).sockets.length > 1);
   await page.waitForTimeout(400);
   check(await kept(), "and after a lost connection");
-  await row(calm).click();
+  await press(calm);
   await ask.locator(".ask-from").waitFor();
   await page.evaluate(() => (window as Any).sockets.at(-1).close());
   await page.waitForFunction(() => (window as Any).sockets.at(-1).readyState === 1 && (window as Any).sockets.length > 2);
   await page.waitForTimeout(400);
-  await row(questions).click();
+  await press(questions);
   await ask.locator(".questions").waitFor();
   check(await kept(), "also when the connection was lost while another session was open");
   await end(questions);
@@ -212,6 +217,7 @@ try {
   await ask.locator(".ask-from").waitFor({ state: "detached" });
   await page.waitForTimeout(100);
   check((await heard()).length === 1, "and not again on its own sheet");
+  if ((await page.locator(`.session-item[data-id="${calm}"]`).count()) === 0) await page.locator("button.sunk").click();
   await page.locator(`.session-item[data-id="${calm}"] .session`).click();
   await ask.locator(".ask-from").waitFor();
 

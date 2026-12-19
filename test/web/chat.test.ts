@@ -71,7 +71,7 @@ describe("served by the runner", () => {
 
   test("every module chat.js imports is one the runner serves", async () => {
     const imports = [...source("chat.js").matchAll(/from "\.\/([^"]+)"/g)].map((m) => m[1]!);
-    expect(imports).toEqual(["chat-format.js", "chat-manage.js", "agent.js", "ask-place.js", "glances.js", "ledge.js", "next-steps.js", "pieces.js", "kept-replies.js", "reply-box.js", "states.js", "turn-sheet.js", "turns.js", "keys.js", "shortcuts.js", "shortcuts-sheet.js"]);
+    expect(imports).toEqual(["chat-format.js", "chat-manage.js", "agent.js", "ask-place.js", "glances.js", "ledge.js", "next-steps.js", "pieces.js", "kept-replies.js", "reply-box.js", "states.js", "turn-sheet.js", "turns.js", "dock-state.js", "keys.js", "shortcuts.js", "shortcuts-sheet.js"]);
     expect([...source("working.js").matchAll(/from "\.\/([^"]+)"/g)].map((m) => m[1]!)).toEqual(["chat-format.js", "ledge.js", "states.js", "tool-icons.js"]);
     for (const file of ["ledge.js", "states.js", "ask.js", "changes.js", "turns.js", "glances.js", "pieces.js", "markdown.js", "pictures.js", "questions.js", "tool-icons.js", "visible.js", "working.js"]) expect((await runner.get(`/assets/${file}`)).status).toBe(200);
     expect([...source("tool-icons.js").matchAll(/from "\.\/([^"]+)"/g)]).toEqual([]);
@@ -264,7 +264,7 @@ describe("the rest of the helpers", () => {
     const list = [s("a", "2026-11-12T10:00:00.000Z"), s("b", "2026-11-12T12:00:00.000Z"), s("c", "2026-11-12T11:00:00.000Z")];
     expect(byActivity(list).map((x) => x.id)).toEqual(["b", "c", "a"]);
   });
-  test("the chat opens on the session asked for, else the one that waits, else the one at work here, else on calm water (D0098)", () => {
+  test("the chat opens on the session asked for, else the one that waits, else the one at work here, else on calm water (D0099)", () => {
     const calm = [s("a", "2026-11-12T10:00:00.000Z"), s("b", "2026-11-12T12:00:00.000Z")];
     const runs = { ...s("r", "2026-11-12T09:00:00.000Z", "running") };
     const away = { ...s("t", "2026-11-12T13:00:00.000Z", "running"), terminalTurn: true };

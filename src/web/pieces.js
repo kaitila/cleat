@@ -253,7 +253,7 @@ export function askRow(doc, ask, { reason = "", from = "" } = {}) {
 }
 
 /**
- * Calm water (D0098): the still picture and what it says, { el, say({ title, line }) }. The picture is
+ * Calm water (D0099): the still picture and what it says, { el, say({ title, line }) }. The picture is
  * a mask in the text's own colour (base.css, .calm-water), so it is one file for every theme.
  */
 export function calmWater(doc) {

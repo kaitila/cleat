@@ -1,7 +1,7 @@
 // Pure logic for the dock: no DOM, no network, so it is unit tested with bun (test/web/dock.test.ts).
 // dock.js draws what these return. The contract with the shell is docs/protocol.md, "Dock".
 import { byActivity } from "./chat-format.js";
-import { commandDigit, commandK, MAC } from "./keys.js";
+import { commandDigit, commandK, MAC, sessionStep } from "./keys.js";
 import { askText, isNews, seaWord, STATES } from "./states.js";
 
 /**
@@ -389,7 +389,7 @@ export function mayClose({ pointerInside, pointerDown, replyFocused, replyText }
  * The session the chat grows on when nothing names one: the one peeking now; else the one that peeked
  * last, since the dock was last open; else the one the chat was closed on (`left`: { id, at }) within
  * RETURN_MS, unless something waits; else null: the chat's own pick (pickSession), which is calm water
- * when nothing is going on (D0098).
+ * when nothing is going on (D0099).
  */
 export function preselect(sessions, peeking, lastPeeked, left = null, now = Date.now()) {
   const has = (id) => typeof id === "string" && sessions.some((s) => s.id === id);
@@ -458,11 +458,8 @@ export function dockKey(event, mac = MAC) {
   if (commandK(event, mac)) return { find: true };
   const nth = commandDigit(event, mac);
   if (nth !== null) return { nth };
-  if (event.key === "Tab" && event.ctrlKey && !event.altKey && !event.metaKey) return { step: event.shiftKey ? -1 : 1 };
-  if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return null;
-  if (event.key === "ArrowUp") return { step: -1 };
-  if (event.key === "ArrowDown") return { step: 1 };
-  return null;
+  const step = sessionStep(event);
+  return step === null ? null : { step };
 }
 
 /** A session at work: running a turn, or waiting for the person. */

@@ -357,7 +357,7 @@ async function dock(colorScheme: "light" | "dark", { bridge = true, scale = 2, r
 type Dock = Awaited<ReturnType<typeof dock>>;
 
 /** The titles in the list, top to bottom. */
-/** Lists what has sunk too (D0098), as a press on its line does; nothing when none has, or they are listed. */
+/** Lists what has sunk too (D0099), as a press on its line does; nothing when none has, or they are listed. */
 async function unfold(page: Any): Promise<void> {
   await page.locator(".session-row, #sunk").first().waitFor();
   if (await page.locator("#sunk").isVisible()) await page.locator("#sunk").click();
@@ -516,7 +516,7 @@ try {
   const openCall = await d.lastCall();
   check(openCall.state === "open" && openCall.at - hoveredAt >= 80, `hovering opens, after a moment's rest on the island (${openCall.at - hoveredAt} ms; the wait is 80)`);
   check((await page.locator("#panel").getAttribute("data-view")) === "list" && (await page.locator("#session").isHidden()), "the list comes first");
-  check((await titles(page)).join("|") === [needs, prompt].join("|"), "what waits is first, then what is new, and nothing else (D0098)");
+  check((await titles(page)).join("|") === [needs, prompt].join("|"), "what waits is first, then what is new, and nothing else (D0099)");
   check((await d.text(".entry-time")).join(",") === "now,now", "each with a short relative time");
   check((await page.locator("#sunk").textContent()) === "3 earlier sessions" && (await page.locator("#list .calm").count()) === 0, "the ones seen before are one line under them, and the water isn't there while something waits");
   check((await page.locator(".session-row").first().getAttribute("aria-description")) === "work · Claude Code" && (await page.locator(".session-row").first().getAttribute("href")) === `/?session=${waiting.id}`, "a row says its workspace and agent to who asks, and is a link to the chat on it");
@@ -742,7 +742,7 @@ try {
     await d.shot("open-menu");
     await page.locator(".menu-item", { hasText: "Pin" }).click();
     await page.locator(".session-item", { hasText: slowTitle }).locator(".row-pin:not([hidden])").waitFor();
-    check((await titles(page)).at(-1) === slowTitle, "Pin keeps it afloat, under what is new, and says so (D0098)");
+    check((await titles(page)).at(-1) === slowTitle, "Pin keeps it afloat, under what is new, and says so (D0099)");
     await slowRow.click({ button: "right" });
     await page.locator(".menu-item", { hasText: "Rename" }).click();
     const input = page.locator(".session-row input.rename");
@@ -1139,7 +1139,7 @@ try {
       await m.page.locator("#pill").waitFor();
       await m.settle("idle");
       const frames = await recorded(m, "open", m.hover);
-      check((await m.page.locator(".session-item").count()) === 0 && (await m.page.locator("#sunk").textContent()) === "400 earlier sessions", "none of them new: calm water, and one line for all 400 (D0098)");
+      check((await m.page.locator(".session-item").count()) === 0 && (await m.page.locator("#sunk").textContent()) === "400 earlier sessions", "none of them new: calm water, and one line for all 400 (D0099)");
       check((await m.page.locator(".calm-title").textContent()) === "Nothing needs you", "which says nothing needs the person");
       await m.shot("open-calm");
       await m.page.locator("#sunk").click();
@@ -1492,6 +1492,14 @@ try {
       check(Math.abs(grown.width - DOCK_SIZES.chat.width) <= 0.5 && Math.abs(grown.height - DOCK_SIZES.chat.height) <= 0.5, `${where}: the chat is the island grown to ${grown.width}x${grown.height}, the window's whole size`);
       const frame = p.frameLocator("#chat-frame");
       check(await p.evaluate(() => document.activeElement?.id === "chat-frame"), `${where}: the keyboard is in the chat`);
+      // The strip over it (D0097): whose it is and its controls, neither under the notch.
+      const over = await p.evaluate(() => {
+        const r = (s: string) => document.querySelector(s)!.getBoundingClientRect();
+        const bar = r("#chat > .strip");
+        return { mid: innerWidth / 2, brand: r("#chat .strip-brand").left, text: document.querySelector("#chat .strip-brand")!.textContent!.trim(), end: document.querySelector("#chat .strip-brand > .mark")!.getBoundingClientRect().right + 60, start: r("#chat-new").left, bottom: bar.bottom, frame: r("#chat-frame").top, move: document.querySelector<SVGElement>("#chat-mark > .ledge")!.dataset.move };
+      });
+      const half = (notch?.width ?? 0) / 2;
+      check(over.text === "Cleat" && over.end < over.mid - half && over.start > over.mid + half && over.bottom <= over.frame + 0.5 && over.move === "calm", `${where}: the strip has the mark, at rest, and the name left of the notch, New task and the way back right of it (${JSON.stringify(over)})`);
       // The colour: the island's sheet shows through the chat's page, in the same theme.
       const through = await p.evaluate(() => {
         const doc = (document.getElementById("chat-frame") as HTMLIFrameElement).contentDocument!;
@@ -1508,6 +1516,7 @@ try {
       if ((await frame.locator(".entry-title", { hasText: longTitle }).count()) === 0) await frame.locator("button.sunk").click();
       await frame.locator(".entry-title", { hasText: longTitle }).click();
       await frame.locator("#title", { hasText: longTitle }).waitFor();
+      await frame.locator(".turn").first().waitFor();
       if (await frame.locator(".earlier").isVisible()) await frame.locator(".earlier").click();
       await frame.locator(".turn", { hasText: "turn 1 of a long one" }).first().waitFor();
       const shownUsers = await frame.locator(".turn").count();
@@ -1609,8 +1618,24 @@ try {
       await p.mouse.click(c.middle, notch ? Math.floor(notch.height / 2) : 4);
       await c.settle("chat");
       check((await c.lastCall()).state === "chat", `${where}: a click on the ${notch ? "notch's band" : "top line"} of the open dock grows it into the chat`);
-      // The collapse button inside the chat steps down too, and the head's button grows it again.
-      await frame.locator("#collapse").click();
+      if (notch) {
+        const move = (m: string) => p.locator(`#chat-mark > .ledge[data-move="${m}"]`).waitFor();
+        const busy = await runner.startSession("count slowly under the strip");
+        await move("dives");
+        await p.waitForTimeout(600);
+        await c.shot("chat-strip-running");
+        const waits = await runner.startSession("this needs approval under the strip");
+        await move("buoy");
+        await p.waitForTimeout(3300);
+        await c.shot("chat-strip-waiting");
+        for (const s of [busy, waits]) await fetch(`${runner.url}/api/sessions/${s.id}/stop`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
+        await move("calm");
+        // Out of the list again: the next round opens on its newest.
+        for (const s of [busy, waits]) await fetch(`${runner.url}/api/sessions/${s.id}/archive`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ archived: true }) });
+        check(true, `${where}: the strip's mark dives while a session runs, is the ring while one waits, and then is still`);
+      }
+      // The button in the strip over the chat steps down too, and the head's button grows it again.
+      await p.locator("#collapse").click();
       await c.settle("open");
       check((await c.lastCall()).state === "open", `${where}: the chat's own button steps back down`);
       await p.locator("#expand").click();
@@ -1679,7 +1704,10 @@ try {
   check(true, "and opens on hover just the same");
   // A press beside the open dock: here the page around the island; in the shell, the clear part of the window under a short panel.
   const draft = b.page.locator("#reply-text");
-  if (await b.page.locator("#list").isVisible()) await b.page.locator(".session-row").first().click();
+  if (await b.page.locator("#list").isVisible()) {
+    await unfold(b.page);
+    await b.page.locator(".session-row").first().click();
+  }
   await b.page.locator("#reply-text:not([disabled])").waitFor();
   await draft.fill("a draft that stays");
   await b.page.waitForTimeout(600);

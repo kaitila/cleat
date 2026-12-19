@@ -317,13 +317,14 @@ describe("the chat: the island grown large (D0042)", () => {
     expect(css).not.toMatch(/\.chat[^{]*\{[^}]*display: none/);
   });
 
-  test("the chat view knows it is in the dock: dark, no backdrop, links as windows, Esc and its button step down, the keyboard only while shown", () => {
+  test("the chat view knows it is in the dock: no backdrop, links as windows, Esc steps down and the strip over it has the button, the keyboard only while shown", () => {
     const js = noComments(source("chat.js"));
     expect(js).toContain('new URLSearchParams(location.search).get("embed") === "dock"');
     expect(js).toContain('window.parent.postMessage({ cleatEmbed: "down" }, location.origin)');
     expect(js).toMatch(/if \(enabled && active\)/);
     expect(js).toContain("if (push && !EMBED) history.pushState");
-    expect(source("chat.html")).toMatch(/<button id="collapse" class="collapse quiet" type="button" aria-label="Back to the notch" title="Back to the notch \(Esc\)" hidden>/);
+    expect(source("chat.html")).not.toContain("collapse");
+    expect(source("dock.html")).toMatch(/<button id="collapse" class="expand quiet small" type="button" aria-label="Back to the notch" title="Back to the notch \(Esc\)">/);
   });
 });
 
@@ -531,7 +532,7 @@ describe("the session the chat grows on when none is named", () => {
     expect(savedSession(null)).toBeNull();
   });
 
-  test("else none: the chat's own pick, calm water when nothing is going on (D0098)", () => {
+  test("else none: the chat's own pick, calm water when nothing is going on (D0099)", () => {
     expect(preselect(sessions, null, null)).toBeNull();
     expect(preselect(sessions, "gone", "gone too")).toBeNull();
     expect(preselect([], null, null)).toBeNull();

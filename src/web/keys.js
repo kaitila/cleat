@@ -26,6 +26,17 @@ export function commandK(event, mac = MAC) {
   return commandOnly(event, mac) && (event.code === "KeyK" || (!event.code && /^k$/i.test(event.key ?? "")));
 }
 
+/**
+ * The step between sessions a key asks for, in the open dock and the chat (D0040): 1 for the next
+ * (Ctrl+Tab, Alt+Down), -1 for the one before (Ctrl+Shift+Tab, Alt+Up), or null for any other key.
+ */
+export function sessionStep(event) {
+  if (!event || event.isComposing || event.metaKey) return null;
+  if (event.key === "Tab" && event.ctrlKey && !event.altKey) return event.shiftKey ? -1 : 1;
+  if (!event.altKey || event.ctrlKey || event.shiftKey) return null;
+  return event.key === "ArrowDown" ? 1 : event.key === "ArrowUp" ? -1 : null;
+}
+
 /** How a page writes the command key before another: "⌘" on a Mac, "Ctrl+" elsewhere. */
 export function commandLabel(mac = MAC) {
   return mac ? "⌘" : "Ctrl+";

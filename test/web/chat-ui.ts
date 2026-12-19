@@ -98,7 +98,7 @@ function unnamedControls(): string[] {
   return out;
 }
 
-/** Lists what has sunk too (D0098), as a press on its line does; nothing when none has, or they are listed. */
+/** Lists what has sunk too (D0099), as a press on its line does; nothing when none has, or they are listed. */
 async function unfold(page: Any): Promise<void> {
   const line = page.locator("button.sunk");
   await page.locator("#sessions .session, button.sunk").first().waitFor();
@@ -143,10 +143,11 @@ try {
   // ---- a session started through the API, with a tool call ----
   const prompt = "Please use tool and then tell me";
   const session = await api.startSession(prompt);
-  await page.goto(`${runner.url}/`);
+  // It may have ended before this first look, and so have sunk (D0099): asked for, it is there.
+  await page.goto(`${runner.url}/?session=${session.id}`);
   await page.locator(".session", { hasText: prompt }).waitFor();
   check(true, "the session is in the sidebar");
-  check((await page.locator('.session[aria-current="true"] .entry-title').textContent()) === prompt, "with no ?session, the one at work is selected, or just was");
+  check((await page.locator('.session[aria-current="true"] .entry-title').textContent()) === prompt, "and selected");
   check((await page.locator(".new-task").getAttribute("href")) === "/prompt", "'New task' links to /prompt");
   await outcome().filter({ hasText: `You said: ${prompt}` }).waitFor();
   await tied();
@@ -723,7 +724,7 @@ try {
       await past.first().locator(".turn-row").click();
       check((await past.first().locator("button.fold-link").textContent()) === "The 50 steps", "and each still has all it did");
 
-      check((await text(".entry-group")).join(",") === "Open" && (await page.locator(".session").count()) === 1 && /^\d{3} earlier sessions$/.test((await page.locator("button.sunk").textContent()) as string), "hundreds of sessions, none of them new: the one open, and one line for the rest (D0098)");
+      check((await text(".entry-group")).join(",") === "Open" && (await page.locator(".session").count()) === 1 && /^\d{3} earlier sessions$/.test((await page.locator("button.sunk").textContent()) as string), "hundreds of sessions, none of them new: the one open, and one line for the rest (D0099)");
       await unfold(page);
       check((await text(".entry-group")).join(",") === "Today,Yesterday,Earlier" || (await text(".entry-group")).join(",") === "Today,Earlier", `a press lists them in groups by day (${(await text(".entry-group")).join(", ")})`);
       check((await page.locator(".session").count()) >= 300, "with hundreds of sessions in it");
@@ -751,7 +752,7 @@ try {
     }
   }
 
-  // ---- calm water, and what the agent offers to do next (D0098) ----
+  // ---- calm water, and what the agent offers to do next (D0099) ----
   {
     const dir = mkdtempSync(join(tmpdir(), "cleat-chat-calm-"));
     const ids = seedSessions(join(dir, "data"), dir, [
@@ -802,7 +803,7 @@ try {
     const ids = [hostileId, session.id];
     await page.goto(`${runner.url}/?embed=dock&session=${ids[1]}`);
     await tied();
-    check((await page.evaluate(() => getComputedStyle(document.body).backgroundColor)) === "rgba(0, 0, 0, 0)" && (await page.locator("#collapse").isVisible()), "in the dock the page has no ground of its own, and a way back down");
+    check((await page.evaluate(() => getComputedStyle(document.body).backgroundColor)) === "rgba(0, 0, 0, 0)" && !(await page.locator(".sidebar .new-task").isVisible()), "in the dock the page has no ground of its own, and New task is in the strip over it");
     check((await page.evaluate(() => document.activeElement === document.body)), "it takes no keyboard before the dock shows it");
     await page.evaluate((id: string) => (window as Any).cleatEmbed.show(id), ids[0]);
     await page.locator("#title", { hasText: HOSTILE }).waitFor();
@@ -814,6 +815,37 @@ try {
     await shot("sheet-embed-dark");
     await page.evaluate(() => (window as Any).cleatEmbed.hide());
     check(await page.evaluate(() => document.activeElement === document.body), "hidden, it lets go of it");
+  }
+
+  // ---- from session to session by the keyboard (D0040) ----
+  {
+    await page.goto(`${runner.url}/`);
+    await unfold(page);
+    await page.locator(".session").first().click();
+    await tied();
+    const order: string[] = await page.locator(".session-item").evaluateAll((all: HTMLElement[]) => all.map((e) => e.dataset.id!));
+    check(order.length > 2, `the list has sessions to step through (${order.length})`);
+    const on = async (id: string | undefined) => (await page.locator('.session[aria-current="true"]').evaluateAll((all: Element[]) => all.map((e) => (e.closest(".session-item") as HTMLElement).dataset.id))).join() === id;
+    const focusOn = () => page.evaluate(() => document.activeElement?.id || (document.activeElement?.closest(".session-item") as HTMLElement | null)?.dataset.id);
+    await page.locator(".session").first().click();
+    await page.locator("#reply-text").focus();
+    await page.keyboard.type("half a reply");
+    await page.keyboard.press("Alt+ArrowDown");
+    check((await on(order[1])) && (await page.locator("#reply-text").inputValue()) === "", "Option+Down in the answer field shows the next session of the list");
+    await page.keyboard.press("Control+Tab");
+    check(await on(order[2]), "Ctrl+Tab the one after");
+    await page.keyboard.press("Control+Shift+Tab");
+    await page.keyboard.press("Alt+ArrowUp");
+    check((await on(order[0])) && (await page.locator("#reply-text").inputValue()) === "half a reply", "Ctrl+Shift+Tab and Option+Up go back, to the words left there");
+    await page.keyboard.press("Alt+ArrowUp");
+    check(await on(order[0]), "and stop at the first");
+    await page.locator("#reply-text").fill("");
+    await page.locator(".session").first().focus();
+    await page.keyboard.press("Alt+ArrowDown");
+    check((await on(order[1])) && (await focusOn()) === order[1], "on a row, the keyboard moves along the rows");
+    await page.locator("#search").focus();
+    await page.keyboard.press("Alt+ArrowDown");
+    check((await on(order[2])) && (await focusOn()) === "search", "in the search, it stays there");
   }
 
   // ---- heard, held and hit (D0093) ----
@@ -943,7 +975,7 @@ try {
       check((await titles()).join("|") === "gamma notes", "and narrows the list to one");
       await page.locator("#workspace-filter").selectOption("");
 
-      // Groups by what is afloat (D0098).
+      // Groups by what is afloat (D0099).
       const group = (key: string) => page.locator(`.group[data-group="${key}"]`);
       const shownTitles = (key: string) => group(key).locator(".entry-title").allTextContents() as Promise<string[]>;
       check((await shownTitles("news")).join("|") === "beta task|alpha task", `what ended since the person last looked is New, newest first (${(await text(".entry-group, .entry-title")).join("|")})`);
@@ -1060,7 +1092,7 @@ try {
       await page.locator("#confirm-ok").click();
       await row("alpha renamed (fork)").waitFor({ state: "detached" });
       check(!(await listed()).some((x) => x.id === fork.id), "confirmed, the session is deleted and leaves the list");
-      check((await page.locator(".session[aria-current]").count()) === 0 && (await page.locator("#calm").isVisible()) && (await page.locator("#stream").isHidden()), "and no other takes its place: calm water (D0098)");
+      check((await page.locator(".session[aria-current]").count()) === 0 && (await page.locator("#calm").isVisible()) && (await page.locator("#stream").isHidden()), "and no other takes its place: calm water (D0099)");
 
       // Stop.
       const slow = await m.startSession("please count slowly");
