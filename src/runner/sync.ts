@@ -175,9 +175,9 @@ export function titleFrom(info: SDKSessionInfo): string {
   return titleOf(info.customTitle || info.summary || info.firstPrompt || "") || UNTITLED;
 }
 
-/** Text a transcript keeps for Claude Code itself, not something the person said. */
+/** Text a transcript keeps for Claude Code itself, not something the person said: also the note that a background task ended. */
 function hidden(text: string): boolean {
-  return /^\s*<(local-command-caveat|system-reminder)>/.test(text);
+  return /^\s*<(local-command-caveat|system-reminder|task-notification)>/.test(text);
 }
 
 /**
