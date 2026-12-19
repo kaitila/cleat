@@ -2,14 +2,12 @@
 // output of the agent driver is stored (events) or passed on (deltas), and sent to the WebSocket clients.
 import type { AgentKind, ApprovalDecision, Notification, QuestionAnswers, PermissionMode, ServerMessage, SessionMeta, SessionStatus, Workspace } from "../shared/protocol";
 import type { AgentDriver, ApprovalAsk, NewEvent } from "./agent";
-import { approvalBody, bodyOf, NO_TEXT, type Notifications } from "./notifications";
+import { approvalBody, bodyOf, failureBody, NO_TEXT, type Notifications } from "./notifications";
 import { answersRefusal, cleanAnswers, questionTexts } from "./questions";
 import { DEFAULT_AGENT, DEFAULT_PERMISSION_MODE } from "./config";
 import type { Store } from "./store";
 
 export const NO_RESULT = "the turn ended without a result";
-/** The body of an `error` notification whose turn gave no message. */
-export const FAILED = "The turn failed.";
 export const BUSY = "a turn is running: wait for it to finish";
 export const APPROVAL_OPEN = "an approval is open: answer it first";
 export const NO_APPROVAL = "no such open approval";
@@ -249,7 +247,7 @@ export class Sessions {
       for (const approvalId of [...mine]) this.close(approvalId, "deny");
       this.record(id, event, status);
       if (event.kind === "result" && event.ok) this.notify(id, "finished", bodyOf(event.text || lastText) || NO_TEXT);
-      else this.notify(id, "error", bodyOf(event.kind === "error" ? event.message : (event.kind === "result" && event.text) || lastText) || FAILED);
+      else this.notify(id, "error", failureBody(event.kind === "error" ? event.message : (event.kind === "result" && event.text) || lastText));
     };
     /** The end of a turn the person stopped: whatever the driver said last, the session is idle. No notification: they know. */
     const stopped = () => {

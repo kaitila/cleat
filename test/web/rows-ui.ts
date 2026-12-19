@@ -191,7 +191,7 @@ try {
     await page.waitForTimeout(1300);
     check((await openRows()).length === 0 && !(await inPage()), "closed while it loads, its details never reach the page");
     await row("Cy Example").click();
-    await page.waitForFunction(() => document.querySelector(".plugin-details-status")?.textContent === "Failed: the crm is down");
+    await page.waitForFunction(() => document.querySelector(".plugin-details-status")?.textContent === "Couldn’t load: the crm is down");
     check(true, "a failure says why, under its row");
     await shot("failed");
 

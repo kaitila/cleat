@@ -330,6 +330,8 @@ function start() {
 
   /** The task box grows with its text, up to its max-height, and the box is placed again. */
   function fit() {
+    // The sent task shows until there is another to show in its place.
+    if (task.value !== "") sent?.remove();
     task.style.height = "auto";
     task.style.height = `${task.scrollHeight}px`;
     placeBox();
@@ -390,21 +392,60 @@ function start() {
     showBox();
   }
 
+  /** The task on its way to the runner, drawn where it was: fixed at Enter. What is typed after is the next one's. */
+  let sent = null;
+
+  /** Takes the task out of its box, to be sent. Returns what puts it back, above what was typed since (true when there was something). */
+  function take() {
+    const text = task.value;
+    sent = document.createElement("div");
+    sent.className = "task sent";
+    sent.inert = true;
+    sent.textContent = text;
+    task.before(sent);
+    task.value = "";
+    fit();
+    return () => {
+      const newer = task.value.trim() !== "";
+      const before = newer ? `${text}\n\n` : text;
+      const caret = newer ? task.selectionStart : 0;
+      task.value = newer ? before + task.value : text;
+      task.setSelectionRange(before.length + caret, before.length + caret);
+      sent.remove();
+      sent = null;
+      fit();
+      return newer;
+    };
+  }
+
+  /** On its way. With another task begun in the box, about the same snip, the box stays for that one. */
+  function done(text) {
+    if (task.value.trim() === "") return close(true);
+    sent.remove();
+    sent = null;
+    say(`${text}. Enter sends this one, with the same snip`);
+  }
+
   /** Sends the task: starts a session in the workspace, or replies to the target. `force`: send anyway, though it looks open in a terminal. */
   async function submit(force = false) {
     const prompt = task.value;
     if (busy || sel === null || !prompt.trim() || picking()) return;
     const reply = target.kind === "reply" ? target.session : null;
     busy = true;
+    const back = take();
     // Only one that takes a while says so.
     if (status.dataset.kind === "error" && (reply || workspace !== null)) say("");
     const slow = setTimeout(() => say(reply ? "Sending…" : "Starting…"), STARTING_AFTER_MS);
     try {
       if (!reply && !loaded) await loadWorkspaces();
       if (!reply && workspace === null) {
+        back();
         say(noWorkspaceText(workspaces), "error");
         return;
       }
+      // Where it goes is fixed too: the words under the box are the next task's from here.
+      const to = workspace;
+      const by = agent();
       const rect = { x: sel.x, y: sel.y, width: sel.width, height: sel.height };
       const same = cropped && ["x", "y", "width", "height"].every((k) => cropped.rect[k] === rect[k]);
       let imagePath = same ? cropped.path : null;
@@ -424,21 +465,22 @@ function start() {
         });
         // The dock (and the chat in the notch) opens on that session next.
         saveSession(storage(), reply.id);
-        close(true);
+        done("Sent");
         return;
       }
       await api("/api/sessions", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify(sessionBody(workspace, prompt, imagePath, agent())),
+        body: JSON.stringify(sessionBody(to, prompt, imagePath, by)),
       });
-      close(true);
+      done("Started");
     } catch (e) {
-      // The task stays in the box, to send again. A reply refused while a turn runs or an approval is
+      // The task is in the box again, to send again. A reply refused while a turn runs or an approval is
       // open says so in the runner's words; one refused as open in a terminal offers to send anyway.
+      const newer = back();
       const refusal = reply && typeof e.status === "number" ? replyRefusal(e.status, e.message) : null;
       if (refusal?.anyway) offerAnyway(refusal.text);
-      else say(`Couldn't ${reply ? "send" : "start"}: ${e.message}`, "error");
+      else say(`Couldn't ${reply ? "send" : "start"}: ${e.message}${newer ? ". That task is back, above the new one" : ""}`, "error");
     } finally {
       clearTimeout(slow);
       busy = false;

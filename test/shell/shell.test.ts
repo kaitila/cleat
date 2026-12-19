@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { parseArgs } from "../../shell/src/args";
@@ -11,6 +11,7 @@ import { APP_ID, loginItem, parseLogin } from "../../shell/src/login";
 import { chatUrl, dockUrl, externalLink, isSettingsLink, promptUrl, sameOrigin, sessionOf, windowTarget } from "../../shell/src/origin";
 import { hotkeyNotice, migratedPrefs, parseRunnerSettings, releaseBoth, parseShellPrefs, RECONNECT_MAX_MS, reconnectMs, type RunnerSettings, SELF_TEST_PREFS, SHELL_DEFAULTS, settingsMessage, socketUrl, swapHotkey, withShell } from "../../shell/src/prefs";
 import type { SelfTestResult } from "../../shell/src/result";
+import { platformFor } from "../../src/shell/platform";
 import { DEFAULT_SETTINGS, dropLegacy, hasLegacy, loadSettings, parseSettings, PID_FILE, SETTINGS_FILE, withoutLegacy, withWsl } from "../../shell/src/settings";
 import { parseWsl, RUNNER_START_MS, runnerCommand } from "../../shell/src/wsl";
 import { acceptedFit, fittedHeight, LET_GO_MS, letGoY, POPUP_FIT, POPUP_MAX_HEIGHT, POPUP_MIN_HEIGHT, POPUP_PRELOAD, POPUP_ROOM, POPUP_WIDTH, popupBounds } from "../../shell/src/popup";
@@ -757,7 +758,7 @@ describe("the dock", () => {
   test("six states, one window as large as the largest, and the most the island covers in each", () => {
     expect([...DOCK_STATES]).toEqual(["idle", "peek", "open", "chat", "first", "settings"]);
     expect(DOCK_WINDOW).toEqual({ width: 960, height: 680 });
-    expect(DOCK_SIZES).toEqual({ idle: { width: 128, height: 22 }, peek: { width: 380, height: 40 }, open: { width: 460, height: 480 }, chat: { width: 960, height: 680 }, first: { width: 460, height: 480 }, settings: { width: 580, height: 640 } });
+    expect(DOCK_SIZES).toEqual({ idle: { width: 164, height: 22 }, peek: { width: 460, height: 48 }, open: { width: 460, height: 480 }, chat: { width: 960, height: 680 }, first: { width: 460, height: 480 }, settings: { width: 580, height: 640 } });
     // The chat the shell works out for a display sizes the window (D0042): never smaller than the open dock.
     expect(dockWindow({ width: 1180, height: 820 })).toEqual({ width: 1180, height: 820 });
     expect(dockWindow({ width: 300, height: 300 })).toEqual({ width: 460, height: 480 });
@@ -779,8 +780,8 @@ describe("the dock", () => {
   });
 
   test("the island's rectangle in each state hangs from the top centre of the window", () => {
-    expect(islandRect("idle")).toEqual({ x: 416, y: 0, width: 128, height: 22 });
-    expect(islandRect("peek")).toEqual({ x: 290, y: 0, width: 380, height: 40 });
+    expect(islandRect("idle")).toEqual({ x: 398, y: 0, width: 164, height: 22 });
+    expect(islandRect("peek")).toEqual({ x: 250, y: 0, width: 460, height: 48 });
     expect(islandRect("open")).toEqual({ x: 250, y: 0, width: 460, height: 480 });
     expect(islandRect("chat")).toEqual({ x: 0, y: 0, width: 960, height: 680 });
     expect(islandRect("open", null, { width: 1180, height: 820 })).toEqual({ x: 360, y: 0, width: 460, height: 480 });
@@ -793,21 +794,21 @@ describe("the dock", () => {
 
   test("the hit test: the window takes the mouse only on the island of the state the page last reported", () => {
     const win = dockBounds(display); // x 730..1189, y 0..479
-    // Idle: 128x22 at 896..1023.
+    // Idle: 164x22 at 878..1041.
     expect(takesMouse(win, "idle", { x: 960, y: 10 })).toBe(true);
-    expect(takesMouse(win, "idle", { x: 896, y: 0 })).toBe(true);
-    expect(takesMouse(win, "idle", { x: 1023, y: 21 })).toBe(true);
+    expect(takesMouse(win, "idle", { x: 878, y: 0 })).toBe(true);
+    expect(takesMouse(win, "idle", { x: 1041, y: 21 })).toBe(true);
     // One pixel off each edge, all of them inside the window.
-    expect(takesMouse(win, "idle", { x: 895, y: 10 })).toBe(false);
-    expect(takesMouse(win, "idle", { x: 1024, y: 10 })).toBe(false);
+    expect(takesMouse(win, "idle", { x: 877, y: 10 })).toBe(false);
+    expect(takesMouse(win, "idle", { x: 1042, y: 10 })).toBe(false);
     expect(takesMouse(win, "idle", { x: 960, y: 22 })).toBe(false);
     expect(takesMouse(win, "idle", { x: 960, y: -1 })).toBe(false);
     // The middle of the window, where the open island would be: through, in idle and in peek.
     expect(takesMouse(win, "idle", { x: 960, y: 200 })).toBe(false);
     expect(takesMouse(win, "peek", { x: 960, y: 200 })).toBe(false);
-    expect(takesMouse(win, "peek", { x: 770, y: 39 })).toBe(true);
-    expect(takesMouse(win, "peek", { x: 769, y: 39 })).toBe(false);
-    expect(takesMouse(win, "peek", { x: 960, y: 40 })).toBe(false);
+    expect(takesMouse(win, "peek", { x: 730, y: 47 })).toBe(true);
+    expect(takesMouse(win, "peek", { x: 729, y: 47 })).toBe(false);
+    expect(takesMouse(win, "peek", { x: 960, y: 48 })).toBe(false);
     expect(takesMouse(win, "open", { x: 960, y: 200 })).toBe(true);
     expect(takesMouse(win, "open", { x: 730, y: 479 })).toBe(true);
     expect(takesMouse(win, "open", { x: 729, y: 200 })).toBe(false);
@@ -830,8 +831,8 @@ describe("the dock", () => {
     const win = dockBounds(display);
     expect(islandDistance(win, "idle", { x: 960, y: 10 })).toBe(0);
     expect(islandDistance(win, "idle", { x: 960, y: 31 })).toBe(10);
-    expect(islandDistance(win, "idle", { x: 885, y: 10 })).toBe(11);
-    expect(islandDistance(win, "idle", { x: 1026, y: 25 })).toBe(5);
+    expect(islandDistance(win, "idle", { x: 867, y: 10 })).toBe(11);
+    expect(islandDistance(win, "idle", { x: 1044, y: 25 })).toBe(5);
     expect(watchMs(win, "idle", { x: 960, y: 10 })).toBe(DOCK_WATCH_NEAR_MS);
     expect(watchMs(win, "idle", { x: 960, y: 21 + DOCK_NEAR })).toBe(DOCK_WATCH_NEAR_MS);
     expect(watchMs(win, "idle", { x: 960, y: 22 + DOCK_NEAR })).toBe(DOCK_WATCH_FAR_MS);
@@ -1570,5 +1571,28 @@ describe("the repo", () => {
     const files = Bun.spawnSync(["git", "ls-files", "--cached", "--others", "--exclude-standard"], { cwd: REPO }).stdout.toString().split("\n");
     expect(files.length).toBeGreaterThan(10);
     expect(files.filter((f) => /\.(ahk|ps1|cmd|bat|sh)$/i.test(f))).toEqual(["site/install.sh"]);
+  });
+});
+
+describe("the shell's pid file after a crash", () => {
+  const native = process.platform === "win32" ? null : platformFor(process.platform === "darwin" ? "macos" : "linux");
+
+  test.skipIf(!native)("a number that now belongs to another program is not the shell; its own Electron is", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "cleat-pid-"));
+    const exe = join(dir, "node_modules", "electron", "dist", "electron");
+    mkdirSync(dirname(exe), { recursive: true });
+    symlinkSync("/bin/sleep", exe);
+    const other = Bun.spawn(["/bin/sleep", "20"]);
+    const own = Bun.spawn([exe, "20"]);
+    try {
+      expect(native!.pidAlive(other.pid)).toBe(false);
+      expect(native!.pidAlive(own.pid)).toBe(true);
+    } finally {
+      other.kill();
+      own.kill();
+      await Promise.all([other.exited, own.exited]);
+      rmSync(dir, { recursive: true, force: true });
+    }
+    expect(native!.pidAlive(own.pid)).toBe(false);
   });
 });

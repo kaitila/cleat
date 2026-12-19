@@ -54,7 +54,7 @@ export function commandLine(pid: number): string | null {
     // No /proc here: ps, with an argument array.
   }
   try {
-    const p = Bun.spawnSync(["ps", "-o", "command=", "-p", String(pid)], { stdin: "ignore", stdout: "pipe", stderr: "ignore" });
+    const p = Bun.spawnSync(["ps", "-ww", "-o", "command=", "-p", String(pid)], { stdin: "ignore", stdout: "pipe", stderr: "ignore" });
     const out = p.stdout.toString().trim();
     return p.exitCode === 0 && out ? out : null;
   } catch {

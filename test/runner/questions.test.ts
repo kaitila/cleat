@@ -49,7 +49,7 @@ describe("questionTexts and answersRefusal", () => {
   });
 
   test("a peek for questions says the first one", () => {
-    expect(approvalBody("AskUserQuestion", FAKE_QUESTIONS)).toBe(`AskUserQuestion: ${colour}`);
+    expect(approvalBody("AskUserQuestion", FAKE_QUESTIONS)).toBe(colour);
   });
 });
 

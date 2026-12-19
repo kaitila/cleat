@@ -21,8 +21,8 @@ export interface Size { width: number; height: number }
  * The same numbers as the page's (src/web/dock-state.js).
  */
 export const DOCK_SIZES: Record<DockState, Size> = {
-  idle: { width: 128, height: 22 },
-  peek: { width: 380, height: 40 },
+  idle: { width: 164, height: 22 },
+  peek: { width: 460, height: 48 },
   open: { width: 460, height: 480 },
   chat: { width: 960, height: 680 },
   first: { width: 460, height: 480 },
@@ -105,10 +105,10 @@ export const DOCK_STALE_RUNNER = {
 export interface Notch { x: number; width: number; height: number }
 
 /**
- * Beside the notch, a wing on each side shows the idle pill's dot (left) and words (right): the
+ * Beside the notch, a wing on each side shows the idle pill's mark (left) and words (right): the
  * notch itself hides whatever is drawn under it. The same number as the page's (dock-state.js).
  */
-export const NOTCH_WING = 76;
+export const NOTCH_WING = 134;
 
 /**
  * The most the island covers in each state, with a notch or without one. With one, the island

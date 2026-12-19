@@ -148,6 +148,14 @@ describe("the tokens", () => {
     }
   });
 
+  test("the snip's size label is readable over anything on the screen, white or black", () => {
+    const token = (name: string) => parse(new RegExp(`--${name}: ([^;]+);`).exec(noComments(base))![1]!);
+    for (const screen of ["#ffffff", "#000000"]) {
+      const ground = over(token("snip-label"), parse(screen));
+      expect(contrast(over(token("snip-mark"), ground), ground)).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
   test("nothing glows, blurs, frosts or shimmers, in any page (D0093)", () => {
     for (const file of files.filter((f) => f.endsWith(".css"))) {
       const css = noComments(read(file));

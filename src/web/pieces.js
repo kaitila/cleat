@@ -90,13 +90,13 @@ export function changedList(doc, changes, cwd = "") {
   return el;
 }
 
-/** The last calls of a turn at work, the newest first, fading down (lastCalls in turns.js). */
-export function trail(doc, calls) {
+/** The last calls of a turn at work, the newest first, fading down (lastCalls in turns.js). `cwd` shortens their paths. */
+export function trail(doc, calls, cwd = "") {
   const el = h(doc, "ul", "trail");
   for (const call of calls) {
     const { source, action } = toolLabel(call.name);
     const row = h(doc, "li", "trail-step");
-    row.append(h(doc, "span", "trail-name", action ? `${source} ${action}` : source), h(doc, "span", "trail-line", toolSummary(call.name, call.input)));
+    row.append(h(doc, "span", "trail-name", action ? `${source} ${action}` : source), h(doc, "span", "trail-line", shortPath(toolSummary(call.name, call.input), cwd)));
     el.append(row);
   }
   return el;

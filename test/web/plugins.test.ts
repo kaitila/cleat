@@ -51,8 +51,8 @@ describe("the dock's tabs", () => {
     expect(statusLine({ view: null, at: null, loading: true, error: null }, now)).toBe("Loading…");
     expect(statusLine({ view: {}, at, loading: true, error: null }, now)).toBe("Updated 5m · updating…");
     expect(statusLine({ view: {}, at, loading: false, error: null }, now)).toBe("Updated 5m");
-    expect(statusLine({ view: {}, at, loading: false, error: "down" }, now)).toBe("Updated 5m · the last update failed");
-    expect(statusLine({ view: null, at: null, loading: false, error: "the calendar is down" }, now)).toBe("Failed: the calendar is down");
+    expect(statusLine({ view: {}, at, loading: false, error: "down" }, now)).toBe("Updated 5m · couldn’t update");
+    expect(statusLine({ view: null, at: null, loading: false, error: "the calendar is down" }, now)).toBe("Couldn’t load: the calendar is down");
   });
 
   test("only http and https links are opened", () => {
