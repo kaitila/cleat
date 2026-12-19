@@ -431,6 +431,8 @@ export function settingsPanel(doc, layer, { mac = false, resized = () => {}, clo
       input.disabled = !shell;
       input.checked = Boolean(shell?.[input.dataset.switch]);
     }
+    // The tray's words (shell/src/dock.ts, showDockLabel): only a screen with a notch has one to show it in.
+    $("show-dock").textContent = doc.querySelector(".island[data-notch]") ? "Show Cleat in the notch" : "Show Cleat at the top of the screen";
     const missing = $("shell-missing");
     missing.hidden = Boolean(shell);
     missing.replaceChildren("The app isn't running, so its keys, the notch and starting at login can't be changed. In a terminal: ", Object.assign(doc.createElement("span"), { className: "mono", textContent: "cleat up" }));
@@ -589,7 +591,7 @@ export function settingsPanel(doc, layer, { mac = false, resized = () => {}, clo
       // Two the same: the shell could register only one. Said here at once; the runner refuses it too.
       const same = GLOBAL.find((g) => g.key !== key && state.shell[g.key]?.toLowerCase() === got.accelerator.toLowerCase());
       if (same) {
-        error.textContent = `This is already the ${same.name} shortcut.`;
+        error.textContent = `${same.name} already has these keys.`;
         error.hidden = false;
         button.setAttribute("aria-invalid", "true");
         showStatus("Not saved", "error");

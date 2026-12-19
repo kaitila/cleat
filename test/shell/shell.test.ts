@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import { parseArgs } from "../../shell/src/args";
 import { captureBody, clipFileName, clipsToPrune, isPng, KEEP_CLIPS, MAX_TEXT, PNG_SIGNATURE, saveClip } from "../../shell/src/clip";
 import { acceptedRect, acceptedSender, captureSize, cropPlan, isSnipPage, matchSources, SELF_TEST_CROP, SNIP_CAPTURE, SNIP_CLOSE, SNIP_CROP, SNIP_PATH, SNIP_PRELOAD, snipUrl, toPixels } from "../../shell/src/snip";
-import { acceptedState, chatSize, DOCK_AWAY_CHANNEL, DOCK_CHANNEL, DOCK_CHAT_CHANNEL, DOCK_CHAT_KEY_CHANNEL, DOCK_FIRST_CHANNEL, DOCK_SETTINGS_CHANNEL, firstSize, dockWindow, DOCK_CHECK_MS, DOCK_MISSES, DOCK_STALE_RUNNER, DOCK_PRELOAD, DOCK_NEAR, DOCK_SIZES, DOCK_STATES, DOCK_WATCH_FAR_MS, DOCK_WATCH_NEAR_MS, DOCK_WINDOW, dockBounds, type DockState, dockFocusable, isDockState, islandDistance, islandRect, settingsMost, settingsSize, takesMouse, toldSize, watchMs } from "../../shell/src/dock";
+import { acceptedState, chatSize, DOCK_AWAY_CHANNEL, DOCK_CHANNEL, DOCK_CHAT_CHANNEL, DOCK_CHAT_KEY_CHANNEL, DOCK_FIRST_CHANNEL, DOCK_SETTINGS_CHANNEL, firstSize, dockWindow, DOCK_CHECK_MS, DOCK_MISSES, dockStaleRunner, showDockLabel, DOCK_PRELOAD, DOCK_NEAR, DOCK_SIZES, DOCK_STATES, DOCK_WATCH_FAR_MS, DOCK_WATCH_NEAR_MS, DOCK_WINDOW, dockBounds, type DockState, dockFocusable, isDockState, islandDistance, islandRect, settingsMost, settingsSize, takesMouse, toldSize, watchMs } from "../../shell/src/dock";
 import { centred, markBitmap, tileBitmap } from "../../shell/src/geometry";
 import { APP_ID, loginItem, parseLogin } from "../../shell/src/login";
 import { chatUrl, dockUrl, externalLink, isSettingsLink, promptUrl, sameOrigin, sessionOf, windowTarget } from "../../shell/src/origin";
@@ -546,10 +546,10 @@ describe("settings from the runner", () => {
 
   test("the notification names the hotkey that failed and the one that still works", () => {
     const n = hotkeyNotice("hotkey", "Control+Alt+T", "Alt+F9");
-    expect(n.title).toBe("Cleat: the hotkey could not be set");
-    expect(n.body).toContain("Control+Alt+T could not be registered");
+    expect(n.title).toBe("Cleat: the keys for New task don't work");
+    expect(n.body).toContain("Control+Alt+T is taken by another program");
     expect(n.body).toContain("Alt+F9 still works.");
-    expect(hotkeyNotice("snip hotkey", "X", null)).toEqual({ title: "Cleat: the snip hotkey could not be set", body: expect.stringContaining("No snip hotkey works") });
+    expect(hotkeyNotice("snip hotkey", "X", null)).toEqual({ title: "Cleat: the keys for Snip don't work", body: expect.stringContaining("Snip has no keys until") });
   });
 
   test("main.ts: applied at start and at every message; the tray writes through PUT; the theme follows", () => {
@@ -557,8 +557,8 @@ describe("settings from the runner", () => {
     expect(main).toContain("new net.WebSocket(shellSocketUrl(settings.runnerUrl))");
     expect(main).toContain("if (s) applySettings(s);");
     expect(main).toContain("nativeTheme.themeSource = next.theme;");
-    expect(main).toContain('{ label: "Show dock", type: "checkbox", checked: prefs.dock, click: (item) => void changePrefs({ dock: item.checked }) }');
-    expect(main).toContain('{ label: "Start on login", type: "checkbox", checked: onLogin, click: (item) => void changePrefs({ startOnLogin: item.checked }) }');
+    expect(main).toContain('{ label: showDockLabel(dockNotch !== null), type: "checkbox", checked: prefs.dock, click: (item) => void changePrefs({ dock: item.checked }) }');
+    expect(main).toContain('{ label: "Start when you log in", type: "checkbox", checked: onLogin, click: (item) => void changePrefs({ startOnLogin: item.checked }) }');
     expect(main).toContain('{ label: "Settings…", click: () => void openSettings() }');
     // The hotkeys are registered in one place, through swapHotkey; the plugins' in registerPluginKeys (D0057).
     expect(main.match(/globalShortcut\.register\(/g)).toHaveLength(4);
@@ -960,22 +960,23 @@ describe("the dock", () => {
     expect(handler).toContain("setDockState(state, wings === true, toldSize(state, size, dockChat, dockNotch));");
   });
 
-  test("main.ts: a page that fails to load, a 404 or a crashed page hides the dock; 'Show dock' is in the tray", () => {
+  test("main.ts: a page that fails to load, a 404 or a crashed page hides the dock; its switch is in the tray", () => {
     const main = readFileSync(join(REPO, "shell", "src", "main.ts"), "utf8");
     expect(main).toContain("if (dockStatus < 200 || dockStatus >= 300) throw");
     expect(main).toContain('win.webContents.on("render-process-gone", () => hideDock());');
     expect(main).toContain("if (isMainFrame && code !== -3) hideDock();");
-    expect(main).toContain('{ label: "Show dock", type: "checkbox", checked: prefs.dock, click: (item) => void changePrefs({ dock: item.checked }) }');
+    expect(main).toContain('{ label: showDockLabel(dockNotch !== null), type: "checkbox", checked: prefs.dock, click: (item) => void changePrefs({ dock: item.checked }) }');
   });
 
   test("main.ts: a runner that answers but has no dock is said once, and the check keeps loading the page", () => {
-    expect(DOCK_STALE_RUNNER.title).toContain("the runner is older than the shell");
-    expect(DOCK_STALE_RUNNER.body).toContain("cleat up");
+    expect(dockStaleRunner("macos").title).toBe("Cleat needs a restart");
+    expect([dockStaleRunner("windows").body, dockStaleRunner("linux").body]).toEqual([expect.stringContaining("In WSL: cleat up"), expect.stringContaining("In a terminal: cleat up")]);
+    expect([showDockLabel(true), showDockLabel(false)]).toEqual(["Show Cleat in the notch", "Show Cleat at the top of the screen"]);
     const main = readFileSync(join(REPO, "shell", "src", "main.ts"), "utf8");
     const load = main.slice(main.indexOf("async function loadDock()"), main.indexOf("/** Loads the dock's page and shows it"));
     expect(load).toContain("if (!staleRunnerSaid && !args.selfTest && dockStatus >= 400 && (await runnerAnswers())) {");
     expect(load).toContain("staleRunnerSaid = true;");
-    expect(load).toContain("notify(DOCK_STALE_RUNNER.title, DOCK_STALE_RUNNER.body);");
+    expect(load).toContain("const n = dockStaleRunner(OS);");
     // A dock that loads clears it, so a later stale runner is said again.
     expect(load.indexOf("dockLoaded = true;")).toBeLessThan(load.indexOf("staleRunnerSaid = false;"));
     // The retry: every check while the runner answers loads the page again when no dock is shown.
@@ -1123,9 +1124,9 @@ describe("no toasts for sessions", () => {
     expect(main.match(/new Notification\(/g)).toHaveLength(2);
     expect(main).toContain("new Notification({ title: SCREEN_RECORDING_NOTICE.title, body: SCREEN_RECORDING_NOTICE.body })");
     expect(main.match(/\bnotify\(/g)).toHaveLength(9);
-    expect(main).toContain("notify(DOCK_STALE_RUNNER.title, DOCK_STALE_RUNNER.body);");
+    expect(main).toContain("const n = dockStaleRunner(OS);");
     expect(main).toContain("notify(n.title, n.body);");
-    for (const title of ["Cleat: the runner is not running", "Cleat: the setting was not changed", "Cleat: start on login was not changed"]) expect(main).toContain(`notify("${title}"`);
+    for (const title of ["Cleat isn't running", "Cleat: the setting wasn't changed", "Cleat: Start when you log in wasn't changed"]) expect(main).toContain(`notify("${title}"`);
     expect(main).toContain("app.setAppUserModelId(");
   });
 });
@@ -1573,7 +1574,7 @@ describe("start on login", () => {
     const selfTest = main.slice(main.indexOf("async function selfTest()"), main.indexOf("// --- Start ---"));
     expect(selfTest).toContain("startsOnLogin()");
     expect(selfTest).not.toMatch(/setStartOnLogin|setLoginItemSettings/);
-    expect(main).toContain('label: "Start on login"');
+    expect(main).toContain('label: "Start when you log in"');
     // Outside the shell, only `shell login` in the command line passes --login, with the word the person typed.
     const sources = Bun.spawnSync(["git", "grep", "-l", "-e", "--login\"", "--", "src", "scripts", "test"], { cwd: REPO }).stdout.toString().trim().split("\n");
     expect(sources.sort()).toEqual(["src/shell/install.ts", "test/shell/shell.test.ts"]);

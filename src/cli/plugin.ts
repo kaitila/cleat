@@ -46,7 +46,7 @@ export async function loginPlugin(
   if (!file) return { error: `no plugin is called "${id}" (looked in ${config.pluginsDir} and the built-in ones)` };
   const definition = definitionOf(await import(file));
   if ("error" in definition) return { error: `${file}: ${definition.error}` };
-  if (!definition.login) return { error: `the ${id} plugin has no sign-in: it needs no login` };
+  if (!definition.login) return { error: `the ${id} plugin needs no sign-in` };
   const dataDir = join(config.dataDir, "plugins", id);
   mkdirSync(dataDir, { recursive: true });
   const stop = new AbortController();

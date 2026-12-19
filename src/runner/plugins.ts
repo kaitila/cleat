@@ -341,7 +341,7 @@ function reach(files: Map<string, PluginFile>, from: string, lazy: boolean): str
  * it again would wait on the same import: only a runner restart loads it again.
  */
 const stuck = new Set<string>();
-const STUCK = "importing it never finished; restart the runner (cleat restart) to load it again";
+const STUCK = "importing it never finished. To load it again, in a terminal: cleat restart";
 
 /** What each plugin file and all it imports held when it was last imported; "" for one that has to be imported again. */
 const imported = new Map<string, string>();

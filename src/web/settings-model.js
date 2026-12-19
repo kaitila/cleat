@@ -145,9 +145,9 @@ export function move(list, from, to) {
 // ---------- the Setup section ----------
 
 const LAYOUT_NAMES = {
-  "windows-wsl": ["Windows with WSL", "The runner in WSL, the shell on Windows."],
-  macos: ["macOS", "The runner and the shell on this Mac."],
-  linux: ["Linux", "The runner and the shell on this machine."],
+  "windows-wsl": ["Windows with WSL", "Cleat works in WSL; its app is on Windows."],
+  macos: ["macOS", "All of it on this Mac."],
+  linux: ["Linux", "All of it on this machine."],
 };
 const OS_NAMES = { windows: "Windows", macos: "macOS", linux: "Linux" };
 
@@ -164,10 +164,10 @@ export function setupLines(platform, reachable, shell = null) {
 
   if (!platform) lines.push({ key: "layout", name: "Runs on", tone: "unknown", value: "Unknown", detail: "Shown once Cleat answers." });
   else if (layout && LAYOUT_NAMES[layout]) lines.push({ key: "layout", name: "Runs on", tone: "ok", value: LAYOUT_NAMES[layout][0], detail: LAYOUT_NAMES[layout][1] });
-  else lines.push({ key: "layout", name: "Runs on", tone: "bad", value: "Unknown", detail: "CLEAT_PLATFORM names no layout. Unset it, or set it to windows-wsl, macos or linux, then restart the runner: cleat stop, then cleat start." });
+  else lines.push({ key: "layout", name: "Runs on", tone: "bad", value: "Unknown", detail: "CLEAT_PLATFORM names no layout. Unset it, or set it to windows-wsl, macos or linux, then run cleat stop and cleat start." });
 
-  if (reachable && platform) lines.push({ key: "runner", name: "Runner", tone: "ok", value: "Running", detail: `Version ${platform.runner?.version ?? "unknown"}, on this machine's port.` });
-  else lines.push({ key: "runner", name: "Runner", tone: "bad", value: "Not reachable", detail: `Nothing answers on the runner's port. ${where}: cleat up` });
+  if (reachable && platform) lines.push({ key: "runner", name: "Cleat", tone: "ok", value: "Running", detail: `Version ${platform.runner?.version ?? "unknown"}.` });
+  else lines.push({ key: "runner", name: "Cleat", tone: "bad", value: "Not running", detail: `${where}: cleat up` });
 
   const known = reachable && platform !== null;
   const connected = known && platform.shell?.connected === true;
@@ -179,7 +179,7 @@ export function setupLines(platform, reachable, shell = null) {
   const notYet = connected ? "It hasn't said yet." : "Shown while the app runs.";
   if (!report) lines.push({ key: "startOnLogin", name: "Start when you log in", tone: "unknown", value: "Unknown", detail: notYet });
   else if (report.startOnLogin === true) lines.push({ key: "startOnLogin", name: "Start when you log in", tone: "ok", value: "On", detail: "Cleat starts when you log in." });
-  else if (report.startOnLogin === false) lines.push({ key: "startOnLogin", name: "Start when you log in", tone: "off", value: "Off", detail: "After a login nothing runs until you start it. Turn on Start when you log in, under General, or: cleat shell login on" });
+  else if (report.startOnLogin === false) lines.push({ key: "startOnLogin", name: "Start when you log in", tone: "off", value: "Off", detail: "Until you start it, nothing runs after you log in. Turn on Start when you log in, under General, or: cleat shell login on" });
   else lines.push({ key: "startOnLogin", name: "Start when you log in", tone: "bad", value: "Can't be read", detail: `The app couldn't read it. ${where}: cleat shell login status says why.` });
 
   if (report) {
@@ -190,7 +190,7 @@ export function setupLines(platform, reachable, shell = null) {
     else {
       const each = missing.map(([k, name]) => (shell?.[k] ? `${name} (${keycaps(shell[k]).join("+")})` : name));
       const names = each.length > 1 ? `${each.slice(0, -1).join(", ")} and ${each.at(-1)}` : each[0];
-      const wayland = report.os === "linux" ? ", or the desktop refuses global shortcuts (Wayland: start the shell with DISPLAY set, or use the tray)" : "";
+      const wayland = report.os === "linux" ? ", or the desktop lets no program have keys everywhere (Wayland: start Cleat with DISPLAY set, or use the tray)" : "";
       lines.push({ key: "hotkeys", name: "Keys", tone: "bad", value: "Not working", detail: `${names}: another program holds the keys${wayland}. Pick others under Keys.` });
     }
     if (report.dockTransparent === false) {
@@ -211,8 +211,8 @@ export function setupLines(platform, reachable, shell = null) {
 // ---------- the Agents section ----------
 
 const AGENT_NEEDS = {
-  claude: { name: "Claude Code", needs: "Needs Claude Code installed and logged in." },
-  codex: { name: "Codex", needs: "Needs Codex installed and logged in." },
+  claude: { name: "Claude Code", needs: "Needs Claude Code installed and signed in." },
+  codex: { name: "Codex", needs: "Needs Codex installed and signed in." },
 };
 
 /**
@@ -232,7 +232,7 @@ export function agentLines(response, reachable, used = ["claude"]) {
     // The login couldn't be checked (D0073): not the same as logged out, so amber, with why; signing in again may fix it.
     if (status.installed === true && status.login === "unknown") {
       const reason = typeof status.reason === "string" && status.reason ? `: ${status.reason}` : "";
-      return { key: agent, name, tone: "off", value: "Couldn't check", detail: `${needs} Couldn't check the login${reason}. ${status.fix || "Try: cleat restart"}`, line: `Couldn't check the sign-in${reason}`, action: "login", actionLabel: "Sign in" };
+      return { key: agent, name, tone: "off", value: "Couldn't check", detail: `${needs} Couldn't check the sign-in${reason}. ${status.fix || "Try: cleat restart"}`, line: `Couldn't check the sign-in${reason}`, action: "login", actionLabel: "Sign in" };
     }
     const tone = used.includes(agent) ? "bad" : "off";
     const value = status.installed ? "Not signed in" : "Not installed";

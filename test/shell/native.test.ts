@@ -94,7 +94,7 @@ describe("starting the runner", () => {
   test("the notice says where to start it", () => {
     expect(runnerDownHint("windows", false)).toBe("Start it in WSL: cleat up");
     expect(runnerDownHint("macos", false)).toBe("Start it in a terminal: cleat up");
-    expect(runnerDownHint("linux", true)).toContain("In a terminal: cleat start, and cleat logs");
+    expect(runnerDownHint("linux", true)).toContain("in a terminal: cleat up. What went wrong is in: cleat logs");
   });
 });
 
@@ -243,7 +243,7 @@ describe("Linux", () => {
     expect(linuxNotices(gnome, "appindicatorsupport@rgcjonas.gmail.com")).toEqual([]);
     // gnome-extensions missing or failing: nothing is claimed about the tray.
     expect(linuxNotices(gnome, null)).toEqual([]);
-    expect(linuxNotices({ WAYLAND_DISPLAY: "wayland-0" }, null).map((n) => n.title)).toEqual(["Cleat: the hotkeys may not work under Wayland"]);
+    expect(linuxNotices({ WAYLAND_DISPLAY: "wayland-0" }, null).map((n) => n.title)).toEqual(["Cleat: the keys may not work here"]);
     expect(linuxNotices({ DISPLAY: ":0", XDG_CURRENT_DESKTOP: "KDE" }, null)).toEqual([]);
   });
 
