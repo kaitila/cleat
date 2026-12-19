@@ -63,7 +63,7 @@ interface Settings {
   permissionMode: Mode;
   agent?: "claude" | "codex";
   workspaces: { name: string; path: string; permissionMode?: Mode; agent?: "claude" | "codex" | null }[];
-  shell: { hotkey: string; snipHotkey: string; chatHotkey?: string; dock: boolean; startOnLogin: boolean } | null;
+  shell: { hotkey: string; snipHotkey: string; chatHotkey?: string; dock: boolean; chatStaysOpen?: boolean; startOnLogin: boolean } | null;
   port: number;
 }
 
@@ -459,6 +459,9 @@ try {
   await tab(page, "general");
   await page.click('label.setting:has([data-switch="dock"])');
   await until("Dock: off is saved", () => stored.shell?.dock === false);
+  check("the chat staying open is off before it was ever set (D0110)", await page.evaluate(() => !document.querySelector<HTMLInputElement>('[data-switch="chatStaysOpen"]')!.checked));
+  await page.click('label.setting:has([data-switch="chatStaysOpen"])');
+  await until("Chat: staying open is saved", () => stored.shell?.chatStaysOpen === true);
   await page.click('label.setting:has([data-switch="startOnLogin"])');
   await until("Startup: start at login is saved", () => stored.shell?.startOnLogin === true);
   check("the port is never what the page decides", (puts.at(-1) as Settings).port === server.port);

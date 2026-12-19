@@ -1586,6 +1586,34 @@ try {
       await p.evaluate(() => (window as Any).__onChatKey());
       await c.settle("idle");
       check((await c.lastCall()).state === "idle", `${where}: pressed again, the chat's hotkey puts it away`);
+
+      // ---- clicking elsewhere: the chat goes, or stays when Settings says so (D0110) ----
+      const keys = { hotkey: "Control+Alt+Space", snipHotkey: "Control+Alt+S", chatHotkey: "Control+Alt+K", dock: true, startOnLogin: false };
+      for (const stays of [false, true]) {
+        const said = p.waitForResponse((r: Any) => r.url().endsWith("/api/settings"));
+        await putShell({ ...keys, chatStaysOpen: stays });
+        await p.reload();
+        await said;
+        await p.locator("#pill").waitFor();
+        await p.waitForFunction(() => ((document.getElementById("chat-frame") as HTMLIFrameElement).contentWindow as Any)?.cleatEmbed !== undefined);
+        await p.evaluate(() => (window as Any).__onChatKey());
+        await c.settle("chat");
+        await p.evaluate(() => {
+          document.hasFocus = () => false;
+          window.dispatchEvent(new Event("blur"));
+        });
+        await p.waitForTimeout(900);
+        const now = (await c.lastCall()).state;
+        check(now === (stays ? "chat" : "idle"), `${where}: another app has the keyboard, and the chat ${stays ? "kept open stays" : "is put away"} (${now})`);
+        if (!stays) continue;
+        await p.evaluate(() => (window as Any).__onChatKey());
+        await c.settle("idle");
+        check((await c.lastCall()).state === "idle", `${where}: its hotkey still puts away a chat kept open`);
+      }
+      await putShell({ ...keys, chatStaysOpen: false });
+      await p.reload();
+      await p.locator("#pill").waitFor();
+      await c.settle("idle");
       // The guide in the small dock, out of this notch or without one.
       await c.hover();
       await p.locator("#panel").waitFor();

@@ -287,9 +287,21 @@ export function problems(r: Partial<SelfTestResult>, seen: Seen, runnerUrl: stri
   need(r.dockOtherWindowRefused, "another new window from the dock was not refused");
   need(r.dockHiddenWithoutRunner, "the dock was not hidden when the runner stopped answering (or hid at the first missed check)");
   need(r.dockShownAgain, "the dock did not load and show again when the runner answered");
+  const docks = r.docks ?? [];
+  need(docks.length > 0 && docks.length === r.displayCount, `${docks.length} docks on ${r.displayCount} displays`);
+  for (const d of docks) {
+    const hung = dockArea(OS_OF[layout], d.area, d.workArea, d.notch);
+    const own = dockBounds(hung, chatSize(hung));
+    const want = r.dockTransparent === false ? opaqueDockBounds(own, islandRect("idle", null, chatSize(hung))) : own;
+    // A pixel either way: a window on a display with another scale can be read back rounded.
+    const placed = isArea(d.bounds) && (["x", "y", "width", "height"] as const).every((k) => near(d.bounds![k], want[k]));
+    need(d.visible && placed, `the dock of display ${d.display} is at ${JSON.stringify(d.bounds)}${d.visible ? "" : ", hidden"}, not ${JSON.stringify(want)}`);
+    need(JSON.stringify(d.taken) === JSON.stringify([d.display]), `with the cursor on display ${d.display}'s island, the docks of ${JSON.stringify(d.taken)} took the mouse`);
+    need(JSON.stringify(d.opened) === JSON.stringify([d.display]), `display ${d.display}'s dock opened, and ${JSON.stringify(d.opened)} were open`);
+  }
 
   // Settings. The migration: the old file's values, and start on login as it was read, sent once, first.
-  const migrated = { hotkey: SELF_TEST_PREFS.hotkey, snipHotkey: SELF_TEST_PREFS.snipHotkey, chatHotkey: SELF_TEST_PREFS.chatHotkey, dock: false, startOnLogin: r.openAtLogin };
+  const migrated = { hotkey: SELF_TEST_PREFS.hotkey, snipHotkey: SELF_TEST_PREFS.snipHotkey, chatHotkey: SELF_TEST_PREFS.chatHotkey, dock: false, chatStaysOpen: false, startOnLogin: r.openAtLogin };
   need(JSON.stringify(puts[0]?.shell) === JSON.stringify(migrated), `the shell's first PUT /api/settings carried ${JSON.stringify(puts[0]?.shell)}, not the old file's values ${JSON.stringify(migrated)}`);
   need(puts.filter((p) => p.shell && p.shell.hotkey === SELF_TEST_PREFS.hotkey && !p.shell.dock).length === 1, "the migration was sent more than once, or not at all");
   need(JSON.stringify(r.settingsFileKeys) === JSON.stringify(["runnerUrl"]), `after the migration the shell's file has ${JSON.stringify(r.settingsFileKeys)}, not runnerUrl alone`);

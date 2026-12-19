@@ -138,7 +138,7 @@ export function isDockState(value: unknown): value is DockState {
 
 /**
  * Where the dock's window is, in every state: centred on the area, touching its top edge. `area` is
- * what os.ts dockArea gives: the primary display's bounds (the very edge), a Mac's area below the
+ * what os.ts dockArea gives: its display's bounds (the very edge), a Mac's area below the
  * menu bar, or, with a notch, the display's bounds centred on the notch.
  */
 export function dockBounds(area: Area, chat: Size = DOCK_SIZES.chat): Area {
@@ -240,6 +240,19 @@ export function toldSize(state: DockState, value: unknown, chat: Size = DOCK_SIZ
   if (state === "first") return firstSize(value);
   if (state === "settings") return settingsSize(value, chat);
   return null;
+}
+
+/**
+ * Which of the docks (one per display, D0110) a hotkey or the tray means, as its index: one already in
+ * the state asked for, the one with the keyboard first, then the one on the display under the cursor
+ * (`here`), then any; else the dock on that display. -1 when there is none.
+ */
+export function pickDock(docks: readonly { display: number | null; state: DockState | null; focused: boolean }[], state: DockState, here: number): number {
+  const find = (test: (d: (typeof docks)[number]) => boolean): number | null => {
+    const at = docks.findIndex(test);
+    return at < 0 ? null : at;
+  };
+  return find((d) => d.state === state && d.focused) ?? find((d) => d.state === state && d.display === here) ?? find((d) => d.state === state) ?? find((d) => d.display === here) ?? -1;
 }
 
 /** Only open, grown into the chat, in the first run and in Settings can the window take the keyboard. */
