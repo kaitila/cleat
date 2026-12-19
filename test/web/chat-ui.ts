@@ -745,7 +745,7 @@ try {
     const ids = [hostileId, session.id];
     await page.goto(`${runner.url}/?embed=dock&session=${ids[1]}`);
     await tied();
-    check((await page.evaluate(() => getComputedStyle(document.body).backgroundColor)) === "rgba(0, 0, 0, 0)" && (await page.locator("#collapse").isVisible()), "in the dock the page has no ground of its own, and a way back down");
+    check((await page.evaluate(() => getComputedStyle(document.body).backgroundColor)) === "rgba(0, 0, 0, 0)" && !(await page.locator(".sidebar .new-task").isVisible()), "in the dock the page has no ground of its own, and New task is in the strip over it");
     check((await page.evaluate(() => document.activeElement === document.body)), "it takes no keyboard before the dock shows it");
     await page.evaluate((id: string) => (window as Any).cleatEmbed.show(id), ids[0]);
     await page.locator("#title", { hasText: HOSTILE }).waitFor();
@@ -757,6 +757,35 @@ try {
     await shot("sheet-embed-dark");
     await page.evaluate(() => (window as Any).cleatEmbed.hide());
     check(await page.evaluate(() => document.activeElement === document.body), "hidden, it lets go of it");
+  }
+
+  // ---- from session to session by the keyboard (D0040) ----
+  {
+    await page.goto(`${runner.url}/`);
+    await tied();
+    const order: string[] = await page.locator(".session-item").evaluateAll((all: HTMLElement[]) => all.map((e) => e.dataset.id!));
+    check(order.length > 2, `the list has sessions to step through (${order.length})`);
+    const on = async (id: string | undefined) => (await page.locator('.session[aria-current="true"]').evaluateAll((all: Element[]) => all.map((e) => (e.closest(".session-item") as HTMLElement).dataset.id))).join() === id;
+    const focusOn = () => page.evaluate(() => document.activeElement?.id || (document.activeElement?.closest(".session-item") as HTMLElement | null)?.dataset.id);
+    await page.locator(".session").first().click();
+    await page.locator("#reply-text").focus();
+    await page.keyboard.type("half a reply");
+    await page.keyboard.press("Alt+ArrowDown");
+    check((await on(order[1])) && (await page.locator("#reply-text").inputValue()) === "", "Option+Down in the answer field shows the next session of the list");
+    await page.keyboard.press("Control+Tab");
+    check(await on(order[2]), "Ctrl+Tab the one after");
+    await page.keyboard.press("Control+Shift+Tab");
+    await page.keyboard.press("Alt+ArrowUp");
+    check((await on(order[0])) && (await page.locator("#reply-text").inputValue()) === "half a reply", "Ctrl+Shift+Tab and Option+Up go back, to the words left there");
+    await page.keyboard.press("Alt+ArrowUp");
+    check(await on(order[0]), "and stop at the first");
+    await page.locator("#reply-text").fill("");
+    await page.locator(".session").first().focus();
+    await page.keyboard.press("Alt+ArrowDown");
+    check((await on(order[1])) && (await focusOn()) === order[1], "on a row, the keyboard moves along the rows");
+    await page.locator("#search").focus();
+    await page.keyboard.press("Alt+ArrowDown");
+    check((await on(order[2])) && (await focusOn()) === "search", "in the search, it stays there");
   }
 
   // ---- heard, held and hit (D0093) ----

@@ -1136,7 +1136,7 @@ describe("self-test runner", () => {
   const display = { x: 0, y: 0, width: 2560, height: 1440 };
   const good: SelfTestResult = {
     hotkeyRegistered: true, trayCreated: true, textCaptured: true, textPosted: true, imageCaptured: true, imagePosted: true, imagePath,
-    notificationsSupported: true, popupCreated: true, popupWidth: 744, popupHeight: 192, popupUrl: "http://127.0.0.1:5000/prompt?float",
+    notificationsSupported: true, popupCreated: true, popupWidth: 744, popupHeight: 226, popupUrl: "http://127.0.0.1:5000/prompt?float",
     popupVisible: true, popupCentred: true, foreignNavigationRefused: true, foreignWindowRefused: true, pageClosedPopup: true,
     noWindowWithoutRunner: true, clipboardRestored: true, loginItemRead: true, openAtLogin: false,
     // On 2560x1440 the chat is 1180x860 (chatSize), and the window is as large as that.
@@ -1293,7 +1293,7 @@ describe("self-test runner", () => {
 
     test("an opaque dock is judged as the island of each state", () => {
       const island = (s: DockState) => opaqueDockBounds(linuxPlace, islandRect(s, null, chatSize(macDisplay)));
-      const opaque = { ...linux, dockTransparent: false, popupWidth: 640, popupHeight: 88, popupUrl: "http://127.0.0.1:5000/prompt", dockOpenedPromptUrl: "http://127.0.0.1:5000/prompt", dockIdleBounds: island("idle"), dockPeekBounds: island("peek"), dockOpenBounds: island("open"), dockChatBounds: island("chat"), dockBackBounds: island("idle") };
+      const opaque = { ...linux, dockTransparent: false, popupWidth: 640, popupHeight: 122, popupUrl: "http://127.0.0.1:5000/prompt", dockOpenedPromptUrl: "http://127.0.0.1:5000/prompt", dockIdleBounds: island("idle"), dockPeekBounds: island("peek"), dockOpenBounds: island("open"), dockChatBounds: island("chat"), dockBackBounds: island("idle") };
       // Grown into the chat, an opaque dock is the whole window's place.
       expect(island("chat")).toEqual(linuxPlace);
       expect(at(opaque, { layout: "linux" })).toEqual([]);

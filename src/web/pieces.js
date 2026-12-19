@@ -6,6 +6,7 @@ import { toolLabel, toolSummary } from "./chat-format.js";
 import { ledge } from "./ledge.js";
 import { renderMarkdown } from "./markdown.js";
 import { metaParts, STATES } from "./states.js";
+import { pullRequest } from "./turns.js";
 import { moreQuestion, moreText, readableText, saysAll, sizeText, textParts } from "./visible.js";
 
 function h(doc, tag, className, text) {
@@ -15,10 +16,10 @@ function h(doc, tag, className, text) {
   return el;
 }
 
-const SAYS = { run: STATES.running.name, ask: STATES.needs.name, done: STATES.tied.name, fail: STATES.failed.name };
+const SAYS = { run: STATES.running.name, ask: STATES.needs.name, done: STATES.tied.name, fail: STATES.failed.name, stop: STATES.stopped.name };
 
 /**
- * A state's mark, always the same 7px wide so titles line up: "run", "ask", "done", "fail", "none"
+ * A state's mark, always the same 7px wide so titles line up: "run", "ask", "done", "fail", "stop", "none"
  * (markOf in states.js). `living`: "run" as the tiny living Ledge instead of a fog dot. `arrive`: it
  * has just changed, so it makes its one small move. Its name is there for a screen reader.
  */
@@ -88,6 +89,18 @@ export function changedList(doc, changes, cwd = "") {
   }
   el.append(list);
   return el;
+}
+
+/** "Open PR #117", beside the steps' link, for a turn whose outcome names one pull request (pullRequest); else null. */
+export function pullLink(doc, turn) {
+  const pr = turn && pullRequest(turn);
+  if (!pr) return null;
+  const a = h(doc, "a", "fold-link", `Open PR #${pr.number}`);
+  a.href = pr.url;
+  a.target = "_blank";
+  a.rel = "noopener noreferrer";
+  a.title = pr.url;
+  return a;
 }
 
 /** The last calls of a turn at work, the newest first, fading down (lastCalls in turns.js). `cwd` shortens their paths. */

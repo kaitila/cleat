@@ -1062,20 +1062,20 @@ try {
   await k.settle("open");
   check((await k.page.locator(".session-item", { hasText: darkPrompt }).locator(".state-mark").getAttribute("data-mark")) === "none", "and, seen, its row has no sea dot");
   await k.shot("open-list");
-  // The notch and its strip are black in every theme; the sheet below takes the theme (D0095).
+  // The notch is black in every theme; open, all of it is the theme's sheet, its top too (D0099).
   const ground = (p: Any) => p.evaluate(() => {
     const of = (s: string, pseudo?: string) => getComputedStyle(document.querySelector(s)!, pseudo);
     return { notch: of(".surface").backgroundColor, strip: of(".panel-head").color, pill: of("#pill").color, sheet: of(".surface", "::before").backgroundColor, text: of("#list").color };
   }) as Promise<Record<string, string>>;
-  const DARK = { notch: "rgb(0, 0, 0)", strip: "rgb(217, 222, 224)", pill: "rgb(217, 222, 224)", sheet: "rgb(0, 0, 0)", text: "rgb(217, 222, 224)" };
-  const LIGHT = { ...DARK, sheet: "rgb(250, 249, 247)", text: "rgb(18, 21, 23)" };
+  const DARK = { notch: "rgb(0, 0, 0)", strip: "rgb(217, 222, 224)", pill: "rgb(217, 222, 224)", sheet: "rgb(21, 24, 26)", text: "rgb(217, 222, 224)" };
+  const LIGHT = { ...DARK, strip: "rgb(18, 21, 23)", sheet: "rgb(250, 249, 247)", text: "rgb(18, 21, 23)" };
   const isGround = async (want: object, what: string) => {
     const got = await ground(k.page);
     check(JSON.stringify(got) === JSON.stringify(want), `${what} (${JSON.stringify(got)})`);
   };
-  await isGround(DARK, "dark: the sheet is the notch's own black");
+  await isGround(DARK, "dark: the sheet is the dark one");
   await k.page.emulateMedia({ colorScheme: "light" });
-  await isGround(LIGHT, "a light desktop: the notch stays black, the sheet is light");
+  await isGround(LIGHT, "a light desktop: the notch stays black, the sheet and its top line are light");
   for (const [forced, want] of [["dark", DARK], ["light", LIGHT], ["system", LIGHT]] as const) {
     await k.page.evaluate((t: string) => (window as Any).cleatTheme.apply(t), forced);
     await isGround(want, `the theme set to ${forced}`);
@@ -1467,6 +1467,14 @@ try {
       check(Math.abs(grown.width - DOCK_SIZES.chat.width) <= 0.5 && Math.abs(grown.height - DOCK_SIZES.chat.height) <= 0.5, `${where}: the chat is the island grown to ${grown.width}x${grown.height}, the window's whole size`);
       const frame = p.frameLocator("#chat-frame");
       check(await p.evaluate(() => document.activeElement?.id === "chat-frame"), `${where}: the keyboard is in the chat`);
+      // The strip over it (D0097): whose it is and its controls, neither under the notch.
+      const over = await p.evaluate(() => {
+        const r = (s: string) => document.querySelector(s)!.getBoundingClientRect();
+        const bar = r("#chat > .strip");
+        return { mid: innerWidth / 2, brand: r("#chat .strip-brand").left, text: document.querySelector("#chat .strip-brand")!.textContent!.trim(), end: document.querySelector("#chat .strip-brand > .mark")!.getBoundingClientRect().right + 60, start: r("#chat-new").left, bottom: bar.bottom, frame: r("#chat-frame").top, move: document.querySelector<SVGElement>("#chat-mark > .ledge")!.dataset.move };
+      });
+      const half = (notch?.width ?? 0) / 2;
+      check(over.text === "Cleat" && over.end < over.mid - half && over.start > over.mid + half && over.bottom <= over.frame + 0.5 && over.move === "calm", `${where}: the strip has the mark, at rest, and the name left of the notch, New task and the way back right of it (${JSON.stringify(over)})`);
       // The colour: the island's sheet shows through the chat's page, in the same theme.
       const through = await p.evaluate(() => {
         const doc = (document.getElementById("chat-frame") as HTMLIFrameElement).contentDocument!;
@@ -1582,8 +1590,24 @@ try {
       await p.mouse.click(c.middle, notch ? Math.floor(notch.height / 2) : 4);
       await c.settle("chat");
       check((await c.lastCall()).state === "chat", `${where}: a click on the ${notch ? "notch's band" : "top line"} of the open dock grows it into the chat`);
-      // The collapse button inside the chat steps down too, and the head's button grows it again.
-      await frame.locator("#collapse").click();
+      if (notch) {
+        const move = (m: string) => p.locator(`#chat-mark > .ledge[data-move="${m}"]`).waitFor();
+        const busy = await runner.startSession("count slowly under the strip");
+        await move("dives");
+        await p.waitForTimeout(600);
+        await c.shot("chat-strip-running");
+        const waits = await runner.startSession("this needs approval under the strip");
+        await move("buoy");
+        await p.waitForTimeout(3300);
+        await c.shot("chat-strip-waiting");
+        for (const s of [busy, waits]) await fetch(`${runner.url}/api/sessions/${s.id}/stop`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
+        await move("calm");
+        // Out of the list again: the next round opens on its newest.
+        for (const s of [busy, waits]) await fetch(`${runner.url}/api/sessions/${s.id}/archive`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ archived: true }) });
+        check(true, `${where}: the strip's mark dives while a session runs, is the ring while one waits, and then is still`);
+      }
+      // The button in the strip over the chat steps down too, and the head's button grows it again.
+      await p.locator("#collapse").click();
       await c.settle("open");
       check((await c.lastCall()).state === "open", `${where}: the chat's own button steps back down`);
       await p.locator("#expand").click();

@@ -63,7 +63,7 @@ describe("served by the runner", () => {
 
   test("every module chat.js imports is one the runner serves", async () => {
     const imports = [...source("chat.js").matchAll(/from "\.\/([^"]+)"/g)].map((m) => m[1]!);
-    expect(imports).toEqual(["chat-format.js", "chat-manage.js", "agent.js", "ask-place.js", "glances.js", "ledge.js", "pieces.js", "kept-replies.js", "reply-box.js", "states.js", "turn-sheet.js", "turns.js", "keys.js", "shortcuts.js", "shortcuts-sheet.js"]);
+    expect(imports).toEqual(["chat-format.js", "chat-manage.js", "agent.js", "ask-place.js", "glances.js", "ledge.js", "pieces.js", "kept-replies.js", "reply-box.js", "states.js", "turn-sheet.js", "turns.js", "dock-state.js", "keys.js", "shortcuts.js", "shortcuts-sheet.js"]);
     expect([...source("working.js").matchAll(/from "\.\/([^"]+)"/g)].map((m) => m[1]!)).toEqual(["chat-format.js", "ledge.js", "states.js", "tool-icons.js"]);
     for (const file of ["ledge.js", "states.js", "ask.js", "changes.js", "turns.js", "glances.js", "pieces.js", "markdown.js", "pictures.js", "questions.js", "tool-icons.js", "visible.js", "working.js"]) expect((await runner.get(`/assets/${file}`)).status).toBe(200);
     expect([...source("tool-icons.js").matchAll(/from "\.\/([^"]+)"/g)]).toEqual([]);
@@ -90,8 +90,8 @@ describe("pages reload when the runner serves new ones (D0054)", () => {
 });
 
 describe("the working line (D0051, D0053, D0093)", () => {
-  test("its word is one of five sea words, none of them the word for finished, ending in an ellipsis", () => {
-    expect(WORKING_WORDS).toEqual(["Reading the tides", "Casting off", "Charting the reef", "Sounding the depths", "Trimming the sails"]);
+  test("its word is one of six sea words, ending in an ellipsis", () => {
+    expect(WORKING_WORDS).toEqual(["Reading the tides", "Casting off", "Charting the reef", "Sounding the depths", "Trimming the sails", "Tying up"]);
     expect(new Set(WORKING_WORDS).size).toBe(WORKING_WORDS.length);
     expect(workingWord(0)).toBe(`${WORKING_WORDS[0]}…`);
     expect(workingWord(0.9999)).toBe(`${WORKING_WORDS.at(-1)}…`);

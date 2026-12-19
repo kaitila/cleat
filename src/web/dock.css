@@ -1,8 +1,8 @@
 /* The dock's layout: one dark island hanging from the top edge (docs/protocol.md, "Dock"). Every
    colour, size, radius, border and duration is a token or a component of base.css (docs/design.md);
    nothing here is a raw value. The sizes are the contract's, and dock.js sets them. The notch, its
-   wings, the peek and the strip level with the notch are dark in every theme (.dark on each); what
-   opens below follows the theme (D0095).
+   wings and the peek are black in every theme (.dark on each); opened, all of the island fades into
+   the theme's sheet, to its very top (D0099).
 
    The window never changes size, and neither does any box in it. The island is one element as large
    as the window; what is seen of it is its clip-path, a rectangle hanging from the top centre whose
@@ -11,8 +11,8 @@
    happening nothing moves at all: no animation here repeats.
 
    It is the notch's own black on every screen (D0093), opaque, with a hairline edge where there is
-   no notch: no backdrop-filter, no shadow, no blur. Open, a sheet in the theme's ground lies on that
-   black from under the strip down (.surface::before); in dark the sheet is the same black. */
+   no notch: no backdrop-filter, no shadow, no blur. Open, a sheet in the theme's ground fades in
+   over all of that black (.surface::before). */
 html, body { background: transparent; overflow: hidden; }
 /* In the shell the window is exactly the island's box. In a browser it hangs from the top of the
    page, in the middle. */
@@ -46,20 +46,17 @@ body { display: flex; justify-content: center; align-items: flex-start; }
   background: var(--notch);
   clip-path: inset(0 calc((100% - max(min(var(--island-w), var(--cap-w)), var(--notch-w))) / 2 + var(--hairline)) calc(100% - max(min(var(--island-h), var(--cap-h)), var(--notch-h)) + var(--hairline)) calc((100% - max(min(var(--island-w), var(--cap-w)), var(--notch-w))) / 2 + var(--hairline)) round 0 0 calc(min(max(min(var(--island-h), var(--cap-h)), var(--notch-h)) / 2, var(--radius-island)) - var(--hairline)) calc(min(max(min(var(--island-h), var(--cap-h)), var(--notch-h)) / 2, var(--radius-island)) - var(--hairline)));
 }
-/* The sheet (D0095): it comes in as the shape grows and is gone first as it closes, so the notch is
-   black before it is small again. --ground-top is the black strip it leaves at the top. */
+/* The sheet (D0095, D0099): the black fades into it as the shape grows, and it is gone first as the
+   island closes, so the notch is black before it is small again. No strip of black stays at the top. */
 .surface::before {
   content: "";
   position: absolute;
-  inset: var(--ground-top) 0 0;
+  inset: 0;
   background: var(--island);
   opacity: 0;
   transition: opacity var(--dur-out) var(--ease);
 }
-.island:is([data-state="open"], [data-state="chat"], [data-state="settings"], [data-state="first"]) > .surface::before { opacity: 1; transition-duration: var(--motion); }
-.island[data-state="open"] { --ground-top: var(--band); }
-.island[data-state="first"] { --ground-top: var(--first-band); }
-.island[data-notch] { --ground-top: var(--notch-h); }
+.island:is([data-state="open"], [data-state="chat"], [data-state="settings"], [data-state="first"]) > .surface::before { opacity: 1; transition-duration: var(--dur-soft); }
 .island .dark { color: var(--text); }
 /* Shrinking: it gathers back into the pill on the soft spring, narrowing a moment before it rises. */
 .island, .island > .surface {
@@ -122,7 +119,7 @@ body { display: flex; justify-content: center; align-items: flex-start; }
 .chat.layer.leaving { animation: chat-out var(--dur-out) var(--ease) forwards; }
 @keyframes fade-in { from { opacity: 0; } }
 @keyframes chat-out { to { opacity: 0; transform: scale(var(--pop)); } }
-.chat { display: flex; flex-direction: column; }
+.chat { display: flex; flex-direction: column; padding-top: var(--band); }
 .chat-frame { flex: 1; min-height: 0; width: 100%; border: 0; background: transparent; }
 /* Idle: the pill fades in as the shape gathers. */
 .pill.layer { animation: layer-fade var(--dur-fade) var(--ease) calc(var(--dur-soft) / 3) backwards; }
@@ -160,9 +157,8 @@ body { display: flex; justify-content: center; align-items: flex-start; }
    side holds the mark (left) and the words (right), never under the notch. Peek's line starts below
    the notch's band, which the hardware covers. */
 .island[data-notch] { background: var(--notch); }
-/* Open, the strip keeps the notch's black to its edge, and the sheet under it has an edge of its own. */
+/* Open, the sheet has an edge of its own. */
 .island[data-notch]:is([data-state="open"], [data-state="chat"], [data-state="settings"], [data-state="first"]) { background: var(--island-edge); }
-.island[data-notch]::before { content: ""; position: absolute; inset: 0 0 auto; height: var(--ground-top); background: var(--notch); }
 .island[data-notch][data-state="idle"][data-tone="none"] { opacity: 1; }
 /* Closing into the notch: it rises first and narrows a moment later, so it withdraws up into the
    notch as one drop and never stands as a tall thin column on the way. */
@@ -200,14 +196,22 @@ body { display: flex; justify-content: center; align-items: flex-start; }
 /* The band along the top is the notch's own: the tabs on its left, "…", New task and the chat on its
    right, so the list starts right under it. Its empty part grows the chat on a click, as the head of a sheet does. */
 .panel-head { position: absolute; z-index: 1; top: 0; right: 0; display: flex; align-items: center; justify-content: flex-end; gap: var(--hairline); width: calc((100% - var(--notch-w)) / 2); height: var(--band); padding-inline: var(--space-2); }
-.panel-head > :is(.button, button) { flex: none; color: var(--muted); font-weight: var(--regular); }
-.panel-head > :is(.button, button):is(:hover, [aria-expanded="true"]) { color: var(--text); }
+:is(.panel-head, .strip) > :is(.button, button) { flex: none; color: var(--muted); font-weight: var(--regular); }
+:is(.panel-head, .strip) > :is(.button, button):is(:hover, [aria-expanded="true"]) { color: var(--text); }
 /* Small to look at, large enough to press. */
 :is(button.more, button.expand, button.back) { width: var(--space-5); height: var(--space-5); }
 button.more { padding: 0 0 var(--space-1); letter-spacing: var(--track-l); }
 .more[aria-expanded="true"] { background: var(--hover); }
-.panel-head > .new-task { padding-inline: var(--space-1); }
+:is(.panel-head, .strip) > .new-task { padding-inline: var(--space-1); }
 button.expand { padding: 0; }
+/* The same strip over the chat, and over Settings out of a notch (D0097): the mark and the name on its
+   left, in line with the list under them; the chat's controls on its right. The notch is between. */
+.strip { position: absolute; z-index: 1; inset: 0 0 auto; display: flex; align-items: center; gap: var(--hairline); height: var(--band); padding-inline: calc(var(--space-3) + var(--space-2) + var(--space-1) / 2) var(--space-2); user-select: none; }
+.island[data-notch] .strip { height: var(--notch-h); }
+.island:not([data-notch]) .settings > .strip { display: none; }
+.strip-brand { display: flex; align-items: center; gap: var(--space-2); margin: 0 auto 0 0; }
+.strip-brand > .mark { display: inline-flex; }
+.strip-brand .ledge { width: var(--ledge); height: var(--ledge); }
 .expand-mark { flex: none; width: var(--space-3); height: var(--space-3); fill: none; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 
 /* The list (D0093): what waits, then what runs, then the rest, two quiet lines each (.entry, base.css). */
@@ -446,7 +450,7 @@ a.plugin-row { border: var(--hairline) solid transparent; color: var(--text); }
 .timeline-now[hidden] { display: none; }
 /* An event: its bar, and, opened, its details under it, the two one card over the others. */
 .event { min-width: 0; border-radius: var(--radius-xs); }
-.timeline-bars > .event { position: absolute; top: calc(var(--at) * var(--hour)); left: calc(100% * var(--column) / var(--columns)); width: calc(100% / var(--columns)); height: calc(var(--span) * var(--hour)); padding: 0 var(--ring) var(--ring) 0; background: var(--notch); }
+.timeline-bars > .event { position: absolute; top: calc(var(--at) * var(--hour)); left: calc(100% * var(--column) / var(--columns)); width: calc(100% / var(--columns)); height: calc(var(--span) * var(--hour)); padding: 0 var(--ring) var(--ring) 0; background: var(--island); }
 button.event-bar { width: 100%; height: 100%; flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 0; padding: var(--space-1) var(--space-2); border-color: transparent; border-radius: var(--radius-xs); background: var(--hover); color: var(--text); overflow: hidden; text-align: left; line-height: var(--leading-tight); }
 button.event-bar:is(:hover, :active) { background: var(--selected); }
 .event[data-line] > .event-bar { flex-direction: row; align-items: center; gap: var(--space-2); padding-block: 0; }

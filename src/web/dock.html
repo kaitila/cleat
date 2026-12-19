@@ -35,7 +35,7 @@
     <!-- Open (D0093): the list first, and one session's sheet one step in (data-view). Over both, beside
          the notch or on the first line without one, "…", New task and the chat. -->
     <section id="panel" class="panel layer" aria-label="Sessions" data-view="list" hidden>
-      <header class="panel-head dark">
+      <header class="panel-head">
         <button id="more" class="more quiet small" type="button" aria-label="More" aria-haspopup="menu" aria-expanded="false" title="More">…</button>
         <a class="button quiet small new-task" href="/prompt" target="_blank" rel="noopener">New task</a>
         <!-- The chat, the island grown large (D0042): as a click on the notch's band or the head does. -->
@@ -89,8 +89,8 @@
     <!-- The first run (D0085, dock-first.js): one step at a time, the island as large as the step, tiny
          dots in its band for where it is. Each step is laid out at its own width and measured. -->
     <section id="first" class="first layer" aria-label="Set up Cleat" hidden>
-      <p id="first-brand" class="first-brand small dark"><span class="mark" data-ledge="calm"></span><span id="first-brand-text" role="status">Cleat</span></p>
-      <div id="first-dots" class="first-dots dark" role="img" hidden></div>
+      <p id="first-brand" class="first-brand small"><span class="mark" data-ledge="calm"></span><span id="first-brand-text" role="status">Cleat</span></p>
+      <div id="first-dots" class="first-dots" role="img" hidden></div>
       <div class="first-step" data-step="signin" tabindex="-1" hidden>
         <div><h2 class="first-line">Sign in</h2><p id="first-signin-line" class="muted"></p></div>
         <ul id="first-agents" class="first-rows" aria-label="Agents"></ul>
@@ -132,6 +132,7 @@
          time. The pills in its head choose the section; the island springs to the section's size and
          its rows come into focus after. A long section scrolls inside the island. -->
     <section id="settings" class="settings layer" aria-label="Settings" aria-busy="true" hidden>
+      <header class="strip"><p class="strip-brand small"><span class="mark" data-ledge="calm"></span>Cleat</p></header>
       <header class="settings-head">
         <div class="settings-tabs" role="tablist" aria-label="Settings">
           <button id="tab-accounts" class="settings-tab small" type="button" role="tab" data-tab="accounts" aria-controls="section-accounts" aria-selected="false" tabindex="-1">Accounts</button>
@@ -312,6 +313,13 @@
     <!-- The chat (D0042): the chat view itself, /?embed=dock, loaded once and kept, laid out at its
          full size while hidden, so growing into it draws what is already there. dock.js sets its src. -->
     <section id="chat" class="chat layer" aria-label="Chat" data-off inert>
+      <!-- The strip level with the notch (D0097): whose it is, its mark alive with the sessions, and the same
+           controls as the open dock has there. -->
+      <header class="strip">
+        <p class="strip-brand small"><span id="chat-mark" class="mark"></span>Cleat</p>
+        <a id="chat-new" class="button quiet small new-task" href="/prompt" target="_blank" rel="noopener">New task</a>
+        <button id="collapse" class="expand quiet small" type="button" aria-label="Back to the notch" title="Back to the notch (Esc)"><svg class="expand-mark" viewBox="0 0 16 16" stroke="currentColor" aria-hidden="true"><path d="M9.5 2.5v4h4M9.5 6.5l4.5-4.5M6.5 13.5v-4h-4M6.5 9.5 2 14"/></svg></button>
+      </header>
       <iframe id="chat-frame" class="chat-frame" title="Chat"></iframe>
     </section>
     </div>

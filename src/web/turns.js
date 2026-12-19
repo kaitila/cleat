@@ -63,6 +63,20 @@ export function stepsText(count) {
   return count === 0 ? "What it said" : count === 1 ? "The one step" : `The ${count} steps`;
 }
 
+/**
+ * The one pull request a finished turn's outcome links to: { url, number }, or null when it links to
+ * none or to several, as then which one is meant would be a guess. GitHub's own address only: the
+ * text is an agent's, and the words on the link must be true of where it goes.
+ */
+export function pullRequest(turn) {
+  if (turn.state !== "done" || !turn.outcome) return null;
+  const found = new Map();
+  for (const [url, number] of turn.outcome.text.matchAll(/(?<![\w./@:=-])https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/(\d+)(?![\w-])/g)) {
+    found.set(url.toLowerCase(), { url, number: Number(number) });
+  }
+  return found.size === 1 ? [...found.values()][0] : null;
+}
+
 /** The last few calls of a turn at work, the newest first, for the lines that fade down under the mark. */
 export function lastCalls(turn, max = 3) {
   return turn.events.filter((e) => e.kind === "tool_use").slice(-max).reverse();

@@ -12,7 +12,7 @@ import { sameOrigin } from "./origin";
 /** The sheet's width. The page has these numbers too: --popup, --popup-max and --float-* in src/web/base.css. */
 export const POPUP_WIDTH = 640;
 /** The sheet as it opens: one line of task, and the line under it. */
-export const POPUP_MIN_HEIGHT = 88;
+export const POPUP_MIN_HEIGHT = 122;
 /** The most it grows to; the task scrolls past this. */
 export const POPUP_MAX_HEIGHT = 520;
 /** The clear room a see-through window keeps around the sheet, for its shadow. */

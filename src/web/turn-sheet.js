@@ -8,7 +8,7 @@ import { cutResult, inputText, relativeTime, resultLine, toolLabel, toolSummary,
 import { renderMarkdown } from "./markdown.js";
 import { messagePictures } from "./pictures.js";
 import { shortPath } from "./changes.js";
-import { changedList, stateMark, trail } from "./pieces.js";
+import { changedList, pullLink, stateMark, trail } from "./pieces.js";
 import { answersList, questionDecidedLabel, questionsOf } from "./questions.js";
 import { failure, firstLine } from "./states.js";
 import { iconByKey, toolIcon } from "./tool-icons.js";
@@ -197,7 +197,7 @@ export function turnSheet(doc, { session, resized = () => {}, atEnd = () => true
     body.append(h("p", "asked"), pictures, held, outcome, note, work, changed, links, steps);
     const failed = h("span", "turn-took");
     fold.after(failed);
-    const b = { failed, body, asked: body.firstElementChild, askedOpen: false, pictures, held, outcome, shown: null, shownText: null, note, noteKey: "", work, working: null, trailKey: "", changed, changedKey: "", links, fold, took, steps, rows: new Map() };
+    const b = { failed, body, asked: body.firstElementChild, askedOpen: false, pictures, held, outcome, shown: null, shownText: null, note, noteKey: "", work, working: null, trailKey: "", changed, changedKey: "", links, fold, took, pull: null, steps, rows: new Map() };
     fold.addEventListener("click", () => {
       steps.hidden = !steps.hidden;
       fold.setAttribute("aria-expanded", String(!steps.hidden));
@@ -377,7 +377,13 @@ export function turnSheet(doc, { session, resized = () => {}, atEnd = () => true
     // At work there is nothing to open before a step has come back.
     const words = turn.state === "running" && b.steps.hidden && !turn.events.some((e) => e.kind === "tool_result") ? "" : foldText(turn);
     const took = tookText(turn);
-    b.links.hidden = !words && !took;
+    const pull = pullLink(doc, turn);
+    if (pull?.href !== b.pull?.href) {
+      b.pull?.remove();
+      b.pull = pull;
+      if (pull) b.took.before(pull);
+    }
+    b.links.hidden = !words && !took && !pull;
     b.fold.hidden = !words;
     if (b.fold.textContent !== words) b.fold.textContent = words;
     b.failed.textContent = words ? failedText(turn) : "";

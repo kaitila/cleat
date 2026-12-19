@@ -28,7 +28,7 @@ export function pageContrast(root: string): Seen[] {
     const draw = (i: number, under: C): C => {
       const style = getComputedStyle(chain[i]!);
       let c = over(read(style.backgroundColor), under);
-      // The island's sheet (dock.css, .surface::before) lies on its black from under the notch's strip down.
+      // The island's sheet (dock.css, .surface::before) lies on its black while it is open.
       if (chain[i]!.matches(".surface")) {
         const sheet = getComputedStyle(chain[i]!, "::before");
         const top = chain[i]!.getBoundingClientRect().top + parseFloat(sheet.top);

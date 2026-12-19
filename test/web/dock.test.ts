@@ -317,13 +317,14 @@ describe("the chat: the island grown large (D0042)", () => {
     expect(css).not.toMatch(/\.chat[^{]*\{[^}]*display: none/);
   });
 
-  test("the chat view knows it is in the dock: dark, no backdrop, links as windows, Esc and its button step down, the keyboard only while shown", () => {
+  test("the chat view knows it is in the dock: no backdrop, links as windows, Esc steps down and the strip over it has the button, the keyboard only while shown", () => {
     const js = noComments(source("chat.js"));
     expect(js).toContain('new URLSearchParams(location.search).get("embed") === "dock"');
     expect(js).toContain('window.parent.postMessage({ cleatEmbed: "down" }, location.origin)');
     expect(js).toMatch(/if \(enabled && active\)/);
     expect(js).toContain("if (push && !EMBED) history.pushState");
-    expect(source("chat.html")).toMatch(/<button id="collapse" class="collapse quiet" type="button" aria-label="Back to the notch" title="Back to the notch \(Esc\)" hidden>/);
+    expect(source("chat.html")).not.toContain("collapse");
+    expect(source("dock.html")).toMatch(/<button id="collapse" class="expand quiet small" type="button" aria-label="Back to the notch" title="Back to the notch \(Esc\)">/);
   });
 });
 
@@ -664,15 +665,16 @@ describe("the sources", () => {
     }
   });
 
-  test("the notch is dark in every theme and what opens below follows it (D0095): .dark in base.css has the dark scheme's own values", () => {
+  test("the notch is dark in every theme and opens into the theme's sheet (D0099): .dark in base.css has the dark scheme's own values", () => {
     // Never on <html>: theme.js puts data-theme there, and :root[data-theme="light"] outranks .dark on
     // the same element. Not on <body> either, or Light would change nothing.
     expect(source("dock.html")).toMatch(/<body>/);
-    for (const part of ["pill layer small", "peek layer", "panel-head", "first-brand small", "first-dots"]) expect(source("dock.html")).toContain(`class="${part} dark"`);
-    expect(source("dock-plugins.js")).toContain('"tabs dark"');
+    for (const part of ["pill layer small", "peek layer"]) expect(source("dock.html")).toContain(`class="${part} dark"`);
+    expect(source("dock.html").match(/class="[^"]*\bdark\b/g)).toHaveLength(2);
+    expect(source("dock-plugins.js")).not.toContain('"tabs dark"');
     expect(source("chat.js")).not.toContain('classList.add("dark")');
     expect(noComments(source("dock.css"))).toMatch(/\.surface \{[^}]*background: var\(--notch\);/);
-    expect(noComments(source("dock.css"))).toMatch(/\.surface::before \{[^}]*background: var\(--island\);[^}]*opacity: 0;/);
+    expect(noComments(source("dock.css"))).toMatch(/\.surface::before \{[^}]*inset: 0;\s*background: var\(--island\);[^}]*opacity: 0;/);
     expect(source("dock.html")).not.toMatch(/<html[^>]*class=/);
     const base = noComments(source("base.css"));
     const tokens = (block: string) => Object.fromEntries([...block.matchAll(/(--[a-z0-9-]+)\s*:\s*([^;]+);/g)].map((m) => [m[1]!, m[2]!.trim()]));

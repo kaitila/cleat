@@ -52,6 +52,8 @@ export const PAGE_KEYS = [
     title: "Chat",
     rows: [
       { id: "chat.find", keys: [["cmd", "K"]], what: "Find a session" },
+      { id: "chat.next", keys: [["ctrl", "Tab"], ["alt", "↓"]], what: "Next session" },
+      { id: "chat.previous", keys: [["ctrl", "shift", "Tab"], ["alt", "↑"]], what: "Session before" },
       { id: "chat.send", keys: [["Enter"]], what: "Send the reply" },
       { id: "chat.newline", keys: [["shift", "Enter"]], what: "New line in the reply" },
       { id: "chat.rename", keys: [["F2"]], what: "Rename the session" },
@@ -69,7 +71,7 @@ export const PAGE_KEYS = [
       { id: "task.workspace", keys: [["cmd", "1–9"]], what: "Pick a workspace" },
       { id: "task.step", keys: [["Tab"], ["shift", "Tab"]], what: "Next or previous workspace (snip)" },
       { id: "task.agent", keys: [["alt", "A"]], what: "Switch between Claude and Codex" },
-      { id: "task.reply", keys: [["cmd", "K"]], what: "Snip: reply to a session instead, or back to a new task" },
+      { id: "task.reply", keys: [["cmd", "K"]], what: "Continue the session offered (snip: pick one), or back to a new task" },
       { id: "task.paste", keys: [["cmd", "V"]], what: "Paste text or a picture at the cursor" },
       { id: "task.close", keys: [["Esc"]], what: "Close without starting" },
     ],

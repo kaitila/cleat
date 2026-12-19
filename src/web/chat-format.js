@@ -221,9 +221,9 @@ export function backoffMs(attempt) {
 
 /**
  * The words beside the living mark (D0053, the six of D0093): sea words, as a cleat is the fitting a
- * boat is tied to. None of them is "Tying up": tied up is the word for a turn that has finished. Only while a turn works, one at a time; everything else is said in plain words.
+ * boat is tied to. Only while a turn works, one at a time; everything else is said in plain words.
  */
-export const WORKING_WORDS = ["Reading the tides", "Casting off", "Charting the reef", "Sounding the depths", "Trimming the sails"];
+export const WORKING_WORDS = ["Reading the tides", "Casting off", "Charting the reef", "Sounding the depths", "Trimming the sails", "Tying up"];
 
 /**
  * A working word, as "Casting off…". `random` is a number in [0, 1), Math.random's by default.
