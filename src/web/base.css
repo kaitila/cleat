@@ -918,6 +918,9 @@ button.sunk:hover { background: var(--hover); color: var(--text); }
 button.next-step { justify-content: flex-start; gap: var(--space-2); min-width: 0; height: var(--control); margin-inline: calc(var(--space-2) * -1); padding-inline: var(--space-2); color: var(--text); font-weight: var(--regular); }
 .next-mark { flex: none; color: var(--muted); }
 .next-words { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The one button of a session that was cut off (D0109, go-on.js), in the same place. */
+button.go-on { align-self: flex-start; }
+button.go-on[hidden] { display: none; }
 
 /* ---------- a sheet: one session's result (D0093) ----------
    Top to bottom: .lead, what it is; .asked, what was asked; .outcome, what came of it; .changed, the

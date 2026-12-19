@@ -756,6 +756,7 @@ try {
     const ids = seedSessions(join(dir, "data"), dir, [
       { title: "Flaky test", ago: 2 * 60_000, events: [user("Fix the flaky test"), says("It has its own clock now.\n\nWant me to commit it, or look for the same mistake in the other tests?"), done()] },
       { title: "Plain answer", ago: 3 * 60_000, events: [user("Is it merged?"), says("It is merged."), done()] },
+      { title: "Cut off", ago: 4 * 60_000, meta: { status: "error", claudeSessionId: null }, events: [user("Tidy the list"), says("Looking at it."), { kind: "error", message: "Cleat restarted" }] },
       { title: "Days ago", ago: 5 * 24 * 60 * 60_000, events: [user("Old"), says("Yes."), done()] },
     ]);
     const c = testRunner({ dir, driver: fakeDriver(5) });
@@ -764,11 +765,11 @@ try {
       const p = await fresh.newPage();
       await p.goto(`${c.url}/`);
       await p.locator("#calm .calm-title", { hasText: "Nothing needs you" }).waitFor();
-      check((await p.locator(".session").count()) === 2 && (await p.locator("button.sunk").textContent()) === "1 older session", "nothing going on, the chat opens on calm water, beside today's sessions and a line for the older ones");
+      check((await p.locator(".session").count()) === 3 && (await p.locator("button.sunk").textContent()) === "1 older session", "nothing going on, the chat opens on calm water, beside today's sessions and a line for the older ones");
       check((await p.locator("#reply-text").isHidden()) && (await p.locator(".calm-water").evaluate((el: Element) => getComputedStyle(el).maskImage || getComputedStyle(el).webkitMaskImage)).includes("water-day.webp"), "with the still water in daylight, and no field for nobody");
       await p.screenshot({ path: join(shots, "chat-calm-light.png") });
       await p.locator("button.sunk").click();
-      check((await p.locator(".session").count()) === 3 && (await p.locator("button.sunk").count()) === 0, "a press lists those too");
+      check((await p.locator(".session").count()) === 4 && (await p.locator("button.sunk").count()) === 0, "a press lists those too");
       await p.locator(".session", { hasText: "Flaky test" }).click();
       await p.locator(".next-step").first().waitFor();
       const offers = p.locator(".next-step .next-words");
@@ -788,6 +789,16 @@ try {
       await p.locator("#title", { hasText: "Plain answer" }).waitFor();
       await p.locator(".turn").first().waitFor();
       check((await p.locator(".next-step:visible").count()) === 0, "an answer that offers nothing has none");
+      check(await p.locator(".go-on").isHidden(), "nor has one that finished a Continue");
+      await p.goto(`${c.url}/?session=${ids["Cut off"]}`);
+      await p.locator(".go-on").waitFor();
+      check((await p.locator(".go-on:visible").count()) === 1 && (await p.locator("#reply-hint").textContent()) === "", "one that was cut off has one button: Continue");
+      await p.screenshot({ path: join(shots, "chat-continue-light.png") });
+      await p.locator(".go-on").click();
+      // It had no conversation yet, so it is asked the same again.
+      await p.locator(".outcome", { hasText: "You said: Tidy the list" }).waitFor();
+      await p.locator(".go-on").waitFor({ state: "hidden" });
+      check((await p.locator(".turn").count()) === 2, "a press and it goes on, with the button gone");
       await p.locator("#title").click();
       await p.keyboard.press("Escape");
       await p.locator("#calm").waitFor();

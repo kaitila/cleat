@@ -7,7 +7,7 @@
 // Text from the model, from tools and from the person is untrusted: it reaches the page only as
 // text nodes (textContent), never as markup.
 import { fromText } from "./ask-place.js";
-import { backoffMs, isOpenInTerminal, listTitle, OPEN_IN_TERMINAL_HINT, pagesChanged, relativeTime, replyState, resumeCommand, startedInTerminal, TERMINAL_MARK_TITLE } from "./chat-format.js";
+import { backoffMs, elsewhereHint, listTitle, pagesChanged, relativeTime, replyState, resumeCommand, startedInTerminal, TERMINAL_MARK_TITLE } from "./chat-format.js";
 import { canStop, manage, menuItems, namesWorkspace, renameInline, sessionMenu, visible } from "./chat-manage.js";
 import { keepReplies } from "./kept-replies.js";
 import { enterFor, replyBox } from "./reply-box.js";
@@ -17,6 +17,7 @@ import { commandLabel, MAC } from "./keys.js";
 import { guide, tip } from "./shortcuts.js";
 import { shortcutsSheet, tooltips } from "./shortcuts-sheet.js";
 import { askText, calmText, inbox, isUnseen, markOf, markSeen, readSeen, SEEN_KEY, stateLine, stateOf, STATES, sunkText, surface, tellText } from "./states.js";
+import { cutOff, goOnBody, goOnButton } from "./go-on.js";
 import { nextRows, nextSteps } from "./next-steps.js";
 import { askFrame, askRow, calmWater, entry, fillMeta, setMark } from "./pieces.js";
 import { glances } from "./glances.js";
@@ -142,11 +143,16 @@ const box = replyBox({ form: els.reply, text: els.text, session: (id) => session
 
 /** What the agent offers to do next, over the answer field (D0100, next-steps.js): picked, it is the person's own words. */
 const next = nextRows(document, els.text, () => focusReply(false));
-els.reply.before(next.el);
+/** Cut off, it goes on with one press (D0109). */
+const onward = goOnButton(document, () => void goOn());
+els.reply.before(next.el, onward);
 function renderNext() {
   const session = selected ? sessions.get(selected) : undefined;
   const g = session ? known.get(session.id) : null;
-  const free = session && !sending && stateOf(session, g) === "tied" && !els.text.value && !box.hasPictures() && !box.queued(session.id);
+  const quiet = session && !sending && !els.text.value && !box.hasPictures();
+  const cut = quiet && cutOff(session, g);
+  onward.hidden = !cut;
+  const free = quiet && !cut && stateOf(session, g) === "tied" && !box.queued(session.id);
   next.show(free ? nextSteps(g?.outcome) : []);
 }
 
@@ -1315,6 +1321,8 @@ let sending = false;
 let replyError = "";
 /** The session whose last reply was refused as open in a terminal: its hint offers "Send anyway". */
 let openElsewhere = null;
+/** Why it was: elsewhereHint's words. */
+let elsewhere = "";
 /** The replies typed and queued in the small dock, kept over a reload. */
 const kept = keepReplies({ key: "cleat.kept.dock", box, text: els.text, typed, selected: () => selected, sending: () => sending });
 /** True when the box was switched off while it had the focus: the focus goes back to it when the turn ends. */
@@ -1492,8 +1500,8 @@ function renderReply() {
     if (!els.hint.querySelector(".send-anyway")) {
       const anyway = h("button", "send-anyway quiet small", "Send anyway");
       anyway.type = "button";
-      anyway.addEventListener("click", () => void send(true));
-      els.hint.replaceChildren(`${OPEN_IN_TERMINAL_HINT} `, anyway);
+      anyway.addEventListener("click", () => void (els.text.value.trim() ? send(true) : goOn(true)));
+      els.hint.replaceChildren(`${elsewhere} `, anyway);
     }
     els.hint.hidden = false;
   } else {
@@ -1515,6 +1523,41 @@ function renderReply() {
   scheduleClose();
 }
 
+/** Sends a message to the session. False when it is open elsewhere: the hint then offers to send it all the same. */
+async function post(id, body) {
+  const res = await fetch(`/api/sessions/${encodeURIComponent(id)}/messages`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (res.ok) return true;
+  const error = await errorText(res);
+  elsewhere = elsewhereHint(res.status, error);
+  if (!elsewhere) throw new Error(error);
+  openElsewhere = id;
+  return false;
+}
+
+/** The Continue button (go-on.js, D0109): the session goes on from where it was cut off. What was queued follows. */
+async function goOn(force = false) {
+  const id = selected;
+  const session = id ? sessions.get(id) : undefined;
+  if (!session || sending || !cutOff(session, known.get(id))) return;
+  sending = true;
+  replyError = "";
+  openElsewhere = null;
+  wantFocus = true;
+  renderReply();
+  try {
+    if (await post(id, await goOnBody(session, force))) box.resume(id);
+  } catch (e) {
+    if (selected === id) replyError = unreachable(e);
+  } finally {
+    sending = false;
+    renderReply();
+  }
+}
+
 /**
  * Sends the typed reply, pictures and all. Mid-turn, or behind replies already queued, it is queued
  * instead (reply-box.js, D0066). `force`: even though the session looks open in a terminal ("Send anyway").
@@ -1534,20 +1577,7 @@ async function send(force = false) {
     if (queue) box.enqueue(id, { prompt, images });
     else {
       const body = { prompt, ...(images.length ? { images } : {}), ...(force ? { force: true } : {}) };
-      const res = await fetch(`/api/sessions/${encodeURIComponent(id)}/messages`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(body),
-      });
-      if (!res.ok) {
-        const error = await errorText(res);
-        // The typed text stays in the box for "Send anyway".
-        if (isOpenInTerminal(res.status, error)) {
-          openElsewhere = id;
-          return;
-        }
-        throw new Error(error);
-      }
+      if (!(await post(id, body))) return;
     }
     // The reply itself arrives as a user event on the WebSocket, like everything else on the sheet.
     typed.delete(id);

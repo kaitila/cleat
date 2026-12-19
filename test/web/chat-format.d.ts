@@ -25,8 +25,7 @@ declare module "*/web/chat-format.js" {
   export function listTitle(session: { title?: string } | undefined): string;
   export const TERMINAL_MARK_TITLE: string;
   export function startedInTerminal(session: { source?: string } | undefined): boolean;
-  export function isOpenInTerminal(status: number, error: unknown): boolean;
-  export const OPEN_IN_TERMINAL_HINT: string;
+  export function elsewhereHint(status: number, error: unknown): string;
   export function shellWord(word: string): string;
   export function resumeCommand(session: { claudeSessionId: string | null; cwd: string; agent?: "claude" | "codex" } | undefined): string | null;
   export function resultLine(event: { ok: boolean; durationMs?: number; costUsd?: number }): string;

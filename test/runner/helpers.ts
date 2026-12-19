@@ -7,6 +7,7 @@ import type { ServerMessage, SessionMeta } from "../../src/shared/protocol";
 import type { AgentDriver } from "../../src/runner/agent";
 import { loadConfig, type Config } from "../../src/runner/config";
 import { startServer, type Runner } from "../../src/runner/server";
+import type { Holders } from "../../src/runner/held";
 import type { SyncOptions } from "../../src/runner/sync";
 import type { TranscriptOps } from "../../src/runner/manage";
 import type { PluginAgent } from "../../src/runner/plugin-agent";
@@ -29,7 +30,7 @@ export interface TestRunner extends Runner {
  * `ops` what renames, forks and deletes transcripts.
  */
 export function testRunner(
-  options: { dir?: string; driver?: AgentDriver; mounts?: string; permissionMode?: string; workMode?: string; agent?: string; workAgent?: string; sync?: Partial<SyncOptions>; ops?: TranscriptOps; naming?: { agent?: Pick<PluginAgent, "ask"> } } = {},
+  options: { dir?: string; driver?: AgentDriver; mounts?: string; permissionMode?: string; workMode?: string; agent?: string; workAgent?: string; sync?: Partial<SyncOptions>; ops?: TranscriptOps; naming?: { agent?: Pick<PluginAgent, "ask"> }; holders?: Holders } = {},
 ): TestRunner {
   const dir = options.dir ?? mkdtempSync(join(tmpdir(), "cleat-runner-"));
   const workspace = join(dir, "work");
@@ -49,7 +50,7 @@ export function testRunner(
     }),
   );
   const config = loadConfig(env);
-  const runner = startServer(config, options.driver, options.mounts, options.sync, options.ops, undefined, undefined, undefined, undefined, undefined, undefined, options.naming);
+  const runner = startServer(config, options.driver, options.mounts, options.sync, options.ops, undefined, undefined, undefined, undefined, undefined, undefined, options.naming, options.holders);
   const get = (path: string) => fetch(runner.url + path);
   const post = (path: string, body: unknown) =>
     fetch(runner.url + path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
