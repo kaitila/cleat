@@ -6,7 +6,7 @@
 //     first request: load());
 //   - reads the new entries of any session's transcript that grew while the runner wasn't running its
 //     turn (continued in a terminal, say), stores them as events and shows the session running until
-//     a few seconds after its last assistant entry.
+//     a few seconds after its last assistant entry, then notifies that the turn ended (D0108).
 // It only reads transcripts. Nothing here writes under ~/.claude or ~/.codex: the runner's own turns go through
 // the SDK's query, and the person's rename, fork and delete through manage.ts, which tells the sync
 // (own, hold, adopt, forget) so none of them is taken for another process's write. The SDK changes often: read its sdk.d.ts before changing this.
@@ -17,6 +17,7 @@ import type { AgentKind, ServerMessage, SessionMeta, Workspace } from "../shared
 import type { NewEvent } from "./agent";
 import { cut, resultText } from "./agent-claude";
 import { codexThreads } from "./codex-sync";
+import { bodyOf, failureBody, NO_TEXT } from "./notifications";
 import { sameCut, titleOf, type Sessions, type TurnWatcher } from "./sessions";
 import { readJson, writeJson, type Store } from "./store";
 
@@ -26,6 +27,8 @@ export const POLL_MS = 3000;
 export const IDLE_MS = 5000;
 /** ...and this long after its last entry whatever it is (a terminal closed in the middle of a turn). */
 export const STALE_MS = 10 * 60_000;
+/** A turn that ended longer ago than this when it is read (the runner was off) is not notified: it is no news. */
+export const NEWS_MS = 60_000;
 /** A reply to a session another process wrote to more recently than this is refused without force. */
 export const OPEN_MS = 2 * 60_000;
 /** Writes this soon after the runner's own turn ended still count as the runner's. */
@@ -99,6 +102,21 @@ export interface Entry {
   time?: string;
   /** The turn may be over after it (an assistant message that called no tool, the end of a Codex turn): the session goes idle IDLE_MS after it. */
   idle: boolean;
+  /** Set when the agent gave up after it (an API error, a usage limit): why. */
+  failed?: string;
+}
+
+/** How a turn ended, as its notification says it. */
+type End = { kind: "finished" | "error"; body: string };
+
+/** How the turn ended when the last of `entries` ended it; null when it goes on or was interrupted. */
+function endOf(entries: Entry[]): End | null {
+  const last = entries.at(-1);
+  if (last?.failed) return { kind: "error", body: failureBody(last.failed) };
+  const event = last?.events.at(-1);
+  if (event?.kind === "error") return { kind: "error", body: failureBody(event.message) };
+  if (event?.kind !== "result" || !event.ok) return null;
+  return { kind: "finished", body: bodyOf(event.text ?? "") || NO_TEXT };
 }
 
 /** An agent's conversations, read-only: what the sync reads, one per agent. */
@@ -124,6 +142,15 @@ function mayEnd(m: SessionMessage): boolean {
   return m.type === "assistant" && (m.message as { stop_reason?: unknown } | undefined)?.stop_reason !== "tool_use";
 }
 
+/** What Claude Code itself wrote as the reply when the model gave none: an API error or a usage limit. */
+function failedWith(m: SessionMessage): string | undefined {
+  const message = m.message as { model?: unknown } | undefined;
+  if (m.type !== "assistant" || message?.model !== "<synthetic>") return undefined;
+  const said = eventsOf(m).find((e) => e.kind === "assistant_text");
+  // What it writes when a conversation is resumed with nothing to answer: no failure.
+  return said?.kind === "assistant_text" && said.text !== "No response requested." ? said.text : undefined;
+}
+
 /** Claude Code's transcripts as the sync's Threads. */
 export function claudeThreads(t: Transcripts): Threads {
   return {
@@ -135,7 +162,8 @@ export function claudeThreads(t: Transcripts): Threads {
     entries: async (id, dir) =>
       (await t.messages(id, dir)).map((m) => {
         const time = timeOf(m);
-        return { key: m.uuid, events: eventsOf(m), idle: mayEnd(m), ...(time ? { time } : {}) };
+        const failed = failedWith(m);
+        return { key: m.uuid, events: eventsOf(m), idle: mayEnd(m), ...(time ? { time } : {}), ...(failed ? { failed } : {}) };
       }),
   };
 }
@@ -250,8 +278,8 @@ export class Sync implements TurnWatcher {
   private readonly file: SyncFile;
   /** Per session, so a poll, a load and the end of a runner turn never read the same transcript at once. */
   private readonly locks = new Map<string, Promise<unknown>>();
-  /** Sessions shown running because their transcript grew: when it last did, and whether its last entry was the assistant's. */
-  private readonly live = new Map<string, { at: number; assistant: boolean }>();
+  /** Sessions shown running because their transcript grew: when it last did, whether its last entry was the assistant's, and how the turn ended if that entry ended it just now. */
+  private readonly live = new Map<string, { at: number; assistant: boolean; end: End | null }>();
   /** Runner turns that ended and whose transcript the sync hasn't caught up with yet (turnEnded): nothing else reads them meanwhile. */
   private readonly ending = new Set<string>();
   /** Bumped when a runner turn starts: a read that began before it is dropped. */
@@ -350,7 +378,10 @@ export class Sync implements TurnWatcher {
         const now = this.options.now();
         for (const [id, l] of [...this.live]) {
           if (this.sessions.isRunning(id)) this.live.delete(id);
-          else if (now - l.at >= STALE_MS || (l.assistant && now - l.at >= this.options.idleMs)) this.settle(id);
+          else if (now - l.at >= STALE_MS || (l.assistant && now - l.at >= this.options.idleMs)) {
+            this.settle(id);
+            if (l.end) this.sessions.notify(id, l.end.kind, l.end.body);
+          }
         }
         // Not waited for: a round never takes as long as a question to the model.
         this.naming?.look();
@@ -450,7 +481,7 @@ export class Sync implements TurnWatcher {
       fresh = user === -1 ? [] : fresh.slice(user);
       delete tracked.tail;
     }
-    if (live && fresh.length) this.grew(id, fresh.at(-1)!.idle);
+    if (live && fresh.length) this.grew(id, fresh);
     for (const entry of fresh) {
       for (const event of entry.events) this.sessions.record(id, event, undefined, entry.time);
     }
@@ -489,9 +520,12 @@ export class Sync implements TurnWatcher {
     return this.sessions.isRunning(id) || this.ending.has(id);
   }
 
-  /** The transcript grew: the session is running until it stops. `idle`: its last entry may end the turn. */
-  private grew(id: string, idle: boolean): void {
-    this.live.set(id, { at: this.options.now(), assistant: idle });
+  /** The transcript grew: the session is running until it stops. `fresh`: its new entries. */
+  private grew(id: string, fresh: Entry[]): void {
+    const now = this.options.now();
+    const last = fresh.at(-1)!;
+    const news = !last.time || now - Date.parse(last.time) < NEWS_MS;
+    this.live.set(id, { at: now, assistant: last.idle, end: news ? endOf(fresh) : null });
     const session = this.store.get(id)!;
     if (session.status !== "running" || !session.terminalTurn) {
       this.send({ type: "session", session: this.store.update(id, { status: "running", terminalTurn: true }) });
