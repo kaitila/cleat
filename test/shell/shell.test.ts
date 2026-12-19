@@ -305,6 +305,10 @@ describe("bundle", () => {
     expect(await isCurrent(paths)).toBe(true);
     // Bundling is repeatable: the same source gives the same bytes, or `up` would reinstall every time.
     expect(await isCurrent(paths)).toBe(true);
+    // From another folder too: the install line runs in the person's home, `cleat update` in the package.
+    const from = `const { buildShell } = await import(${JSON.stringify(join(REPO, "src", "shell", "install.ts"))}); await buildShell(${JSON.stringify(app)});`;
+    expect(Bun.spawnSync([process.execPath, "-e", from], { cwd: dir }).exitCode).toBe(0);
+    expect(await isCurrent(paths)).toBe(true);
 
     for (const [file, text] of [[BUNDLE, "// an older bundle"], [DOCK_PRELOAD, "// an older preload"], [SNIP_PRELOAD, "// an older preload"], ["package.json", "{}"], [join("node_modules", "electron", "dist", "version"), "v1.0.0"]] as const) {
       const path = join(app, file);
