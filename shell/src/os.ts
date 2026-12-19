@@ -188,6 +188,52 @@ export function dockTransparent(os: ShellOs, env: Env = process.env): boolean {
   return Boolean(env.WAYLAND_DISPLAY) || env.XDG_SESSION_TYPE === "wayland" || COMPOSITED.test(env.XDG_CURRENT_DESKTOP ?? "");
 }
 
+/** True under a bare X11 window manager (openbox, i3), not a desktop: XDG_CURRENT_DESKTOP names none that is known. */
+function bareWindowManager(env: Env): boolean {
+  return !COMPOSITED.test(env.XDG_CURRENT_DESKTOP ?? "");
+}
+
+/** The pop-up's and the snip overlay's kind of window: an ordinary one, but under a bare window manager, where a tiling one (i3) would make it a tile. */
+export function floatingWindowType(os: ShellOs, env: Env = process.env): "splash" | undefined {
+  return os === "linux" && bareWindowManager(env) ? "splash" : undefined;
+}
+
+/** The dock window's options that differ per OS. */
+export interface DockWindowOptions {
+  /** A Mac's non-activating panel takes the keyboard when open without making the shell the active app; elsewhere a tool window, not in the taskbar and not in Alt+Tab. */
+  type: "panel" | "toolbar" | "splash";
+  /** Whether it can take the keyboard as it is made; on Windows and a Mac it is switched with the state (dockFocusable). */
+  focusable: boolean;
+  /** On a Mac a frameless window goes where it is put, over the menu bar too (from a notch), only with this. */
+  enableLargerThanScreen: boolean;
+  /** False only on Linux; elsewhere the drag is refused instead (will-resize). */
+  resizable?: false;
+}
+
+/**
+ * Linux differs in two. A window made unfocusable is one no X11 window manager looks after, and it can
+ * never be given the keyboard later: it is made focusable, and only ever shown without activating it.
+ * And a resizable window keeps the outer 5 px of its edge for resizing, also without a frame: the
+ * pointer at the top of the screen, where the notch is, would never reach the page.
+ * Electron can't say "not in the taskbar" there, so the kind of window has to: a desktop leaves a
+ * toolbar out of Alt+Tab, and a bare window manager (openbox) doesn't, but leaves out a splash, which
+ * KDE in turn would put under other windows.
+ */
+export function dockWindowOptions(os: ShellOs, env: Env = process.env): DockWindowOptions {
+  if (os === "linux") return { type: bareWindowManager(env) ? "splash" : "toolbar", focusable: true, enableLargerThanScreen: false, resizable: false };
+  return { type: os === "macos" ? "panel" : "toolbar", focusable: false, enableLargerThanScreen: os === "macos" };
+}
+
+/**
+ * How the closing dock gives the keyboard back to the window the person was in. Windows: blur() does
+ * it. A Mac: through a window of no size (main.ts, giveKeyboardBack). Linux: blur() leaves the
+ * keyboard where it is, and only a window that goes away makes the window manager hand it on: the
+ * dock's window is hidden and shown again, without being activated.
+ */
+export function keyboardBack(os: ShellOs): "blur" | "sink" | "remap" {
+  return os === "windows" ? "blur" : os === "macos" ? "sink" : "remap";
+}
+
 /** The opaque dock's window: the island of a state, at the top centre of where the transparent window would be. */
 export function opaqueDockBounds(full: Area, island: Area): Area {
   return { x: full.x + Math.round(island.x), y: full.y + island.y, width: island.width, height: island.height };
