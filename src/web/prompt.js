@@ -102,6 +102,10 @@ function start() {
   let busy = false;
   /** Started: the sheet is on its way out, and takes no more keys. */
   let leaving = false;
+  /** The task on its way to the runner (composer.js, take()): fixed at Enter. What is typed after is the next one's. */
+  let sent = null;
+  /** The pop-up was opened again while that one was starting: for another task, so it stays when the first has started. */
+  let reopened = false;
 
   /**
    * A task not yet started is never lost (D0093): while the page holds one, or one is on its way to
@@ -128,11 +132,13 @@ function start() {
     fitQueued = true;
     requestAnimationFrame(() => {
       fitQueued = false;
-      shell.fit([...form.children].reduce((sum, part) => sum + (part === task ? task.scrollHeight : part.offsetHeight), 0));
+      shell.fit([...form.children].reduce((sum, part) => sum + (part === task ? (sent?.el.isConnected ? 0 : task.scrollHeight) : part === sent?.el ? part.scrollHeight : part.offsetHeight), 0));
     });
   };
   const box = composer(task, {
     changed: () => {
+      // The sent task shows until there is another to show in its place.
+      if (sent && !task.classList.contains("empty")) sent.el.remove();
       keep();
       fit();
     },
@@ -305,6 +311,22 @@ function start() {
   }
 
   /**
+   * Started, with the next task begun: the sheet stays for that one, and the line has the way to the first.
+   */
+  function sayStarted(session) {
+    sent?.drop();
+    sent = null;
+    said = { text: "", kind: "" };
+    const link = document.createElement("a");
+    link.href = `/?session=${encodeURIComponent(session.id)}`;
+    // Never in this window: a task may be in it.
+    link.target = "_blank";
+    link.textContent = "open the session";
+    status.dataset.kind = "";
+    status.replaceChildren("Started: ", link);
+  }
+
+  /**
    * Started: the sheet lets go (prompt.css), the shell carries its window up to the notch meanwhile,
    * and the window closes. In a browser tab, which can't close itself, the sheet comes back empty
    * with the way to the session.
@@ -321,13 +343,9 @@ function start() {
       setTimeout(() => {
         leaving = false;
         delete form.dataset.leaving;
-        box.clear();
-        said = { text: "", kind: "" };
-        const link = document.createElement("a");
-        link.href = `/?session=${encodeURIComponent(session.id)}`;
-        link.textContent = "open the session";
-        status.dataset.kind = "";
-        status.replaceChildren("Started: ", link);
+        sayStarted(session);
+        keep();
+        fit();
         box.focus();
       }, 150);
     }, ms);
@@ -336,27 +354,47 @@ function start() {
   async function submit() {
     if (busy || leaving || box.isEmpty()) return;
     busy = true;
+    reopened = false;
+    // Drawn where it was, over the emptied box, so nothing is seen to change.
+    const scrolled = task.scrollTop;
+    sent = box.take();
+    task.before(sent.el);
+    sent.el.scrollTop = scrolled;
+    /** Not started: the task is in the box again, to send again, above what was typed since. */
+    const back = () => {
+      const newer = sent.back();
+      sent = null;
+      return newer;
+    };
     keep();
     if (said?.kind === "error") say("");
     const slow = setTimeout(() => say("Starting…"), STARTING_AFTER_MS);
     try {
       if (!loaded) draw(await api("/api/workspaces"));
-      if (workspace === null) {
+      // Where it goes is fixed too: the words under the field are the next task's from here.
+      const to = workspace;
+      const by = agent();
+      if (to === null) {
+        back();
         say(noWorkspaceText(listed), "needs");
         return;
       }
       // Pictures still on their way up are waited for; one that failed stops the send and says so.
-      const { prompt, images } = await box.read();
-      if (!prompt.trim()) return say("");
+      const { prompt, images } = await sent.read();
+      if (!prompt.trim()) {
+        back();
+        return say("");
+      }
       const { session } = await api("/api/sessions", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify(sessionBody(workspace, prompt, images, agent())),
+        body: JSON.stringify(sessionBody(to, prompt, images, by)),
       });
-      started(session);
+      if (!box.isEmpty() || (reopened && document.visibilityState === "visible")) sayStarted(session);
+      else started(session);
     } catch (e) {
-      // The task stays in the box, to send again.
-      say(`Couldn't start: ${e.message}`, "error");
+      const newer = back();
+      say(`Couldn't start: ${e.message}${newer ? ". That task is back, above the new one" : ""}`, "error");
     } finally {
       clearTimeout(slow);
       busy = false;
@@ -408,20 +446,20 @@ function start() {
     if (isAgentKey(e)) {
       // Swallowed: on a Mac Option+A would type a character.
       e.preventDefault();
-      if (!busy) flip();
+      flip();
       return;
     }
     // On the workspace's word the arrows step through them, as they do in the list.
     if (e.target === word && /^Arrow(?:Left|Right|Up|Down)$/.test(e.key)) {
       e.preventDefault();
-      if (list.hidden && !busy) choose(nextWorkspace(listed, workspace, /Right|Down/.test(e.key) ? 1 : -1));
+      if (list.hidden) choose(nextWorkspace(listed, workspace, /Right|Down/.test(e.key) ? 1 : -1));
       return;
     }
     const position = workspaceDigit(e);
     if (position === null) return;
     e.preventDefault();
     const w = listed[position];
-    if (w?.exists && !busy) choose(w.name);
+    if (w?.exists) choose(w.name);
   });
 
   // Shown again with the task it was put away with: the caret is back in it, and what may have changed is asked again.
@@ -429,6 +467,10 @@ function start() {
     if (document.visibilityState !== "visible" || leaving || !keeping) return;
     closeList(false);
     box.focus();
+    if (busy) {
+      reopened = true;
+      sent?.el.remove();
+    }
     fit();
     if (busy) return;
     void load();

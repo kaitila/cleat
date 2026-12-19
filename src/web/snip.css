@@ -129,6 +129,9 @@ body[data-ready] .shade { animation: dim-in var(--dur-fade) var(--ease) backward
 }
 .task::placeholder { color: var(--muted); }
 .task:focus-visible { outline: none; }
+/* Sent, the task shows where it was until it has started or another is typed: the emptied field lies over it, unseen, and takes the keys. */
+.sent { pointer-events: none; white-space: pre-wrap; overflow-wrap: anywhere; }
+.sent + .task { position: absolute; inset: 0 0 auto; opacity: 0; }
 
 .foot { flex: none; padding: 0 var(--space-4) var(--space-3); }
 /* The target is a word (base.css, .aim): a workspace, or the session it replies to, led by an arrow and its agent's glyph (D0072). */
