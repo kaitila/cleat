@@ -897,7 +897,7 @@ describe("the dock", () => {
   test("main.ts: the window is frameless, clear, on top, out of the taskbar, shown without activating, focused only when open, and placed from the display's bounds", () => {
     const main = readFileSync(join(REPO, "shell", "src", "main.ts"), "utf8");
     const create = main.slice(main.indexOf("function createDock()"), main.indexOf("async function loadDock()"));
-    for (const option of ["frame: false", "...materialOptions(DOCK_MATERIAL, DOCK_TRANSPARENT, OPAQUE_BACKGROUND)", "hasShadow: false", "alwaysOnTop: true", "skipTaskbar: true", 'type: OS === "macos" ? "panel" : "toolbar"', "focusable: false", "show: false", "movable: false"]) expect(create).toContain(option);
+    for (const option of ["frame: false", "...materialOptions(DOCK_MATERIAL, DOCK_TRANSPARENT, OPAQUE_BACKGROUND)", "hasShadow: false", "alwaysOnTop: true", "skipTaskbar: true", "...dockWindowOptions(OS)", "show: false", "movable: false"]) expect(create).toContain(option);
     expect(create).toContain('win.on("will-resize", (event) => event.preventDefault());');
     const dockCode = main.slice(main.indexOf("// --- Dock ---"), main.indexOf("// --- Self-test ---"));
     // Shown without activating. Focused once, in setDockState, and only when the state lets it take the keyboard ("open").
@@ -906,7 +906,12 @@ describe("the dock", () => {
     // The other: the Mac's keyboard sink, which takes the keyboard from the dock for a moment to give it back.
     expect(dockCode.match(/\.focus\(\)/g)).toEqual([".focus()", ".focus()"]);
     expect(dockCode).toContain("sink.focus();\n  sink.blur();");
-    expect(dockCode).toContain("if (giveBack && OS === \"macos\") giveKeyboardBack(win);");
+    expect(dockCode).toContain('if (giveBack && KEYBOARD_BACK === "blur") win.blur();');
+    expect(dockCode).toContain('if (giveBack && KEYBOARD_BACK !== "blur") giveKeyboardBack(win);');
+    // Linux: handed the keyboard while it is closed (the snip or the pop-up went), it hands it on. And a snip's press is the snip's.
+    expect(create).toContain('if (OS === "linux") win.on("focus", () => {');
+    expect(dockCode).toContain("setDockMouse(win, !snipShown && takesMouse(");
+    expect(main.slice(main.indexOf("async function openSnip("))).toContain("o.win.moveTop();");
     expect(dockCode).toContain("if (focusable && !resized && !win.isFocused()) win.focus();");
     // From the primary display, through dockArea: its bounds on Windows and Linux, from the work area's top on a Mac, or from its notch.
     expect(dockCode).toContain("return dockBounds(dockArea(OS, display.bounds, display.workArea, dockNotch), dockChat);");
@@ -924,7 +929,8 @@ describe("the dock", () => {
     expect(dockCode).toContain("if (movesDock(changed)) displays();");
     expect(dockCode).toContain('spawn("osascript", [...NOTCH_PROBE], { stdio: ["ignore", "pipe", "ignore"], shell: false, timeout: 5000 })');
     // Over the menu bar from a notch: a frameless window goes there only with enableLargerThanScreen, at the status level.
-    expect(create).toContain('enableLargerThanScreen: OS === "macos"');
+    // (dockWindowOptions in os.ts, read by native.test.ts.)
+    expect(create).toContain("...dockWindowOptions(OS),");
     expect(dockCode).toContain('win.setAlwaysOnTop(true, dockNotch ? "status" : "floating")');
     // Every load waits for the first measurement, whoever asks first: the start, the runner coming up or the settings.
     const load = main.slice(main.indexOf("async function loadDock()"), main.indexOf("function showDock()"));

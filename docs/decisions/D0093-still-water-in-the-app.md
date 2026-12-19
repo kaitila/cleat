@@ -78,3 +78,10 @@ Supersedes [D0033](D0033-sidebar-workspace-groups.md): the sessions are grouped 
 - **Not signed in is said before Enter**, once `GET /api/agents` has answered. It is asked after the page is up, so opening doesn't wait for it, and only a definite "out" is said.
 - **The snip's foot** overflowed on a Mac: two pills and boxed keycaps, none of which could shrink, were wider than the 400px box. The words take less, a long name is cut short, and a message has its own line.
 - Not taken from slide 11: "Continue <session>" under the task. The pop-up starts new tasks only; the snip has the choice (⌘K).
+
+## The notch's keyboard on Linux
+- **The dock is a window the window manager looks after.** It was made unfocusable, which on X11 means no window manager ever sees it: the first run showed a caret while the typing went to the window behind, and the chat's hotkey opened a chat that closed at once, as its page found itself without the keyboard. Windows and macOS keep their options; what differs is in `shell/src/os.ts` and tested there.
+- **It gives the keyboard back by going away for a moment** (hidden, then shown without activating it). `blur()` does nothing there, and a second window that takes the keyboard and closes, as on a Mac, hands it straight back to the dock. The cost is about one frame without the notch as it closes.
+- **The snip comes above the notch**, and the notch takes no mouse while a snip is up, on every OS. The open notch stays in the picture, as it may be what the snip is of.
+- Not chosen: setting the X11 focus ourselves. It needs an X11 client, and has no answer under Wayland.
+- Details and what was tried: [platforms](../platforms.md).

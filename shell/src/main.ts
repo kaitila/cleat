@@ -22,7 +22,7 @@ import { REPORT_PATH, type ShellReport, shellAction, shellReport, shellSocketUrl
 import type { SelfTestResult } from "./result";
 import { dropLegacy, hasLegacy, loadSettings, PID_FILE, SETTINGS_FILE, type Settings } from "./settings";
 import { acceptedRect, acceptedSender, captureSize, cropPlan, matchSources, SNIP_CAPTURE, SNIP_CLOSE, SNIP_CROP, SNIP_PRELOAD, SELF_TEST_CROP, SNIP_SHOW_MS, SNIP_VIEW_QUALITY, snipUrl } from "./snip";
-import { dockArea, dockNotchOf, dockTransparent, materialOptions, NOTCH_PROBE, parseNotch, windowMaterial, isGnome, linuxNotices, linuxOzone, opaqueDockBounds, parseLoginSession, runnerDownHint, runnerFromOtherLogin, runnerSpawn, SCREEN_RECORDING_NOTICE, SCREEN_RECORDING_PANE, screenAllowed, shellOs } from "./os";
+import { dockArea, dockNotchOf, dockTransparent, dockWindowOptions, materialOptions, NOTCH_PROBE, parseNotch, windowMaterial, isGnome, keyboardBack, linuxNotices, linuxOzone, opaqueDockBounds, parseLoginSession, runnerDownHint, runnerFromOtherLogin, runnerSpawn, SCREEN_RECORDING_NOTICE, SCREEN_RECORDING_PANE, screenAllowed, shellOs, floatingWindowType } from "./os";
 import { RUNNER_START_MS } from "./wsl";
 import { type PluginKey, pluginKeys, pluginsMessage, PLUGINS_PATH } from "./plugin-keys";
 import { acceptedFit, fittedHeight, GONE_MS, LET_GO_MS, letGoY, POPUP_ESCAPE, POPUP_FIT, POPUP_HIDE, POPUP_KEEP, POPUP_LEAVE, POPUP_MAX_HEIGHT, POPUP_MIN_HEIGHT, POPUP_PRELOAD, POPUP_WIDTH, popupBounds } from "./popup";
@@ -44,6 +44,10 @@ const DOCK_GATHER_MS = 1000;
 const OPAQUE_BACKGROUND = "#0f0f11";
 /** The OS material behind the pop-up's page (acrylic, vibrancy or none); the dock and the snip never get one (os.ts windowMaterial). */
 const POPUP_MATERIAL = windowMaterial("popup", OS, release(), DOCK_TRANSPARENT);
+/** The pop-up's and the snip's kind of window, where it has to be said (os.ts). */
+const FLOATING = ((type) => (type ? { type } : {}))(floatingWindowType(OS));
+/** How the dock gives the keyboard back as it closes (os.ts). */
+const KEYBOARD_BACK = keyboardBack(OS);
 const DOCK_MATERIAL = windowMaterial("dock", OS, release(), DOCK_TRANSPARENT);
 /** Unlikely to be anyone's shortcut, so the self-test never clashes with a running shell. */
 const SELF_TEST_HOTKEY = SELF_TEST_PREFS.hotkey;
@@ -377,6 +381,7 @@ async function openPopup(inactive = false): Promise<BrowserWindow | null> {
         alwaysOnTop: true,
         skipTaskbar: true,
         title: "Cleat",
+        ...FLOATING,
         // Its preload's one function: fit(height), the room its task needs (D0056).
         webPreferences: { ...WEB_PREFERENCES, preload: join(app.getAppPath(), POPUP_PRELOAD) },
       });
@@ -734,6 +739,7 @@ function overlayWindow(display: Electron.Display): BrowserWindow {
     skipTaskbar: true,
     backgroundColor: OPAQUE_BACKGROUND,
     title: "Cleat snip",
+    ...FLOATING,
     // Not throttled while hidden: the page waits, loaded, for the key, and must draw at once.
     webPreferences: { ...WEB_PREFERENCES, backgroundThrottling: false, preload: join(app.getAppPath(), SNIP_PRELOAD) },
   });
@@ -882,6 +888,8 @@ async function openSnip(inactive: boolean): Promise<SnipOpened | null> {
       }
       // Again once shown: on Windows a window placed on a display with another scale can come out sized for the first.
       if (!sameArea(o.win.getContentBounds(), o.display.bounds)) o.win.setContentBounds(o.display.bounds);
+      // Over the notch too, also one that is open.
+      o.win.moveTop();
     }
     return { overlays: mine, ms: Math.round(performance.now() - started), captured: images.every((image) => image !== null), phases };
   } catch (e) {
@@ -1066,6 +1074,24 @@ function placeDock(): void {
   if (!sameArea(dock.getBounds(), want)) dock.setBounds(want);
 }
 
+/**
+ * Linux: a window manager that has just been shown the dock may put it somewhere else (i3 gives it a
+ * title bar's room), and takes what is asked before it has looked at the window for nothing. So the
+ * place, every workspace and the top are said again a moment after, twice and no more: one that
+ * insists on its own place (a panel's room kept free) is left to it.
+ */
+function settleDock(win: BrowserWindow): void {
+  if (OS !== "linux") return;
+  for (const ms of [40, 300]) {
+    setTimeout(() => {
+      if (dock !== win || win.isDestroyed() || !win.isVisible()) return;
+      win.setVisibleOnAllWorkspaces(true);
+      win.setAlwaysOnTop(true);
+      placeDock();
+    }, ms);
+  }
+}
+
 /** An opaque dock's window is the island, so it follows the state. A transparent dock is never resized or moved for a state. */
 function fitOpaqueDock(): void {
   if (!DOCK_TRANSPARENT) placeDock();
@@ -1093,7 +1119,8 @@ function watchDockMouse(): number {
   const cursor = dockCursor();
   // A page that has reported nothing, or a window that is not shown, takes nothing.
   const state = dockLoaded ? dockState : null;
-  setDockMouse(win, takesMouse(bounds, state, cursor, dockNotch, dockChat, dockWings, dockTold));
+  // Nor does one under a snip: the press there is the snip's.
+  setDockMouse(win, !snipShown && takesMouse(bounds, state, cursor, dockNotch, dockChat, dockWings, dockTold));
   return watchMs(bounds, state, cursor, dockNotch, dockChat, dockWings, dockTold);
 }
 
@@ -1120,12 +1147,12 @@ function forgetDockState(): void {
   fitOpaqueDock();
   setDockMouse(win, false);
   const giveBack = win.isFocused();
-  if (giveBack && OS !== "macos") win.blur();
+  if (giveBack && KEYBOARD_BACK === "blur") win.blur();
   if (win.isFocusable()) {
     win.setFocusable(false);
     win.setSkipTaskbar(true);
   }
-  if (giveBack && OS === "macos") giveKeyboardBack(win);
+  if (giveBack && KEYBOARD_BACK !== "blur") giveKeyboardBack(win);
 }
 
 /**
@@ -1142,8 +1169,15 @@ let keyboardSink: BrowserWindow | null = null;
  * nothing. The dock itself is not moved. If the dock somehow still has it, blur() as before.
  */
 function giveKeyboardBack(win: BrowserWindow): void {
-  if (OS !== "macos") {
-    win.blur();
+  if (KEYBOARD_BACK === "remap") {
+    if (!win.isVisible()) return;
+    // Small, and through for the mouse, before it is back: one that comes back under the pointer is
+    // given the keyboard again where the focus follows the mouse (i3).
+    watchDockMouse();
+    win.hide();
+    placeDock();
+    win.showInactive();
+    settleDock(win);
     return;
   }
   if (!keyboardSink || keyboardSink.isDestroyed()) {
@@ -1180,13 +1214,13 @@ function setDockState(state: DockState, wings = false, told: Size | null = null)
   // Closing with the keyboard in it: the keyboard goes back to the window below. On a Mac once the
   // dock can't take it any more, through the sink (giveKeyboardBack), so the island stays on the screen.
   const giveBack = !focusable && win.isFocused();
-  if (giveBack && OS !== "macos") win.blur();
+  if (giveBack && KEYBOARD_BACK === "blur") win.blur();
   if (win.isFocusable() !== focusable) {
     win.setFocusable(focusable);
     // On Windows, making a window focusable puts it back in the taskbar.
     win.setSkipTaskbar(true);
   }
-  if (giveBack && OS === "macos") giveKeyboardBack(win);
+  if (giveBack && KEYBOARD_BACK !== "blur") giveKeyboardBack(win);
   // Open, the keyboard is the dock's, so the person types straight into its reply box (the page puts
   // it there). On a Mac the window is a non-activating panel: the app the person was in stays the
   // active one and has the keyboard back when the dock closes.
@@ -1227,18 +1261,15 @@ function createDock(): BrowserWindow {
     minimizable: false,
     fullscreenable: false,
     alwaysOnTop: true,
-    // On a Mac a frameless window goes where it is put, over the menu bar too (from a notch), only with this.
-    enableLargerThanScreen: OS === "macos",
     skipTaskbar: true,
-    // A tool window: not in the taskbar and not in Alt+Tab, also while it is focusable. On a Mac a
-    // non-activating panel: it takes the keyboard when open without making the shell the active app.
-    type: OS === "macos" ? "panel" : "toolbar",
-    focusable: false,
+    // The kind of window, and whether it can take the keyboard (os.ts).
+    ...dockWindowOptions(OS),
     title: "Cleat",
     webPreferences: { ...WEB_PREFERENCES, preload: join(app.getAppPath(), DOCK_PRELOAD) },
   });
   // On a Mac: on every Space, and beside full-screen apps.
   if (OS === "macos") win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+  else if (OS === "linux") win.setVisibleOnAllWorkspaces(true);
   setDockLevel(win);
   // The default, before any page: every click goes through the window to what is under it.
   dockState = null;
@@ -1252,6 +1283,14 @@ function createDock(): BrowserWindow {
       dockLoaded = false;
       dockState = null;
     }
+  });
+  // Linux: the window manager may hand the closed dock the keyboard, as the last window that had it
+  // (the snip goes, or the pop-up): it hands it on. At most once a second, whatever the manager does.
+  let handedOn = 0;
+  if (OS === "linux") win.on("focus", () => {
+    if (dock !== win || (dockState !== null && dockFocusable(dockState)) || Date.now() - handedOn < 1000) return;
+    handedOn = Date.now();
+    giveKeyboardBack(win);
   });
   // A page that starts over (a reload, a new load) has reported nothing yet.
   win.webContents.on("did-start-navigation", (details) => {
@@ -1309,6 +1348,7 @@ async function loadDock(): Promise<void> {
     staleRunnerSaid = false;
     // Never activated: showing the dock takes nothing from what the person is doing.
     win.showInactive();
+    settleDock(win);
     watchDockMouseLoop();
     offerFirstRun();
   } catch (e) {
