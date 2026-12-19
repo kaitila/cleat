@@ -97,7 +97,7 @@ button.menu-item.danger, button.menu-item.danger:hover { color: var(--danger); }
 .load-error { padding-block: var(--space-3); }
 .empty { display: grid; gap: var(--space-1); margin-top: 28vh; padding: var(--space-5); text-align: center; }
 
-/* A turn: what was asked, what came of it, what changed, and the rest behind one line. */
+/* A turn: what was asked, what came of it, and the rest behind one line. */
 .turn { min-width: 0; }
 .turn-body { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; padding-top: var(--space-2); }
 .turn-body > * { min-width: 0; }
@@ -127,8 +127,7 @@ button.text-toggle { position: absolute; inset: 0; width: 100%; height: 100%; pa
 .turn-body > .asked[hidden] + .turn-pictures[hidden] + .turn-held:empty + .outcome[hidden] + .turn-note[hidden] + .turn-work { margin-top: 0; }
 .turn-work .trail, .turn-ghost .trail { margin-top: var(--space-3); }
 .turn-ghost { position: absolute; inset-inline: 0; pointer-events: none; animation: fade-out var(--dur-out) var(--ease) forwards; }
-.turn-body:has(> .turn-ghost) > :is(.turn-changed, .fold-links) { opacity: 0; }
-.turn-changed { margin-top: var(--space-5); }
+.turn-body:has(> .turn-ghost) > .fold-links { opacity: 0; }
 .turn-body > .fold-links { margin-top: calc(var(--space-3) + var(--space-1) / 2); }
 button.fold-link { height: var(--target); padding: 0; border: 0; border-radius: var(--radius-xs); background: transparent; }
 .turn-took { color: var(--muted); font-size: var(--text-s); font-variant-numeric: tabular-nums; }

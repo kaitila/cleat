@@ -42,7 +42,7 @@ body { height: auto; background: var(--paper); }
 .win { display: grid; grid-template-columns: 304px 536px; width: 840px; height: 546px; border-radius: var(--radius); overflow: hidden; background: var(--bg); box-shadow: var(--shadow); }
 .list { padding: 40px 10px; border-right: var(--hairline) solid var(--line); }
 .page { position: relative; padding: 50px 34px 20px; display: flex; flex-direction: column; }
-.page .outcome { margin-top: 20px; } .page .changed { margin-top: 22px; } .page .fold-links { margin-top: 16px; }
+.page .outcome { margin-top: 20px; } .page .fold-links { margin-top: 16px; }
 .page .working { margin-top: 24px; } .page .trail { margin-top: 10px; }
 .foot { display: grid; gap: 14px; margin: auto -12px 0; } .foot .tell { margin: 0 12px; }
 .parts { width: 840px; box-sizing: border-box; padding: 24px; border-radius: var(--radius); background: var(--bg); display: grid; gap: 20px; box-shadow: var(--glass-edge); }
@@ -102,7 +102,7 @@ function result(foot) {
   const out = el("div", "outcome md"); out.append(renderMarkdown(turn.outcome.text, document));
   const links = el("div", "fold-links"); const f = el("details", "fold"); f.append(el("summary", "", stepsText(14))); const pr = el("a", "fold-link", "Open PR #117"); pr.href = "#"; links.append(f, pr);
   const bottom = el("div", "foot"); bottom.append(...foot);
-  p.append(lead(LIST[3]), out, pieces.changedList(document, turn.changes, "/w/cleat"), links, bottom);
+  p.append(lead(LIST[3]), out, links, bottom);
   return p;
 }
 function asking(waiting) {
