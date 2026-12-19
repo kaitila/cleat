@@ -357,6 +357,16 @@ async function dock(colorScheme: "light" | "dark", { bridge = true, scale = 2, r
 type Dock = Awaited<ReturnType<typeof dock>>;
 
 /** The titles in the list, top to bottom. */
+/** Lists what has sunk too (D0100), as a press on its line does; nothing when none has, or they are listed. */
+async function unfold(page: Any): Promise<void> {
+  await page.locator(".session-row, #sunk").first().waitFor();
+  if (await page.locator("#sunk").isVisible()) await page.locator("#sunk").click();
+}
+/** Opens a session from the list, from under the line if it is there. */
+async function openRow(page: Any, hasText: string): Promise<void> {
+  if ((await page.locator(".session-row", { hasText }).count()) === 0) await unfold(page);
+  await page.locator(".session-row", { hasText }).click();
+}
 const titles = (page: Any) => page.locator(".session-item .entry-title").allTextContents() as Promise<string[]>;
 
 /**
@@ -506,8 +516,9 @@ try {
   const openCall = await d.lastCall();
   check(openCall.state === "open" && openCall.at - hoveredAt >= 80, `hovering opens, after a moment's rest on the island (${openCall.at - hoveredAt} ms; the wait is 80)`);
   check((await page.locator("#panel").getAttribute("data-view")) === "list" && (await page.locator("#session").isHidden()), "the list comes first");
-  check((await titles(page)).join("|") === [needs, prompt, "Markdown sample", HOSTILE, LONG_TITLE].join("|"), "what waits is first, then the newest");
-  check((await d.text(".entry-time")).join(",") === "now,now,2h,3h,4h", "each with a short relative time");
+  check((await titles(page)).join("|") === [needs, prompt].join("|"), "what waits is first, then what is new, and nothing else (D0100)");
+  check((await d.text(".entry-time")).join(",") === "now,now", "each with a short relative time");
+  check((await page.locator("#sunk").textContent()) === "3 earlier sessions" && (await page.locator("#list .calm").count()) === 0, "the ones seen before are one line under them, and the water isn't there while something waits");
   check((await page.locator(".session-row").first().getAttribute("aria-description")) === "work · Claude Code" && (await page.locator(".session-row").first().getAttribute("href")) === `/?session=${waiting.id}`, "a row says its workspace and agent to who asks, and is a link to the chat on it");
   const ask = page.locator(".session-item .ask");
   check((await ask.count()) === 1 && (await ask.locator(".ask-words").textContent()) === "Let it write fake.txt?" && (await ask.locator(".ask-full").textContent()) === `${runner.dir}/work/fake.txt` && (await ask.locator(".ask-why").textContent()) === "the fake agent asks before it writes",
@@ -565,7 +576,7 @@ try {
 
   // ---- one step in: the sheet that asks, its "…", the chat, and back ----
   {
-    await page.locator(".session-row", { hasText: needs }).click();
+    await openRow(page, needs);
     await page.locator("#session").waitFor();
     check((await page.locator("#title").textContent()) === needs && /^work·Claude Code·waiting for you/i.test((await page.locator("#meta").textContent()) as string), "a press on a row is its sheet: the title and one quiet line");
     check((await page.locator("#ask .ask").count()) === 1 && (await page.locator(".session-item .ask").count()) === 0, "the question is there too: the same one, moved, not a second");
@@ -597,7 +608,7 @@ try {
     await page.keyboard.press("Escape");
     check((await page.locator("#list").isVisible()) && (await d.lastCall()).state === "open" && (await page.evaluate(() => document.activeElement?.textContent?.includes("this one needs approval"))), "Esc steps back to the list, the keyboard on the row it came from");
     check((await page.locator(".session-item .ask").count()) === 1, "and the question is back in its row");
-    await page.locator(".session-row", { hasText: needs }).click();
+    await openRow(page, needs);
     await page.locator("#back").click();
     check(await page.locator("#list").isVisible(), "so does the arrow beside the title");
   }
@@ -637,7 +648,7 @@ try {
 
   // ---- the sheet of a finished session, and continuing it ----
   const box = page.locator("#reply-text");
-  await page.locator(".session-row", { hasText: needs }).click();
+  await openRow(page, needs);
   await page.locator(".outcome", { hasText: "The tool call was allowed." }).waitFor();
   check((await page.locator("#back").isVisible()) && (await page.locator("#stop").isHidden()) && (await page.locator("#ask").isHidden()), "the sheet of a finished one: what came of it, no Stop, nothing asked");
   check((await d.text(".fold-link")).join(",") === "The one step", "its steps are behind one quiet link");
@@ -731,7 +742,7 @@ try {
     await d.shot("open-menu");
     await page.locator(".menu-item", { hasText: "Pin" }).click();
     await page.locator(".session-item", { hasText: slowTitle }).locator(".row-pin:not([hidden])").waitFor();
-    check((await titles(page))[0] === slowTitle, "Pin puts it at the top of the list, and says so");
+    check((await titles(page)).at(-1) === slowTitle, "Pin keeps it afloat, under what is new, and says so (D0100)");
     await slowRow.click({ button: "right" });
     await page.locator(".menu-item", { hasText: "Rename" }).click();
     const input = page.locator(".session-row input.rename");
@@ -764,7 +775,7 @@ try {
   }
 
   // ---- what keeps it open ----
-  await page.locator(".session-row", { hasText: needs }).click();
+  await openRow(page, needs);
   await box.click();
   await d.leave();
   await page.waitForTimeout(900);
@@ -849,7 +860,7 @@ try {
   await d.hover();
   await d.settle("open");
   await page.waitForTimeout(600);
-  const stepping = await recorded(d, "open", () => page.locator(".session-row", { hasText: "Markdown sample" }).click());
+  const stepping = await recorded(d, "open", () => openRow(page, "Markdown sample"));
   const steppedTo = stepping.at(-1)!.height;
   check(Math.max(...stepping.map((f) => f.height)) <= Math.max(stepping[0]!.height, steppedTo) * 1.01 + 0.5 && stepping.every((f) => f.hung), `stepping into a sheet, the island goes from ${stepping[0]!.height}px to ${steppedTo}px without bouncing (worst frame ${worst(stepping).toFixed(1)} ms)`);
 
@@ -900,7 +911,7 @@ try {
   // ---- untrusted text ----
   await d.hover();
   await d.settle("open");
-  await page.locator(".session-row", { hasText: "<img" }).click();
+  await openRow(page, "<img");
   await page.locator(".outcome", { hasText: "Markup stays text" }).waitFor();
   check((await page.locator("#title").textContent()) === HOSTILE, "a title of markup is its text");
   for (const link of await page.locator(".fold-link").all()) await link.click();
@@ -926,7 +937,7 @@ try {
     return why;
   })) as string[];
   const inList = await sideways();
-  await page.locator(".session-row", { hasText: "very-long-path-segment" }).click();
+  await openRow(page, "very-long-path-segment");
   await page.locator(".outcome", { hasText: "is one word" }).waitFor();
   const inSheet = await sideways();
   check(inList.length + inSheet.length === 0, `a title and a URL wider than the panel: neither the list nor the sheet scrolls sideways (${[...inList, ...inSheet].join("; ") || "none does"})`);
@@ -939,11 +950,16 @@ try {
   // ---- the find and the workspace filter ----
   const workspace = page.locator("#workspace");
   check(await page.locator("#sessions-top").isHidden(), "the find and the workspaces are out of the way until asked for");
-  const allTitles = await titles(page);
-  const workTitles = allTitles.filter((t) => t !== LONG_TITLE).join("|");
   await page.locator("#more").click();
   await page.locator(".menu-item", { hasText: "Find a session" }).click();
   check((await page.evaluate(() => document.activeElement?.id)) === "find" && (await d.text("#workspace option")).join(",") === "All workspaces,gone,work", "Find a session opens them, the keyboard in the field: All workspaces, then each with sessions");
+  const allTitles = await titles(page);
+  const workTitles = allTitles.filter((t) => t !== LONG_TITLE).join("|");
+  /** All that is listed, the sunk ones too, in the find's order. */
+  const everyTitle = async () => {
+    await unfold(page);
+    return allTitles.filter(((shown) => (t) => shown.includes(t))(await titles(page))).join("|");
+  };
   await workspace.selectOption("work");
   await page.locator(".session-row", { hasText: "very-long-path-segment" }).waitFor({ state: "detached" });
   check((await titles(page)).join("|") === workTitles, "choosing 'work' lists only its sessions");
@@ -959,15 +975,15 @@ try {
   await d.hover();
   await page.locator("#panel").waitFor();
   await d.settle("open");
-  check((await workspace.inputValue()) === "work" && (await titles(page)).join("|") === workTitles, "the choice is remembered over a reload");
+  check((await workspace.inputValue()) === "work" && (await everyTitle()) === workTitles, "the choice is remembered over a reload");
   await workspace.selectOption("");
   await page.locator(".session-row", { hasText: "very-long-path-segment" }).waitFor();
-  check((await titles(page)).join("|") === allTitles.join("|") && (await page.evaluate(() => localStorage.getItem("cleat.dock.workspace"))) === null && (await workspace.isHidden()), "All workspaces lists them all again, and the filter goes");
+  check((await everyTitle()) === allTitles.join("|") && (await page.evaluate(() => localStorage.getItem("cleat.dock.workspace"))) === null && (await workspace.isHidden()), "All workspaces lists them all again, and the filter goes");
 
   // ---- the agent ----
   const codexTitle = "answer this on codex in the dock";
   await runner.post("/api/sessions", { workspace: "work", prompt: codexTitle, agent: "codex" });
-  await page.locator(".session-row", { hasText: codexTitle }).click();
+  await openRow(page, codexTitle);
   await page.locator(".outcome", { hasText: `You said: ${codexTitle}` }).waitFor();
   check(((await page.locator("#meta").textContent()) as string).startsWith("work·Codex·") && (await page.locator("#reply-text").getAttribute("placeholder")) === "Tell Codex something", "a Codex session's sheet says so, and its field speaks to Codex");
   await page.keyboard.press("Escape");
@@ -986,7 +1002,7 @@ try {
     check((await page.locator('.entry-line[data-tone="sand"]').allTextContents()).join("|") === "Let it write fake.txt?|Let it write fake.txt?", "two wait: each row has its question in sand, and no buttons to mix up");
     await d.settle("open");
     await d.shot("open-two-wait");
-    await page.locator(".session-row", { hasText: two }).click();
+    await openRow(page, two);
     await page.locator("#others").waitFor();
     check((await page.locator("#others").textContent()) === `${one} asks: Let it write fake.txt?`, "on the sheet of one, one line at its foot says the other asks");
     await d.settle("open");
@@ -1123,6 +1139,11 @@ try {
       await m.page.locator("#pill").waitFor();
       await m.settle("idle");
       const frames = await recorded(m, "open", m.hover);
+      check((await m.page.locator(".session-item").count()) === 0 && (await m.page.locator("#sunk").textContent()) === "400 earlier sessions", "none of them new: calm water, and one line for all 400 (D0100)");
+      check((await m.page.locator(".calm-title").textContent()) === "Nothing needs you", "which says nothing needs the person");
+      await m.shot("open-calm");
+      await m.page.locator("#sunk").click();
+      await m.page.locator(".session-item").first().waitFor();
       check(worst(frames) < FRAME_LIMIT_MS, `400 sessions: it opens in ${frames.length} frames, the worst ${worst(frames).toFixed(1)} ms`);
       const drawn = await m.page.locator(".session-item").count();
       check(drawn < 100 && asked < 60, `${drawn} rows are drawn, and ${asked} sessions' events asked for`);
@@ -1153,7 +1174,7 @@ try {
   await f.settle("idle");
   await f.page.evaluate(() => document.fonts.ready);
   const openStrip = await strip(f, "open", "open", f.hover, [0, 40, 80, 120, 160, 200, 240, 280, 320, 360]);
-  const stepStrip = await strip(f, "step-in", "open", () => f.page.locator(".session-row", { hasText: "Markdown sample" }).click(), [0, 30, 60, 90, 120, 160, 200, 240, 290, 340]);
+  const stepStrip = await strip(f, "step-in", "open", () => openRow(f.page, "Markdown sample"), [0, 30, 60, 90, 120, 160, 200, 240, 290, 340]);
   const closeStrip = await strip(f, "close", "idle", async () => {
     await f.leave();
     await f.page.waitForTimeout(450);
@@ -1184,7 +1205,7 @@ try {
   const steps = new Set(still.map((frame) => frame.height));
   const moves = await q.page.locator("#island").evaluate((el: Element) => [el, el.firstElementChild!].map((e) => getComputedStyle(e).transitionProperty + " " + getComputedStyle(e).transitionDuration).join());
   check(fade === "layer-fade" && moves === "none 0s,none 0s" && steps.size <= 5, `prefers-reduced-motion: no transition on the shape, which changes in steps (${[...steps].join(" then ")}px), and the content fades in plainly (${fade})`);
-  await q.page.locator(".session-row", { hasText: "Markdown sample" }).click();
+  await openRow(q.page, "Markdown sample");
   check((await q.page.evaluate(() => document.getElementById("session")!.getAnimations().length)) === 0, "and a step in is simply there");
   await q.page.keyboard.press("Escape");
   await q.page.keyboard.press("Escape");
@@ -1215,6 +1236,8 @@ try {
       await t.settle("open");
       if (await t.page.locator("#session").isVisible()) await t.page.keyboard.press("Escape");
       const termRow = t.page.locator(".session-row", { hasText: first });
+      await t.page.locator("#sunk").waitFor();
+      await unfold(t.page);
       await termRow.waitFor();
       check((await termRow.getAttribute("aria-description")) === "work · Claude Code · started in the terminal", "a session from the terminal says so on its row to a screen reader");
       await termRow.click();
@@ -1272,6 +1295,7 @@ try {
     await kb.hover();
     await p.locator("#panel").waitFor();
     await kb.settle("open");
+    await unfold(p);
     const order = await titles(p);
     check((await view()) === "list" && (await focused()) === order[0] && (await p.locator("#panel").getAttribute("data-keys")) === null, "opening puts the keyboard on the list's active row, without a ring round it");
     await p.keyboard.press("ArrowDown");
@@ -1319,6 +1343,7 @@ try {
     await p.keyboard.press("ControlOrMeta+K");
     await p.keyboard.press("Escape");
     check((await p.locator("#find").isHidden()) && !(await p.locator("#panel").isHidden()), "so does Esc, and the dock stays open");
+    await unfold(p);
     await p.keyboard.down("Meta");
     check((await p.locator(".row-key:visible").allTextContents()).slice(0, 2).join(",") === "⌘1,⌘2", "while ⌘ is held the rows show the digit that opens them");
     await kb.shot("open-digits");
@@ -1487,8 +1512,11 @@ try {
       }
 
       // ---- what the chat view gives: the sessions, grouped and searchable, the whole conversation ----
+      await frame.locator("#sessions .session, button.sunk").first().waitFor();
+      if ((await frame.locator(".entry-title", { hasText: longTitle }).count()) === 0) await frame.locator("button.sunk").click();
       await frame.locator(".entry-title", { hasText: longTitle }).click();
       await frame.locator("#title", { hasText: longTitle }).waitFor();
+      await frame.locator(".turn").first().waitFor();
       if (await frame.locator(".earlier").isVisible()) await frame.locator(".earlier").click();
       await frame.locator(".turn", { hasText: "turn 1 of a long one" }).first().waitFor();
       const shownUsers = await frame.locator(".turn").count();
@@ -1676,7 +1704,10 @@ try {
   check(true, "and opens on hover just the same");
   // A press beside the open dock: here the page around the island; in the shell, the clear part of the window under a short panel.
   const draft = b.page.locator("#reply-text");
-  if (await b.page.locator("#list").isVisible()) await b.page.locator(".session-row").first().click();
+  if (await b.page.locator("#list").isVisible()) {
+    await unfold(b.page);
+    await b.page.locator(".session-row").first().click();
+  }
   await b.page.locator("#reply-text:not([disabled])").waitFor();
   await draft.fill("a draft that stays");
   await b.page.waitForTimeout(600);

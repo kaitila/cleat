@@ -93,7 +93,7 @@ describe("served by the runner", () => {
 
   test("every module the dock imports is one the runner serves", async () => {
     const imports = (file: string) => [...source(file).matchAll(/from "\.\/([^"]+)"/g)].map((m) => m[1]!);
-    expect(imports("dock.js")).toEqual(["ask-place.js", "chat-format.js", "chat-manage.js", "kept-replies.js", "reply-box.js", "questions.js", "agent.js", "keys.js", "shortcuts.js", "shortcuts-sheet.js", "states.js", "pieces.js", "glances.js", "dock-state.js", "dock-press.js", "dock-sheet.js", "dock-first.js", "settings.js", "dock-plugins.js", "ledge.js"]);
+    expect(imports("dock.js")).toEqual(["ask-place.js", "chat-format.js", "chat-manage.js", "kept-replies.js", "reply-box.js", "questions.js", "agent.js", "keys.js", "shortcuts.js", "shortcuts-sheet.js", "states.js", "next-steps.js", "pieces.js", "glances.js", "dock-state.js", "dock-press.js", "dock-sheet.js", "dock-first.js", "settings.js", "dock-plugins.js", "ledge.js"]);
     expect(imports("dock-state.js")).toEqual(["chat-format.js", "keys.js", "states.js"]);
     for (const file of [...imports("dock.js"), ...imports("dock-state.js"), ...imports("dock-sheet.js")]) expect((await runner.get(`/assets/${file}`)).status).toBe(200);
   });
@@ -504,13 +504,17 @@ describe("the session the chat grows on when none is named", () => {
     expect(preselect(sessions, "old", "peeked")).toBe("old");
   });
 
-  test("else the one that peeked since it was last open, else the one it was last left on while it is still listed", () => {
-    expect(preselect(sessions, null, null, "old")).toBe("old");
-    // News wins: the one peeking now, or the one that peeked since.
-    expect(preselect(sessions, "peeked", null, "old")).toBe("peeked");
-    expect(preselect(sessions, null, "peeked", "old")).toBe("peeked");
-    // Gone (archived, or another workspace is shown): the usual pick.
-    expect(preselect(sessions, null, null, "gone")).toBe("waits");
+  test("else the one that peeked since it was last open, else the one the chat was closed on a moment ago, unless something waits", () => {
+    const now = Date.parse(at(0));
+    const left = { id: "old", at: now - 10_000 };
+    const calm = sessions.filter((s) => s.id !== "waits");
+    expect(preselect(calm, null, null, left, now)).toBe("old");
+    expect(preselect(calm, "peeked", null, left, now)).toBe("peeked");
+    expect(preselect(calm, null, "peeked", left, now)).toBe("peeked");
+    // Later, gone, or with a question open: the chat picks for itself.
+    expect(preselect(calm, null, null, { id: "old", at: now - RETURN_MS }, now)).toBeNull();
+    expect(preselect(calm, null, null, { id: "gone", at: now }, now)).toBeNull();
+    expect(preselect(sessions, null, null, left, now)).toBeNull();
   });
 
   test("it is remembered in the dock's own storage, and a storage that fails remembers nothing", () => {
@@ -528,17 +532,9 @@ describe("the session the chat grows on when none is named", () => {
     expect(savedSession(null)).toBeNull();
   });
 
-  test("else the newest that waits for approval", () => {
-    expect(preselect(sessions, null, null)).toBe("waits");
-    expect(preselect([...sessions, session("waits2", "waiting_approval", 5)], null, null)).toBe("waits2");
-  });
-
-  test("the one that peeked last wins over one that waits; else the newest", () => {
-    expect(preselect(sessions, null, "peeked")).toBe("peeked");
-    const calm = sessions.filter((s) => s.id !== "waits");
-    expect(preselect(calm, null, "peeked")).toBe("peeked");
-    expect(preselect(calm, null, null)).toBe("new");
-    expect(preselect(calm, "gone", "gone too")).toBe("new");
+  test("else none: the chat's own pick, calm water when nothing is going on (D0100)", () => {
+    expect(preselect(sessions, null, null)).toBeNull();
+    expect(preselect(sessions, "gone", "gone too")).toBeNull();
     expect(preselect([], null, null)).toBeNull();
   });
 });

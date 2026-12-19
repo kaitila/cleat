@@ -112,10 +112,20 @@ export function byActivity(sessions) {
   return [...sessions].sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : a.updatedAt > b.updatedAt ? -1 : 0));
 }
 
-/** The session to show: the one the URL asks for if it exists, otherwise the newest. */
+/**
+ * The session to show: the one asked for if it exists; else the newest that waits for the person; else
+ * the newest at work here (one in a terminal is watched there); else null, calm water (D0100).
+ */
 export function pickSession(sessions, wanted) {
   if (wanted && sessions.some((s) => s.id === wanted)) return wanted;
-  return byActivity(sessions)[0]?.id ?? null;
+  const all = byActivity(sessions);
+  return (all.find((s) => s.status === "waiting_approval") ?? all.find((s) => s.status === "running" && s.terminalTurn !== true))?.id ?? null;
+}
+
+/** A session's title in a list: without the "[Image #1]" a task that began with a picture starts with. */
+export function listTitle(session) {
+  const title = session?.title || "Untitled";
+  return title.replace(/^(?:\[Image #\d+\]\s*)+/, "") || title;
 }
 
 /** The tooltip of the list's terminal mark. */

@@ -3,7 +3,7 @@
 import { describe, expect, test } from "bun:test";
 import type { SessionEvent, SessionMeta } from "../../src/shared/protocol";
 import { shellCommands } from "../../src/web/ask.js";
-import { agoText, ASK_MAX, askText, doing, failure, firstLine, glance, glanceOf, groupOf, groupSessions, isUnseen, markOf, markSeen, metaParts, readSeen, seaWord, spanText, stateLine, stateOf, STATES, stepText, tellText, visibleText } from "../../src/web/states.js";
+import { agoText, ASK_MAX, askText, calmText, doing, failure, firstLine, glance, glanceOf, groupOf, groupSessions, inbox, isNews, isUnseen, markOf, markSeen, metaParts, readSeen, seaWord, spanText, stateLine, stateOf, STATES, stepText, tellText, visibleText } from "../../src/web/states.js";
 
 const NOW = new Date(2026, 11, 17, 15, 0, 0).getTime();
 const ago = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString();
@@ -352,6 +352,47 @@ describe("the order and the groups", () => {
   });
 });
 
+describe("what is afloat (D0100)", () => {
+  const seen = { since: ago(120), seq: { read: 9, failedread: 9 } };
+  const list = [
+    meta({ id: "read" }),
+    meta({ id: "old", updatedAt: ago(60 * 24 * 5) }),
+    meta({ id: "new", updatedAt: ago(5) }),
+    meta({ id: "failed", status: "error", updatedAt: ago(8) }),
+    meta({ id: "failedread", status: "error" }),
+    meta({ id: "terminal", source: "terminal", updatedAt: ago(3) }),
+    meta({ id: "run", status: "running" }),
+    meta({ id: "ask", status: "waiting_approval" }),
+    meta({ id: "pinned", pinned: true, updatedAt: ago(60 * 24 * 9) }),
+  ];
+  const shape = (from: ReturnType<typeof inbox>) => ({ groups: from.groups.map((g) => [g.name, g.sessions.map((s) => s.id)]), sunk: from.sunk.map((s) => s.id) });
+
+  test("what needs the person, is at work, is new or is pinned; all that was read has sunk, the newest first", () => {
+    expect(shape(inbox(list, { seen }))).toEqual({
+      groups: [["Needs you", ["ask"]], ["At work", ["run"]], ["New", ["new", "failed"]], ["Pinned", ["pinned"]]],
+      sunk: ["terminal", "read", "failedread", "old"],
+    });
+    expect(inbox([], { seen })).toEqual({ groups: [], sunk: [] });
+  });
+
+  test("what was afloat stays while the page is open, and is gone the next time", () => {
+    const up = new Set<string>();
+    inbox(list, { seen, up });
+    const after = { since: seen.since, seq: { ...seen.seq, new: 9, failed: 9 } };
+    expect(shape(inbox(list, { seen: after, up })).groups).toContainEqual(["New", ["new", "failed"]]);
+    expect(shape(inbox(list, { seen: after })).sunk).toEqual(["terminal", "new", "failed", "read", "failedread", "old"]);
+    // Pinned is its own reason, not a memory of one.
+    expect(up.has("pinned")).toBe(false);
+  });
+
+  test("calm water says what is so, and never that nothing needs you when something does", () => {
+    expect(calmText([meta()], { since: ago(0), seq: {} })).toEqual({ title: "Nothing needs you", line: "" });
+    expect(calmText(list, seen)).toEqual({ title: "One session needs you", line: "1 at work · 2 new" });
+    expect(calmText([meta({ status: "waiting_approval" }), meta({ status: "waiting_approval" })], seen).title).toBe("2 sessions need you");
+    expect(calmText([meta({ status: "waiting_approval", archived: true })], seen).title).toBe("Nothing needs you");
+  });
+});
+
 describe("seen", () => {
   const store = () => {
     const kept = new Map<string, string>();
@@ -364,6 +405,9 @@ describe("seen", () => {
     expect(isUnseen(meta(), seen)).toBe(true);
     expect(isUnseen(meta({ source: "terminal" }), seen)).toBe(false);
     expect(isUnseen(meta({ status: "running" }), seen)).toBe(false);
+    // One that didn't finish is news, with a mark of its own.
+    expect(isNews(meta({ status: "error" }), seen)).toBe(true);
+    expect(isUnseen(meta({ status: "error" }), seen)).toBe(false);
     const after = markSeen(s, meta(), NOW);
     expect(isUnseen(meta(), after)).toBe(false);
     expect(isUnseen(meta({ lastSeq: 12 }), readSeen(s, NOW))).toBe(true);

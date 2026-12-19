@@ -98,6 +98,13 @@ function unnamedControls(): string[] {
   return out;
 }
 
+/** Lists what has sunk too (D0100), as a press on its line does; nothing when none has, or they are listed. */
+async function unfold(page: Any): Promise<void> {
+  const line = page.locator("button.sunk");
+  await page.locator("#sessions .session, button.sunk").first().waitFor();
+  if ((await line.count()) && (await line.getAttribute("aria-expanded")) === "false") await line.click();
+}
+
 const hostileId = seed(join(dir, "data"));
 const api = testRunner({ dir });
 let runner: Runner = api;
@@ -136,10 +143,11 @@ try {
   // ---- a session started through the API, with a tool call ----
   const prompt = "Please use tool and then tell me";
   const session = await api.startSession(prompt);
-  await page.goto(`${runner.url}/`);
+  // It may have ended before this first look, and so have sunk (D0100): asked for, it is there.
+  await page.goto(`${runner.url}/?session=${session.id}`);
   await page.locator(".session", { hasText: prompt }).waitFor();
   check(true, "the session is in the sidebar");
-  check((await page.locator('.session[aria-current="true"] .entry-title').textContent()) === prompt, "with no ?session, the newest session is selected");
+  check((await page.locator('.session[aria-current="true"] .entry-title').textContent()) === prompt, "and selected");
   check((await page.locator(".new-task").getAttribute("href")) === "/prompt", "'New task' links to /prompt");
   await outcome().filter({ hasText: `You said: ${prompt}` }).waitFor();
   await tied();
@@ -389,10 +397,10 @@ try {
       await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin: term.url });
       await page.goto(`${term.url}/`);
       const termRow = page.locator(".session", { hasText: first });
+      await page.locator("button.sunk").waitFor();
+      await unfold(page);
       await termRow.waitFor();
-      check((await page.locator(".session .terminal-mark").count()) === 1, "only the session from the terminal has the terminal mark");
-      const mark = termRow.locator(".terminal-mark");
-      check((await mark.getAttribute("title")) === "started in the terminal" && (await mark.textContent()) === ">_", "a quiet glyph whose tooltip says 'started in the terminal'");
+      check((await termRow.getAttribute("title"))?.includes("started in the terminal"), "where a session began is in its row's tooltip");
       await termRow.click();
       await outcome().filter({ hasText: "hello from the terminal" }).waitFor();
       check(true, "its history is read from the transcript");
@@ -581,6 +589,7 @@ try {
 
   // ---- untrusted text, a failed call, a long result, an unknown event ----
   await page.goto(`${runner.url}/`);
+  await unfold(page);
   await page.locator(".session", { hasText: "<img" }).click();
   check(new URL(page.url()).searchParams.get("session") === hostileId, "clicking a session selects it and puts it in the URL");
   await page.goto(`${runner.url}/?session=${hostileId}`);
@@ -715,7 +724,9 @@ try {
       await past.first().locator(".turn-row").click();
       check((await past.first().locator("button.fold-link").textContent()) === "The 50 steps", "and each still has all it did");
 
-      check((await text(".entry-group")).join(",") === "Today,Yesterday,Earlier" || (await text(".entry-group")).join(",") === "Today,Earlier", `the list is in groups by day (${(await text(".entry-group")).join(", ")})`);
+      check((await text(".entry-group")).join(",") === "Open" && (await page.locator(".session").count()) === 1 && /^\d{3} earlier sessions$/.test((await page.locator("button.sunk").textContent()) as string), "hundreds of sessions, none of them new: the one open, and one line for the rest (D0100)");
+      await unfold(page);
+      check((await text(".entry-group")).join(",") === "Today,Yesterday,Earlier" || (await text(".entry-group")).join(",") === "Today,Earlier", `a press lists them in groups by day (${(await text(".entry-group")).join(", ")})`);
       check((await page.locator(".session").count()) >= 300, "with hundreds of sessions in it");
       const rowsWide = await page.evaluate(() => document.querySelector(".sessions")!.scrollWidth <= document.querySelector(".sessions")!.clientWidth);
       check(rowsWide, "none wider than it");
@@ -728,14 +739,61 @@ try {
       await page.locator("#back").click();
       check((await page.locator(".main").isHidden()) && (await page.locator(".sidebar").isVisible()), "to the list");
       await shot("sheet-narrow-list-light");
+      await unfold(page);
       await page.locator(".session", { hasText: "Calendar: week view" }).click();
       await page.locator("#title", { hasText: "Calendar" }).waitFor();
       check(await page.locator(".main").isVisible(), "and a press on a row opens its sheet");
       await page.goto(`${c.url}/`);
-      await page.locator(".session").first().waitFor();
+      await page.locator("button.sunk").waitFor();
       check(await page.locator(".main").isHidden(), "without a session in the address it opens on the list");
       await page.setViewportSize({ width: 1100, height: 720 });
     } finally {
+      await c.stop();
+    }
+  }
+
+  // ---- calm water, and what the agent offers to do next (D0100) ----
+  {
+    const dir = mkdtempSync(join(tmpdir(), "cleat-chat-calm-"));
+    const ids = seedSessions(join(dir, "data"), dir, [
+      { title: "Flaky test", ago: 2 * 60_000, events: [user("Fix the flaky test"), says("It has its own clock now.\n\nWant me to commit it, or look for the same mistake in the other tests?"), done()] },
+      { title: "Plain answer", ago: 60 * 60_000, events: [user("Is it merged?"), says("It is merged."), done()] },
+    ]);
+    const c = testRunner({ dir, driver: fakeDriver(5) });
+    const fresh = await browser.newContext({ viewport: { width: 1100, height: 720 }, colorScheme: "light" });
+    try {
+      const p = await fresh.newPage();
+      await p.goto(`${c.url}/`);
+      await p.locator("#calm .calm-title", { hasText: "Nothing needs you" }).waitFor();
+      check((await p.locator(".session").count()) === 0 && (await p.locator("button.sunk").textContent()) === "2 earlier sessions", "nothing going on, the chat opens on calm water, its list one line");
+      check((await p.locator("#reply-text").isHidden()) && (await p.locator(".calm-water").evaluate((el: Element) => getComputedStyle(el).maskImage || getComputedStyle(el).webkitMaskImage)).includes("water.webp"), "with the brand's water, and no field for nobody");
+      await p.screenshot({ path: join(shots, "chat-calm-light.png") });
+      await p.locator("button.sunk").click();
+      await p.locator(".session", { hasText: "Flaky test" }).click();
+      await p.locator(".next-step").first().waitFor();
+      const offers = p.locator(".next-step .next-words");
+      check((await offers.allTextContents()).join("|") === "Commit it|Look for the same mistake in the other tests", "what the agent asks is over the answer field, as the person's answers");
+      check((await p.locator("#calm").isHidden()) && (await p.locator("#reply-text").isVisible()), "and the water is gone");
+      await p.screenshot({ path: join(shots, "chat-next-light.png") });
+      await p.locator("#reply-text").focus();
+      await p.keyboard.press("ArrowUp");
+      await p.keyboard.press("ArrowUp");
+      await p.keyboard.press("Enter");
+      check((await p.locator("#reply-text").inputValue()) === "Commit it" && (await p.evaluate(() => document.activeElement?.id)) === "reply-text", "Up from the empty field reaches them, Enter puts one in the field");
+      check((await p.locator(".next-step:visible").count()) === 0 && (await p.locator(".turn").count()) === 1, "and sends nothing: the field has it, the offers go");
+      await p.locator("#reply-text").fill("");
+      await p.locator(".next-step").first().waitFor();
+      check(true, "emptied, they are back");
+      await p.goto(`${c.url}/?session=${ids["Plain answer"]}`);
+      await p.locator("#title", { hasText: "Plain answer" }).waitFor();
+      await p.locator(".turn").first().waitFor();
+      check((await p.locator(".next-step:visible").count()) === 0, "an answer that offers nothing has none");
+      await p.locator("#title").click();
+      await p.keyboard.press("Escape");
+      await p.locator("#calm").waitFor();
+      check(!p.url().includes("session="), "Esc puts the sheet away: calm water again");
+    } finally {
+      await fresh.close();
       await c.stop();
     }
   }
@@ -762,6 +820,8 @@ try {
   // ---- from session to session by the keyboard (D0040) ----
   {
     await page.goto(`${runner.url}/`);
+    await unfold(page);
+    await page.locator(".session").first().click();
     await tied();
     const order: string[] = await page.locator(".session-item").evaluateAll((all: HTMLElement[]) => all.map((e) => e.dataset.id!));
     check(order.length > 2, `the list has sessions to step through (${order.length})`);
@@ -871,7 +931,7 @@ try {
   const later = "started after the restart";
   check((await post("/api/sessions", { workspace: "work", prompt: later })).status === 201, "a session starts on the restarted runner");
   await page.locator(".session", { hasText: later }).waitFor();
-  check((await text('.group[data-group="today"] .entry-title'))[0] === later, "a session started afterwards appears at the top of today's");
+  check((await text(".session .entry-title"))[0] === later, "a session started afterwards is the first in the list");
   check((await page.locator('.session[aria-current="true"] .entry-title').textContent()) === HOSTILE, "without taking the selection");
   const left = (await page.evaluate(() => [document.getElementById("scroller")!.scrollTop, document.getElementById("scroller")!.scrollHeight, document.getElementById("scroller")!.clientHeight])) as number[];
   check(left[0] === 0 && !(await atBottom()), `and the sheet stays where the person scrolled to (${left.join(", ")})`);
@@ -895,6 +955,8 @@ try {
       const beta = await m.startSession("beta task");
       await page.goto(`${m.url}/?session=${alpha.id}`);
       const row = (t: string) => page.locator(".session-item", { hasText: t });
+      await page.locator("button.sunk").waitFor();
+      await unfold(page);
       await row("from the terminal").waitFor();
       await tied();
       const titles = () => text(".session-item .entry-title");
@@ -913,10 +975,10 @@ try {
       check((await titles()).join("|") === "gamma notes", "and narrows the list to one");
       await page.locator("#workspace-filter").selectOption("");
 
-      // Groups by what needs the person and by day (D0093).
+      // Groups by what is afloat (D0100).
       const group = (key: string) => page.locator(`.group[data-group="${key}"]`);
       const shownTitles = (key: string) => group(key).locator(".entry-title").allTextContents() as Promise<string[]>;
-      check((await shownTitles("today")).filter((t) => t.endsWith("task")).join("|") === "beta task|alpha task", `today's sessions, newest first (${(await text(".entry-group, .entry-title")).join("|")})`);
+      check((await shownTitles("news")).join("|") === "beta task|alpha task", `what ended since the person last looked is New, newest first (${(await text(".entry-group, .entry-title")).join("|")})`);
       await page.locator("#search").fill("notes");
       await page.locator(".session", { hasText: "gamma notes" }).click();
       await page.locator("#search").press("Escape");
@@ -965,7 +1027,7 @@ try {
       await row("from the terminal").locator("a").click({ button: "right" });
       await page.locator(".menu-item", { hasText: "Pin" }).click();
       await group("pinned").locator(".session", { hasText: "from the terminal" }).waitFor();
-      check((await text(".entry-group"))[0] === "Pinned", "a pinned session goes to the top, under Pinned");
+      check((await text(".entry-group")).slice(0, 2).join(",") === "New,Pinned", "a pinned session stays afloat, under Pinned, after what is new");
       await row("from the terminal").locator("a").click({ button: "right" });
       check((await items())[1] === "Unpin", "and its menu offers Unpin");
       await page.keyboard.press("Escape");
@@ -1030,7 +1092,7 @@ try {
       await page.locator("#confirm-ok").click();
       await row("alpha renamed (fork)").waitFor({ state: "detached" });
       check(!(await listed()).some((x) => x.id === fork.id), "confirmed, the session is deleted and leaves the list");
-      check((await page.locator(".session[aria-current]").count()) === 1, "and another one is shown");
+      check((await page.locator(".session[aria-current]").count()) === 0 && (await page.locator("#calm").isVisible()) && (await page.locator("#stream").isHidden()), "and no other takes its place: calm water (D0100)");
 
       // Stop.
       const slow = await m.startSession("please count slowly");
