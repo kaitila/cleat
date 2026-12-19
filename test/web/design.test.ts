@@ -140,7 +140,7 @@ describe("the tokens", () => {
 
   test("a selected row with a sand line has a ground of its own, where sand is readable", () => {
     expect(noComments(base)).toMatch(/\.entry\[aria-current="true"\]:has\(\[data-tone="sand"\]\) \{ background: var\(--selected-ask\); \}/);
-    for (const t of [light, dark]) for (const sheet of ["bg", "notch"].slice(0, t === dark ? 2 : 1)) {
+    for (const t of [light, dark]) for (const sheet of ["bg", "island"]) {
       const under = over(parse(t.get("--selected-ask")!), parse(t.get(`--${sheet}`)!));
       expect(contrast(parse(t.get("--sand")!), under)).toBeGreaterThanOrEqual(4.5);
       expect(contrast(parse(t.get("--muted")!), under)).toBeGreaterThanOrEqual(4.5);
