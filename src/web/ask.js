@@ -238,18 +238,6 @@ function editTexts(tool, fields) {
   return { removed: removed.join("\n\n"), detail: added.join("\n\n"), shown: several ? ["edits"] : added.length ? ["old_string", "new_string"] : [], rest };
 }
 
-/** What a question's form (questions.js) doesn't draw. Its header is left out on purpose: a label for the question, which is there. */
-function questionRest(questions) {
-  return questions.flatMap((q, i) => [
-    ...others(q, ["question", "header", "multiSelect", ...(Array.isArray(q.options) ? ["options"] : [])], `questions[${i}].`),
-    ...(Array.isArray(q.options) ? q.options : []).flatMap((o, j) => {
-      const at = `questions[${i}].options[${j}]`;
-      if (typeof o?.label !== "string" || !o.label) return [field(at, o)];
-      return others(o, typeof o.description === "string" || o.description === undefined ? ["label", "description"] : ["label"], `${at}.`);
-    }),
-  ]);
-}
-
 /**
  * What an approval asks, from the call itself:
  * - `kind`: "command", "file", "web", "agent", "plan", "question" or "tool"
@@ -260,7 +248,7 @@ function questionRest(questions) {
  * - `full`: the exact command, path, address or input, its hidden characters written out. Show it
  *   beside the question, in mono, whole, without a click, unless `verbatim`
  * - `verbatim`: the question already holds all of `full`
- * - `rest`: every other field of the input, as [{ name, value }]. Always show it
+ * - `rest`: every other field of the input, as [{ name, value }]. Always show it. None for questions drawn as a form
  * - `raw`: the tool's exact name when the question doesn't hold it ("" when it needn't be said: a
  *   built-in tool asked about in its own words). Always show it
  * - `detail`: what comes with it: the text a file gets ("" for none); `removed`: the text an edit replaces
@@ -306,7 +294,8 @@ export function askText(toolName, input, { cwd = "" } = {}) {
     const questions = questionsOf(tool, input);
     if (questions) {
       const texts = questions.map((q) => readableText(q.question).replace(/\s+/g, " ").trim());
-      return make("question", plainPart(texts[0]), texts.join("\n"), ["questions"], { verbatim: texts.length === 1, rest: questionRest(fields.questions) });
+      // Answering runs nothing, so what the form (questions.js) doesn't draw is not listed under it (D0101).
+      return make("question", plainPart(texts[0]), texts.join("\n"), Object.keys(fields), { verbatim: texts.length === 1 });
     }
     const first = (Array.isArray(fields.questions) ? fields.questions : []).find((q) => typeof q?.question === "string" && q.question.trim());
     if (first) return all("question", sayable(first.question.replace(/\s+/g, " "), 200) ?? "Let it ask you this?");

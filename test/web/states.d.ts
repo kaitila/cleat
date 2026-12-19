@@ -107,7 +107,6 @@ declare module "*/web/pieces.js" {
   export function trail(doc: Document, calls: Event[], cwd?: string): HTMLElement;
   export function calmWater(doc: Document): { el: HTMLElement; say(words: { title: string; line: string }): void };
   export function askFrame(doc: Document, parts: { say?: HTMLElement | null; body?: Node[]; actions?: Node[] }): { el: HTMLElement; row: HTMLElement };
-  export function askRest(doc: Document, rest: Ask["rest"]): HTMLElement | null;
   export function askRow(doc: Document, ask: Ask, options?: { reason?: string; from?: string }): { el: HTMLElement; allow: HTMLButtonElement; deny: HTMLButtonElement; setDisabled(flag: boolean): void };
 }
 declare module "*/web/visible.js" {

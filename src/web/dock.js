@@ -18,7 +18,7 @@ import { guide, tip } from "./shortcuts.js";
 import { shortcutsSheet, tooltips } from "./shortcuts-sheet.js";
 import { askText, calmText, inbox, isUnseen, markOf, markSeen, readSeen, SEEN_KEY, stateLine, stateOf, STATES, sunkText, tellText } from "./states.js";
 import { nextRows, nextSteps } from "./next-steps.js";
-import { askFrame, askRest, askRow, calmWater, entry, fillMeta, setMark } from "./pieces.js";
+import { askFrame, askRow, calmWater, entry, fillMeta, setMark } from "./pieces.js";
 import { glances } from "./glances.js";
 import {
   asideMove,
@@ -955,7 +955,7 @@ function askEl(session, ask) {
         guard.look();
       },
     });
-    const { el } = askFrame(document, { body: [form.el, askRest(document, asked.rest)].filter(Boolean), actions: form.buttons });
+    const { el } = askFrame(document, { body: [form.el], actions: form.buttons });
     el.classList.add("ask-questions");
     el.setAttribute("role", "group");
     el.setAttribute("aria-label", questions.length === 1 ? "Its question" : "Its questions");

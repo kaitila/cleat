@@ -15,6 +15,11 @@ describe("questionsOf", () => {
     expect(qs[0]!.options[0]!.description).toBe("The accent, as the rest of the app");
   });
 
+  test("an option's preview comes along; an empty one or no text is none", () => {
+    const options = [{ label: "A", preview: "| a |" }, { label: "B", preview: " \n" }, { label: "C", preview: 3 }, { label: "D" }];
+    expect(questionsOf("AskUserQuestion", { questions: [{ question: "Q?", options }] })![0]!.options.map((o) => o.preview)).toEqual(["| a |", "", "", ""]);
+  });
+
   test("anything else is drawn as a plain approval", () => {
     expect(questionsOf("Bash", FAKE_QUESTIONS)).toBeNull();
     expect(questionsOf("AskUserQuestion", { questions: [] })).toBeNull();
