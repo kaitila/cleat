@@ -1,7 +1,7 @@
 // Pure logic for the dock: no DOM, no network, so it is unit tested with bun (test/web/dock.test.ts).
 // dock.js draws what these return. The contract with the shell is docs/protocol.md, "Dock".
 import { byActivity } from "./chat-format.js";
-import { commandDigit, commandK, MAC } from "./keys.js";
+import { commandDigit, commandK, MAC, sessionStep } from "./keys.js";
 import { askText, seaWord, STATES } from "./states.js";
 
 /**
@@ -463,11 +463,8 @@ export function dockKey(event, mac = MAC) {
   if (commandK(event, mac)) return { find: true };
   const nth = commandDigit(event, mac);
   if (nth !== null) return { nth };
-  if (event.key === "Tab" && event.ctrlKey && !event.altKey && !event.metaKey) return { step: event.shiftKey ? -1 : 1 };
-  if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return null;
-  if (event.key === "ArrowUp") return { step: -1 };
-  if (event.key === "ArrowDown") return { step: 1 };
-  return null;
+  const step = sessionStep(event);
+  return step === null ? null : { step };
 }
 
 /** A session at work: running a turn, or waiting for the person. */

@@ -2,7 +2,7 @@
 // the workspace (a click opens the list), and under it the agent (a click flips it).
 // When the task plainly goes on from a session of that workspace (continue.js), a row under the field
 // offers it, "↳ Continue <session>": ⌘K (Ctrl+K off a Mac) or a click takes it and Enter then sends
-// the task there. Not taken, Enter starts a new task as ever (D0097).
+// the task there. Not taken, Enter starts a new task as ever (D0099).
 // The shell opens it in a small window on the hotkey, so everything works from the keyboard:
 // Enter starts, Shift+Enter is a new line, ⌘1..9 (Ctrl+1..9 off a Mac) picks a workspace, Alt+A flips the agent
 // (Claude Code or Codex, the workspace's own until flipped), Esc closes. Started, the sheet lets go
@@ -215,7 +215,7 @@ function start() {
 
   const radios = () => [...list.querySelectorAll("input")];
 
-  // ---------- the session the task goes on with (D0097) ----------
+  // ---------- the session the task goes on with (D0099) ----------
 
   /** The sessions as the runner sent them, once something is typed; null before, and to ask again. */
   let sessions = null;

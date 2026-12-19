@@ -31,7 +31,7 @@ This file has the rules; the decisions have the reasons. The values are in `src/
 | `--fjord` | `#2f5a60` | `#8fb0b6` | Links and focus |
 
 - **Quiet grounds** are ink at a few per cent: `--sunken` and `--surface` (wells, an approval), `--hover`, `--selected`. A selected row with a sand line in it takes `--selected-ask`, as sand on `--selected` is too weak in light: the ground gives, not the colour.
-- **The notch** is `--notch`, pure black in every theme, so that it and a Mac's own notch are one shape: at rest, at work and in a peek. **Opened**, all of it fades into `--island`, the theme's sheet, to its very top ([D0097](decisions/D0097-rest-of-still-water.md)).
+- **The notch** is `--notch`, pure black in every theme, so that it and a Mac's own notch are one shape: at rest, at work and in a peek. **Opened**, all of it fades into `--island`, the theme's sheet, to its very top ([D0099](decisions/D0099-rest-of-still-water.md)).
 - **Older names** still work with the new values: `--accent` is fjord, `--warn` sand, `--danger` rose, `--running` fog. Use the new ones. `--glass` and `--glass-float` are opaque sheets now.
 - **Contrast.** Text, muted text and the four colours as text are at least 4.5:1 on the grounds they are used on, and the marks at least 3:1. `design.test.ts` measures the colour a reader sees, with translucent grounds laid over what is under them (`test/web/glass.ts`).
 - **Text is never faded with opacity**, only with a quieter colour. What is switched off is the exception.
@@ -145,7 +145,7 @@ The styles are in base.css, with the markup in a comment over each. The scripts 
 
 ## The surfaces
 - **The notch** (`dock.html`). Black until it opens, then a sheet in the theme, hanging from the top edge, out of a Mac's own notch where there is one. At rest it is the notch itself, and nothing runs. At work it has a mark on one side and a few words on the other, as wide as the words need. A peek is one line; one that needs you stays until it is answered. Open, it is the list, with what waits first; a session's sheet is one step in, and Esc undoes one step at a time. The same shape grows into Settings, the first run and the chat: never a window of its own.
-- **The chat** (`chat.html`). The sessions beside one sheet, grouped by what needs you and then by day. On a narrow window, one or the other.
+- **The chat** (`chat.html`). In the notch, under a strip with the living mark, the name, New task and the way back ([D0097](decisions/D0097-the-strip-is-cleats.md)). The sessions beside one sheet, grouped by what needs you and then by day. On a narrow window, one or the other.
 - **The pop-up** (`prompt.html`). One field on one line. The workspace is an ink pill over it, the agent a word under it. When the task plainly goes on from a session, a row offers it, "↳ Continue <session>", and ⌘K takes it: never by itself. It lets go upwards, towards the notch, when the task has started and not before. Closing it doesn't lose what was typed.
 - **The snip** (`snip.html`). The frozen screen, dimmed, with the selection cut clear. Its marks are white and neutral, the same in both themes (the `--snip-` tokens), and its box is the pop-up's, smaller.
 - **The first run** ([D0085](decisions/D0085-first-run-in-the-island.md)). In the island, at most four steps, one at a time: a line, what there is to answer, one primary button. What is already answered is left out.

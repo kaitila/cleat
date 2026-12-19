@@ -577,7 +577,7 @@ try {
     check("and nothing is kept of it", !(await kept(draft)) && (await draft.evaluate(state)).task === "");
     await draft.close();
   }
-  // "Continue <session>" (D0097): offered when the task plainly goes on from one of the workspace's sessions, taken by the person, never by itself.
+  // "Continue <session>" (D0099): offered when the task plainly goes on from one of the workspace's sessions, taken by the person, never by itself.
   const made = (await (await fetch(`${runner.url}/api/sessions`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ workspace: "alpha", prompt: "Installer: calm output" }) })).json()) as { session: { id: string } };
   await Bun.sleep(400);
   const row = (p: Page) => p.evaluate<{ words: string; keys: string; taken: boolean } | null>(`(() => { const r = document.getElementById("route"); return r.hidden ? null : { words: r.querySelector(".route-words").textContent, keys: r.querySelector(".route-keys").textContent, taken: r.getAttribute("aria-pressed") === "true" }; })()`);

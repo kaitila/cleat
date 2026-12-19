@@ -13,7 +13,8 @@ import { enterFor, replyBox } from "./reply-box.js";
 import { failure, glanceOf, groupSessions, isUnseen, markOf, markSeen, readSeen, SEEN_KEY, seaWord, stateLine, stateOf, STATES, stepText, tellText } from "./states.js";
 import { turnSheet } from "./turn-sheet.js";
 import { turnsOf } from "./turns.js";
-import { commandK, MAC } from "./keys.js";
+import { stepSession } from "./dock-state.js";
+import { commandK, MAC, sessionStep } from "./keys.js";
 import { guide, tip } from "./shortcuts.js";
 import { shortcutsSheet, tooltips } from "./shortcuts-sheet.js";
 
@@ -68,7 +69,6 @@ const box = replyBox({
 const EMBED = new URLSearchParams(location.search).get("embed") === "dock";
 /** False while the dock does not show the page: it puts the keyboard nowhere. Always true on its own. */
 let active = !EMBED;
-const collapse = $("collapse");
 /** Tells the dock to step back down to its small open view. */
 function stepDown() {
   try {
@@ -92,8 +92,6 @@ if (EMBED) {
       }
     });
   }
-  collapse.hidden = false;
-  collapse.addEventListener("click", stepDown);
   // Laid out but not shown yet: its living marks hold still.
   stillLedges(document, true);
 }
@@ -1220,7 +1218,6 @@ function renderTips() {
   const keys = { mac: MAC, shell: shellKeys };
   document.querySelector(".sidebar .new-task").title = tip("New task", "hotkey", keys);
   els.search.title = tip("Find a session", "chat.find", keys);
-  if (EMBED) collapse.title = `${tip("Back to the notch", "chat.down", keys)}. ${tip("Close the chat", "chatHotkey", keys)}`;
 }
 renderTips();
 void fetch("/api/settings")
@@ -1238,6 +1235,29 @@ document.addEventListener("keydown", (e) => {
   showPane("list");
   els.search.focus();
   els.search.select();
+});
+
+// Ctrl+Tab and Alt+Down, Ctrl+Shift+Tab and Alt+Up: the next session of the list as it is drawn, or
+// the one before, as in the open dock (D0040). The keyboard goes to its answer field, but stays in the
+// search, and on the list's rows moves along. A rename keeps its own keys, and a select its Alt+Down.
+document.addEventListener("keydown", (e) => {
+  if (e.defaultPrevented || menu.isOpen || sheet.isOpen || els.confirm.open) return;
+  const step = sessionStep(e);
+  const at = document.activeElement;
+  if (step === null || at?.matches?.("select")) return;
+  e.preventDefault();
+  const ids = groupSessions(visible(sessions.values(), view), Date.now()).flatMap((g) => g.sessions.map((s) => s.id));
+  const next = stepSession(ids, selected, step);
+  if (!next || next === selected) return;
+  const onRow = !slim.matches && Boolean(at?.closest?.(".session-item"));
+  if (!onRow && at !== els.search) {
+    if (at !== els.text) at?.blur?.();
+    wantFocus = true;
+  }
+  select(next, true);
+  const row = rows.get(next);
+  if (onRow) row?.link.focus({ preventScroll: true });
+  row?.item.scrollIntoView({ block: "nearest" });
 });
 
 // ---------- inside the dock (D0042) ----------

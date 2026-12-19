@@ -1,4 +1,4 @@
-// Which session a task typed in the pop-up goes on with (D0097): the row "↳ Continue <session>" under
+// Which session a task typed in the pop-up goes on with (D0099): the row "↳ Continue <session>" under
 // the field. Worked out here from the words alone, as they are typed: no model, no request of its own.
 // It only offers, and a wrong offer is worse than none, so a match has to be plain. No DOM, so it is
 // unit tested with bun (test/web/continue.test.ts).

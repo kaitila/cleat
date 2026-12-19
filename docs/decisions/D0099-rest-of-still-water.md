@@ -1,6 +1,6 @@
-# D0097: The rest of Still water, and the notch opens into the theme
+# D0099: The rest of Still water, and the notch opens into the theme
 
-Date: 2026-12-19. Status: active. Changes parts of [D0093](D0093-still-water-in-the-app.md) and [D0095](D0095-light-below-the-notch.md).
+Date: 2026-12-19. Status: active. Changes parts of [D0093](D0093-still-water-in-the-app.md), [D0095](D0095-light-below-the-notch.md) and [D0097](D0097-the-strip-is-cleats.md).
 
 ## Why
 D0093 left a few things of the brand page's slides out. The owner, shown the list: "implement all of those that are still missing". And on D0095, where the open island kept a black strip at its top: the notch "should always be pure black" at work, and opened "it should gradually fade into the color so that, for light mode, you don't have that full black strip at the top".
@@ -13,7 +13,7 @@ D0093 left a few things of the brand page's slides out. The owner, shown the lis
 - **"3 files changed"** (slide 5) is a finished session's line once its outcome has been seen. Counted from the whole turn: a list that only read a turn's end says nothing.
 - **"Tying up"** is the sixth sea word again (slide 4).
 - **A stopped session has a fog ring** (slide 5), smaller and thinner than the sand ring of one that needs you, so the two differ by more than colour.
-- **The notch is pure black at rest, at work and in a peek, in both themes. Opened, all of the island fades into the theme's sheet**, its top line too, in light and in dark (`.surface::before`). It fades back to black before the shape is small.
+- **The notch is pure black at rest, at work and in a peek, in both themes. Opened, all of the island fades into the theme's sheet**, its top line too, in light and in dark (`.surface::before`). It fades back to black before the shape is small. The mark, the name and the controls in the strip over the chat ([D0097](D0097-the-strip-is-cleats.md)) stay, in the theme's colours.
 
 ## Not taken
 - **The sea dot for a running session** (slide 5). Slides 10, 12 and 13 give the same dot to a session that has finished and isn't seen yet: with both, at work and finished would look alike.

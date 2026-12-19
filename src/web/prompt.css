@@ -1,6 +1,6 @@
 /* The pop-up (D0056, D0093): one quiet sheet over the desktop. The task is the sheet: one field,
    over it the workspace as a small ink pill, under it the session it goes on with when there is one
-   (D0097) and the agent in fog. Layout only: every colour,
+   (D0099) and the agent in fog. Layout only: every colour,
    size, radius and border is a token or a component of base.css.
    The page is clear and the shell's window a little larger than the sheet (--float-*, the same as
    shell/src/popup.ts), so the sheet's shadow has room. prompt.js names the three places it is shown
