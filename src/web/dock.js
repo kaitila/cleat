@@ -15,7 +15,7 @@ import { commandLabel, MAC } from "./keys.js";
 import { guide, tip } from "./shortcuts.js";
 import { shortcutsSheet, tooltips } from "./shortcuts-sheet.js";
 import { askText, isUnseen, markOf, markSeen, readSeen, SEEN_KEY, stateLine, tellText } from "./states.js";
-import { askRow, entry, fillMeta, setMark, stateMark } from "./pieces.js";
+import { askFrame, askRest, askRow, entry, fillMeta, setMark } from "./pieces.js";
 import { glances } from "./glances.js";
 import {
   asideMove,
@@ -53,6 +53,7 @@ import {
   peekOver,
   peekWords,
   pillOf,
+  pillRoom,
   preselect,
   savedSession,
   savedWorkspace,
@@ -62,7 +63,9 @@ import {
   showsWings,
   sideTab,
   stepSession,
+  wingFor,
 } from "./dock-state.js";
+import { pressGuard } from "./dock-press.js";
 import { sheetView } from "./dock-sheet.js";
 import { firstRun } from "./dock-first.js";
 import { settingsPanel } from "./settings.js";
@@ -87,6 +90,8 @@ const els = {
   surface: document.querySelector("#island > .surface"),
   pill: $("pill"),
   pillText: $("pill-text"),
+  pillSize: $("pill-size"),
+  pillSaid: $("pill-said"),
   peek: $("peek"),
   peekStrong: $("peek-strong"),
   peekRest: $("peek-rest"),
@@ -163,6 +168,7 @@ const at = () => (view === "session" ? selected : activeRow);
 /** Shows the list, on a session (its active row). `find`: with its find field, which then has the keyboard. */
 function showList(id = activeRow, { find = false, focus = true } = {}) {
   if (state === "open") els.panel.dataset.stepped = "";
+  if (view !== "list") steppedAt = performance.now();
   view = "list";
   finding = find;
   if (!find) els.find.value = "";
@@ -172,6 +178,7 @@ function showList(id = activeRow, { find = false, focus = true } = {}) {
   els.session.hidden = true;
   drawSheet.pause();
   renderList();
+  guard.look();
   if (activeRow) rows.get(activeRow)?.item.scrollIntoView({ block: "nearest" });
   if (focus) focusHere();
 }
@@ -179,6 +186,7 @@ function showList(id = activeRow, { find = false, focus = true } = {}) {
 /** Shows a session's sheet, the keyboard in its answer field. `auto`: that focus is the dock's own, not the person's (focusReply). */
 function showSession(id, auto = true) {
   if (state === "open") els.panel.dataset.stepped = "";
+  if (view !== "session") steppedAt = performance.now();
   view = "session";
   finding = false;
   els.find.value = "";
@@ -188,9 +196,19 @@ function showSession(id, auto = true) {
   els.session.hidden = false;
   select(id);
   renderSheet();
+  guard.look();
   focusReply(auto);
 }
 els.back.addEventListener("click", () => showList(selected));
+
+/** When the panel last stepped in or back: what was under the pointer then is something else now. */
+let steppedAt = 0;
+// The second click of a double click on a row is not for what the sheet has there: its Stop, the chat.
+window.addEventListener("click", (e) => {
+  if (state !== "open" || e.detail < 2 || performance.now() - steppedAt > ASK_GUARD_MS) return;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+}, true);
 
 /** Puts the keyboard where this view takes it: the answer field, the find field, or the list's active row. */
 function focusHere() {
@@ -216,16 +234,30 @@ els.find.addEventListener("input", () => {
   renderList();
 });
 
+/** Whether a key types something: a character, or a paste. With Alt too: on many layouts it is how @ and | are typed. */
+function types(e) {
+  const typed = !e.metaKey && !e.ctrlKey && ([...e.key].length === 1 ? e.key !== " " : e.key === "Dead" || e.key === "Process");
+  return typed || ((MAC ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey) && !e.altKey && e.key.toLowerCase() === "v");
+}
+
 /**
  * Keys in the list: Up and Down move the active row and Enter opens it, from the find field too.
  * Anything typed goes straight to the active session: its sheet opens with the words in its answer
- * field, as a reply typed at once always did (D0036), and a paste goes the same way.
+ * field, as a reply typed at once always did (D0036), and a paste goes the same way. On a sheet what
+ * is typed goes to its answer field from wherever the keyboard is: Allow was pressed, the steps opened.
  */
 document.addEventListener("keydown", (e) => {
-  if (state !== "open" || view !== "list" || deck.current !== SESSIONS || e.isComposing || e.defaultPrevented || menu.isOpen || sheet.isOpen || renaming) return;
+  if (state !== "open" || deck.current !== SESSIONS || e.isComposing || e.defaultPrevented || menu.isOpen || sheet.isOpen || renaming) return;
   const on = document.activeElement;
   const inFind = on === els.find;
-  if (!inFind && on?.matches("input, textarea, select, summary, pre")) return;
+  if (!inFind && on?.matches("input, textarea, select")) return;
+  if (view === "session") {
+    // The field has the focus before the key's own action, so the character lands in it.
+    if (types(e)) focusReply(false);
+    return;
+  }
+  // Its own keys open and scroll what is folded in a request.
+  if (on?.matches("summary, .ask-body") && !types(e)) return;
   const plain = !e.metaKey && !e.ctrlKey && !e.altKey;
   if ((e.key === "ArrowDown" || e.key === "ArrowUp") && plain && !e.shiftKey) {
     e.preventDefault();
@@ -239,11 +271,7 @@ document.addEventListener("keydown", (e) => {
     e.preventDefault();
     showSession(id);
   } else if (!inFind && activeRow) {
-    // With Alt too: on many layouts it is how @ and | are typed.
-    const typed = !e.metaKey && !e.ctrlKey && ([...e.key].length === 1 ? e.key !== " " : e.key === "Dead" || e.key === "Process");
-    const pasted = (MAC ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey) && !e.altKey && e.key.toLowerCase() === "v";
-    // The field has the focus before the key's own action, so the character lands in it.
-    if (typed || pasted) showSession(activeRow, false);
+    if (types(e)) showSession(activeRow, false);
   }
 });
 document.addEventListener("keydown", (e) => (e.key === "Tab" || e.key.startsWith("Arrow")) && (els.panel.dataset.keys = ""), true);
@@ -261,7 +289,11 @@ window.addEventListener("blur", () => commandHeld(false));
  * The list rows' right-click menu (Rename, Pin, Archive) and "…": on a sheet Open in chat, Continue in
  * terminal and the same three; on the list its find. It lives in the panel, inside the island.
  */
-const menu = sessionMenu(document, els.panel);
+const menu = sessionMenu(document, els.panel, {
+  // Under the notch's band: the hardware covers what is in it. A panel shorter than the menu grows to it.
+  top: () => parseFloat(getComputedStyle(els.panel).paddingTop) || 0,
+  fit: (height) => (els.panel.style.minHeight = height ? `${Math.min(SIZES.open.height, height + 8)}px` : ""),
+});
 
 /**
  * The keyboard shortcuts (D0046): ? in the open dock while the keyboard is not in a text box, or
@@ -408,14 +440,15 @@ const wings = (s = state) => showsWings(s, NOTCH, els.pill.dataset.tone === "non
 
 /**
  * Tells the shell the state, at once, growing or shrinking: its window never changes, it only needs
- * to know where the island is for the mouse, the wings beside the notch included (D0064). In the
+ * to know where the island is for the mouse, the wings beside the notch included (D0064), as wide as
+ * their words are now (D0093). In the
  * first run (D0085) the step's size goes with it, and in Settings (D0088) the section's: either may stay
  * a while, and covers no more than it draws. A select's list open in Settings may hang past the island:
  * then the most Settings covers.
  */
 function tellShell(next) {
   const wide = wings(next);
-  const size = next === "first" ? { ...drawn } : next === "settings" ? (settings.picking() ? { ...SIZES.settings } : { ...drawn }) : undefined;
+  const size = next === "first" || (next === "idle" && wide) ? { ...drawn } : next === "settings" ? (settings.picking() ? { ...SIZES.settings } : { ...drawn }) : undefined;
   const key = `${next}:${wide}:${size ? `${size.width}x${size.height}` : ""}`;
   if (told === key) return;
   told = key;
@@ -460,12 +493,15 @@ function show(el, on) {
   });
 }
 
+/** The states whose size goes to the shell with them: told once it is measured (resize). */
+const SIZED = ["idle", "first", "settings"];
+
 /**
  * Draws the island at the size its state and content ask for. Only the clip changes (dock.css):
  * no box changes size, here or in the shell.
  */
 function resize() {
-  const size = islandSize(state, { pill: els.pill.offsetWidth, panel: els.panel.offsetHeight, quiet: els.pill.dataset.tone === "none", ...(state === "first" ? { first: first.size() } : {}), ...(state === "settings" ? { settings: settings.size() } : {}) }, NOTCH, CHAT);
+  const size = islandSize(state, { pill: NOTCH ? parseFloat(els.pill.style.width) : els.pill.offsetWidth, panel: els.panel.offsetHeight, quiet: els.pill.dataset.tone === "none", ...(state === "first" ? { first: first.size() } : {}), ...(state === "settings" ? { settings: settings.size() } : {}) }, NOTCH, CHAT);
   if (size.width === drawn.width && size.height === drawn.height) return;
   drawn = size;
   // Both the island and its surface: the size is not inherited, so each springs to it (dock.css).
@@ -473,7 +509,7 @@ function resize() {
     el.style.setProperty("--island-w", `${size.width}px`);
     el.style.setProperty("--island-h", `${size.height}px`);
   }
-  if (state === "first" || state === "settings") tellShell(state);
+  if (SIZED.includes(state)) tellShell(state);
 }
 
 /** Plays an element's animations again from their start: a peek that follows another pops in anew. */
@@ -534,8 +570,7 @@ function go(next) {
   if (next !== "open") deck.closed();
   // Back on the open dock (from the chat, say): the tab shown is looked at again, and kept fresh.
   else if (before !== "open") deck.opened();
-  // The first run and Settings say their size too: once it is measured (resize).
-  if (next !== "first" && next !== "settings") tellShell(next);
+  if (!SIZED.includes(next)) tellShell(next);
   els.island.dataset.state = next;
   clearTimeout(fromTimer);
   delete els.island.dataset.from;
@@ -560,17 +595,48 @@ function go(next) {
   } else cap(next === "open" || next === "chat" || next === "first" || next === "settings" ? SIZES[next] : null);
   for (const [name, el] of Object.entries(LAYERS)) show(el, name === next);
   resize();
-  // Back on a step of the size the island already has: nothing to spring, but the shell is told all the same.
-  if (next === "first" || next === "settings") tellShell(next);
+  // Of the size the island already has: nothing to spring, but the shell is told all the same.
+  if (SIZED.includes(next)) tellShell(next);
+  guard.look();
 }
 
 // The pill is as wide as its text and the panel as tall as its content: when either changes
 // (another count, the font arriving, an answer streaming in), the island follows.
-const sized = new ResizeObserver(() => resize());
+const sized = new ResizeObserver(() => {
+  resize();
+  guard.look();
+});
 sized.observe(els.pill);
 sized.observe(els.panel);
+// The font arrived, or the text's size changed: the pill's words are measured again.
+new ResizeObserver(() => {
+  measured.clear();
+  renderPill(true);
+}).observe(els.pillSize);
 
 // ---------- idle: the pill ----------
+
+/** The pill's words -> their width in pixels, as it draws them. */
+const measured = new Map();
+function wordsWidth(text) {
+  if (!measured.has(text)) {
+    const was = els.pillSize.textContent;
+    els.pillSize.textContent = text;
+    const width = Math.ceil(els.pillSize.getBoundingClientRect().width);
+    els.pillSize.textContent = was;
+    measured.set(text, width);
+  }
+  return measured.get(text);
+}
+
+/**
+ * What a screen reader is told of the pill, politely and once: that a session needs the person, with
+ * its question, or didn't finish, or that work goes on. Not each new word, nor how many run.
+ */
+function sayPill(pill) {
+  const text = pill.tone === "running" ? "Working" : pill.tone === "none" ? "" : pill.label;
+  if (els.pillSaid.textContent !== text) els.pillSaid.textContent = text;
+}
 
 /**
  * Draws the pill: a mark and a few words, or nothing at all. `quiet`: what the runner said on
@@ -578,15 +644,21 @@ sized.observe(els.panel);
  */
 function renderPill(quiet = false) {
   // Aside for a sign-in in the browser (D0090): the pill says so, unless a session waits for the person.
-  const sessionsPill = pillOf(shown(), { glance: known.get, seen });
+  const sessionsPill = pillOf(shown(), { glance: known.get, seen, fits: (text) => wordsWidth(text) <= pillRoom(NOTCH) });
   const pill = aside && sessionsPill.tone !== "needs" ? asidePill(aside.login, aside.ended) : sessionsPill;
   els.pill.dataset.tone = pill.tone;
   els.island.dataset.tone = pill.tone;
-  // Only what changed is written: the pill is a live region, and it must not be read out again and again.
   if (els.pillText.textContent !== pill.text) els.pillText.textContent = pill.text;
   els.pillText.hidden = pill.text === "";
   if (els.pill.getAttribute("aria-label") !== pill.label) els.pill.setAttribute("aria-label", pill.label);
   pillMark = setMark(pillMark, pill.mark, { arrive: !quiet && state === "idle" });
+  sayPill(pill);
+  // Beside a notch its wings are as wide as the words, centred on it: they move only when the words change.
+  if (NOTCH && pill.text) {
+    const wing = wingFor(wordsWidth(pill.text));
+    els.island.style.setProperty("--wing", `${wing}px`);
+    els.pill.style.width = `${NOTCH.width + 2 * wing}px`;
+  }
   // With nothing going on the sliver is shorter still.
   els.pill.style.height = `${islandSize("idle", { quiet: pill.tone === "none" }, NOTCH).height}px`;
   resize();
@@ -692,6 +764,7 @@ function render() {
   if (deck.current !== SESSIONS) return;
   if (view === "session") renderSheet();
   else renderList();
+  guard.look();
 }
 
 /** The line at the panel's foot: what was refused or copied, for a moment; else that the runner is away. */
@@ -728,17 +801,39 @@ const unreachable = (e) => (e instanceof TypeError ? "the runner is not reachabl
 /** approvalId -> { el, session }: one element for each open approval, moved between the list and the sheet with whatever was picked or typed in it. */
 const asking = new Map();
 
+/** Which presses on them count (dock-press.js). */
+const guard = pressGuard(els.panel, { wait: ASK_GUARD_MS, shown: () => state === "open" && deck.current === SESSIONS });
+for (const el of [els.rows, els.scroller, els.ask]) el.addEventListener("scroll", () => guard.look(), { passive: true });
+
 /** The question a session waits on, when its events have come; its oldest one first. */
 const askOf = (session) => (session?.status === "waiting_approval" ? (known.get(session.id)?.asks[0] ?? null) : null);
 
-/** Forgets the approvals that are no longer open. */
+/**
+ * Forgets the approvals that are no longer open. After a reconnect a session's events are read again,
+ * and until then nothing says that one is over: while its session waits it stays as it is.
+ */
 function forgetAsks() {
   for (const [approvalId, { el, session }] of asking) {
     const open = known.get(session)?.asks;
-    if (sessions.has(session) && (!open || open.some((a) => a.approvalId === approvalId))) continue;
+    if (open ? open.some((a) => a.approvalId === approvalId) : sessions.get(session)?.status === "waiting_approval") continue;
     el.remove();
     asking.delete(approvalId);
   }
+}
+
+/** The element of what a session asks now: its oldest request's, or the one it had until its events have been read again. Null for none. */
+function askElOf(session) {
+  if (session?.status !== "waiting_approval") return null;
+  const ask = askOf(session);
+  if (ask) return askEl(session, ask);
+  if (known.get(session.id)) return null;
+  return [...asking.values()].find((a) => a.session === session.id)?.el ?? null;
+}
+
+/** Puts a request's element in its place, guarded; taking it away is the caller's. */
+function putAsk(parent, el) {
+  if (el.parentNode !== parent) parent.append(el);
+  guard.watch(el, el.querySelector(".primary"));
 }
 
 /**
@@ -750,33 +845,27 @@ function askEl(session, ask) {
   const kept = asking.get(ask.approvalId);
   if (kept) return kept.el;
   const questions = questionsOf(ask.toolName, ask.input);
+  const asked = askText(ask.toolName, ask.input, { cwd: session.cwd });
   const error = h("p", "ask-error muted small");
   error.setAttribute("role", "status");
   let form = null;
   let row;
   if (questions) {
-    const el = h("div", "ask ask-questions");
-    el.setAttribute("role", "group");
-    el.setAttribute("aria-label", "Its questions");
     const allow = h("button", "primary", "Answer");
     const deny = h("button", "ask-deny quiet", "Skip");
     allow.type = deny.type = "button";
     form = questionForm(questions, { onChange: () => (allow.disabled = !form.answers()), onSubmit: () => form.answers() && !allow.disabled && void answer("allow") });
     allow.disabled = true;
-    const actions = h("div", "ask-actions");
-    actions.append(allow, deny);
-    el.append(stateMark(document, "ask", { arrive: true }), form.el, actions);
+    const { el } = askFrame(document, { body: [form.el, askRest(document, asked.rest)].filter(Boolean), actions: [allow, deny] });
+    el.classList.add("ask-questions");
+    el.setAttribute("role", "group");
+    el.setAttribute("aria-label", "Its questions");
     row = { el, allow, deny, setDisabled(flag) {
       deny.disabled = flag;
       allow.disabled = flag || !form.answers();
       form.setDisabled(flag);
     } };
-  } else {
-    row = askRow(document, askText(ask.toolName, ask.input, { cwd: session.cwd }), { reason: ask.reason ?? "" });
-    // It has just come up under the pointer, maybe: a press meant for what was there must not answer it.
-    row.setDisabled(true);
-    setTimeout(() => !sent && row.setDisabled(false), ASK_GUARD_MS);
-  }
+  } else row = askRow(document, asked, { reason: ask.reason ?? "" });
   row.el.append(error);
   let sent = false;
   const answer = async (decision) => {
@@ -800,10 +889,23 @@ function askEl(session, ask) {
       row.setDisabled(false);
     }
   };
-  row.allow.addEventListener("click", () => void answer("allow"));
-  row.deny.addEventListener("click", () => void answer("deny"));
+  // Only a press on buttons that have stood still (dock-press.js).
+  row.allow.addEventListener("click", (e) => guard.takes(row.el, e) && void answer("allow"));
+  row.deny.addEventListener("click", (e) => guard.takes(row.el, e) && void answer("deny"));
+  // In the list they may be held for the pointer or the keyboard on them (renderList): let go once it leaves.
+  row.el.addEventListener("pointerleave", renderSoon);
+  row.el.addEventListener("focusout", renderSoon);
+  row.el.addEventListener("toggle", () => guard.look(), true);
   asking.set(ask.approvalId, { el: row.el, session: session.id });
   return row.el;
+}
+
+/** The session whose buttons in the list the person is on, with the pointer or the keyboard: nothing there moves until they leave. */
+function heldRow() {
+  for (const { el, session } of asking.values()) {
+    if (el.isConnected && els.sessions.contains(el) && sessions.get(session)?.status === "waiting_approval" && ((inside && el.matches(":hover")) || el.contains(document.activeElement))) return session;
+  }
+  return null;
 }
 
 // ---------- open: the list ----------
@@ -876,7 +978,14 @@ function renderLine(row, session, g, unseen, now) {
 }
 
 function renderList() {
-  const ordered = listOrder();
+  forgetAsks();
+  let ordered = listOrder();
+  const held = heldRow();
+  if (held) {
+    // The rows stay in the order they are in; what is new comes after them.
+    const place = new Map([...els.sessions.children].map((el, i) => [el.dataset.id, i]));
+    ordered = ordered.map((s, i) => [place.get(s.id) ?? place.size + i, s]).sort((a, b) => a[0] - b[0]).map(([, s]) => s);
+  }
   if (!ordered.some((s) => s.id === activeRow)) activeRow = ordered[0]?.id ?? null;
   limit = Math.max(limit, ordered.findIndex((s) => s.id === activeRow) + 1);
   const drawn = ordered.slice(0, limit);
@@ -888,11 +997,10 @@ function renderList() {
     row.item.remove();
     rows.delete(id);
   }
-  forgetAsks();
   const now = Date.now();
   // Exactly one waits: it is answered here, without opening it. With more, each is opened to be answered.
   const waiting = shown().filter((s) => s.status === "waiting_approval");
-  const only = waiting.length === 1 ? askOf(waiting[0]) : null;
+  const asks = held ?? (waiting.length === 1 ? waiting[0].id : null);
   drawn.forEach((session, i) => {
     let row = rows.get(session.id);
     if (!row) rows.set(session.id, (row = makeRow(session)));
@@ -923,9 +1031,10 @@ function renderList() {
     row.item.toggleAttribute("data-active", active);
     if (active) row.link.setAttribute("aria-current", "true");
     else row.link.removeAttribute("aria-current");
-    const ask = only && session.id === waiting[0].id ? askEl(session, only) : null;
+    const ask = session.id === asks ? askElOf(session) : null;
     row.item.toggleAttribute("data-asks", ask !== null);
-    if (ask && ask.parentNode !== row.item) row.item.append(ask);
+    for (const el of row.item.querySelectorAll(":scope > .ask")) if (el !== ask) el.remove();
+    if (ask) putAsk(row.item, ask);
     // Moved only when the order changed.
     if (els.sessions.children[i] !== row.item) els.sessions.insertBefore(row.item, els.sessions.children[i] ?? null);
   });
@@ -1172,11 +1281,10 @@ function renderSheet() {
 /** Over the answer field: what this session asks. Under it: that another one waits too. */
 function renderAsk(session) {
   forgetAsks();
-  const asks = session.status === "waiting_approval" ? (known.get(session.id)?.asks ?? []) : [];
-  const el = asks.length ? askEl(session, asks[0]) : null;
-  if (el && el.parentNode !== els.ask) els.ask.replaceChildren(el);
-  else if (!el) els.ask.replaceChildren();
+  const el = askElOf(session);
+  for (const other of [...els.ask.children]) if (other !== el) other.remove();
   els.ask.hidden = el === null;
+  if (el) putAsk(els.ask, el);
   const others = othersWaiting(dockOrder(shown()), session.id);
   els.others.hidden = others.length === 0;
   if (!others.length) return;
@@ -1413,7 +1521,7 @@ function track(e) {
   const on = over(e.clientX, e.clientY);
   const at = spot(e.clientX, e.clientY);
   if (!on) outside = { ...at, time: performance.now() };
-  else if (!wasOn) side = entrySide(outside && performance.now() - outside.time < ENTRY_FRESH_MS ? outside : null, at, islandRect(state, NOTCH, CHAT, wings()));
+  else if (!wasOn) side = entrySide(outside && performance.now() - outside.time < ENTRY_FRESH_MS ? outside : null, at, islandRect(state, NOTCH, CHAT, wings(), state === "idle" ? drawn : null));
   wasOn = on;
   return on;
 }
@@ -1452,7 +1560,7 @@ function point(on) {
     return;
   }
   steppedDown = false;
-  clearTimeout(closeTimer);
+  stayOpen();
   // Hover opens the small dock from the pill or a peek; the chat is grown into by a click (clickAction).
   if (state === "idle" || state === "peek") openTimer = setTimeout(() => inside && (state === "idle" || state === "peek") && openFromSide(), OPEN_MS);
 }
@@ -1522,7 +1630,7 @@ function open(onto = null) {
 }
 
 function close() {
-  clearTimeout(closeTimer);
+  stayOpen();
   if (state !== "open" && state !== "chat") return;
   if (state === "chat") embed()?.hide();
   else if (view === "session" && deck.current === SESSIONS) left = { id: selected, at: Date.now() };
@@ -1538,11 +1646,18 @@ function close() {
   drawSheet.pause();
 }
 
+function stayOpen() {
+  clearTimeout(closeTimer);
+  closeTimer = 0;
+}
+
 /** Closes the open dock a moment from now, if nothing holds it open then either. */
 function scheduleClose() {
-  clearTimeout(closeTimer);
-  if (state !== "open" || !mayClose(holds())) return;
+  if (state !== "open" || !mayClose(holds())) return stayOpen();
+  // Already on its way: a sheet that is drawn again and again doesn't put it off.
+  if (closeTimer) return;
   closeTimer = setTimeout(() => {
+    closeTimer = 0;
     if (state === "open" && mayClose(holds())) close();
   }, CLOSE_MS);
 }
@@ -1598,6 +1713,8 @@ document.addEventListener("keydown", (e) => {
   e.preventDefault();
   // An event open on a plugin's timeline: Esc closes it, and a second one the dock.
   if (deck.escape()) return;
+  // On a plugin's tab the sheet or the find behind it is not what the person looks at.
+  if (deck.current !== SESSIONS) return close();
   // One step at a time: the find, then the sheet, then the dock.
   if (view === "session") return showList(selected);
   if (finding) return showList();
@@ -1622,7 +1739,7 @@ document.addEventListener("keydown", (e) => {
 
 /**
  * A task the person just started (the pop-up, the snip, New task) becomes the notch's session: the
- * next opening is on it, an open sheet or chat switches to it at once, and the choice is remembered.
+ * next opening is on it, an open sheet nobody is writing on, or the chat, switches to it at once, and the choice is remembered.
  * News that arrives after it (a peek) still wins, as for any session.
  */
 function showStarted(session) {
@@ -1633,7 +1750,11 @@ function showStarted(session) {
     if (workspace && session.workspace !== workspace) {
       workspace = "";
     }
-    if (view === "session" && deck.current === SESSIONS) showSession(session.id);
+    // Not while the person is in the answer field or has words in it: they would land in another session's.
+    const writing = els.text.value.trim() !== "" || (document.hasFocus() && document.activeElement === els.text) || els.ask.contains(document.activeElement);
+    if (view === "session" && deck.current === SESSIONS) {
+      if (!writing) showSession(session.id);
+    }
     else {
       activeRow = session.id;
       renderSoon();
@@ -1671,7 +1792,7 @@ let backToFirst = false;
 /** Grows the island into the first run, on the step it was left on. It stays until it is done, or put away (Esc, the pop-up). */
 function showFirst() {
   clearTimeout(openTimer);
-  clearTimeout(closeTimer);
+  stayOpen();
   clearTimeout(peekTimer);
   peeking = null;
   queue = [];
@@ -1708,7 +1829,7 @@ for (const type of ["click", "change", "keydown", "focusout"]) {
 /** Grows the island into Settings, on a section (its key) or the one it showed last. It stays until closed: the close button, Esc, the pop-up. */
 function showSettings(section = null) {
   clearTimeout(openTimer);
-  clearTimeout(closeTimer);
+  stayOpen();
   clearTimeout(peekTimer);
   peeking = null;
   queue = [];
@@ -1845,7 +1966,7 @@ let chatWanted = null;
  */
 function goChat(id = null) {
   clearTimeout(openTimer);
-  clearTimeout(closeTimer);
+  stayOpen();
   clearTimeout(peekTimer);
   const pick = id ?? (state === "open" ? at() : preselect(listed(), peeking?.sessionId ?? null, lastPeeked, savedSession(storage())));
   peeking = null;
@@ -1990,7 +2111,6 @@ function onMessage(message) {
       for (const session of message.sessions ?? []) sessions.set(session.id, session);
       // What was kept may have missed events: asked for again, and the first rows before the dock opens.
       known.reset();
-      asking.clear();
       known.want([...shown().filter(isLive), ...dockOrder(visible(sessions.values())).slice(0, FIRST_ROWS)]);
       renderPill(true);
       checkPeek();
@@ -2130,8 +2250,6 @@ if (NOTCH) {
   els.island.dataset.notch = "";
   els.island.style.setProperty("--notch-w", `${NOTCH.width}px`);
   els.island.style.setProperty("--notch-h", `${NOTCH.height}px`);
-  els.island.style.setProperty("--wing", `${(SIZES.idle.width - NOTCH.width) / 2}px`);
-  els.pill.style.width = `${SIZES.idle.width}px`;
 } else els.pill.style.maxWidth = `${SIZES.idle.width}px`;
 els.peek.style.width = `${SIZES.peek.width}px`;
 els.peek.style.height = `${DOCK_SIZES.peek.height}px`;

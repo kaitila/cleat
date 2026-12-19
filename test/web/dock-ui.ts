@@ -973,7 +973,10 @@ try {
   // ---- two wait: the list says each question, and each is answered on its sheet ----
   {
     const [one, two] = ["first one needs approval", "second one needs approval"];
+    // The first is drawn with its buttons before the second waits too, and the pointer isn't on them: then they go.
+    await d.hover();
     await runner.startSession(one);
+    await page.locator("#sessions .ask").waitFor();
     await runner.startSession(two);
     await page.waitForFunction(() => document.querySelectorAll('.session-item .state-mark[data-mark="ask"]').length === 2);
     await page.waitForFunction(() => document.querySelectorAll(".session-item .ask").length === 0);

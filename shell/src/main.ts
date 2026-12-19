@@ -961,7 +961,7 @@ function snipEvents(): void {
 let dockState: DockState | null = null;
 /** Whether the page last said its idle pill shows its wings beside the notch (D0064): then they take the mouse too. */
 let dockWings = false;
-/** The size the page told with its state: the first run's step (D0085) or the Settings section (D0088); null in the other states. */
+/** The size the page told with its state: the pill with its wings (D0093), the first run's step (D0085) or the Settings section (D0088); null in the other states. */
 let dockTold: Size | null = null;
 /** True from the page showing Settings until it puts it away: with the dock off, the window goes then (D0088). */
 let panelShowing = false;
@@ -1175,7 +1175,7 @@ function setDockState(state: DockState, wings = false, told: Size | null = null)
   const resized = (state === "first" || state === "settings") && dockState === state;
   dockState = state;
   dockWings = wings;
-  dockTold = state === "first" || state === "settings" ? told : null;
+  dockTold = state === "idle" || state === "first" || state === "settings" ? told : null;
   const focusable = dockFocusable(state);
   // Closing with the keyboard in it: the keyboard goes back to the window below. On a Mac once the
   // dock can't take it any more, through the sink (giveKeyboardBack), so the island stays on the screen.
@@ -1352,7 +1352,7 @@ function onDockState(event: Electron.IpcMainEvent, value: unknown, wings?: unkno
   if (!state) return;
   // A page that loads says idle first, whatever it showed before: only a page already up puts the first run away.
   if (dockLoaded) firstRunShowing = state === "first";
-  setDockState(state, wings === true, toldSize(state, size, dockChat));
+  setDockState(state, wings === true, toldSize(state, size, dockChat, dockNotch));
   if (!dockLoaded) return;
   if (state === "settings" || state === "chat") panelShowing = true;
   else if (panelShowing) {

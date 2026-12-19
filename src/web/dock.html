@@ -18,10 +18,13 @@
   <main id="island" class="island" data-state="idle" data-tone="none">
     <div class="surface">
     <!-- Idle: the notch. At work or needing the person, a mark on its left and a few words on its right. -->
-    <div id="pill" class="pill layer small" role="status" aria-label="Cleat" data-tone="none">
+    <div id="pill" class="pill layer small" role="img" aria-label="Cleat" data-tone="none">
       <span id="pill-mark" class="state-mark" data-mark="none" aria-hidden="true"></span>
       <span id="pill-text" class="pill-text" aria-hidden="true" hidden></span>
     </div>
+    <!-- What the pill says, for a screen reader as it changes; and its words out of sight, to measure them. -->
+    <p id="pill-said" class="heard" role="status"></p>
+    <span id="pill-size" class="pill-size small" aria-hidden="true">Cleat</span>
 
     <div id="peek" class="peek layer" role="status" hidden>
       <span id="peek-mark" class="state-mark" data-mark="none"></span>
