@@ -48,7 +48,7 @@ describe("the OS", () => {
   });
 
   test("the shell's defaults, which it sends the runner once, follow the OS it runs on", () => {
-    expect(SHELL_DEFAULTS).toEqual({ ...defaultHotkeys(shellOs()), dock: true });
+    expect(SHELL_DEFAULTS).toEqual({ ...defaultHotkeys(shellOs()), dock: true, chatStaysOpen: false });
   });
 });
 
@@ -151,14 +151,27 @@ describe("the dock per OS", () => {
   test("the notch is measured by osascript with an argument array, and read only when it is a sensible notch on this display", () => {
     expect(NOTCH_PROBE.slice(0, 3)).toEqual(["-l", "JavaScript", "-e"]);
     expect(NOTCH_PROBE[3]).toContain("auxiliaryTopLeftArea");
+    const one = (screen: object) => JSON.stringify([{ x: 0, y: 0, ...screen }]);
     // A 14-inch MacBook Pro, at its default scale.
-    expect(parseNotch('{"width":1512,"left":666.5,"right":666.5,"top":38}\n', bounds)).toEqual({ x: 666.5 - NOTCH_BLEED, width: 179 + 2 * NOTCH_BLEED, height: 38 + NOTCH_BLEED });
+    expect(parseNotch(one({ width: 1512, left: 666.5, right: 666.5, top: 38 }) + "\n", bounds)).toEqual({ x: 666.5 - NOTCH_BLEED, width: 179 + 2 * NOTCH_BLEED, height: 38 + NOTCH_BLEED });
     // No notch: the areas are empty.
-    expect(parseNotch('{"width":1512,"left":0,"right":0,"top":0}', bounds)).toBeNull();
-    // Another display than the primary Electron sees.
-    expect(parseNotch('{"width":1470,"left":645.5,"right":645.5,"top":32}', bounds)).toBeNull();
+    expect(parseNotch(one({ width: 1512, left: 0, right: 0, top: 0 }), bounds)).toBeNull();
+    // Another display than the one Electron sees there.
+    expect(parseNotch(one({ width: 1470, left: 645.5, right: 645.5, top: 32 }), bounds)).toBeNull();
     // Nonsense.
-    for (const bad of ["", "nope", "null", "[]", '{"width":1512}', '{"width":1512,"left":10,"right":10,"top":38}', '{"width":1512,"left":666,"right":666,"top":300}']) expect(parseNotch(bad, bounds)).toBeNull();
+    for (const bad of ["", "nope", "null", "[]", "{}", "[null]", '{"width":1512}', one({ width: 1512 }), one({ width: 1512, left: 10, right: 10, top: 38 }), one({ width: 1512, left: 666, right: 666, top: 300 })]) expect(parseNotch(bad, bounds)).toBeNull();
+  });
+
+  test("with several displays, each is given its own screen's notch, found by its place (D0107)", () => {
+    // The external display is the primary; the MacBook's own is to its left and lower, with the same width as a third.
+    const output = JSON.stringify([
+      { x: 0, y: 0, width: 2560, left: 0, right: 0, top: 0 },
+      { x: -1512, y: 458, width: 1512, left: 666.5, right: 666.5, top: 38 },
+      { x: 2560, y: 0, width: 1512, left: 0, right: 0, top: 0 },
+    ]);
+    expect(parseNotch(output, { x: 0, y: 0, width: 2560, height: 1440 })).toBeNull();
+    expect(parseNotch(output, { x: -1512, y: 458, width: 1512, height: 982 })).toEqual({ x: 666.5 - NOTCH_BLEED, width: 179 + 2 * NOTCH_BLEED, height: 38 + NOTCH_BLEED });
+    expect(parseNotch(output, { x: 2560, y: 0, width: 1512, height: 982 })).toBeNull();
   });
 
   test("out of a notch, idle is the notch and its wings, peek its line below the notch, and the mouse is taken on the notch alone in idle", () => {

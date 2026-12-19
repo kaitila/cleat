@@ -455,7 +455,7 @@ export async function setup(options: SetupOptions, platform: Platform, actions: 
   if (asking) ui.line();
   let kept = false;
 
-  const settings: StoredSettings = { ...current, agent, permissionMode, workspaces, shell: { hotkey, snipHotkey, chatHotkey, dock: current.shell?.dock ?? true, startOnLogin } };
+  const settings: StoredSettings = { ...current, agent, permissionMode, workspaces, shell: { ...current.shell, hotkey, snipHotkey, chatHotkey, dock: current.shell?.dock ?? true, startOnLogin } };
   // A new config taken with --yes (the install line) is finished in the island (D0085), also when an earlier run of the
   // line stopped after it was written; answers given here are the person's already (D0079).
   const welcome = options.yes && (fresh || isFirstRun(dataDirOf(env)));

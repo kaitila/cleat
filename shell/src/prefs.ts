@@ -17,7 +17,7 @@ export type RunnerSettings = Omit<Settings, "shell"> & { shell: ShellPrefs | nul
 export type { PermissionMode, Theme };
 
 /** What the shell uses until the runner has said otherwise, and for anything its file never had: Command+Shift on a Mac, Control+Alt elsewhere. */
-export const SHELL_DEFAULTS: Omit<ShellPrefs, "startOnLogin"> = { ...defaultHotkeys(shellOs()), dock: true };
+export const SHELL_DEFAULTS: Omit<ShellPrefs, "startOnLogin"> = { ...defaultHotkeys(shellOs()), dock: true, chatStaysOpen: false };
 
 /**
  * The self-test's hotkeys, unlikely to be anyone's, so it never clashes with a running shell: the two
@@ -45,7 +45,8 @@ const isMode = (v: unknown): v is PermissionMode => v === "auto" || v === "defau
 
 /**
  * The shell's part, or null when it is not one. Hotkeys are trimmed; an empty one is not a hotkey.
- * The chat's hotkey may be missing (settings from before it, D0046): it is then the default.
+ * The chat's hotkey may be missing (settings from before it, D0046), and whether the chat stays open
+ * (D0107): each is then the default.
  */
 export function parseShellPrefs(v: unknown): ShellPrefs | null {
   if (!isObject(v)) return null;
@@ -54,7 +55,9 @@ export function parseShellPrefs(v: unknown): ShellPrefs | null {
   const snipHotkey = key(v.snipHotkey);
   const chatHotkey = v.chatHotkey === undefined ? SHELL_DEFAULTS.chatHotkey : key(v.chatHotkey);
   if (!hotkey || !snipHotkey || !chatHotkey || typeof v.dock !== "boolean" || typeof v.startOnLogin !== "boolean") return null;
-  return { hotkey, snipHotkey, chatHotkey, dock: v.dock, startOnLogin: v.startOnLogin };
+  const chatStaysOpen = v.chatStaysOpen ?? SHELL_DEFAULTS.chatStaysOpen;
+  if (typeof chatStaysOpen !== "boolean") return null;
+  return { hotkey, snipHotkey, chatHotkey, dock: v.dock, chatStaysOpen, startOnLogin: v.startOnLogin };
 }
 
 /** Settings as the runner sent them, or null when they are not (the shell then keeps what it has). */
@@ -112,6 +115,7 @@ export function migratedPrefs(local: Partial<Omit<ShellPrefs, "startOnLogin">>, 
     snipHotkey: local.snipHotkey ?? SHELL_DEFAULTS.snipHotkey,
     chatHotkey: local.chatHotkey ?? SHELL_DEFAULTS.chatHotkey,
     dock: local.dock ?? SHELL_DEFAULTS.dock,
+    chatStaysOpen: local.chatStaysOpen ?? SHELL_DEFAULTS.chatStaysOpen,
     startOnLogin,
   };
 }

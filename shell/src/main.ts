@@ -13,7 +13,7 @@ import { app, BrowserWindow, clipboard, ClipboardItem, desktopCapturer, dialog, 
 import { dropOldLoginItem } from "./legacy";
 import { parseArgs } from "./args";
 import { type Capture, captureBody, isPng, saveClip } from "./clip";
-import { acceptedState, chatSize, DOCK_AWAY_CHANNEL, DOCK_CHANNEL, DOCK_SIZES, DOCK_CHAT_CHANNEL, DOCK_CHAT_KEY_CHANNEL, DOCK_FIRST_CHANNEL, DOCK_PLUGIN_CHANNEL, DOCK_SETTINGS_CHANNEL, movesDock, DOCK_CHECK_MS, dockStaleRunner, showDockLabel, DOCK_MISSES, DOCK_PRELOAD, DOCK_WATCH_FAR_MS, type DockState, dockBounds, dockFocusable, islandRect, type Notch, type Size, takesMouse, toldSize, watchMs } from "./dock";
+import { acceptedState, chatSize, DOCK_AWAY_CHANNEL, DOCK_CHANNEL, DOCK_SIZES, DOCK_CHAT_CHANNEL, DOCK_CHAT_KEY_CHANNEL, DOCK_FIRST_CHANNEL, DOCK_PLUGIN_CHANNEL, DOCK_SETTINGS_CHANNEL, movesDock, DOCK_CHECK_MS, dockStaleRunner, showDockLabel, DOCK_MISSES, DOCK_PRELOAD, DOCK_WATCH_FAR_MS, type DockState, dockBounds, dockFocusable, dockWindow, islandRect, type Notch, pickDock, type Size, takesMouse, toldSize, watchMs } from "./dock";
 import { centred, markBitmap, tileBitmap } from "./geometry";
 import { APP_ID, autostartEntry, autostartFile, launchAgentFile, launchAgentPlist, loginItem, type LoginResult } from "./login";
 import { chatUrl, dockUrl, externalLink, isSettingsLink, promptUrl, sameOrigin, windowTarget } from "./origin";
@@ -72,7 +72,6 @@ let popupOwnsEscape = false;
 let popupKeeps = false;
 /** The app is on its way out: a window that closes now is not kept. */
 let quitting = false;
-let dock: BrowserWindow | null = null;
 
 type Clip = { kind: "image"; png: Buffer } | { kind: "text"; text: string } | { kind: "empty" };
 
@@ -174,7 +173,7 @@ function ensureRunner(): Promise<boolean> {
     .then((up) => {
       // The runner is there, perhaps because the shell just started it: the dock comes with it.
       if (up && !args.selfTest) {
-        void showDock();
+        void showDocks();
         if (snipKeepWarm) void warmSnip();
       }
       return up;
@@ -307,7 +306,7 @@ function guard(): void {
         // A link to the Settings page followed in any window opens Settings in the island instead (D0088).
         if (isSettingsLink(event.url, settings.runnerUrl)) {
           event.preventDefault();
-          void openSettings();
+          void openSettings(undefined, dockOf(contents));
         }
         return;
       }
@@ -319,9 +318,10 @@ function guard(): void {
     contents.setWindowOpenHandler(({ url }) => {
       // A link to the runner's own chat view opens in the chat window, and the dock's link to /prompt opens
       // the pop-up, as the hotkey does. Nothing else opens. The self-test opens them without taking the focus.
-      const target = windowTarget(url, settings.runnerUrl, dock !== null && !dock.isDestroyed() && contents === dock.webContents);
-      if (target?.kind === "chat") void openChat(target.session);
-      else if (target?.kind === "settings") void openSettings();
+      const from = dockOf(contents);
+      const target = windowTarget(url, settings.runnerUrl, from !== null);
+      if (target?.kind === "chat") void openChat(target.session, from);
+      else if (target?.kind === "settings") void openSettings(undefined, from);
       else if (target?.kind === "prompt") args.selfTest ? void openPopup(true) : newTask();
       else openExternal(url);
       return { action: "deny" };
@@ -348,10 +348,15 @@ function openExternal(url: string): void {
  * The pop-up is opening: an open dock or its chat is put away (to the pill), so the island does not
  * cover the pop-up. The dock's window sits on a higher level than the pop-up's on a Mac (setDockLevel),
  * and a dock the pointer is still on, or one opened by a key, holds itself open when only the
- * keyboard leaves it. The page decides, it knows its state.
+ * keyboard leaves it. The page decides, it knows its state. A chat the person keeps open (D0107) on
+ * another display than the pop-up's covers nothing, and stays.
  */
 function dockAway(): void {
-  if (dockLoaded && dock && !dock.isDestroyed()) dock.webContents.send(DOCK_AWAY_CHANNEL);
+  const here = displayUnderCursor();
+  for (const d of shownDocks()) {
+    if (prefs.chatStaysOpen && d.state === "chat" && d.display !== here) continue;
+    d.win?.webContents.send(DOCK_AWAY_CHANNEL);
+  }
 }
 
 /** Opens the pop-up on the display under the cursor, or focuses it when it is already up. */
@@ -539,14 +544,17 @@ function onPopupHide(event: Electron.IpcMainEvent): void {
 const chatsInDock: string[] = [];
 
 /**
- * Grows the dock into the chat (D0042), on one session when given its id: the chat is the notch
- * grown large, not a window of its own. False when there is no dock on the screen to grow: the dock
+ * Grows a dock into the chat (D0042), on one session when given its id: the chat is the notch
+ * grown large, not a window of its own. False when that dock is not on the screen to grow: the dock
  * is off, or its page is not loaded.
  */
-function chatInDock(sessionId?: string): boolean {
-  if (!dockLoaded || !dock || dock.isDestroyed()) return false;
+function chatInDock(d: Dock, sessionId?: string): boolean {
+  const win = shownWindow(d);
+  if (!win) return false;
   if (args.selfTest) chatsInDock.push(sessionId ?? "");
-  dock.webContents.send(DOCK_CHAT_CHANNEL, sessionId ?? null);
+  win.webContents.send(DOCK_CHAT_CHANNEL, sessionId ?? null);
+  // A chat kept open (D0107) already shows, perhaps without the keyboard, and its page reports no new state.
+  if (d.state === "chat") focusDock(win);
   return true;
 }
 
@@ -565,12 +573,14 @@ let chatKeysToDock = 0;
 /**
  * The chat's hotkey (D0046): the dock grows into the chat, or, showing it already, puts it away (the
  * page decides, it knows its state). With no dock loaded, it opens the chat as the tray's "Open chat"
- * does: in the island, the dock's window loaded for it.
+ * does: in the island, the dock's window loaded for it. With several displays, the dock that shows
+ * the chat, else the one on the display under the cursor (dockFor).
  */
 function chatKey(): void {
-  if (dockLoaded && dock && !dock.isDestroyed()) {
+  const win = shownWindow(dockFor("chat"));
+  if (win) {
     if (args.selfTest) chatKeysToDock++;
-    dock.webContents.send(DOCK_CHAT_KEY_CHANNEL);
+    win.webContents.send(DOCK_CHAT_KEY_CHANNEL);
     return;
   }
   void openChat();
@@ -580,13 +590,16 @@ function chatKey(): void {
  * Opens the chat view, on one session when given its id, in the dock's island, which grows into it
  * (D0084: there is no chat window). With the dock turned off, its window is loaded for the chat alone
  * and closed again once the chat is put away (onDockState). While the first run shows, it stays: the
- * chat opens once setup is done.
+ * chat opens once setup is done. `from`: the dock whose page asked, which then grows itself.
  */
-async function openChat(sessionId?: string): Promise<void> {
+async function openChat(sessionId?: string, from: Dock | null = null): Promise<void> {
   if (!(await ensureRunner())) return runnerDown();
-  if (!dockLoaded) await showDock(true);
-  if (firstRunShowing) return;
-  if (!chatInDock(sessionId)) runnerDown();
+  await firstNotch();
+  const d = dockFor("chat", from);
+  if (!d) return;
+  if (!d.loaded) await showDock(d, true);
+  if (docks.some((other) => other.firstRun)) return;
+  if (!chatInDock(d, sessionId)) runnerDown();
 }
 
 /** Every section the shell asked the dock to open Settings on ("" for the page's own pick): the self-test reads it. */
@@ -596,22 +609,26 @@ const settingsInDock: string[] = [];
  * Opens Settings in the dock's island (D0088): the island grows from the notch into the panel, on a
  * section when given one. There is no Settings window. With the dock turned off, its window is loaded
  * for Settings alone and closed again once Settings is put away (onDockState). False when there is no
- * runner to load it from.
+ * runner to load it from. `from`: the dock whose page asked, which then grows itself.
  */
-async function openSettings(section?: string): Promise<boolean> {
+async function openSettings(section?: string, from: Dock | null = null): Promise<boolean> {
   if (!(await ensureRunner())) {
     runnerDown();
     return false;
   }
-  if (!dockLoaded) await showDock(true);
-  if (!dockLoaded || !dock || dock.isDestroyed()) {
+  await firstNotch();
+  const d = dockFor("settings", from);
+  if (!d) return false;
+  if (!d.loaded) await showDock(d, true);
+  const win = shownWindow(d);
+  if (!win) {
     runnerDown();
     return false;
   }
   if (args.selfTest) settingsInDock.push(section ?? "");
   // Back from System Settings, say: the About section shows what is so now.
   reportShell();
-  dock.webContents.send(DOCK_SETTINGS_CHANNEL, section ?? null);
+  win.webContents.send(DOCK_SETTINGS_CHANNEL, section ?? null);
   return true;
 }
 
@@ -624,10 +641,10 @@ async function openSettings(section?: string): Promise<boolean> {
  * level of other windows meanwhile, so it never covers it.
  */
 async function onPickFolder(event: Electron.IpcMainInvokeEvent): Promise<{ path: string } | { error: string } | null> {
-  const win = dock;
+  const d = dockOf(event.sender);
+  const win = d?.win ?? null;
   const frame = event.senderFrame;
-  const fromDock = win !== null && !win.isDestroyed() && event.sender === win.webContents;
-  if (!win || !acceptedPick({ fromDock, mainFrame: frame !== null && frame.parent === null, url: frame?.url ?? null }, settings.runnerUrl)) return null;
+  if (!d || !win || !acceptedPick({ fromDock: true, mainFrame: frame !== null && frame.parent === null, url: frame?.url ?? null }, settings.runnerUrl)) return null;
   win.setAlwaysOnTop(false);
   try {
     const picked = await dialog.showOpenDialog({ title: "Choose a workspace folder", properties: ["openDirectory", "createDirectory"] });
@@ -637,7 +654,7 @@ async function onPickFolder(event: Electron.IpcMainInvokeEvent): Promise<{ path:
   } finally {
     if (!win.isDestroyed()) {
       win.setAlwaysOnTop(true);
-      setDockLevel(win);
+      setDockLevel(d);
     }
   }
 }
@@ -657,7 +674,7 @@ function trayMenu(): Menu {
     { label: "Settings…", click: () => void openSettings() },
     { type: "separator" },
     // Both written to the runner, like the Settings page: the change comes back as a 'settings' message and is applied from there.
-    { label: showDockLabel(dockNotch !== null), type: "checkbox", checked: prefs.dock, click: (item) => void changePrefs({ dock: item.checked }) },
+    { label: showDockLabel(hasNotch()), type: "checkbox", checked: prefs.dock, click: (item) => void changePrefs({ dock: item.checked }) },
     { label: "Start when you log in", type: "checkbox", checked: onLogin, click: (item) => void changePrefs({ startOnLogin: item.checked }) },
     { type: "separator" },
     { label: "Quit", click: () => app.quit() },
@@ -972,73 +989,165 @@ function snipEvents(): void {
 
 // --- Dock ---
 
-/** The state the page last reported through setState. Null until it has: not loaded yet, failed, crashed, reloading. */
-let dockState: DockState | null = null;
-/** Whether the page last said its idle pill shows its wings beside the notch (D0064): then they take the mouse too. */
-let dockWings = false;
-/** The size the page told with its state: the pill with its wings (D0093), the first run's step (D0085) or the Settings section (D0088); null in the other states. */
-let dockTold: Size | null = null;
-/** True from the page showing Settings until it puts it away: with the dock off, the window goes then (D0088). */
-let panelShowing = false;
+/**
+ * The dock on one display (D0107): its own window, page, state and place, so the pointer on one opens
+ * that one alone. There is one for every display, its window made when it is first shown.
+ */
+interface Dock {
+  /** The display it hangs on. Null while its display is gone (parkDock): hidden, its page kept with what is typed in it. */
+  display: number | null;
+  win: BrowserWindow | null;
+  /** True while its page is loaded. */
+  loaded: boolean;
+  loading: Promise<void> | null;
+  /** The HTTP status of its window's last navigation. */
+  status: number;
+  /** The state its page last reported through setState. Null until it has: not loaded yet, failed, crashed, reloading. */
+  state: DockState | null;
+  /** Whether its page last said its idle pill shows its wings beside the notch (D0064): then they take the mouse too. */
+  wings: boolean;
+  /** The size the page told with its state: the pill with its wings (D0093), the first run's step (D0085) or the Settings section (D0088); null in the other states. */
+  told: Size | null;
+  /** What its window was last told: true, the mouse goes through it. Electron has no getter for this. */
+  ignoresMouse: boolean;
+  /** True from the page showing Settings or the chat until it puts it away: with the dock off, the window goes then (D0088). */
+  panel: boolean;
+  /** True while its page shows the first run (D0085). */
+  firstRun: boolean;
+  /** The notch it hangs from on its display, as last measured: the display's own or a stand-in (D0037). Null off a Mac. */
+  notch: Notch | null;
+  /** How large the island grows into the chat on its display (D0042), as last worked out: with the notch, as the window's place and the page's address depend on it. */
+  chat: Size;
+}
+
+/** Every dock: one for each display, and those whose display is gone. Filled by layoutDocks. */
+const docks: Dock[] = [];
+
+const newDock = (): Dock => ({ display: null, win: null, loaded: false, loading: null, status: 0, state: null, wings: false, told: null, ignoresMouse: true, panel: false, firstRun: false, notch: null, chat: DOCK_SIZES.chat });
+
 /** The page was told it may open into the first run: once per start of the shell, and again when a page that was showing it loads anew. */
 let firstRunOffered = false;
-let firstRunShowing = false;
-/** True while the dock's page is loaded and its window shown. */
-let dockLoaded = false;
-let dockLoading: Promise<void> | null = null;
-/** The HTTP status of the dock window's last navigation. */
-let dockStatus = 0;
-/** What the window was last told: true, the mouse goes through it. Electron has no getter for this. */
-let dockIgnoresMouse = true;
 /** Where the cursor is. The self-test puts a made-up one here. */
 let dockCursor = (): Electron.Point => screen.getCursorScreenPoint();
 let dockWatch: ReturnType<typeof setTimeout> | null = null;
 
-/** The notch the dock hangs from on the primary display, as last measured: its own or a stand-in (D0037). Null off a Mac. */
-let dockNotch: Notch | null = null;
-/** The first measurement, which every load of the dock waits for: its place and its page's address depend on it. */
+/** The docks that have a display. */
+const placedDocks = (): Dock[] => docks.filter((d) => d.display !== null);
+/** A dock's window when it is there to be used: its display connected, its page loaded. */
+function shownWindow(d: Dock | null): BrowserWindow | null {
+  return d && d.display !== null && d.loaded && d.win && !d.win.isDestroyed() ? d.win : null;
+}
+const shownDocks = (): Dock[] => docks.filter((d) => shownWindow(d) !== null);
+/** The dock whose page this is, or null. */
+const dockOf = (contents: Electron.WebContents): Dock | null => docks.find((d) => d.win !== null && !d.win.isDestroyed() && d.win.webContents === contents) ?? null;
+const displayUnderCursor = (): number => screen.getDisplayNearestPoint(dockCursor()).id;
+/** The primary display's dock: the first run opens in it. */
+function primaryDock(): Dock | null {
+  const { id } = screen.getPrimaryDisplay();
+  return docks.find((d) => d.display === id) ?? null;
+}
+/** Whether any dock hangs from a notch: what the switch for them is called follows it. */
+const hasNotch = (): boolean => placedDocks().some((d) => d.notch !== null);
+
+/**
+ * The one dock something asked for from outside a dock opens in (a hotkey, the tray, a second launch):
+ * the dock whose page asked (`from`), else one already in that state (pickDock), else the one on the
+ * display under the cursor, else the primary display's. Null with no display at all.
+ */
+function dockFor(state: DockState, from: Dock | null = null): Dock | null {
+  if (from && shownWindow(from)) return from;
+  const placed = placedDocks();
+  const at = pickDock(placed.map((d) => ({ display: d.display, state: shownWindow(d) ? d.state : null, focused: shownWindow(d)?.isFocused() ?? false })), state, displayUnderCursor());
+  return placed[at] ?? primaryDock() ?? placed[0] ?? null;
+}
+
+/** The first measurement, which every load of a dock waits for: its place and its page's address depend on it. */
 let notchMeasured: Promise<void> | null = null;
 
-/** Measures the notch once, the first time it is asked; later calls wait for that one. A change of display measures again (remeasureNotch). */
+/** Measures the notches and gives every display its dock once, the first time it is asked; later calls wait for that one. A change of display measures again (remeasureNotch). */
 function firstNotch(): Promise<void> {
-  notchMeasured ??= measureNotch().then((notch) => {
-    dockNotch = notch;
-    dockChat = currentChat();
+  notchMeasured ??= measureNotches().then((notches) => {
+    layoutDocks(notches);
     // "in the notch", or not.
     tray?.setContextMenu(trayMenu());
   });
   return notchMeasured;
 }
 
-/** How large the island grows into the chat on the primary display (D0042), as last worked out: with the notch, as the window's place and the page's address depend on it. */
-let dockChat: Size = DOCK_SIZES.chat;
-
-/** The chat's size for the primary display as it is now, from the area the dock hangs in. */
-function currentChat(): Size {
-  const display = screen.getPrimaryDisplay();
-  return chatSize(dockArea(OS, display.bounds, display.workArea, dockNotch));
+/**
+ * Gives every display its dock, with the notch and the chat's size it has there. One whose display is
+ * gone is put by (parkDock); a new display takes one of those before a new one is made. Returns the
+ * loaded docks whose page has to load again, for another shape.
+ */
+function layoutDocks(notches: Map<number, Notch | null>): Dock[] {
+  parkGoneDocks();
+  const again: Dock[] = [];
+  for (const display of screen.getAllDisplays()) {
+    let d = docks.find((other) => other.display === display.id);
+    const back = !d;
+    if (!d) {
+      d = docks.find((other) => other.display === null);
+      if (!d) docks.push((d = newDock()));
+      d.display = display.id;
+    }
+    const before = JSON.stringify([d.notch, d.chat]);
+    d.notch = notches.get(display.id) ?? (OS === "macos" ? dockNotchOf(null, display.bounds) : null);
+    d.chat = currentChat(display, d.notch);
+    setDockLevel(d);
+    placeDock(d);
+    // Another display, resolution or scale may also give the chat another size: the page draws it.
+    if (JSON.stringify([d.notch, d.chat]) !== before) {
+      if (d.loaded) again.push(d);
+    } else if (back && shownWindow(d)) {
+      d.win?.showInactive();
+      settleDock(d);
+    }
+  }
+  return again;
 }
 
 /**
- * Measures the primary display's notch through AppKit (os.ts NOTCH_PROBE). On a Mac there is always
- * one: a display without a notch, or a measurement that failed, gets a stand-in (os.ts dockNotchOf,
- * D0037). Null off a Mac.
+ * A dock whose display is gone (unplugged, the lid closed): its window is hidden, not closed, so a reply
+ * typed or queued in its page is not lost. It goes to the next display that comes.
  */
-async function measureNotch(): Promise<Notch | null> {
-  if (OS !== "macos") return null;
-  // The primary display changed while osascript ran (a Space switching, a display waking): the
-  // answer may be another display's, so it is asked again, for the notch and the place to agree.
+function parkDock(d: Dock): void {
+  if (d.loaded) d.win?.webContents.send(DOCK_AWAY_CHANNEL);
+  d.display = null;
+  // The first run goes on in the dock the primary display has now.
+  if (d.firstRun) firstRunOffered = d.firstRun = false;
+  if (d.win && !d.win.isDestroyed()) d.win.hide();
+}
+
+function parkGoneDocks(): void {
+  const there = new Set(screen.getAllDisplays().map((display) => display.id));
+  for (const d of placedDocks()) if (!there.has(d.display!)) parkDock(d);
+}
+
+/** The chat's size for a display as it is now, from the area its dock hangs in. */
+function currentChat(display: Electron.Display, notch: Notch | null): Size {
+  return chatSize(dockArea(OS, display.bounds, display.workArea, notch));
+}
+
+/**
+ * Measures every display's notch through AppKit (os.ts NOTCH_PROBE), by the display's id. On a Mac
+ * there is always one: a display without a notch, or a measurement that failed, gets a stand-in (os.ts
+ * dockNotchOf, D0037). Empty off a Mac.
+ */
+async function measureNotches(): Promise<Map<number, Notch | null>> {
+  if (OS !== "macos") return new Map();
+  // The displays changed while osascript ran (a Space switching, a display waking): the answer may
+  // be for how they were, so it is asked again, for the notches and the places to agree.
   for (let tries = 0; ; tries++) {
-    const primary = screen.getPrimaryDisplay().id;
-    const notch = await measureNotchOnce();
-    if (screen.getPrimaryDisplay().id === primary || tries >= 2) return notch;
+    const displays = screen.getAllDisplays();
+    const key = displaysKey(displays);
+    const output = await probeNotches();
+    if (displaysKey(screen.getAllDisplays()) === key || tries >= 2) return new Map(displays.map(({ id, bounds }) => [id, dockNotchOf(parseNotch(output, bounds), bounds)]));
   }
 }
 
-/** One measurement of the primary display's notch, or its stand-in. */
-function measureNotchOnce(): Promise<Notch | null> {
-  const { bounds } = screen.getPrimaryDisplay();
-  const resolved = new Promise<Notch | null>((resolve) => {
+/** What NOTCH_PROBE prints, or "" when it failed. */
+function probeNotches(): Promise<string> {
+  return new Promise((resolve) => {
     let out = "";
     const child = spawn("osascript", [...NOTCH_PROBE], { stdio: ["ignore", "pipe", "ignore"], shell: false, timeout: 5000 });
     child.stdout?.on("data", (chunk: Buffer) => {
@@ -1046,41 +1155,40 @@ function measureNotchOnce(): Promise<Notch | null> {
     });
     child.on("error", (e) => {
       console.error("measuring the notch failed", e);
-      resolve(null);
+      resolve("");
     });
-    child.on("close", (code) => resolve(code === 0 ? parseNotch(out, bounds) : null));
+    child.on("close", (code) => resolve(code === 0 ? out : ""));
   });
-  return resolved.then((measured) => dockNotchOf(measured, bounds));
 }
 
 /**
- * Where the transparent dock's window is, on the primary display as it is now: touching the very top
- * edge (the display's bounds, not its work area); on a Mac just below the menu bar, or with a notch
- * on the very top edge, centred on the notch.
+ * Where a transparent dock's window is, on its display as it is now: touching the very top edge (the
+ * display's bounds, not its work area); on a Mac centred on the notch. Null while its display is gone.
  */
-function dockPlace(): Electron.Rectangle {
-  const display = screen.getPrimaryDisplay();
-  return dockBounds(dockArea(OS, display.bounds, display.workArea, dockNotch), dockChat);
+function dockPlace(d: Dock): Electron.Rectangle | null {
+  const display = screen.getAllDisplays().find(({ id }) => id === d.display);
+  return display ? dockBounds(dockArea(OS, display.bounds, display.workArea, d.notch), d.chat) : null;
 }
 
 /**
  * Hanging from a notch, the window sits over the menu bar, so above its level ("status"); the menus
  * that drop from the bar are above that again. Without a notch, the usual always-on-top level.
  */
-function setDockLevel(win: BrowserWindow): void {
-  if (OS === "macos") win.setAlwaysOnTop(true, dockNotch ? "status" : "floating");
+function setDockLevel(d: Dock): void {
+  if (OS === "macos" && d.win && !d.win.isDestroyed()) d.win.setAlwaysOnTop(true, d.notch ? "status" : "floating");
 }
 
 /** The window's bounds: its one place, or for an opaque dock the island of the state the page last reported, at the top centre of that place. */
-function dockWindowBounds(): Electron.Rectangle {
-  return DOCK_TRANSPARENT ? dockPlace() : opaqueDockBounds(dockPlace(), islandRect(dockState ?? "idle", null, dockChat, false, dockTold));
+function dockWindowBounds(d: Dock): Electron.Rectangle | null {
+  const place = dockPlace(d);
+  return DOCK_TRANSPARENT || !place ? place : opaqueDockBounds(place, islandRect(d.state ?? "idle", null, d.chat, false, d.told));
 }
 
-/** Puts the dock's window in its place. Called for a change of display, and for an opaque dock's change of state only (fitOpaqueDock). */
-function placeDock(): void {
-  if (!dock || dock.isDestroyed()) return;
-  const want = dockWindowBounds();
-  if (!sameArea(dock.getBounds(), want)) dock.setBounds(want);
+/** Puts a dock's window in its place. Called for a change of display, and for an opaque dock's change of state only (fitOpaqueDock). */
+function placeDock(d: Dock): void {
+  const want = dockWindowBounds(d);
+  if (!want || !d.win || d.win.isDestroyed()) return;
+  if (!sameArea(d.win.getBounds(), want)) d.win.setBounds(want);
 }
 
 /**
@@ -1089,48 +1197,53 @@ function placeDock(): void {
  * place, every workspace and the top are said again a moment after, twice and no more: one that
  * insists on its own place (a panel's room kept free) is left to it.
  */
-function settleDock(win: BrowserWindow): void {
+function settleDock(d: Dock): void {
   if (OS !== "linux") return;
+  const win = d.win;
   for (const ms of [40, 300]) {
     setTimeout(() => {
-      if (dock !== win || win.isDestroyed() || !win.isVisible()) return;
+      if (!win || d.win !== win || win.isDestroyed() || !win.isVisible()) return;
       win.setVisibleOnAllWorkspaces(true);
       win.setAlwaysOnTop(true);
-      placeDock();
+      placeDock(d);
     }, ms);
   }
 }
 
 /** An opaque dock's window is the island, so it follows the state. A transparent dock is never resized or moved for a state. */
-function fitOpaqueDock(): void {
-  if (!DOCK_TRANSPARENT) placeDock();
+function fitOpaqueDock(d: Dock): void {
+  if (!DOCK_TRANSPARENT) placeDock(d);
 }
 
 /** Tells the window whether to take the mouse, when that changes. */
-function setDockMouse(win: BrowserWindow, takes: boolean): void {
-  if (dockIgnoresMouse === !takes) return;
-  dockIgnoresMouse = !takes;
+function setDockMouse(d: Dock, takes: boolean): void {
+  if (d.ignoresMouse === !takes || !d.win) return;
+  d.ignoresMouse = !takes;
   // Ignoring, mouse moves are still forwarded to the page, so it sees the pointer arrive and leave.
-  if (takes) win.setIgnoreMouseEvents(false);
-  else win.setIgnoreMouseEvents(true, { forward: true });
+  if (takes) d.win.setIgnoreMouseEvents(false);
+  else d.win.setIgnoreMouseEvents(true, { forward: true });
 }
 
 /**
- * Looks at the cursor once: the window takes the mouse only while the cursor is on the island of
- * the state the page last reported, and lets it through everywhere else. Returns how long until
- * the next look.
+ * Looks at the cursor once: a dock's window takes the mouse only while the cursor is on the island of
+ * the state its page last reported, and lets it through everywhere else. Returns how long until the
+ * next look: as soon as the dock nearest to the cursor needs it.
  */
 function watchDockMouse(): number {
-  const win = dock;
-  if (!win || win.isDestroyed()) return DOCK_WATCH_FAR_MS;
-  // An opaque dock's window is only the island: the island is found from where the transparent window would be.
-  const bounds = DOCK_TRANSPARENT ? win.getBounds() : dockPlace();
   const cursor = dockCursor();
+  return Math.min(DOCK_WATCH_FAR_MS, ...placedDocks().map((d) => watchOneDock(d, cursor)));
+}
+
+function watchOneDock(d: Dock, cursor: Electron.Point): number {
+  const win = d.win;
+  // An opaque dock's window is only the island: the island is found from where the transparent window would be.
+  const bounds = !win || win.isDestroyed() ? null : DOCK_TRANSPARENT ? win.getBounds() : dockPlace(d);
+  if (!bounds) return DOCK_WATCH_FAR_MS;
   // A page that has reported nothing, or a window that is not shown, takes nothing.
-  const state = dockLoaded ? dockState : null;
+  const state = d.loaded ? d.state : null;
   // Nor does one under a snip: the press there is the snip's.
-  setDockMouse(win, !snipShown && takesMouse(bounds, state, cursor, dockNotch, dockChat, dockWings, dockTold));
-  return watchMs(bounds, state, cursor, dockNotch, dockChat, dockWings, dockTold);
+  setDockMouse(d, !snipShown && takesMouse(bounds, state, cursor, d.notch, d.chat, d.wings, d.told));
+  return watchMs(bounds, state, cursor, d.notch, d.chat, d.wings, d.told);
 }
 
 /** Looks at the cursor now and again after a while, for as long as the shell runs. */
@@ -1146,22 +1259,22 @@ function watchDockMouseLoop(): void {
 }
 
 /** The page is gone or starting over: no state, so the window lets the mouse through until the page reports one. */
-function forgetDockState(): void {
-  dockState = null;
-  panelShowing = false;
-  dockWings = false;
-  dockTold = null;
-  const win = dock;
+function forgetDockState(d: Dock): void {
+  d.state = null;
+  d.panel = false;
+  d.wings = false;
+  d.told = null;
+  const win = d.win;
   if (!win || win.isDestroyed()) return;
-  fitOpaqueDock();
-  setDockMouse(win, false);
+  fitOpaqueDock(d);
+  setDockMouse(d, false);
   const giveBack = win.isFocused();
   if (giveBack && KEYBOARD_BACK === "blur") win.blur();
   if (win.isFocusable()) {
     win.setFocusable(false);
     win.setSkipTaskbar(true);
   }
-  if (giveBack && KEYBOARD_BACK !== "blur") giveKeyboardBack(win);
+  if (giveBack && KEYBOARD_BACK !== "blur") giveKeyboardBack(d);
 }
 
 /**
@@ -1177,16 +1290,18 @@ let keyboardSink: BrowserWindow | null = null;
  * goes to the sink first, a non-activating panel too, and the sink is blurred: what fades is
  * nothing. The dock itself is not moved. If the dock somehow still has it, blur() as before.
  */
-function giveKeyboardBack(win: BrowserWindow): void {
+function giveKeyboardBack(d: Dock): void {
+  const win = d.win;
+  if (!win) return;
   if (KEYBOARD_BACK === "remap") {
     if (!win.isVisible()) return;
     // Small, and through for the mouse, before it is back: one that comes back under the pointer is
     // given the keyboard again where the focus follows the mouse (i3).
     watchDockMouse();
     win.hide();
-    placeDock();
+    placeDock(d);
     win.showInactive();
-    settleDock(win);
+    settleDock(d);
     return;
   }
   if (!keyboardSink || keyboardSink.isDestroyed()) {
@@ -1210,15 +1325,15 @@ function giveKeyboardBack(win: BrowserWindow): void {
 }
 
 /** Takes the page's state: where the island is for the mouse, and the keyboard only in "open". The window stays as it is. */
-function setDockState(state: DockState, wings = false, told: Size | null = null): void {
-  const win = dock;
+function setDockState(d: Dock, state: DockState, wings = false, told: Size | null = null): void {
+  const win = d.win;
   if (!win || win.isDestroyed()) return;
   // The first run's next step or another Settings section, not a new state: the person may be in the
   // browser, signing in, and keeps the keyboard there.
-  const resized = (state === "first" || state === "settings") && dockState === state;
-  dockState = state;
-  dockWings = wings;
-  dockTold = state === "idle" || state === "first" || state === "settings" ? told : null;
+  const resized = (state === "first" || state === "settings") && d.state === state;
+  d.state = state;
+  d.wings = wings;
+  d.told = state === "idle" || state === "first" || state === "settings" ? told : null;
   const focusable = dockFocusable(state);
   // Closing with the keyboard in it: the keyboard goes back to the window below. On a Mac once the
   // dock can't take it any more, through the sink (giveKeyboardBack), so the island stays on the screen.
@@ -1229,34 +1344,40 @@ function setDockState(state: DockState, wings = false, told: Size | null = null)
     // On Windows, making a window focusable puts it back in the taskbar.
     win.setSkipTaskbar(true);
   }
-  if (giveBack && KEYBOARD_BACK !== "blur") giveKeyboardBack(win);
+  if (giveBack && KEYBOARD_BACK !== "blur") giveKeyboardBack(d);
   // Open, the keyboard is the dock's, so the person types straight into its reply box (the page puts
   // it there). On a Mac the window is a non-activating panel: the app the person was in stays the
   // active one and has the keyboard back when the dock closes.
-  if (focusable && !resized && !win.isFocused()) win.focus();
-  fitOpaqueDock();
+  // Not one whose display is gone: focus() would put its hidden window on another.
+  if (focusable && !resized && d.display !== null) focusDock(win);
+  fitOpaqueDock(d);
   // At once, not at the next look: the island just changed under the cursor.
   watchDockMouseLoop();
 }
 
-/** No dock on screen. Its window stays, hidden, for when the runner answers again. */
-function hideDock(): void {
-  dockLoaded = false;
-  forgetDockState();
-  if (dock && !dock.isDestroyed()) dock.hide();
+function focusDock(win: BrowserWindow): void {
+  if (!win.isFocused()) win.focus();
 }
 
-function closeDock(): void {
-  dockLoaded = false;
-  dockState = null;
-  panelShowing = false;
-  if (dock && !dock.isDestroyed()) dock.destroy();
-  dock = null;
+/** This dock off the screen. Its window stays, hidden, for when the runner answers again. */
+function hideDock(d: Dock): void {
+  d.loaded = false;
+  forgetDockState(d);
+  if (d.win && !d.win.isDestroyed()) d.win.hide();
 }
 
-function createDock(): BrowserWindow {
+function closeDock(d: Dock): void {
+  d.loaded = false;
+  d.state = null;
+  d.panel = false;
+  const win = d.win;
+  d.win = null;
+  if (win && !win.isDestroyed()) win.destroy();
+}
+
+function createDock(d: Dock): BrowserWindow {
   const win = new BrowserWindow({
-    ...dockWindowBounds(),
+    ...(dockWindowBounds(d) ?? dockWindow(d.chat)),
     show: false,
     frame: false,
     // No material (DOCK_MATERIAL is "none"): it could not follow the island's rounded shape. The page's translucent fill is the glass.
@@ -1279,93 +1400,100 @@ function createDock(): BrowserWindow {
   // On a Mac: on every Space, and beside full-screen apps.
   if (OS === "macos") win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
   else if (OS === "linux") win.setVisibleOnAllWorkspaces(true);
-  setDockLevel(win);
+  d.win = win;
+  setDockLevel(d);
   // The default, before any page: every click goes through the window to what is under it.
-  dockState = null;
-  dockIgnoresMouse = true;
+  d.state = null;
+  d.ignoresMouse = true;
   win.setIgnoreMouseEvents(true, { forward: true });
   // Fixed in size by refusing the drag, as the pop-up is (see there for why not resizable: false).
   win.on("will-resize", (event) => event.preventDefault());
   win.on("closed", () => {
-    if (dock === win) {
-      dock = null;
-      dockLoaded = false;
-      dockState = null;
+    if (d.win === win) {
+      d.win = null;
+      d.loaded = false;
+      d.state = null;
     }
   });
   // Linux: the window manager may hand the closed dock the keyboard, as the last window that had it
   // (the snip goes, or the pop-up): it hands it on. At most once a second, whatever the manager does.
   let handedOn = 0;
   if (OS === "linux") win.on("focus", () => {
-    if (dock !== win || (dockState !== null && dockFocusable(dockState)) || Date.now() - handedOn < 1000) return;
+    if (d.win !== win || (d.state !== null && dockFocusable(d.state)) || Date.now() - handedOn < 1000) return;
     handedOn = Date.now();
-    giveKeyboardBack(win);
+    giveKeyboardBack(d);
   });
   // A page that starts over (a reload, a new load) has reported nothing yet.
   win.webContents.on("did-start-navigation", (details) => {
-    if (dock !== win || !details.isMainFrame || details.isSameDocument) return;
+    if (d.win !== win || !details.isMainFrame || details.isSameDocument) return;
     // The page reloads itself (a newer build) while it shows the first run: it is told again once it is back.
-    if (dockLoaded && firstRunShowing) firstRunOffered = false;
-    forgetDockState();
+    if (d.loaded && d.firstRun) firstRunOffered = false;
+    forgetDockState(d);
   });
   win.webContents.on("did-finish-load", () => {
-    if (dock === win) offerFirstRun();
+    if (d.win === win) offerFirstRun();
   });
   win.webContents.on("did-navigate", (_event, _url, code) => {
-    dockStatus = code;
+    d.status = code;
   });
   // The page went away under a shown dock (the runner died, the page reloaded into nothing, its process
   // crashed): an empty transparent window must not stay on screen. -3 is a navigation that was only aborted.
   win.webContents.on("did-fail-load", (_event, code, _text, _url, isMainFrame) => {
-    if (isMainFrame && code !== -3) hideDock();
+    if (isMainFrame && code !== -3 && d.win === win) hideDock(d);
   });
-  win.webContents.on("render-process-gone", () => hideDock());
+  win.webContents.on("render-process-gone", () => d.win === win && hideDock(d));
   return win;
 }
 
 /** True once the stale-runner notification was shown; a dock that loads clears it. */
 let staleRunnerSaid = false;
 
-/** True when the dock's window has a page process that died: it is replaced, not loaded into (a load into it can hang). */
-function dockCrashed(): boolean {
-  return dock !== null && !dock.isDestroyed() && dock.webContents.isCrashed();
+/** True when a dock's window has a page process that died: it is replaced, not loaded into (a load into it can hang). */
+function dockCrashed(d: Dock): boolean {
+  return d.win !== null && !d.win.isDestroyed() && d.win.webContents.isCrashed();
 }
 
-async function loadDock(): Promise<void> {
-  // Whoever asks first (the start, the runner coming up, the settings), the notch is known before the window is placed and the page loaded.
-  await firstNotch();
-  if (dockCrashed()) closeDock();
-  const win = (dock ??= createDock());
+async function loadDock(d: Dock): Promise<void> {
+  if (dockCrashed(d)) closeDock(d);
+  const win = d.win ?? createDock(d);
+  const url = dockUrl(settings.runnerUrl, d.notch, d.chat);
   try {
     // A page that loads starts over: it has no state until it reports one.
-    forgetDockState();
-    dockStatus = 0;
+    forgetDockState(d);
+    d.status = 0;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const late = new Promise<"late">((resolve) => {
       timer = setTimeout(() => resolve("late"), DOCK_LOAD_MS);
     });
-    const loaded = await Promise.race([win.loadURL(dockUrl(settings.runnerUrl, dockNotch, dockChat)), late]).finally(() => clearTimeout(timer));
+    const loaded = await Promise.race([win.loadURL(url), late]).finally(() => clearTimeout(timer));
     if (loaded === "late") {
       // Its page process is stuck: the window goes, and the next check starts over in a new one.
-      if (dock === win) closeDock();
+      if (d.win === win) closeDock(d);
       throw new Error(`the dock's page did not load in ${DOCK_LOAD_MS / 1000} s`);
     }
-    if (win.isDestroyed() || dock !== win) return;
+    if (win.isDestroyed() || d.win !== win) return;
     // A runner without the page answers 404 with a body, which loads: that is not the dock.
-    if (dockStatus < 200 || dockStatus >= 300) throw new Error(`${dockUrl(settings.runnerUrl, dockNotch, dockChat)} answered ${dockStatus}`);
-    dockLoaded = true;
+    if (d.status < 200 || d.status >= 300) throw new Error(`${url} answered ${d.status}`);
+    // Its display changed while it loaded: the page was told a shape that is no longer its own.
+    if (url !== dockUrl(settings.runnerUrl, d.notch, d.chat)) return await loadDock(d);
+    d.loaded = true;
     staleRunnerSaid = false;
+    // Its display went while it loaded: it waits, hidden, for another (layoutDocks).
+    if (d.display === null) return;
+    placeDock(d);
     // Never activated: showing the dock takes nothing from what the person is doing.
     win.showInactive();
-    settleDock(win);
+    // Once more when shown: on Windows a window made on a display with another scale can come out sized for the first.
+    placeDock(d);
+    settleDock(d);
     watchDockMouseLoop();
     offerFirstRun();
   } catch (e) {
     console.error("loading the dock failed", e);
-    hideDock();
+    if (d.win === win) hideDock(d);
     // The runner answers but has no dock: it runs older code than the shell. Said once; the dock's
     // check keeps loading the page every few seconds, so the dock appears once the runner is restarted.
-    if (!staleRunnerSaid && !args.selfTest && dockStatus >= 400 && (await runnerAnswers())) {
+    if (!staleRunnerSaid && !args.selfTest && d.status >= 400 && (await runnerAnswers())) {
       staleRunnerSaid = true;
       const n = dockStaleRunner(OS);
       notify(n.title, n.body);
@@ -1374,42 +1502,51 @@ async function loadDock(): Promise<void> {
 }
 
 /**
- * Tells the dock's page it may open into the first run (D0085); the page asks the runner whether that is
+ * Tells the primary display's dock it may open into the first run (D0085); its page asks the runner whether that is
  * due (GET /api/welcome). Once per start of the shell, and again when the page it was showing on loaded
  * anew (another display, a newer build). Never in the self-test.
  */
 function offerFirstRun(): void {
   // With the dock off nothing opens, also while its window is up for Settings alone (D0085, D0088).
-  if (args.selfTest || !prefs.dock || (firstRunOffered && !firstRunShowing) || !dockLoaded || !dock || dock.isDestroyed()) return;
+  const d = primaryDock();
+  const win = shownWindow(d);
+  if (args.selfTest || !prefs.dock || !d || !win || (firstRunOffered && !d.firstRun)) return;
   firstRunOffered = true;
-  dock.webContents.send(DOCK_FIRST_CHANNEL);
+  win.webContents.send(DOCK_FIRST_CHANNEL);
 }
 
-/** Loads the dock's page and shows it, unless the setting is off or it is already up. Calls at the same moment share one load. */
-function showDock(borrowed = false): Promise<void> {
-  if ((!prefs.dock && !borrowed) || dockLoaded) return Promise.resolve();
-  dockLoading ??= loadDock().finally(() => {
-    dockLoading = null;
+/** Loads a dock's page and shows it, unless the setting is off or it is already up. Calls at the same moment share one load. */
+function showDock(d: Dock, borrowed = false): Promise<void> {
+  if ((!prefs.dock && !borrowed) || d.loaded) return Promise.resolve();
+  d.loading ??= loadDock(d).finally(() => {
+    d.loading = null;
   });
-  return dockLoading;
+  return d.loading;
 }
 
-/** The page's setState, through the preload's bridge. Taken only from the dock's own main frame on the runner's origin. */
+/** The dock on every display. Whoever asks first (the start, the runner coming up, the settings), the notches are known before a window is placed and its page loaded. */
+async function showDocks(): Promise<void> {
+  if (!prefs.dock) return;
+  await firstNotch();
+  await Promise.all(placedDocks().map((d) => showDock(d)));
+}
+
+/** A page's setState, through the preload's bridge. Taken only from a dock's own main frame on the runner's origin, and for that dock alone. */
 function onDockState(event: Electron.IpcMainEvent, value: unknown, wings?: unknown, size?: unknown): void {
   const frame = event.senderFrame;
-  const fromDock = dock !== null && !dock.isDestroyed() && event.sender === dock.webContents;
-  const state = acceptedState({ fromDock, mainFrame: frame !== null && frame.parent === null, url: frame?.url ?? null }, settings.runnerUrl, value);
-  if (!state) return;
+  const d = dockOf(event.sender);
+  const state = acceptedState({ fromDock: d !== null, mainFrame: frame !== null && frame.parent === null, url: frame?.url ?? null }, settings.runnerUrl, value);
+  if (!d || !state) return;
   // A page that loads says idle first, whatever it showed before: only a page already up puts the first run away.
-  if (dockLoaded) firstRunShowing = state === "first";
-  setDockState(state, wings === true, toldSize(state, size, dockChat, dockNotch));
-  if (!dockLoaded) return;
-  if (state === "settings" || state === "chat") panelShowing = true;
-  else if (panelShowing) {
-    panelShowing = false;
+  if (d.loaded) d.firstRun = state === "first";
+  setDockState(d, state, wings === true, toldSize(state, size, d.chat, d.notch));
+  if (!d.loaded) return;
+  if (state === "settings" || state === "chat") d.panel = true;
+  else if (d.panel) {
+    d.panel = false;
     // Loaded for Settings or the chat alone, the dock being off: it goes once the island has gathered back.
     if (!prefs.dock) setTimeout(() => {
-      if (!prefs.dock && !panelShowing) closeDock();
+      if (!prefs.dock && !d.panel) closeDock(d);
     }, DOCK_GATHER_MS);
   }
 }
@@ -1418,10 +1555,12 @@ function onDockState(event: Electron.IpcMainEvent, value: unknown, wings?: unkno
 function dockEvents(): void {
   ipcMain.on(DOCK_CHANNEL, onDockState);
   watchDockMouseLoop();
-  // A display added or removed, a new resolution or scale: centred again on the primary display,
-  // and its notch measured again (another display became the primary, or the lid closed).
+  // A display added or removed, a new resolution or scale: every dock centred again on its display,
+  // a new display given one, one whose display is gone put by, and the notches measured again.
   // One at a time, in order: a burst of changes (a Space switching, a display waking) ends measured once more.
   const displays = () => {
+    // At once: the OS moves a gone display's windows onto another, where that one's dock is.
+    parkGoneDocks();
     remeasuring = remeasuring.then(remeasureNotch).catch((e) => console.error("placing the dock failed", e));
   };
   // Only a change that can move the dock: not the work area alone, which a menu bar or the Dock
@@ -1436,35 +1575,31 @@ function dockEvents(): void {
 /** The chain of remeasureNotch calls, so two never interleave. */
 let remeasuring: Promise<void> = Promise.resolve();
 
-/** Measures the notch again and puts the dock in its place; a notch that came, went or changed loads the page again, for its shape. */
+/** Measures the notches again and puts every dock in its place; a notch that came, went or changed loads that dock's page again, for its shape. */
 async function remeasureNotch(): Promise<void> {
-  placeDock();
+  for (const d of placedDocks()) placeDock(d);
   await firstNotch();
-  const before = JSON.stringify([dockNotch, dockChat]);
-  dockNotch = await measureNotch();
-  // Another display, resolution or scale may also give the chat another size: the page draws it.
-  dockChat = currentChat();
-  if (JSON.stringify([dockNotch, dockChat]) === before) return;
+  const again = layoutDocks(await measureNotches());
   tray?.setContextMenu(trayMenu());
-  if (dock && !dock.isDestroyed()) setDockLevel(dock);
-  placeDock();
-  if (dockLoaded) {
-    dockLoaded = false;
-    await showDock();
-  }
+  // With the dock off, one is there for Settings or the chat alone: it goes, rather than come back as a pill.
+  for (const d of again) prefs.dock ? (d.loaded = false) : closeDock(d);
+  // Those, and a new display's, when the runner is there; else the next check that finds it (checkDock).
+  if (await runnerAnswers()) await showDocks();
+  // The display that showed the first run may be gone.
+  if (!firstRunOffered) offerFirstRun();
 }
 
 let dockMisses = 0;
 
-/** One check: is the runner there? Gone (two checks in a row), the dock hides; back, its page loads again and it shows. */
+/** One check: is the runner there? Gone (two checks in a row), the docks hide; back, their pages load again and they show. */
 async function checkDock(): Promise<void> {
   if (!prefs.dock) return;
-  // The page's process died and 'render-process-gone' was not seen (or hiding did not take): it goes now.
-  if (dockCrashed() && dockLoaded) hideDock();
+  // A page's process died and 'render-process-gone' was not seen (or hiding did not take): it goes now.
+  for (const d of docks) if (dockCrashed(d) && d.loaded) hideDock(d);
   if (await runnerAnswers()) {
     dockMisses = 0;
-    await showDock();
-  } else if (++dockMisses >= DOCK_MISSES) hideDock();
+    await showDocks();
+  } else if (++dockMisses >= DOCK_MISSES) for (const d of docks) hideDock(d);
 }
 
 /** Checks every few seconds. This never starts the runner: the shell's start, the hotkey and the tray do. */
@@ -1526,7 +1661,7 @@ const hotkeySaid: Record<"hotkey" | "snip hotkey" | "chat hotkey", string | null
  */
 function unlessSettings(press: () => void): () => void {
   return () => {
-    if (dockState === "settings" && dock && !dock.isDestroyed() && dock.isFocused()) return;
+    if (shownDocks().some((d) => d.state === "settings" && d.win?.isFocused())) return;
     press();
   };
 }
@@ -1570,13 +1705,14 @@ let heldPluginKeys: PluginKey[] = [];
 /** The accelerators said once as not registered, so a 'plugins' message does not say them again. */
 const pluginKeySaid = new Set<string>();
 
-/** A plugin's hotkey: the dock opens on its tab (the page decides, as for the chat's key). With no dock, a notice says so. */
+/** A plugin's hotkey: the dock on the display under the cursor opens on its tab (the page decides, as for the chat's key). With no dock, a notice says so. */
 function pluginKeyPressed(id: string): void {
-  if (prefs.dock && dockLoaded && dock && !dock.isDestroyed()) {
-    dock.webContents.send(DOCK_PLUGIN_CHANNEL, id);
+  const win = prefs.dock ? shownWindow(dockFor("open")) : null;
+  if (win) {
+    win.webContents.send(DOCK_PLUGIN_CHANNEL, id);
     return;
   }
-  notify("Cleat is put away", `These keys open a plugin at the top of the screen. Turn on "${showDockLabel(dockNotch !== null)}" in Settings, under General.`);
+  notify("Cleat is put away", `These keys open a plugin at the top of the screen. Turn on "${showDockLabel(hasNotch())}" in Settings, under General.`);
 }
 
 /** Registers the plugins' hotkeys from `pluginList`, letting go of the ones held before. One that can't be registered is said once. */
@@ -1623,10 +1759,10 @@ async function fetchPlugins(): Promise<void> {
 function applyPrefs(next: ShellPrefs): void {
   prefs = next;
   registerHotkeys();
-  // At once: on loads the page and shows it (when the runner answers), off closes the window.
-  if (next.dock) void showDock();
-  // Turned off from Settings in the island: the window stays until Settings is put away (onDockState).
-  else if (!panelShowing) closeDock();
+  // At once: on loads the pages and shows them (when the runner answers), off closes the windows.
+  if (next.dock) void showDocks();
+  // Turned off from Settings in the island: that window stays until Settings is put away (onDockState).
+  else for (const d of docks) if (!d.panel) closeDock(d);
   // The self-test only reads start on login: it never changes it on this machine.
   if (!args.selfTest) {
     try {
@@ -1842,7 +1978,7 @@ async function selfTest(): Promise<SelfTestResult> {
     dockOpenBounds: null, dockOpenFocusable: null, dockMouseOnOpenIsland: false, dockOtherValueIgnored: false,
     dockBackBounds: null, dockBackFocusable: null, dockForeignOriginIgnored: false, dockChatBounds: null, dockChatFocusable: null, dockMouseOnChatIsland: false, dockChatSession: null, dockChatNoWindow: false, dockChatKeyToDock: false, dockOpenedPromptUrl: null, dockAwayForPrompt: false,
     dockOtherWindowRefused: false, dockIgnoresMouseUnreported: false, dockIgnoresMouseAfterCrash: false,
-    dockHiddenWithoutRunner: false, dockShownAgain: false,
+    dockHiddenWithoutRunner: false, dockShownAgain: false, docks: [], displayCount: 0,
     snipHotkeyRegistered: false, snipDisplays: null, snipOverlayBounds: null, snipOverlaysShown: false, snipUrl: null, snipMs: null, snipPhases: null,
     snipCaptured: null, snipBridge: null, snipCropRect: null, snipCropPath: null, snipBadRectsRefused: false, snipClosed: false, snipEscClosed: false,
     settingsFileKeys: null, settingsHotkeyRegistered: false, settingsHotkeyChanged: false, settingsInvalidHotkeyKept: false, settingsTakenHotkeyKept: false,
@@ -1938,8 +2074,8 @@ async function selfTest(): Promise<SelfTestResult> {
     // The dock off in the settings: no window at all.
     prefs = { ...prefs, dock: false };
     try {
-      await showDock();
-      r.dockOffNoWindow = dock === null && BrowserWindow.getAllWindows().length === 0;
+      await showDocks();
+      r.dockOffNoWindow = docks.every((d) => d.win === null) && BrowserWindow.getAllWindows().length === 0;
     } finally {
       prefs = { ...prefs, dock: true };
     }
@@ -1948,33 +2084,35 @@ async function selfTest(): Promise<SelfTestResult> {
     // The cursor is made up from here on: the self-test cannot move the real one. The watching is the real loop.
     const display = screen.getPrimaryDisplay().bounds;
     // The notch as the shell measures it at start: the place, the rectangles and the page's address follow it.
-    dockNotch = await measureNotch();
-    dockChat = currentChat();
-    r.dockNotch = dockNotch;
+    await firstNotch();
+    const d = primaryDock();
+    if (!d) throw new Error("the primary display has no dock");
+    r.dockNotch = d.notch;
     // Where the transparent window is, and the island is found from, for an opaque dock too.
-    const windowAt = dockPlace();
+    const windowAt = dockPlace(d);
+    if (!windowAt) throw new Error("the dock has no place");
     /** A point on the screen from one inside the dock's window. */
     const spot = (x: number, y: number): Electron.Point => ({ x: windowAt.x + x, y: windowAt.y + y });
     const middle = (state: DockState) => {
-      const island = islandRect(state, dockNotch, dockChat);
+      const island = islandRect(state, d.notch, d.chat);
       return spot(Math.floor(island.x + island.width / 2), Math.floor(island.height / 2));
     };
     /** Puts the made-up cursor somewhere and waits for the loop to have looked. Returns whether the window ignores the mouse. */
     const cursorAt = async (point: Electron.Point) => {
       dockCursor = () => point;
       await sleep(DOCK_WATCH_FAR_MS * 3);
-      return dockIgnoresMouse;
+      return d.ignoresMouse;
     };
     const away = spot(-400, 700);
     // Below the pill and the peek, inside the window: on the island only when it is open.
     const below = spot(Math.floor(windowAt.width / 2), 200);
 
     // A window with no page in it yet: the cursor right where the island will be goes through.
-    dock = createDock();
+    createDock(d);
     r.dockIgnoresMouseBeforeLoad = await cursorAt(middle("idle"));
 
-    await showDock();
-    const win = dock;
+    await showDock(d);
+    const win = d.win;
     if (!win || win.isDestroyed()) throw new Error("the dock was not created");
     r.dockCreated = true;
     r.dockUrl = win.webContents.getURL();
@@ -1985,14 +2123,14 @@ async function selfTest(): Promise<SelfTestResult> {
     r.dockBridge = String(await run("typeof window.cleatDock + ':' + Object.keys(window.cleatDock ?? {}).join(',') + ':' + typeof window.require + ':' + typeof window.process"));
     /** Asks through the page, as the page would, and waits for the shell to take it (or not). */
     const ask = async (state: string, expect: DockState | null) => {
-      const before = { state: dockState, focusable: win.isFocusable() };
+      const before = { state: d.state, focusable: win.isFocusable() };
       await run(`window.cleatDock.setState(${JSON.stringify(state)}); 0`);
       // A refused call changes nothing: there is nothing to wait for but time.
-      for (let i = 0; i < (expect ? 30 : 6) && !(expect && dockState === expect); i++) await sleep(100);
-      return { bounds: win.getBounds(), focusable: win.isFocusable(), unchanged: dockState === before.state && win.isFocusable() === before.focusable };
+      for (let i = 0; i < (expect ? 30 : 6) && !(expect && d.state === expect); i++) await sleep(100);
+      return { bounds: win.getBounds(), focusable: win.isFocusable(), unchanged: d.state === before.state && win.isFocusable() === before.focusable };
     };
     // The stub's page reported "idle" as it loaded.
-    for (let i = 0; i < 30 && dockState !== "idle"; i++) await sleep(100);
+    for (let i = 0; i < 30 && d.state !== "idle"; i++) await sleep(100);
     r.dockIdleBounds = win.getBounds();
     r.dockIdleFocusable = win.isFocusable();
     r.dockIdleFocused = win.isFocused();
@@ -2018,7 +2156,7 @@ async function selfTest(): Promise<SelfTestResult> {
     const grown = await ask("chat", "chat");
     r.dockChatBounds = grown.bounds;
     r.dockChatFocusable = grown.focusable;
-    const deep = islandRect("chat", dockNotch, dockChat);
+    const deep = islandRect("chat", d.notch, d.chat);
     r.dockMouseOnChatIsland = !(await cursorAt(spot(Math.floor(deep.x + 8), Math.floor(deep.height - 8))));
     const back = await ask("idle", "idle");
     r.dockBackBounds = back.bounds;
@@ -2046,8 +2184,8 @@ async function selfTest(): Promise<SelfTestResult> {
     for (let i = 0; i < 40 && !popup?.isVisible(); i++) await sleep(100);
     r.dockOpenedPromptUrl = popup?.webContents.getURL() ?? null;
     // The chat the hotkey grew the dock into above was put away as the pop-up opened (onAway).
-    for (let i = 0; i < 40 && dockState !== "idle"; i++) await sleep(100);
-    r.dockAwayForPrompt = dockState === "idle";
+    for (let i = 0; i < 40 && d.state !== "idle"; i++) await sleep(100);
+    r.dockAwayForPrompt = d.state === "idle";
     popup?.destroy();
     const windows = BrowserWindow.getAllWindows().length;
     await run(`window.open(${JSON.stringify(new URL("/assets/base.css", real).href)}); window.open("https://example.invalid/"); 0`);
@@ -2057,7 +2195,7 @@ async function selfTest(): Promise<SelfTestResult> {
     // A page that loads and never reports a state (the stub's /dock?silent): the cursor on the island goes through.
     await cursorAt(middle("idle"));
     await win.loadURL(`${dockUrl(real)}?silent`);
-    r.dockIgnoresMouseUnreported = (await cursorAt(middle("idle"))) && dockState === null && !win.isFocusable();
+    r.dockIgnoresMouseUnreported = (await cursorAt(middle("idle"))) && d.state === null && !win.isFocusable();
     // The page's process dies: the window hides and ignores the mouse. The next check loads the page again.
     let gone: string | null = null;
     win.webContents.once("render-process-gone", (_event, details) => {
@@ -2078,13 +2216,13 @@ async function selfTest(): Promise<SelfTestResult> {
     for (let i = 0; i < 40 && win.isVisible(); i++) await sleep(100);
     r.dockIgnoresMouseAfterCrash = (await cursorAt(middle("open"))) && !win.isVisible();
     if (!r.dockIgnoresMouseAfterCrash) {
-      r.errors.push(`dock: after the crash, 'render-process-gone' ${gone ? `came (${gone})` : "never came"}, isCrashed ${win.webContents.isCrashed()}, visible ${win.isVisible()}, ignoring the mouse ${dockIgnoresMouse}`);
+      r.errors.push(`dock: after the crash, 'render-process-gone' ${gone ? `came (${gone})` : "never came"}, isCrashed ${win.webContents.isCrashed()}, visible ${win.isVisible()}, ignoring the mouse ${d.ignoresMouse}`);
     }
     dockCursor = () => away;
     // The crashed window is replaced, not loaded into: from here the dock is a new window.
     await checkDock();
     if (!win.isDestroyed()) r.errors.push("dock: the crashed window was loaded into again, not replaced");
-    const current = (): BrowserWindow | null => (dock && !dock.isDestroyed() ? dock : null);
+    const current = (): BrowserWindow | null => (d.win && !d.win.isDestroyed() ? d.win : null);
 
     // The runner goes away (port 9, discard: nothing answers): after two checks the dock is hidden, not left
     // empty on screen. It answers again: the next check loads the page and shows the dock, idle.
@@ -2100,7 +2238,25 @@ async function selfTest(): Promise<SelfTestResult> {
     await checkDock();
     const again = current();
     r.dockShownAgain = again !== null && again.isVisible() && again.webContents.getURL() === r.dockUrl && !again.isFocusable();
-    closeDock();
+    // Every display has its own (D0107): the cursor on one's island is taken by that one alone, and one opened leaves the others closed.
+    r.docks = [];
+    for (const one of placedDocks()) {
+      const screenOf = screen.getAllDisplays().find(({ id }) => id === one.display);
+      const place = dockPlace(one);
+      if (!screenOf || !place) throw new Error("a dock has no display");
+      const island = islandRect("idle", one.notch, one.chat);
+      dockCursor = () => ({ x: Math.floor(place.x + island.x + island.width / 2), y: place.y + Math.floor(island.height / 2) });
+      await sleep(DOCK_WATCH_FAR_MS * 3);
+      const taken = placedDocks().filter((other) => !other.ignoresMouse).map((other) => other.display!);
+      await one.win?.webContents.executeJavaScript('window.cleatDock.setState("open"); 0', true);
+      for (let i = 0; i < 30 && one.state !== "open"; i++) await sleep(100);
+      const opened = placedDocks().filter((other) => other.state === "open").map((other) => other.display!);
+      await one.win?.webContents.executeJavaScript('window.cleatDock.setState("idle"); 0', true);
+      for (let i = 0; i < 30 && one.state !== "idle"; i++) await sleep(100);
+      r.docks.push({ display: screenOf.id, area: screenOf.bounds, workArea: screenOf.workArea, notch: one.notch, visible: one.win?.isVisible() ?? false, bounds: one.win?.getBounds() ?? null, taken, opened });
+    }
+    r.displayCount = screen.getAllDisplays().length;
+    docks.forEach(closeDock);
     dockCursor = () => screen.getCursorScreenPoint();
   });
   await step("no runner", async () => {
@@ -2204,9 +2360,9 @@ async function selfTest(): Promise<SelfTestResult> {
 
     // The dock: on through the tray's checkbox (which writes to the runner), off from the page. Each at once.
     await changePrefs({ dock: true });
-    r.settingsDockShown = await until(() => dock !== null && !dock.isDestroyed() && dock.isVisible() && dockLoaded);
+    r.settingsDockShown = await until(() => placedDocks().length > 0 && placedDocks().every((d) => shownWindow(d)?.isVisible()));
     await asPage((s) => withShell(s, { ...shellPart(s), dock: false }));
-    r.settingsDockHidden = await until(() => dock === null && !prefs.dock);
+    r.settingsDockHidden = await until(() => docks.every((d) => d.win === null) && !prefs.dock);
 
     // The theme of the shell's windows, then back.
     await asPage((s) => ({ ...s, theme: "dark" }));
@@ -2220,22 +2376,26 @@ async function selfTest(): Promise<SelfTestResult> {
     // Settings is in the island (D0088). The dock is off now, so its window is loaded for Settings alone.
     const noSettingsWindow = () => BrowserWindow.getAllWindows().every((w) => w.isDestroyed() || !isSettingsLink(w.webContents.getURL(), settings.runnerUrl));
     if (!(await openSettings())) throw new Error("Settings did not open in the dock");
-    const shown = dock;
-    r.settingsDockForSettings = !prefs.dock && dockLoaded && shown !== null && !shown.isDestroyed() && shown.isVisible();
+    // One dock's window, whatever the displays.
+    const loaded = shownDocks();
+    const shown = loaded[0]?.win ?? null;
+    r.settingsDockForSettings = !prefs.dock && loaded.length === 1 && shown !== null && shown.isVisible();
     if (!shown || shown.isDestroyed()) throw new Error("the dock's window was not there for Settings");
     // The stub's dock page says what the real one would: Settings, at a section's size, then put away.
     await shown.webContents.executeJavaScript('window.cleatDock.setState("settings", false, { width: 520, height: 320 }); 0', true);
-    if (await until(() => dockState === "settings")) r.settingsDockFocusable = shown.isFocusable();
+    if (await until(() => loaded[0]?.state === "settings")) r.settingsDockFocusable = shown.isFocusable();
     await shown.webContents.executeJavaScript('window.cleatDock.setState("idle", false); 0', true);
-    r.settingsDockClosedAfter = await until(() => dock === null && shown.isDestroyed());
+    r.settingsDockClosedAfter = await until(() => docks.every((d) => d.win === null) && shown.isDestroyed());
     // A page's link to /settings opens it in the island too.
-    await showDock(true);
-    if (!dock || dock.isDestroyed()) throw new Error("the dock did not load for the link");
-    await dock.webContents.executeJavaScript(`window.open(${JSON.stringify(new URL("/settings", settings.runnerUrl).href)}); 0`, true);
+    const linked = primaryDock();
+    if (linked) await showDock(linked, true);
+    const page = shownWindow(linked);
+    if (!page) throw new Error("the dock did not load for the link");
+    await page.webContents.executeJavaScript(`window.open(${JSON.stringify(new URL("/settings", settings.runnerUrl).href)}); 0`, true);
     await until(() => settingsInDock.length >= 2);
     r.settingsInDock = [...settingsInDock];
     r.settingsNoWindow = noSettingsWindow();
-    closeDock();
+    docks.forEach(closeDock);
     syncSocket?.close();
     globalShortcut.unregisterAll();
   });
