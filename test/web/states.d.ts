@@ -103,7 +103,6 @@ declare module "*/web/pieces.js" {
   export function setMark(el: HTMLElement, mark: Mark, options?: { living?: boolean; arrive?: boolean }): HTMLElement;
   export function entry(doc: Document, row: { mark: Mark; title: string; time?: string; line?: Line; living?: boolean; arrive?: boolean; tag?: "a" | "button" }): HTMLElement;
   export function fillMeta(el: HTMLElement, session: Meta, options?: { glance?: Glance | null; now?: number }): void;
-  export function changedList(doc: Document, changes: import("*/web/changes.js").Changes, cwd?: string): HTMLElement | null;
   export function pullLink(doc: Document, turn: import("*/web/turns.js").Turn | null): HTMLAnchorElement | null;
   export function trail(doc: Document, calls: Event[], cwd?: string): HTMLElement;
   export function calmWater(doc: Document): { el: HTMLElement; say(words: { title: string; line: string }): void };
