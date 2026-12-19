@@ -301,12 +301,13 @@ export function asideMove(login) {
 
 /**
  * What the idle pill says while the island is aside for a sign-in: "Paste code" while the sign-in waits
- * for the code its page shows (Claude Code's is pasted in the island), else "Signing in"; once it ended
+ * for the code its page shows (Claude Code's is pasted in the island), with the ring of what needs the person, else "Signing in"; once it ended
  * without working (`ended`), "Not signed in" with the mark of what didn't finish, until the person looks.
  */
 export function asidePill(login, ended = false) {
   const text = ended ? "Not signed in" : login?.code === true ? "Paste code" : "Signing in";
-  return { tone: ended ? "failed" : "running", mark: ended ? "fail" : "run", text, label: text };
+  const [tone, mark] = ended ? ["failed", "fail"] : login?.code === true ? ["needs", "ask"] : ["running", "run"];
+  return { tone, mark, text, label: text };
 }
 
 /** A notification from the WebSocket, or null when it isn't one the dock can show. */

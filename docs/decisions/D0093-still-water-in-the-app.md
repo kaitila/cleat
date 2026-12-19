@@ -56,6 +56,13 @@ Supersedes [D0033](D0033-sidebar-workspace-groups.md): the sessions are grouped 
 - There is one element per request, kept over a reconnect until its session's events say it is over, with what was picked and typed in it. When a second session starts to wait the buttons leave the list, unless the pointer or the keyboard is on them: then nothing there moves until it has left.
 - The wings are as wide as their words, up to 134 pixels: about 332 in all for a short sea word instead of always 448, so the menu bar keeps its room. The page tells the shell the width, which takes the mouse on no more. A peek is 460 by 48 (was 380 by 40).
 - A task started elsewhere takes an open sheet only while nobody is in the answer field and nothing is written in it.
+- The sheet has the chat's order, the answer before the steps, at work too: nothing jumps up as a turn ends. The chat fades in while the dock's words fade out, so the shape is never empty between them.
+- A spring back into a Mac's notch is never drawn smaller than the notch, which would show the real one under it.
+- One row in the list is the active one, and only it has a ground: what is typed goes to it. It is the row with the keyboard (Tab, the arrows, a row's Allow), and the pointer takes it along as it moves. Before, Tab could leave the keyboard on one row and the words going to another.
+- A held Enter is one press anywhere in the open dock, so the one that opened a sheet doesn't send the draft kept there.
+- A press that comes before the buttons are live makes them paler until they are; unpressed, nothing shows. A run of clicks counts from the second one that finds them live, if all of it was on this request, so impatience works and a double click meant for something else doesn't. A click without a pointer (a screen reader, voice control) needs only the buttons' wait.
+- A plugin's row that opens keeps its name's size and its time's place (D0069 made the name a title); only a picture still grows.
+- "Paste code" on the pill has the sand ring, not the running dot (D0090): it waits for the person.
 
 ## Alternatives
 - New token names throughout: every page would have had to change in the same commit, with four surfaces being rebuilt at once.

@@ -215,6 +215,35 @@ window.addEventListener("click", (e) => {
   e.stopImmediatePropagation();
 }, true);
 
+/** Makes a row the active one: where what is typed goes, where the arrows start, what Enter opens. */
+function activate(id) {
+  if (!id || id === activeRow || !rows.has(id)) return;
+  const was = rows.get(activeRow);
+  was?.item.removeAttribute("data-active");
+  was?.link.removeAttribute("aria-current");
+  activeRow = id;
+  const row = rows.get(id);
+  row.item.setAttribute("data-active", "");
+  row.link.setAttribute("aria-current", "true");
+}
+const rowIdOf = (target) => target?.closest?.(".session-item")?.dataset.id ?? null;
+// The active row is the one with the keyboard, on it or on its Allow: never another than the one that is typed on.
+els.sessions.addEventListener("focusin", (e) => activate(rowIdOf(e.target)));
+// And the pointer takes both along, unless the keyboard is in a request or a name being edited.
+els.sessions.addEventListener("pointermove", (e) => {
+  const id = rowIdOf(e.target);
+  const on = document.activeElement;
+  if (e.pointerType === "touch" || !id || id === activeRow || menu.isOpen || renaming || on?.closest?.(".ask")) return;
+  activate(id);
+  if (on?.matches(".session-row")) rows.get(id)?.link.focus({ preventScroll: true });
+}, { passive: true });
+// A held Enter is one press: what it opens or lands on takes none of its repeats (a kept draft, a question's answer).
+els.panel.addEventListener("keydown", (e) => {
+  if (e.key !== "Enter" || !e.repeat || e.shiftKey || e.isComposing) return;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+}, true);
+
 /** Puts the keyboard where this view takes it: the answer field, the find field, or the list's active row. */
 function focusHere() {
   if (state !== "open" || deck.current !== SESSIONS) return;
@@ -652,6 +681,9 @@ function sayPill(pill) {
   }, CLOSE_MS);
 }
 
+/** The pill speaks for the sign-in the island is aside for, not for the sessions. */
+let pillAside = false;
+
 /**
  * Draws the pill: a mark and a few words, or nothing at all. `quiet`: what the runner said on
  * connecting, not news: its mark is simply there. Else a mark that changes makes its one small move.
@@ -659,7 +691,8 @@ function sayPill(pill) {
 function renderPill(quiet = false) {
   // Aside for a sign-in in the browser (D0090): the pill says so, unless a session waits for the person.
   const sessionsPill = pillOf(shown(), { glance: known.get, seen, fits: (text) => wordsWidth(text) <= pillRoom(NOTCH) });
-  const pill = aside && sessionsPill.tone !== "needs" ? asidePill(aside.login, aside.ended) : sessionsPill;
+  pillAside = Boolean(aside) && sessionsPill.tone !== "needs";
+  const pill = pillAside ? asidePill(aside.login, aside.ended) : sessionsPill;
   els.pill.dataset.tone = pill.tone;
   els.island.dataset.tone = pill.tone;
   if (els.pillText.textContent !== pill.text) els.pillText.textContent = pill.text;
@@ -2067,7 +2100,7 @@ window.addEventListener("click", (e) => {
   const head = target?.closest(".panel-head, .session-head") != null;
   const action = clickAction(state, { y: e.clientY - els.island.getBoundingClientRect().top, head, control }, NOTCH);
   // Aside for a sign-in (D0090): the click brings it back, unless the pill says a session needs the person.
-  if (action === "chat" && aside && els.pill.dataset.tone !== "needs") comeBack(false);
+  if (action === "chat" && aside && pillAside) comeBack(false);
   else if (action === "chat" && first.due) showFirst();
   else if (action === "chat") goChat(state === "peek" ? peeking?.sessionId ?? null : null);
   else if (action === "down") stepDown();

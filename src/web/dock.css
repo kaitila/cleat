@@ -30,19 +30,20 @@ body { display: flex; justify-content: center; align-items: flex-start; }
    peeking, a drop when open, and they follow the spring with the shape. */
 /* The size drawn is the spring's, but never more than the state's rectangle (--cap-w and --cap-h,
    set by dock.js for open and the chat): a spring that overshoots flattens against the rectangle's
-   edge, as it did against the window's when the window was the open dock's size. */
+   edge, as it did against the window's when the window was the open dock's size. Nor is it drawn
+   less than a Mac's notch: going back into it, the spring would end short and show the real one. */
 .island {
   position: relative;
   flex: none;
   background: var(--glass-rim);
-  clip-path: inset(0 calc((100% - min(var(--island-w), var(--cap-w))) / 2) calc(100% - min(var(--island-h), var(--cap-h))) calc((100% - min(var(--island-w), var(--cap-w))) / 2) round 0 0 min(var(--island-h) / 2, var(--cap-h) / 2, var(--radius-island)) min(var(--island-h) / 2, var(--cap-h) / 2, var(--radius-island)));
+  clip-path: inset(0 calc((100% - max(min(var(--island-w), var(--cap-w)), var(--notch-w))) / 2) calc(100% - max(min(var(--island-h), var(--cap-h)), var(--notch-h))) calc((100% - max(min(var(--island-w), var(--cap-w)), var(--notch-w))) / 2) round 0 0 min(max(min(var(--island-h), var(--cap-h)), var(--notch-h)) / 2, var(--radius-island)) min(max(min(var(--island-h), var(--cap-h)), var(--notch-h)) / 2, var(--radius-island)));
   cursor: default;
 }
 .surface {
   position: absolute;
   inset: 0;
   background: var(--notch);
-  clip-path: inset(0 calc((100% - min(var(--island-w), var(--cap-w))) / 2 + var(--hairline)) calc(100% - min(var(--island-h), var(--cap-h)) + var(--hairline)) calc((100% - min(var(--island-w), var(--cap-w))) / 2 + var(--hairline)) round 0 0 calc(min(var(--island-h) / 2, var(--cap-h) / 2, var(--radius-island)) - var(--hairline)) calc(min(var(--island-h) / 2, var(--cap-h) / 2, var(--radius-island)) - var(--hairline)));
+  clip-path: inset(0 calc((100% - max(min(var(--island-w), var(--cap-w)), var(--notch-w))) / 2 + var(--hairline)) calc(100% - max(min(var(--island-h), var(--cap-h)), var(--notch-h)) + var(--hairline)) calc((100% - max(min(var(--island-w), var(--cap-w)), var(--notch-w))) / 2 + var(--hairline)) round 0 0 calc(min(max(min(var(--island-h), var(--cap-h)), var(--notch-h)) / 2, var(--radius-island)) - var(--hairline)) calc(min(max(min(var(--island-h), var(--cap-h)), var(--notch-h)) / 2, var(--radius-island)) - var(--hairline)));
 }
 /* Shrinking: it gathers back into the pill on the soft spring, narrowing a moment before it rises. */
 .island, .island > .surface {
@@ -99,8 +100,9 @@ body { display: flex; justify-content: center; align-items: flex-start; }
 :is(.panel, .peek).layer { transform-origin: 50% 0; animation: layer-pop var(--dur-bouncy) var(--ease-bouncy) calc(var(--lag) * 2) backwards, layer-fade calc(var(--dur-fade) * 2) var(--ease) calc(var(--lag) * 3) backwards; }
 /* The chat: always laid out at its full size, only not seen while off (data-off, and inert), so its
    page is ready the moment the island grows. It comes in like the panel, from a little small at the
-   top, as the shape is most of the way there; no blur on a surface that large, only the fade. */
-.chat.layer { transform-origin: 50% 0; animation: layer-pop var(--dur-soft) var(--ease-soft) calc(var(--lag) * 3) backwards, fade-in calc(var(--dur-fade) * 2) var(--ease) calc(var(--lag) * 4) backwards; }
+   top, while the dock's words are still going, so the shape is never empty; no blur on a surface
+   that large, only the fade. */
+.chat.layer { transform-origin: 50% 0; animation: layer-pop var(--dur-soft) var(--ease-soft) var(--lag) backwards, fade-in calc(var(--dur-fade) * 2) var(--ease) backwards; }
 .chat.layer[data-off] { visibility: hidden; animation: none; }
 .chat.layer.leaving { animation: chat-out var(--dur-out) var(--ease) forwards; }
 @keyframes fade-in { from { opacity: 0; } }
@@ -204,6 +206,8 @@ select.workspace { flex: 0 1 auto; min-width: 0; max-width: 40%; }
 .row-key { display: none; }
 .panel[data-command] .row-key:not([hidden]) { display: inline-flex; }
 .panel[data-command] .entry-head:has(.row-key:not([hidden])) .entry-time { display: none; }
+/* One row has the ground, the active one: the pointer takes it along (dock.js), and one left lying on another row shows nothing. */
+.panel[data-keys] .session-row:hover:not([aria-current]) { background: transparent; }
 .session-row .rename { flex: 1; min-width: 0; min-height: var(--control-s); padding-block: 0; padding-inline: var(--space-1); }
 /* The dock puts the keyboard on the active row itself: its ground says so, and the ring is for who uses the keys. */
 .panel:not([data-keys]) :is(.session-row, .menu-item):focus-visible { outline-color: transparent; }
@@ -224,6 +228,9 @@ select.workspace { flex: 0 1 auto; min-width: 0; max-width: 40%; }
 .ask-slot > .ask-questions > .ask-row { grid-template-columns: 0 minmax(0, 1fr) auto; margin-left: calc(var(--space-3) * -1); }
 /* It has not stood still long enough to be pressed (dock-press.js). */
 .ask[data-arming] .ask-actions { pointer-events: none; }
+/* Pressed before that: paler until a press counts. Unpressed, nothing shows. */
+.ask .ask-actions { transition: opacity var(--motion) var(--ease); }
+.ask[data-early] .ask-actions { opacity: 0.5; }
 /* Allow would lie where the pointer just pressed the row: the buttons go under what is asked, on the other side. */
 .ask-slot > .ask[data-aside] > .ask-row > .ask-actions { grid-area: auto / 2 / auto / -1; justify-self: start; margin-top: var(--space-2); }
 .ask-error { flex: 1 0 100%; color: var(--rose); overflow-wrap: anywhere; }
@@ -236,7 +243,8 @@ select.workspace { flex: 0 1 auto; min-width: 0; max-width: 40%; }
 .session-head > .lead { flex: 1; }
 .session-head .lead-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .session-head .rename { width: 100%; }
-button.back { flex: none; padding: 0; color: var(--muted); }
+/* Its negative margin is the head's gap: the title starts on the line of everything under it. */
+button.back { flex: none; margin-right: calc(var(--space-1) * -1); padding: 0; color: var(--muted); }
 .back:hover { color: var(--text); }
 .back svg { width: var(--space-3); height: var(--space-3); fill: none; stroke: var(--muted); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 .back:hover svg { stroke: var(--text); }
@@ -378,6 +386,8 @@ a.plugin-row { border: var(--hairline) solid transparent; color: var(--text); }
 .plugin-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .plugin-row-title, .plugin-row-detail { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .plugin-meta { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Over two lines the time is on the title's, as in the list; it stays there when the row opens and wraps. */
+.plugin-row:has(.plugin-row-detail) > :is(.plugin-text, .plugin-meta), .plugin-more[data-open] > .plugin-row > :is(.plugin-text, .plugin-meta) { align-self: baseline; }
 .plugin-dot:not([data-tone]) { background: transparent; }
 .plugin-dot[data-tone="accent"] { background: var(--accent); }
 /* A row's, a field's and a person's marks (D0070): at a row's or a person's right end, after a field's text. */
@@ -479,12 +489,10 @@ button.plugin-row:is(:hover, :active) { background: var(--hover); transform: non
 .plugin-item:has(> .plugin-row > .avatar[data-tone="muted"]) .plugin-row-title { color: var(--muted); }
 /* A row that copies (D0076), such as a sign-in code: its text is read character by character. */
 .plugin-row[data-copy] .plugin-row-title { font-variant-numeric: tabular-nums; }
-/* Opened, the row is the card's head: its picture grows, and its name is the card's title (D0069). */
-.plugin-more[data-open] > .plugin-row .plugin-row-title { font-size: var(--text-l); font-weight: var(--medium); letter-spacing: var(--track-l); }
+/* Opened, the row is the card's head and its words stay where they were (D0093): only a picture grows (D0069). */
 .plugin-more[data-open] > .plugin-row:is(:hover, :active) { background: transparent; }
 .plugin-more[data-open] > .plugin-row > .avatar { width: calc(var(--control) + var(--space-3)); height: calc(var(--control) + var(--space-3)); font-size: var(--text-s); }
-.plugin-more[data-open] > .plugin-row[data-avatar] { padding: var(--space-2) var(--space-3); }
-.plugin-more[data-open] .plugin-meta { align-self: flex-start; }
+.plugin-more[data-open] > .plugin-row[data-avatar] { padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3); }
 /* Its details start where its picture does: the actions, then the groups, space between them (D0069). */
 .plugin-more:has(> .plugin-row[data-avatar]) > .plugin-details > .event-details { padding: var(--space-1) var(--space-3) var(--space-4); gap: var(--space-4); }
 /* A group of details (D0068): a caption over its fields. In a card, space is between groups; elsewhere a line. */
