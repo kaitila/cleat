@@ -4,8 +4,6 @@ name: Install
 # version main has (scripts/install-check.ts). It uses the machine's real home, so it runs nowhere else.
 on:
   workflow_dispatch:
-  push: # TEMPORARY
-    branches: [still-water-install-ci]
   pull_request:
     paths:
       - site/install.sh
