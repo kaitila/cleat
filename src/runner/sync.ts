@@ -175,9 +175,13 @@ export function titleFrom(info: SDKSessionInfo): string {
   return titleOf(info.customTitle || info.summary || info.firstPrompt || "") || UNTITLED;
 }
 
-/** Text a transcript keeps for Claude Code itself, not something the person said: also the note that a background task ended. */
+/**
+ * Text a transcript keeps for Claude Code itself, not something the person said: also the note that a
+ * background task ended, and what another agent sent (a subagent's hand-back, another session's
+ * message). The tag may carry attributes: `<agent-message from="…">`, `<system-reminder id="…">`.
+ */
 function hidden(text: string): boolean {
-  return /^\s*<(local-command-caveat|system-reminder|task-notification)>/.test(text);
+  return /^\s*<(local-command-caveat|system-reminder|task-notification|agent-message|cross-session-message)[\s>]/.test(text);
 }
 
 /**
