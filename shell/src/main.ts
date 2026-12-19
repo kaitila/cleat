@@ -1234,7 +1234,7 @@ function createDock(): BrowserWindow {
     // non-activating panel: it takes the keyboard when open without making the shell the active app.
     type: OS === "macos" ? "panel" : "toolbar",
     focusable: false,
-    title: "Cleat dock",
+    title: "Cleat",
     webPreferences: { ...WEB_PREFERENCES, preload: join(app.getAppPath(), DOCK_PRELOAD) },
   });
   // On a Mac: on every Space, and beside full-screen apps.
