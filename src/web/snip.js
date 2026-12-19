@@ -505,7 +505,7 @@ function start() {
     if (box.hidden) return;
     if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
       e.preventDefault();
-      void submit();
+      if (!e.repeat) void submit();
       return;
     }
     // A reply goes to the session's own agent, in its own workspace: Tab, ⌘1..9 and Alt+A do nothing.

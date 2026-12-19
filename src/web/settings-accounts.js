@@ -70,10 +70,10 @@ export function googleAccounts(doc, list, { link, note = null, help = null, say 
         return say(answer?.error ?? `Not removed: Cleat answered ${res.status}`, "error");
       }
       set(answer.accounts);
-      say(answer.revoked ? `Removed ${email}` : `Removed ${email} here; Google couldn't be told, so remove Cleat in your Google account's settings too`, answer.revoked ? "saved" : "error");
+      say(answer.revoked ? `Removed ${email}` : `Removed ${email} here; Google couldn’t be told, so remove Cleat in your Google account’s settings too`, answer.revoked ? "saved" : "error");
     } catch {
       button.disabled = false;
-      say("Not removed: Cleat isn't answering", "error");
+      say("Not removed: Cleat isn’t answering", "error");
     }
   }
 
@@ -95,7 +95,7 @@ export function googleAccounts(doc, list, { link, note = null, help = null, say 
       if (button.dataset.confirm !== "true") {
         button.dataset.confirm = "true";
         button.textContent = "Remove and revoke";
-        button.setAttribute("aria-label", `Remove ${a.email} and revoke Cleat's access at Google`);
+        button.setAttribute("aria-label", `Remove ${a.email} and revoke Cleat’s access at Google`);
         return;
       }
       void remove(a.email, button);

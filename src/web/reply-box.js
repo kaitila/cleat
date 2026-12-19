@@ -135,7 +135,7 @@ export function replyBox({ form, text, session, changed = () => {}, sent = () =>
     chips.forEach((chip, i) => {
       const name = `Image ${i + 1}`;
       chip.label.textContent = name;
-      const state = chip.info.pending && chip.info.path === null && !chip.info.failed ? ", uploading" : chip.info.failed ? ", didn't upload" : "";
+      const state = chip.info.pending && chip.info.path === null && !chip.info.failed ? ", uploading" : chip.info.failed ? ", didn’t upload" : "";
       chip.el.setAttribute("aria-label", `${name}${state}`);
     });
     tray.hidden = chips.length === 0;
@@ -222,7 +222,7 @@ export function replyBox({ form, text, session, changed = () => {}, sent = () =>
       .catch((e) => {
         info.failed = true;
         chip.el.dataset.state = "failed";
-        chip.el.title = `This picture didn't upload: ${e?.message ?? e}. Remove it, or paste it again.`;
+        chip.el.title = `This picture didn’t upload: ${e?.message ?? e}. Remove it, or paste it again.`;
       })
       .finally(renumber);
     chips.push(chip);
@@ -423,7 +423,7 @@ export function replyBox({ form, text, session, changed = () => {}, sent = () =>
     /** What is in the box to send: the text, and the pictures' paths once uploaded. Throws the line to show. */
     async read() {
       await Promise.all(chips.map((c) => c.info.pending));
-      if (chips.some((c) => c.info.failed)) throw new Error("a picture didn't upload: remove it, or paste it again");
+      if (chips.some((c) => c.info.failed)) throw new Error("a picture didn’t upload: remove it, or paste it again");
       return { prompt: text.value, images: chips.map((c) => c.info.path) };
     },
     /** The box emptied after a send: its pictures go too. */

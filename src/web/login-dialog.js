@@ -38,7 +38,7 @@ export function loginView(login) {
   const target = login.target ?? {};
   const heading = "agent" in target ? `Sign in to ${login.title}` : "google" in target ? "Link a Google account" : `Connect ${login.title}`;
   const lines = Array.isArray(login.lines) ? login.lines : [];
-  const didnt = "agent" in target ? "Didn't sign in" : "google" in target ? "Didn't link" : "Didn't connect";
+  const didnt = "agent" in target ? "Didn’t sign in" : "google" in target ? "Didn’t link" : "Didn’t connect";
   let status;
   let tone = "muted";
   if (login.status === "done") {
@@ -99,7 +99,7 @@ export function loginInline(doc, slot, { onChange = () => {}, onEnd = () => {}, 
       const answer = await res.json().catch(() => null);
       return res.ok ? { login: answer?.login ?? null } : { error: answer?.error ?? `Cleat answered ${res.status}` };
     } catch {
-      return { error: "Cleat isn't answering. Try again in a moment" };
+      return { error: "Cleat isn’t answering. Try again in a moment" };
     }
   }
 
@@ -218,7 +218,7 @@ export function loginInline(doc, slot, { onChange = () => {}, onEnd = () => {}, 
       if (q) parts.push(questionForm(q));
       else if (code) parts.push(codeForm());
       if (view?.link) {
-        const again = h("a", "small muted inline-link", "Page didn't open? Open it");
+        const again = h("a", "small muted inline-link", "Page didn’t open? Open it");
         again.href = view.link;
         again.target = "_blank";
         again.rel = "noopener noreferrer";

@@ -287,7 +287,7 @@ async function whole(scheme: "dark" | "light") {
   await p.shot(`${scheme}-1-signin-code`);
   await page.fill(".inline-code", "bad");
   await page.keyboard.press("Enter");
-  await lineIs(p, agentLine("claude"), "Didn't sign in: OAuth error: Invalid code");
+  await lineIs(p, agentLine("claude"), "Didn’t sign in: OAuth error: Invalid code");
   check("sign in: a code that is refused says so, with Try again", (await p.text(agentButton("claude"))) === "Try again");
   await p.shot(`${scheme}-1-signin-refused`);
   await page.click(agentButton("claude"));
@@ -308,7 +308,7 @@ async function whole(scheme: "dark" | "light") {
   check("signed in: the island moved on by itself", true);
   const folders = () => page.evaluate(() => [...document.querySelectorAll("#first-folders li")].map((e) => `${e.querySelector(".first-folder-path")!.textContent}${e.querySelector<HTMLInputElement>(".switch")!.checked ? " on" : ""}`).join(", "));
   check("workspaces: the projects under home, the one worked in last on already and not stored yet", (await folders()) === "~/code/app on, ~/notes" && p.stored().workspaces.length === 0, await folders());
-  check("workspaces: what tasks may do by themselves is said, and on", (await p.text("#first-mode-line")) === "It edits files and runs commands by itself, and asks when it isn't sure." && (await page.isChecked("#first-auto")));
+  check("workspaces: what tasks may do by themselves is said, and on", (await p.text("#first-mode-line")) === "It edits files and runs commands by itself, and asks when it isn’t sure." && (await page.isChecked("#first-auto")));
   await p.shot(`${scheme}-2-workspaces`);
   await page.click("#first-auto");
   await page.waitForTimeout(200);
@@ -459,7 +459,7 @@ async function keyboard() {
   await p.step("plugins");
   await page.keyboard.press("Enter");
   await fits(p, "task", [3, 4]);
-  check("left for later, the sign-in stands before the first task, with the way to it", (await p.text('[data-need="signin"] .first-row-name')) === "Claude Code isn't signed in" && (await p.look()).primary.join() === "Sign in" && !(await page.isVisible("#first-try")));
+  check("left for later, the sign-in stands before the first task, with the way to it", (await p.text('[data-need="signin"] .first-row-name')) === "Claude Code isn’t signed in" && (await p.look()).primary.join() === "Sign in" && !(await page.isVisible("#first-try")));
   await p.shot("needs-4-task");
   // The hotkey now opens a pop-up that can't run a task: the first run isn't over.
   await page.evaluate(() => (window as Any).__away());
@@ -523,7 +523,7 @@ async function agentsEach() {
   await unsure.step("plugins");
   await unsure.page.click("#first-plugged");
   await fits(unsure, "task", [1, 2]);
-  check("a check that failed is said where it matters, and stops nothing", (await unsure.text('[data-need="check"] .first-row-line')).startsWith("Couldn't check the sign-in") && (await unsure.page.isVisible("#first-try")));
+  check("a check that failed is said where it matters, and stops nothing", (await unsure.text('[data-need="check"] .first-row-line')).startsWith("Couldn’t check the sign-in") && (await unsure.page.isVisible("#first-try")));
   check("keys another program has are said, with the way to others", (await unsure.text('[data-need="keys"] .first-row-name')) === "Another program has these keys");
   await unsure.shot("unsure-4-task");
   unsure.agents.claude = "in";
@@ -709,7 +709,7 @@ async function offline() {
   await p.shot("offline-1-signin");
   await p.startRunner();
   await p.page.waitForFunction(() => document.getElementById("first-brand-text")?.textContent === "Cleat", undefined, { timeout: 20000 });
-  await lineIs(p, agentLine("claude"), "Didn't sign in: Cleat stopped meanwhile");
+  await lineIs(p, agentLine("claude"), "Didn’t sign in: Cleat stopped meanwhile");
   check("back: the sign-in lost with it says so in its row, and can be tried again", (await p.text(agentButton("claude"))) === "Try again" && !(await p.page.evaluate(() => document.querySelector<HTMLElement>('[data-step="signin"]')!.inert)));
   await p.shot("offline-2-back");
   await p.close();
@@ -720,7 +720,7 @@ async function signedOut() {
   const p = await open({ mark: false, known: true, codex: "out" });
   await p.offer();
   await fits(p, "signin", [-1, 0]);
-  check("an old config, signed out: its own agent alone, and why", (await p.page.$$("#first-agents > li")).length === 1 && (await p.text("#first-signin-line")) === "Claude Code is signed out, and tasks can't run until it's back.");
+  check("an old config, signed out: its own agent alone, and why", (await p.page.$$("#first-agents > li")).length === 1 && (await p.text("#first-signin-line")) === "Claude Code is signed out, and tasks can’t run until it’s back.");
   await p.shot("signed-out");
   await p.page.click("#first-later");
   check("Later puts the one step away", (await p.state()) === "idle");

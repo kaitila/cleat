@@ -149,7 +149,7 @@ describe("the Settings section", () => {
     expect(connectLabel({ login: true, signedIn: true, error: null })).toBe("Reconnect");
     expect(connectLabel({ login: false, signedIn: null, error: null })).toBeNull();
     expect(connectLabel({ login: true, signedIn: false, error: "broken" })).toBeNull();
-    expect(pluginLine({ error: "no default export", builtIn: false, tools: [] })).toBe("Can't be loaded: no default export");
+    expect(pluginLine({ error: "no default export", builtIn: false, tools: [] })).toBe("Can’t be loaded: no default export");
   });
 
   test("sign-ins live under Accounts (D0082): a plugin's line only says what it still needs", () => {
@@ -236,8 +236,8 @@ describe("the sign-in dialog's view (D0077)", () => {
     // A question speaks for itself: no status line beside it.
     expect(loginView(plugin)).toMatchObject({ heading: "Connect Codes", status: "", question });
     expect(loginView({ ...plugin, status: "done", result: "added a@b.c", question: null })).toMatchObject({ status: "added a@b.c", tone: "ok", close: "Close", question: null, retry: false });
-    expect(loginView({ ...plugin, status: "failed", result: "Google said no" })).toMatchObject({ status: "Didn't connect: Google said no", tone: "error", question: null });
-    expect(loginView({ ...plugin, status: "failed", result: null }).status).toBe("Didn't connect");
+    expect(loginView({ ...plugin, status: "failed", result: "Google said no" })).toMatchObject({ status: "Didn’t connect: Google said no", tone: "error", question: null });
+    expect(loginView({ ...plugin, status: "failed", result: null }).status).toBe("Didn’t connect");
     expect(loginView({ ...base, status: "cancelled", result: "Cancelled.", code: true })).toMatchObject({ status: "Cancelled", tone: "muted", code: false, retry: false });
   });
 

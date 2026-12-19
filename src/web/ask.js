@@ -14,6 +14,8 @@ export { readableText, visibleText };
 
 /** A command no longer than this, and simple, is the question itself: "Allow git push origin main?". */
 export const ASK_MAX = 48;
+/** A short question no longer than this fits on a line of its own; a longer one says it in general words. */
+export const SHORT_MAX = 40;
 /** At most this many programs are named in a question; more are "this command". */
 const NAMED_MAX = 3;
 const PATH_KEYS = ["file_path", "path", "notebook_path"];
@@ -96,14 +98,14 @@ function commandName(words) {
 
 const andList = (names) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
 
-/** The question of a shell command: { parts, verbatim }. */
-function commandQuestion(command, clean) {
+/** The question of a shell command: { parts, verbatim }. `names`: only what it runs, never the command itself. */
+function commandQuestion(command, clean, { names: byName = false } = {}) {
   const generic = { parts: [{ text: "Allow this command?" }], verbatim: false };
   const line = command.trim();
   if (!line || !clean) return generic;
   const commands = shellCommands(line);
   if (!commands || commands.length === 0) return generic;
-  if (commands.length === 1 && line.length <= ASK_MAX && !/[\n;|&]/.test(line) && /^[\x20-\x7e]+$/.test(line) && !/\s{2}/.test(line)) return { parts: [{ text: "Allow " }, { text: line, mono: true }, { text: "?" }], verbatim: true };
+  if (!byName && commands.length === 1 && line.length <= ASK_MAX && !/[\n;|&]/.test(line) && /^[\x20-\x7e]+$/.test(line) && !/\s{2}/.test(line)) return { parts: [{ text: "Allow " }, { text: line, mono: true }, { text: "?" }], verbatim: true };
   // "cd" only says where: the rest is what happens, and the whole command stands beside the question.
   const rest = commands.filter((c) => c[0] !== "cd");
   const names = [...new Set((rest.length ? rest : commands).map(commandName))];
@@ -134,6 +136,21 @@ function outside(path, cwd) {
   return full !== home && !full.startsWith(home === "/" ? "/" : `${home}/`);
 }
 
+/**
+ * Where a search looks: "in" the session's folder, "out" of it, or "unsure" when its path or its
+ * pattern may lead anywhere. A pattern is followed up to its first wildcard; one that goes up after
+ * that, or begins with a choice, a home or a variable, isn't.
+ */
+function whereTo(path, pattern, cwd) {
+  const anywhere = (text) => /^[~{$[(!\\]|^[a-z]:/i.test(text) || (!cwd && (text.startsWith("/") || /(?:^|\/)\.\.(?:\/|$)/.test(text)));
+  if (anywhere(path) || anywhere(pattern)) return "unsure";
+  const wild = pattern.search(/[*?[{(!]/);
+  const still = wild < 0 ? pattern : pattern.slice(0, pattern.lastIndexOf("/", wild) + 1);
+  const at = still.startsWith("/") || !path ? still : `${path}/${still}`;
+  if (at && outside(at, cwd)) return "out";
+  return /\.\./.test(pattern.slice(still.length)) ? "unsure" : "in";
+}
+
 /** A file's own name for the question, or null for one that isn't plain enough to say. */
 function fileName(path) {
   const name = path.split(/[/\\]/).filter(Boolean).pop() ?? "";
@@ -141,10 +158,16 @@ function fileName(path) {
 }
 
 const plainPart = (text) => [{ text }];
+const sayParts = (parts) => parts.map((p) => p.text).join("");
+/** A question for one line: as it is when it fits, else in general words, so its question mark is never cut off. */
+const brief = (question, general) => (question.length > SHORT_MAX ? general : question);
 
+/** A file's question, whole and for one line: { parts, short }. */
 function fileQuestion(verb, path, cwd) {
   const away = outside(path, cwd) ? ", outside its folder" : "";
-  return plainPart(`Let it ${verb} ${fileName(path) ?? "this file"}${away}?`);
+  const say = (file) => `Let it ${verb} ${file}${away}?`;
+  const question = say(fileName(path) ?? "this file");
+  return { parts: plainPart(question), short: brief(question, say("a file")) };
 }
 
 const CHANGE_VERB = { add: "create", delete: "delete", update: "edit" };
@@ -221,6 +244,9 @@ function questionRest(questions) {
  * What an approval asks, from the call itself:
  * - `kind`: "command", "file", "web", "agent", "plan", "question" or "tool"
  * - `question`: one plain sentence, "Allow git push?"; `parts`: the same as [{ text, mono? }]
+ * - `short`: the question for one line where nothing can be pressed (a peek, the pill, a list, a
+ *   notification): what runs, not how ("Allow git push?"). All the programs are named, or it says "this
+ *   command". Never put it beside an Allow: it leaves things out
  * - `full`: the exact command, path, address or input, its hidden characters written out. Show it
  *   beside the question, in mono, whole, without a click, unless `verbatim`
  * - `verbatim`: the question already holds all of `full`
@@ -242,7 +268,8 @@ export function askText(toolName, input, { cwd = "" } = {}) {
   const make = (kind, parts, full, shown, { rest = [], ...more } = {}) => ({
     kind,
     parts,
-    question: parts.map((p) => p.text).join(""),
+    question: sayParts(parts),
+    short: sayParts(parts),
     full,
     verbatim: false,
     detail: "",
@@ -260,8 +287,10 @@ export function askText(toolName, input, { cwd = "" } = {}) {
     const shown = visibleText(command);
     const { parts, verbatim } = commandQuestion(command, shown === command);
     const free = fields.dangerouslyDisableSandbox === true;
-    if (free) parts.splice(-1, 1, { text: parts.at(-1).text.replace(/\?$/, " outside the sandbox?") });
-    return make("command", parts, shown, free ? ["command", "dangerouslyDisableSandbox"] : ["command"], { verbatim: verbatim && !free, says: readableText(str("description").trim()) });
+    const outsideIt = (text) => (free ? text.replace(/\?$/, " outside the sandbox?") : text);
+    const short = brief(outsideIt(sayParts(commandQuestion(command, shown === command, { names: true }).parts)), outsideIt("Allow this command?"));
+    if (free) parts.splice(-1, 1, { text: outsideIt(parts.at(-1).text) });
+    return make("command", parts, shown, free ? ["command", "dangerouslyDisableSandbox"] : ["command"], { short, verbatim: verbatim && !free, says: readableText(str("description").trim()) });
   }
   if (tool === "AskUserQuestion") {
     const questions = questionsOf(tool, input);
@@ -280,14 +309,20 @@ export function askText(toolName, input, { cwd = "" } = {}) {
     const { files, rest } = changes;
     const verbs = [...new Set(files.map((f) => f.verb))];
     const verb = verbs.length === 1 ? verbs[0] : "change";
-    if (files.length === 1) return make("file", fileQuestion(verb, files[0].path, cwd), visibleText(files[0].path), ["changes"], { rest });
+    if (files.length === 1) {
+      const { parts, short } = fileQuestion(verb, files[0].path, cwd);
+      return make("file", parts, visibleText(files[0].path), ["changes"], { short, rest });
+    }
     const away = files.some((f) => outside(f.path, cwd)) ? ", some outside its folder" : "";
     return make("file", plainPart(`Let it ${verb} ${files.length} files${away}?`), files.map((f) => `${f.verb} ${visibleText(f.path)}`).join("\n"), ["changes"], { rest });
   }
   const pathKey = PATH_KEYS.find((key) => str(key));
   if (pathKey) {
     const path = str(pathKey);
-    const file = (verb, shown = [], more = {}) => make("file", fileQuestion(verb, path, cwd), visibleText(path), [pathKey, ...shown], more);
+    const file = (verb, shown = [], more = {}) => {
+      const { parts, short } = fileQuestion(verb, path, cwd);
+      return make("file", parts, visibleText(path), [pathKey, ...shown], { short, ...more });
+    };
     if (tool === "Edit" || tool === "MultiEdit") {
       const { removed, detail, shown, rest } = editTexts(tool, fields);
       return file("edit", shown, { rest, detail: readableText(detail), removed: readableText(removed) });
@@ -297,7 +332,7 @@ export function askText(toolName, input, { cwd = "" } = {}) {
     if (tool === "Read" || tool === "NotebookRead") return file("read");
   }
   if (tool === "Grep" || tool === "Glob" || tool === "LS") {
-    const question = `Let it search ${pathKey && outside(str(pathKey), cwd) ? "outside its folder" : "its folder"}?`;
+    const question = { in: "Let it search its folder?", out: "Let it search outside its folder?", unsure: "Let it search these files?" }[whereTo(str(pathKey), tool === "Glob" ? str("pattern") : "", cwd)];
     const key = str("pattern") ? "pattern" : pathKey;
     return key ? make("file", plainPart(question), visibleText(str(key)), [key]) : all("file", question);
   }
@@ -309,20 +344,24 @@ export function askText(toolName, input, { cwd = "" } = {}) {
     } catch {
       // Not an address: the question says so, the text stands beside it.
     }
-    return make("web", plainPart(host ? `Let it open ${host}?` : "Let it open this address?"), visibleText(str("url")), ["url", ...(str("prompt") ? ["prompt"] : [])], { detail: readableText(str("prompt")) });
+    const question = host ? `Let it open ${host}?` : "Let it open this address?";
+    return make("web", plainPart(question), visibleText(str("url")), ["url", ...(str("prompt") ? ["prompt"] : [])], { short: brief(question, "Let it open a web page?"), detail: readableText(str("prompt")) });
   }
   if (tool === "WebSearch" && str("query")) {
     const query = sayable(str("query"));
-    return make("web", plainPart(query ? `Let it search the web for “${query}”?` : "Let it search the web?"), readableText(str("query")), ["query"], { verbatim: query !== null && query === str("query") });
+    const question = query ? `Let it search the web for “${query}”?` : "Let it search the web?";
+    return make("web", plainPart(question), readableText(str("query")), ["query"], { short: brief(question, "Let it search the web?"), verbatim: query !== null && query === str("query") });
   }
   if (tool === "Agent" || tool === "Task") {
     const what = sayable(str("description"));
     const question = what ? `Let it start an agent: ${what}?` : "Let it start an agent?";
-    return str("prompt") ? make("agent", plainPart(question), readableText(str("prompt")), ["prompt", ...(what ? ["description"] : [])]) : all("agent", question);
+    const short = brief(question, "Let it start an agent?");
+    return str("prompt") ? make("agent", plainPart(question), readableText(str("prompt")), ["prompt", ...(what ? ["description"] : [])], { short }) : all("agent", question, { short });
   }
   if (tool === "Skill") {
     const name = sayable(str("skill") || str("name"));
-    return all("tool", name ? `Let it use the ${name} skill?` : "Let it use a skill?");
+    const question = name ? `Let it use the ${name} skill?` : "Let it use a skill?";
+    return all("tool", question, { short: brief(question, "Let it use a skill?") });
   }
   const { source, action } = toolLabel(tool);
   const from = sayable(source, 32);
@@ -330,5 +369,5 @@ export function askText(toolName, input, { cwd = "" } = {}) {
   const named = from && (!action || does) ? `Allow ${does ? `${from}: ${does}` : from}?` : "Allow this tool?";
   const name = visibleText(tool);
   const full = everything();
-  return make("tool", plainPart(named), full && full !== "{}" ? full : name, null, { raw: named === `Allow ${tool}?` ? "" : name });
+  return make("tool", plainPart(named), full && full !== "{}" ? full : name, null, { short: brief(named, from && from.length < 24 ? `Allow a ${from} tool?` : "Allow this tool?"), raw: named === `Allow ${tool}?` ? "" : name });
 }

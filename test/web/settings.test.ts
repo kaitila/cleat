@@ -250,7 +250,7 @@ describe("Settings in the island", () => {
     expect(loginRow(login("running"), base)).toMatchObject({ line: "Starting…", tone: "muted", action: "cancel", actionLabel: "Cancel" });
     expect(loginRow(login("running", { url: "https://example.com/", open: true }), base).line).toBe("Finish on the page in your browser.");
     expect(loginRow(login("running", { code: true, url: "https://example.com/" }), base).line).toBe("Sign in on the page in your browser, then paste the code it shows.");
-    expect(loginRow(login("failed", { result: "denied" }), base)).toMatchObject({ line: "Didn't connect: denied", tone: "bad", action: "retry", actionLabel: "Try again" });
+    expect(loginRow(login("failed", { result: "denied" }), base)).toMatchObject({ line: "Didn’t connect: denied", tone: "bad", action: "retry", actionLabel: "Try again" });
     expect(loginRow(login("done", { result: "Connected." }), base)).toMatchObject({ line: "Connected.", tone: "ok", action: null });
     expect(pluginAccountLine({ signedIn: true })).toEqual({ line: "Connected", tone: "ok", action: "connect", actionLabel: "Reconnect" });
     expect(pluginAccountLine({ signedIn: false }).actionLabel).toBe("Connect");

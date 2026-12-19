@@ -11,7 +11,7 @@ import { renderHint } from "./shortcuts-sheet.js";
 export const MAX_ROWS = 6;
 export const NO_MATCH = "No command starts with that. Enter sends it as text.";
 export const LOADING = "Looking for commands…";
-export const FAILED = "Couldn't read the commands. Enter sends it as text.";
+export const FAILED = "Couldn’t read the commands. Enter sends it as text.";
 /** The first ask for a folder takes a moment: only one that takes longer than this says so. */
 const LOADING_AFTER_MS = 200;
 

@@ -6,19 +6,22 @@ declare module "*/web/states.js" {
   export type State = "running" | "needs" | "tied" | "failed" | "stopped";
   export type Mark = "run" | "ask" | "done" | "fail" | "none";
   export interface OpenAsk { approvalId: string; toolName: string; input: unknown; reason?: string }
-  export interface Glance { seq: number; since: number | null; asks: OpenAsk[]; allowed: string[]; step: { id: string; name: string; input: unknown } | null; steps: number; outcome: string; error: string; end: "done" | "failed" | "stopped" | null; endedAt: number | null; edits: Event[] }
+  export interface Glance { seq: number; since: number | null; asks: OpenAsk[]; allowed: string[]; step: { id: string; name: string; input: unknown } | null; steps: number; outcome: string; error: string; end: "done" | "failed" | "stopped" | null; endedAt: number | null }
   export interface Line { text: string; tone: "" | "sand" }
-  export interface Ask { kind: "command" | "file" | "web" | "agent" | "plan" | "question" | "tool"; question: string; parts: { text: string; mono?: boolean }[]; full: string; verbatim: boolean; detail: string; removed?: string; rest: { name: string; value: string }[]; raw: string; says: string; tool: string }
+  export interface Ask { kind: "command" | "file" | "web" | "agent" | "plan" | "question" | "tool"; question: string; short: string; parts: { text: string; mono?: boolean }[]; full: string; verbatim: boolean; detail: string; removed?: string; rest: { name: string; value: string }[]; raw: string; says: string; tool: string }
   export interface Seen { since: string; seq: Record<string, number> }
   type Store = Pick<Storage, "getItem" | "setItem">;
   type About = { glance?: Glance | null; unseen?: boolean; now?: number };
   export const ASK_MAX: number;
+  export const SHORT_MAX: number;
+  export function why(error: unknown): string;
+  export function failure(error: unknown): { line: string; more: string; raw: string };
+  export function doing(text: string): string;
   export function askText(toolName: unknown, input: unknown, options?: { cwd?: string }): Ask;
   export function visibleText(text: string): string;
   export function readableText(text: string): string;
   export const STATES: Record<State, { name: string; says: string; mark: Mark }>;
   export function stateOf(session: Partial<Meta>, glance?: Glance | null): State;
-  export function statusLabel(status: string): string;
   export function markOf(session: Partial<Meta>, about?: About): Mark;
   export function glance(prev: Glance | null, event: Event): Glance;
   export function glanceOf(events: Iterable<Event>, prev?: Glance | null): Glance | null;
@@ -28,10 +31,8 @@ declare module "*/web/states.js" {
   export function stepText(name: string, input?: unknown): string;
   export function seaWord(session: Partial<Meta>, glance?: Glance | null): string;
   export function stateLine(session: Meta, about?: About): Line;
-  export function tiedText(session: Meta, about?: About): string;
   export function metaParts(session: Meta, about?: About): { parts: string[]; ledge: boolean };
-  export function tellText(session: Partial<Meta> | undefined): string;
-  export function orderSessions<T extends Partial<Meta>>(sessions: Iterable<T>): T[];
+  export function tellText(session: Partial<Meta> | undefined, options?: { after?: boolean }): string;
   export const GROUPS: Record<"needs" | "pinned" | "today" | "yesterday" | "earlier", string>;
   export function groupOf(session: Partial<Meta>, now?: number): keyof typeof GROUPS;
   export function groupSessions<T extends Partial<Meta>>(sessions: Iterable<T>, now?: number): { key: keyof typeof GROUPS; name: string; sessions: T[] }[];
@@ -103,6 +104,7 @@ declare module "*/web/visible.js" {
   export function visibleText(text: string): string;
   export function readableText(text: string): string;
   export function textParts(text: string): (string | { gap: string })[];
+  export function moreQuestions(form: { ends: number[]; top: number; bottom: number }): string;
   export function moreText(counts: { lines: number; above: number; below: number }): string;
   export function sizeText(text: string): string;
   export function saysAll(source: string, drawn: string): boolean;

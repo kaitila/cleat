@@ -440,7 +440,7 @@ function start() {
     if (e.key === "Enter" && !e.shiftKey && !e.isComposing && !(e.target instanceof HTMLAnchorElement) && e.target !== word && e.target !== agentButton) {
       e.preventDefault();
       if (list.contains(e.target)) closeList();
-      else void submit();
+      else if (!e.repeat) void submit();
       return;
     }
     if (isAgentKey(e)) {

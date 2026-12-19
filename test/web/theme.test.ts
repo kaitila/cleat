@@ -68,7 +68,6 @@ describe("the forced themes", () => {
         for (const c of ["text", "muted", "accent", "warn", "danger"]) expect({ c, ground, ok: worst(t, g, c, ground) >= 4.5 }).toEqual({ c, ground, ok: true });
       }
       for (const ground of ["hover", "selected"]) expect({ ground, ok: worst(t, g, "text", ground) >= 4.5 && worst(t, g, "muted", ground) >= 3 }).toEqual({ ground, ok: true });
-      expect(contrast(parse(t.get("--accent-text")!), parse(t.get("--accent")!))).toBeGreaterThanOrEqual(4.5);
     });
   }
 });

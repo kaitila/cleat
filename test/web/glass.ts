@@ -40,7 +40,7 @@ export type Grounds = Record<string, Rgba[]>;
 /**
  * Every ground of a scheme, from its tokens:
  * - backdrop: the window's ground, a sheet; glass and float: a panel's and a floating thing's;
- * - paper: what a sheet lies on; second: the quiet step beside one;
+ * - paper: what a sheet lies on;
  * - notch, in a dark scheme: a Mac's notch, the black the always dark dock is drawn in out of one (D0035);
  * - surface, sunken, hover, selected: each over a sheet, a panel, what floats and the notch.
  */
@@ -53,7 +53,7 @@ export function grounds(t: Map<string, string>): Grounds {
   const notch = luminance(tok("bg")) < 0.2 ? [tok("notch")] : [];
   const sheets = [tok("bg"), tok("glass"), tok("glass-float"), ...notch];
   const on = (name: string) => sheets.map((c) => over(tok(name), c));
-  return { backdrop: [tok("bg")], glass: [tok("glass")], float: [tok("glass-float"), ...notch], paper: [tok("paper")], second: [tok("second")], surface: on("surface"), sunken: on("sunken"), hover: on("hover"), selected: on("selected") };
+  return { backdrop: [tok("bg")], glass: [tok("glass")], float: [tok("glass-float"), ...notch], paper: [tok("paper")], surface: on("surface"), sunken: on("sunken"), hover: on("hover"), selected: on("selected") };
 }
 
 /** The lowest contrast of the colour token `fg` (drawn over each ground if translucent) on `ground`. */

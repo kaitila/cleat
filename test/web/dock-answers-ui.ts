@@ -573,8 +573,8 @@ try {
       return width;
     }, text) as Promise<number>;
     check(run.width === Math.min(448, 180 + 2 * ((await wordsWide(run.words)) + 24)), `the wings are its words and their air: ${run.width}px for '${run.words}'`);
-    const short = 180 + 2 * ((await wordsWide("Tying up…")) + 24);
-    check(Math.abs(short - 332) <= 6, `a short one takes about 332px (${short})`);
+    const short = 180 + 2 * ((await wordsWide("Casting off…")) + 24);
+    check(Math.abs(short - 362) <= 6, `a short one takes about 362px (${short})`);
     const before = await d.page.evaluate(() => (window as Any).calls.length);
     await d.page.waitForTimeout(1500);
     check((await d.page.evaluate(() => (window as Any).calls.length)) === before && (await drawn()) === run.width, "they don't move while the words are the same");

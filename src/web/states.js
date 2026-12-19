@@ -7,9 +7,8 @@
 // they reach the page only as textContent.
 import { askText } from "./ask.js";
 import { byActivity, errorParts, relativeTime, toolLabelText, WORKING_WORDS } from "./chat-format.js";
-import { changesOf } from "./changes.js";
 
-export { ASK_MAX, askText, readableText, visibleText } from "./ask.js";
+export { ASK_MAX, askText, SHORT_MAX, readableText, visibleText } from "./ask.js";
 
 /**
  * The five states. `name`: as a person reads it. `says`: the same inside a line ("tied up 11m ago").
@@ -32,11 +31,6 @@ export function stateOf(session, glance = null) {
   return state === "tied" && glance?.end === "stopped" ? "stopped" : state;
 }
 
-/** A status in words, inside a line: "working", "waiting for you", "tied up", "didn’t finish". */
-export function statusLabel(status) {
-  return Object.hasOwn(BY_STATUS, status) ? STATES[BY_STATUS[status]].says : String(status);
-}
-
 /** The mark a session's row carries: "run", "ask", "done", "fail" or "none". */
 export function markOf(session, { glance = null, unseen = false } = {}) {
   const state = stateOf(session, glance);
@@ -46,13 +40,13 @@ export function markOf(session, { glance = null, unseen = false } = {}) {
 
 // ---------- the glance: what a session's events say about it now ----------
 
-const EMPTY = { seq: 0, since: null, asks: [], allowed: [], step: null, steps: 0, outcome: "", error: "", end: null, endedAt: null, edits: [] };
+const EMPTY = { seq: 0, since: null, asks: [], allowed: [], step: null, steps: 0, outcome: "", error: "", end: null, endedAt: null };
 
 /**
  * One event more. A glance: { seq, since (ms: when the turn began), asks: [{ approvalId, toolName,
  * input, reason }] (open, oldest first), step: { id, name, input } | null (the call under way),
  * steps (calls in this turn), outcome (the turn's newest text), error, end: "done" | "failed" |
- * "stopped" | null, endedAt (ms), edits (the turn's edit events, for changesOf) }.
+ * "stopped" | null, endedAt (ms) }.
  * A new person's message begins the turn and clears the rest.
  */
 export function glance(prev, event) {
@@ -66,7 +60,7 @@ export function glance(prev, event) {
   const over = (end) => Object.assign(g, { end, endedAt: when, asks: [], step: null });
   switch (event?.kind) {
     case "user":
-      return { ...EMPTY, seq: g.seq, since: when, asks: [], edits: [] };
+      return { ...EMPTY, seq: g.seq, since: when, asks: [] };
     case "assistant_text":
       if (event.text?.trim()) g.outcome = event.text;
       g.step = null;
@@ -74,11 +68,9 @@ export function glance(prev, event) {
     case "tool_use":
       g.step = { id: event.toolUseId, name: event.name, input: event.input };
       g.steps += 1;
-      if (isEdit(event.name)) g.edits = [...g.edits, event];
       break;
     case "tool_result":
       if (g.step?.id === event.toolUseId) g.step = null;
-      if (g.edits.some((e) => e.kind === "tool_use" && e.toolUseId === event.toolUseId)) g.edits = [...g.edits, event];
       break;
     case "approval_request":
       g.asks = [...g.asks.filter((a) => a.approvalId !== event.approvalId), { approvalId: event.approvalId, toolName: event.toolName, input: event.input, ...(event.reason ? { reason: event.reason } : {}) }];
@@ -100,8 +92,6 @@ export function glance(prev, event) {
   }
   return g;
 }
-
-const isEdit = (name) => ["Edit", "MultiEdit", "Write", "NotebookEdit"].includes(name);
 
 /** The glance of a session's events, oldest first; a session's newest ones are enough for its row. */
 export function glanceOf(events, prev = null) {
@@ -153,9 +143,31 @@ const base = (path) => path.split(/[/\\]/).filter(Boolean).pop() ?? path;
 /** What git commands a person would name are called while they run. */
 const GIT_STEPS = { push: "Pushing", commit: "Committing", pull: "Pulling", fetch: "Fetching", merge: "Merging", rebase: "Rebasing", clone: "Cloning" };
 
+/** What an agent's own words for a step begin with. Any other first word is left as it is. */
+const VERBS = new Set("add analyze apply build capture change check clean clone close collect commit compare compile compute confirm convert copy count create debug delete deploy describe diff display download drop dump edit ensure examine execute explore extract fetch filter find fix format generate get grep inspect install investigate kill launch lint list load locate look make measure merge move open parse plan poll preview print probe profile publish pull push query read rebase record regenerate remove rename render replace reproduce rerun research reset resolve restart restore resume review rewrite run save scan search see send serve set ship show simulate stage start stop summarize switch sync tag take test time trace trim try typecheck uninstall unpack update upgrade upload use validate verify view wait watch write zip".split(" "));
+const DOUBLED = /^(?:commit|debug|drop|get|grep|plan|reset|rerun|run|scan|set|ship|stop|tag|trim|zip)$/;
+const ing = (verb) => (DOUBLED.test(verb) ? `${verb}${verb.at(-1)}ing` : `${/[^e]e$/.test(verb) ? verb.slice(0, -1) : verb}ing`);
+
+/**
+ * An agent's words for a step, as what is being done: "Run the type check" is "Running the type
+ * check", like the steps this page names itself. A second verb follows where it is plainly one
+ * ("Commit and push"). Words that begin otherwise are left as they are.
+ */
+export function doing(text) {
+  const first = /^[A-Za-z]+(?=\s|$)/.exec(text)?.[0] ?? "";
+  if (!VERBS.has(first.toLowerCase())) return text;
+  const verb = ing(first.toLowerCase());
+  return `${verb[0].toUpperCase()}${verb.slice(1)}${text.slice(first.length)}`.replace(/(,? (?:and|then|and then) )([a-z]+)(?=$| (?:the|a|an|all|its|it|them|to|in|with|for)\b)/g, (whole, and, next) => (VERBS.has(next) ? and + ing(next) : whole));
+}
+
+const firstWords = (text, max = 40) => {
+  const line = text.replace(/\s+/g, " ");
+  return line.length > max ? `${line.slice(0, max - 1).trimEnd()}…` : line;
+};
+
 /**
  * The step under way in plain words: "Pushing", "Editing notch.ts", "Reading design.md", "Searching
- * the web", "Acme list deals". From the call only, so it is never a guess at why.
+ * for “seaWord”", "Running the type check", "Acme list deals". From the call only, so it is never a guess at why.
  */
 export function stepText(name, input) {
   const fields = typeof input === "object" && input !== null && !Array.isArray(input) ? input : {};
@@ -165,8 +177,8 @@ export function stepText(name, input) {
     case "Bash": {
       const git = /^git (\w+)(?:\s|$)/.exec(str("command"));
       if (git && Object.hasOwn(GIT_STEPS, git[1])) return GIT_STEPS[git[1]];
-      // Claude Code describes its commands itself ("Run the type check").
-      return firstLine(str("description"), 60) || "Running a command";
+      // Claude Code describes its commands itself, as an order: "Run the type check".
+      return doing(firstLine(str("description"), 60)) || "Running a command";
     }
     case "Read":
     case "NotebookRead":
@@ -180,15 +192,16 @@ export function stepText(name, input) {
       return file ? `Writing ${file}` : "Writing";
     case "Grep":
     case "Glob":
+      return str("pattern") ? `Searching for “${firstWords(str("pattern"))}”` : "Searching";
     case "LS":
-      return "Searching";
+      return file ? `Looking in ${file}` : "Looking around";
     case "WebSearch":
       return "Searching the web";
     case "WebFetch":
       return "Reading a page";
     case "Agent":
     case "Task":
-      return firstLine(str("description"), 60) || "An agent is working";
+      return doing(firstLine(str("description"), 60)) || "An agent is working";
     case "Skill":
       return str("skill") ? `Using the ${str("skill").slice(0, 40)} skill` : "Using a skill";
     case "TodoWrite":
@@ -213,10 +226,23 @@ export function seaWord(session, g = null) {
   return `${WORKING_WORDS[hash % WORKING_WORDS.length]}…`;
 }
 
-/** Why a turn didn't finish, inside a line: one line, its capital and full stop dropped. */
-function why(error) {
+/** Why a turn didn't finish, inside a line: one line, its capital and full stop dropped. "" when nothing says. */
+export function why(error) {
   const line = firstLine(errorParts(error).plain, 100).replace(/\.$/, "");
   return /^[A-Z][a-z]/.test(line) ? line[0].toLowerCase() + line.slice(1) : line;
+}
+
+/**
+ * A turn that didn't finish, the same on every page: `line` is "Didn’t finish: no display"; `more` what
+ * the line leaves out of the reason, else ""; `raw` an API error as it came, else "".
+ */
+export function failure(error) {
+  const reason = why(error);
+  const { plain, raw } = errorParts(error);
+  const same = (text) => text.replace(/\s+/g, " ").trim().replace(/\.$/, "").toLowerCase();
+  const [first, ...rest] = plain.split("\n");
+  const more = same(first) === same(reason) ? rest.join("\n").trim() : plain;
+  return { line: reason ? `${STATES.failed.name}: ${reason}` : STATES.failed.name, more, raw };
 }
 
 /**
@@ -229,7 +255,7 @@ export function stateLine(session, { glance: g = null, unseen = false, now = Dat
   switch (stateOf(session, g)) {
     case "needs": {
       const ask = g?.asks[0];
-      return { text: ask ? askText(ask.toolName, ask.input, { cwd: session.cwd }).question : "Waiting for you", tone: "sand" };
+      return { text: ask ? askText(ask.toolName, ask.input, { cwd: session.cwd }).short : "Waiting for you", tone: "sand" };
     }
     case "running": {
       if (session.terminalTurn === true && !g?.step) return plain("Working in the terminal");
@@ -237,22 +263,14 @@ export function stateLine(session, { glance: g = null, unseen = false, now = Dat
       const time = g?.since ? spanText(now - g.since) : "";
       return plain(time ? `${what} · ${time}` : what);
     }
-    case "failed": {
-      const reason = why(g?.error);
-      return plain(reason ? `${STATES.failed.name}: ${reason}` : STATES.failed.name);
-    }
+    case "failed":
+      return plain(failure(g?.error).line);
     case "stopped":
       return plain(`You stopped it ${agoText(new Date(g.endedAt ?? session.updatedAt).toISOString(), now)}`);
     default:
       // A line in a list, not a sentence: its full stop goes.
       return plain(unseen ? firstLine(g?.outcome).replace(/(?<!\.)\.$/, "") : "");
   }
-}
-
-/** A finished turn in a few words: "11m ago · 3 files changed"; only the time when no file is known to have changed. */
-export function tiedText(session, { glance: g = null, now = Date.now() } = {}) {
-  const files = g ? changesOf(g.edits).files.length : 0;
-  return [agoText(session.updatedAt, now), files ? `${files} ${files === 1 ? "file" : "files"} changed` : ""].filter(Boolean).join(" · ");
 }
 
 const AGENT_NAMES = { claude: "Claude Code", codex: "Codex" };
@@ -275,9 +293,9 @@ export function metaParts(session, { glance: g = null, now = Date.now() } = {}) 
   return { parts, ledge: state === "tied" };
 }
 
-/** The answer field's words: "Tell Claude something", "Tell Codex something". */
-export function tellText(session) {
-  return `Tell ${session?.agent === "codex" ? "Codex" : "Claude"} something`;
+/** The answer field's words: "Tell Claude something", and during a turn (`after`) "Tell Claude something for after this". */
+export function tellText(session, { after = false } = {}) {
+  return `Tell ${session?.agent === "codex" ? "Codex" : "Claude"} something${after ? " for after this" : ""}`;
 }
 
 // ---------- the order and the groups ----------
@@ -289,11 +307,6 @@ function inOrder(sessions) {
   const rank = (s) => RANK[stateOf(s)] ?? 2;
   const running = all.filter((s) => rank(s) === 1).sort((a, b) => ((a.createdAt ?? "") < (b.createdAt ?? "") ? 1 : -1));
   return [...all.filter((s) => rank(s) === 0), ...running, ...all.filter((s) => rank(s) === 2)];
-}
-
-/** One flat list, as the notch shows it: what needs the person, what is at work, then the newest. */
-export function orderSessions(sessions) {
-  return inOrder(sessions);
 }
 
 export const GROUPS = { needs: "Needs you", pinned: "Pinned", today: "Today", yesterday: "Yesterday", earlier: "Earlier" };
@@ -311,7 +324,7 @@ export function groupOf(session, now = Date.now()) {
   return at >= day.getTime() ? "yesterday" : "earlier";
 }
 
-/** The list in its groups: [{ key, name, sessions }], empty ones left out, each in orderSessions' order. */
+/** The list in its groups: [{ key, name, sessions }], empty ones left out, each in inOrder's order. */
 export function groupSessions(sessions, now = Date.now()) {
   const groups = new Map(Object.keys(GROUPS).map((key) => [key, []]));
   for (const s of inOrder(sessions)) groups.get(groupOf(s, now)).push(s);

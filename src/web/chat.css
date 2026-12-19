@@ -87,6 +87,8 @@ button.menu-item.danger, button.menu-item.danger:hover { color: var(--danger); }
 .head > .back { display: none; width: var(--target); padding: 0; margin-left: calc(var(--space-2) * -1); }
 /* Whatever waits at the foot, a readable part of the sheet stays. */
 .scroller { flex: 1; min-height: max(calc(var(--control) * 3), 25%); overflow-y: auto; }
+/* A form is read and answered whole: it takes the room it needs, and the sheet gives way. */
+.main:has(.ask-questions) > .scroller { min-height: var(--control); }
 .stream { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; padding-block: var(--space-2) var(--space-5); }
 .load-error { padding-block: var(--space-3); }
 .empty { display: grid; gap: var(--space-1); margin-top: 28vh; padding: var(--space-5); text-align: center; }
@@ -114,10 +116,13 @@ button.text-toggle { position: absolute; inset: 0; width: 100%; height: 100%; pa
 .turn-note { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--mark-gap); margin-top: var(--space-4); color: var(--muted); }
 .turn-note > .state-mark { margin-top: calc((var(--text-m) * var(--leading) - var(--dot)) / 2); align-self: flex-start; }
 .turn-why { flex: 1; min-width: 0; margin: 0; color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; }
+.turn-more { flex: 1 0 100%; min-width: 0; margin: 0; padding-left: calc(var(--dot) + var(--mark-gap)); white-space: pre-wrap; overflow-wrap: anywhere; }
 .turn-raw { flex: 1 0 100%; padding-left: calc(var(--dot) + var(--mark-gap)); }
 .turn-raw > .well { margin: 0; }
 .turn-note > .show-all { margin-left: calc(var(--dot) + var(--mark-gap) - var(--space-2)); }
 .turn-work { margin-top: var(--space-5); }
+/* Nothing above it on the sheet: the head's own air is enough. */
+.turn-body > .asked[hidden] + .turn-pictures[hidden] + .turn-held:empty + .outcome[hidden] + .turn-note[hidden] + .turn-work { margin-top: 0; }
 .turn-work .trail, .turn-ghost .trail { margin-top: var(--space-3); }
 .turn-ghost { position: absolute; inset-inline: 0; pointer-events: none; animation: fade-out var(--dur-out) var(--ease) forwards; }
 .turn-body:has(> .turn-ghost) > :is(.turn-changed, .fold-links) { opacity: 0; }
@@ -164,6 +169,8 @@ button.fold-link { height: var(--target); padding: 0; border: 0; border-radius: 
 .reply > :not(.ask-place) { flex: none; }
 .ask-place > .ask:not([data-over]) { animation: rise var(--dur-soft) var(--ease-soft) backwards, fade-in var(--dur-fade) var(--ease) backwards; }
 .ask[data-arming] .ask-actions { pointer-events: none; }
+/* Allow would lie where the pointer just pressed: the buttons go under what is asked, on the other side (dock-press.js). */
+.ask-place > .ask[data-aside] > .ask-row > .ask-actions { grid-area: auto / 2 / auto / -1; justify-self: start; margin-top: var(--space-2); }
 .ask[data-over] { color: var(--muted); }
 .ask-error { flex: none; margin: 0; padding-left: calc(var(--dot) + var(--space-3)); color: var(--muted); overflow-wrap: anywhere; }
 .tell > textarea { max-height: 40vh; }

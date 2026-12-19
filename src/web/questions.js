@@ -98,7 +98,7 @@ export function questionForm(questions, { onChange = () => {}, onSubmit = () => 
     own.addEventListener("keydown", (e) => {
       if (e.key !== "Enter" || e.isComposing) return;
       e.preventDefault();
-      onSubmit();
+      if (!e.repeat) onSubmit();
     });
     for (const b of boxes) {
       b.addEventListener("change", () => {
@@ -108,7 +108,7 @@ export function questionForm(questions, { onChange = () => {}, onSubmit = () => 
       b.addEventListener("keydown", (e) => {
         if (e.key !== "Enter" || e.isComposing) return;
         e.preventDefault();
-        onSubmit();
+        if (!e.repeat) onSubmit();
       });
     }
     set.append(own);

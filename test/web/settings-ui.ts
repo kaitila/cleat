@@ -618,7 +618,7 @@ try {
     await p.fill("#plugin-filter input", "nothing like it");
     check("plugins: no match says so", ((await p.evaluate(() => document.querySelector(".plugins-none")?.textContent)) ?? "").startsWith("No plugin matches"));
     await p.fill("#plugin-filter input", "");
-    check("plugins: the broken one says why, without a row to open", await p.evaluate(() => !document.querySelector('[data-plugin="docs"] .plugin-toggle') && (document.querySelector('[data-plugin="docs"] .switch') as HTMLInputElement).disabled && (document.querySelector<HTMLElement>('[data-plugin="docs"] .plugin-error')?.offsetHeight ?? 0) > 0 && document.querySelector('[data-plugin="docs"] .plugin-error')!.textContent === "Can't be loaded: no default export"));
+    check("plugins: the broken one says why, without a row to open", await p.evaluate(() => !document.querySelector('[data-plugin="docs"] .plugin-toggle') && (document.querySelector('[data-plugin="docs"] .switch') as HTMLInputElement).disabled && (document.querySelector<HTMLElement>('[data-plugin="docs"] .plugin-error')?.offsetHeight ?? 0) > 0 && document.querySelector('[data-plugin="docs"] .plugin-error')!.textContent === "Can’t be loaded: no default export"));
 
     // The notch's sides as a picture: a select on each side of the notch.
     await tab(p, "notch");

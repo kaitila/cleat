@@ -49,10 +49,9 @@
   color-scheme: light dark;
 
   /* The grounds. --bg: a sheet, the ground of every window and panel, and the one text is checked on.
-     --paper: what a sheet lies on. --second: the quiet step beside a sheet. */
+     --paper: what a sheet lies on. */
   --bg: #faf9f7;
   --paper: #f3f2ee;
-  --second: #e9e8e3;
   /* The ground of a panel in a page (.glass) and of what floats over the desktop (.glass-float: the
      pop-up, the snip's box, menus, the dock): opaque sheets, the names older than the look. */
   --glass: #faf9f7;
@@ -90,7 +89,6 @@
   --fjord: #2f5a60;
   /* The same by the names pages already use: links and focus; running, needs you, failed. */
   --accent: #2f5a60;
-  --accent-text: #faf9f7;
   --accent-soft: rgb(47 90 96 / 0.18);
   --running: #5e676b;
   --warn: #9a6229;
@@ -112,11 +110,8 @@
   --leading: 1.5;
   --leading-tight: 1.3;
   --track-l: -0.014em;
-  /* Initials in a circle (an avatar) only: captions are sentence case, as everything is. */
-  --track-caps: 0.02em;
   --regular: 400;
   --medium: 500;
-  --semibold: 600;
 
   /* One device pixel: 0.5px where a CSS pixel is two or more of them (below). */
   --hairline: 1px;
@@ -156,7 +151,6 @@
   --float-bottom: 72px;
   /* A changed file's row, and the gap between a sheet's parts. */
   --file-row: 32px;
-  --part: 20px;
   /* The widest an outcome runs: a line of reading. */
   --reading: 64ch;
   /* A strength's four bars (D0070): each this wide, this far apart, the tallest this tall. */
@@ -205,8 +199,7 @@
   --rise: 6px;
   --pop: 0.98;
   --blur-in: none;
-  /* Rows that arrive together, one after the other; and how far the island's width lags its height. */
-  --stagger: 25ms;
+  /* How far the island's width lags its height. */
   --lag: 40ms;
   /* How much of the island shows while nothing is going on. */
   --island-quiet: 0.55;
@@ -249,7 +242,6 @@
   :root {
     --bg: #15181a;
     --paper: #0b0d0e;
-    --second: #1b1f22;
     --glass: #15181a;
     --glass-float: #15181a;
     --going: #2e353a;
@@ -273,7 +265,6 @@
     --sea: #9db2ac;
     --fjord: #8fb0b6;
     --accent: #8fb0b6;
-    --accent-text: #0b0d0e;
     --accent-soft: rgb(143 176 182 / 0.24);
     --running: #868e92;
     --warn: #c8a27f;
@@ -288,7 +279,6 @@
   color-scheme: dark;
   --bg: #15181a;
   --paper: #0b0d0e;
-  --second: #1b1f22;
   --glass: #15181a;
   --glass-float: #15181a;
   --going: #2e353a;
@@ -312,7 +302,6 @@
   --sea: #9db2ac;
   --fjord: #8fb0b6;
   --accent: #8fb0b6;
-  --accent-text: #0b0d0e;
   --accent-soft: rgb(143 176 182 / 0.24);
   --running: #868e92;
   --warn: #c8a27f;
@@ -330,7 +319,6 @@
   color-scheme: light;
   --bg: #faf9f7;
   --paper: #f3f2ee;
-  --second: #e9e8e3;
   --glass: #faf9f7;
   --glass-float: #faf9f7;
   --going: #faf9f7;
@@ -354,7 +342,6 @@
   --sea: #4f6f68;
   --fjord: #2f5a60;
   --accent: #2f5a60;
-  --accent-text: #faf9f7;
   --accent-soft: rgb(47 90 96 / 0.18);
   --running: #5e676b;
   --warn: #9a6229;
@@ -366,7 +353,6 @@
   color-scheme: dark;
   --bg: #15181a;
   --paper: #0b0d0e;
-  --second: #1b1f22;
   --glass: #15181a;
   --glass-float: #15181a;
   --going: #2e353a;
@@ -390,7 +376,6 @@
   --sea: #9db2ac;
   --fjord: #8fb0b6;
   --accent: #8fb0b6;
-  --accent-text: #0b0d0e;
   --accent-soft: rgb(143 176 182 / 0.24);
   --running: #868e92;
   --warn: #c8a27f;
@@ -422,7 +407,6 @@
   :root {
     --rise: 0px;
     --pop: 1;
-    --stagger: 0ms;
     --lag: 0ms;
     --ease-gentle: linear;
     --ease-bouncy: linear;
@@ -943,7 +927,8 @@ button.ask-deny { padding: 0 var(--space-2); color: var(--text); }
 .ask-full.md pre.code-block { white-space: pre-wrap; overflow-wrap: anywhere; }
 .ask-full.md .table { overflow-x: visible; }
 .ask-full.md table { width: 100%; table-layout: fixed; }
-/* Questions: the form is beside the ring, the buttons under it. */
+/* Questions: the form is beside the ring, the buttons under it. It has no limit of its own: the page gives it the free height. */
+.ask.ask-questions { max-height: none; }
 .ask-questions .state-mark { align-self: start; margin-top: calc((var(--text-m) * var(--leading) - var(--dot)) / 2); }
 .ask-questions .ask-body { margin-top: 0; font-size: inherit; }
 .ask-questions .ask-row { grid-template-rows: minmax(0, 1fr); }
@@ -1016,10 +1001,9 @@ kbd {
 }
 
 /* ---------- tool call: <details class="tool">, one quiet line until opened (D0051) ----------
-   No card: muted small text, the source's name in medium, the line after it. Calls in a row fold
-   into a run, <details class="steps">, one line of its own whose body holds the calls. */
-.tool, .steps { min-width: 0; border-radius: var(--radius-s); }
-.tool > summary, .steps > summary {
+   No card: muted small text, the source's name in medium, the line after it. */
+.tool { min-width: 0; border-radius: var(--radius-s); }
+.tool > summary {
   display: flex;
   align-items: center;
   gap: var(--space-2);
@@ -1032,17 +1016,16 @@ kbd {
   list-style: none;
   transition: background-color var(--motion) var(--ease), color var(--motion) var(--ease);
 }
-.tool > summary:hover, .steps > summary:hover { background: var(--hover); color: var(--text); }
-.tool > summary::-webkit-details-marker, .steps > summary::-webkit-details-marker { display: none; }
-.tool > summary::before, .steps > summary::before { content: "›"; transition: transform var(--motion) var(--ease); }
-.tool[open] > summary::before, .steps[open] > summary::before { transform: rotate(90deg); }
+.tool > summary:hover { background: var(--hover); color: var(--text); }
+.tool > summary::-webkit-details-marker { display: none; }
+.tool > summary::before { content: "›"; transition: transform var(--motion) var(--ease); }
+.tool[open] > summary::before { transform: rotate(90deg); }
 .tool[open] > summary { color: var(--text); }
-.tool-name, .steps-count { flex: none; font-weight: var(--regular); color: var(--text); }
+.tool-name { flex: none; font-weight: var(--regular); color: var(--text); }
 .tool-action { flex: none; }
-.tool-line, .steps-line { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tool-line { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tool-line.mono { font-size: var(--text-xs); }
 .tool-mark { flex: none; color: var(--danger); }
-.steps-body { display: grid; gap: var(--hairline); margin-left: var(--space-3); padding-left: var(--space-2); border-left: var(--hairline) solid var(--line); }
 .tool-body { display: grid; gap: var(--space-1); padding: var(--space-1) var(--space-2) var(--space-3); }
 
 /* Tool icons (tool-icons.js, D0055): line glyphs in the text's colour, 1em square, before a call's
@@ -1065,13 +1048,6 @@ kbd {
 @keyframes icon-blink { 0%, 38%, 76%, 100% { opacity: 1; } 18%, 56% { opacity: 0; } }
 @keyframes icon-show { 0% { opacity: 0; transform: scale(0.8); } 45%, 100% { opacity: 1; transform: none; } }
 @keyframes icon-show2 { 0%, 45% { opacity: 0; transform: scale(0.8); } 90%, 100% { opacity: 1; transform: none; } }
-/* A run's line: the icons of its first sources, before its count. */
-.steps-icons { display: inline-flex; flex: none; gap: var(--space-1); }
-/* A run's count bumps when a call joins it (chat.js, .bump). */
-.steps-count.bump { animation: bump var(--dur-bouncy) var(--ease-bouncy); }
-@keyframes bump { from { transform: scale(1.04); } }
-.steps-count { display: inline-block; }
-
 /* ---------- the living mark (ledge.js): the Ledge as a liquid, data-move its move ----------
    The shapes and the edge that melts them together are in ledge.js; here is how they move, drawn on
    slide 8 of the brand deck in a 120 by 120 box. dives goes on while a turn runs, resting more than
@@ -1167,30 +1143,8 @@ kbd {
 .tool-body pre { max-height: 50vh; overflow: auto; }
 .tool[data-error] .tool-result { border-color: var(--danger); }
 
-/* ---------- approval card: data-state is open, allow, deny or unanswered ---------- */
-/* Open, it has the sand ring and the sand question of its session; decided, it is as quiet as a tool call. */
-.approval {
-  display: grid;
-  gap: var(--space-2);
-  min-width: 0;
-  padding: var(--space-2) var(--space-3);
-  border: var(--hairline) solid var(--line);
-  border-radius: var(--radius-m);
-}
-.approval[data-state="open"] { padding-block: var(--space-3); background: var(--surface); }
-.approval-head { display: flex; align-items: center; gap: var(--space-2); min-height: calc(var(--control) - var(--space-2) * 2); }
-.approval-head::before { content: ""; width: var(--dot); height: var(--dot); border-radius: 50%; background: var(--line-strong); flex: none; }
-.approval[data-state="open"] .approval-head::before { background: transparent; box-shadow: inset 0 0 0 1.5px var(--sand); }
-.approval[data-state="deny"] .approval-head::before { background: var(--danger); }
-.approval-tool { font-size: var(--text-s); font-weight: var(--medium); overflow-wrap: anywhere; }
-.approval-state { color: var(--muted); }
-.approval[data-state="open"] .approval-state { color: var(--sand); }
-.approval[data-state="deny"] .approval-state { color: var(--danger); }
-.approval-path, .approval-reason { overflow-wrap: anywhere; }
-.approval-input { max-height: 40vh; overflow: auto; }
-.approval-actions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-1); }
-.approval-error { min-width: 0; overflow-wrap: anywhere; }
-/* An agent's questions in the card (questions.js, D0039): each a group of options to pick, a row
+/* ---------- an agent's questions ---------- */
+/* An agent's questions in the ask (questions.js, D0039): each a group of options to pick, a row
    each, the label over its description, then a line for the person's own words. Answered, each
    question over its answer. */
 .questions { display: grid; gap: var(--space-3); min-width: 0; }
@@ -1199,7 +1153,13 @@ kbd {
 .option { display: flex; align-items: flex-start; gap: var(--space-2); min-width: 0; padding: var(--space-1) var(--space-2); border-radius: var(--radius-s); cursor: pointer; transition: background-color var(--motion) var(--ease); }
 .option:hover { background: var(--hover); }
 .option:has(input:checked) { background: var(--hover); }
-.option > input { flex: none; margin: calc((var(--text-m) * var(--leading) - var(--text-m)) / 2) 0 0; accent-color: var(--ink); }
+/* A choice, drawn like the switch: a hairline, and the ink when it is on; a dot for one of them, a check for any. */
+.option > input { appearance: none; flex: none; display: grid; place-content: center; width: var(--text-m); height: var(--text-m); margin: calc((var(--text-m) * var(--leading) - var(--text-m)) / 2) 0 0; border: var(--hairline) solid var(--line-strong); border-radius: calc(var(--radius-xs) / 2); background: transparent; cursor: inherit; transition: background-color var(--motion) var(--ease), border-color var(--motion) var(--ease); }
+.option > input[type="radio"] { border-radius: 50%; }
+.option:hover > input:not(:disabled) { border-color: var(--muted); }
+.option > input:checked { border-color: var(--ink); background: var(--ink); }
+.option > input:checked::after { content: ""; width: calc(var(--text-m) * 0.36); height: calc(var(--text-m) * 0.36); border-radius: 50%; background: var(--ink-text); }
+.option > input[type="checkbox"]:checked::after { width: calc(var(--text-m) * 0.26); height: calc(var(--text-m) * 0.5); margin-top: calc(var(--text-m) * -0.1); border: solid var(--ink-text); border-width: 0 calc(var(--hairline) * 1.5) calc(var(--hairline) * 1.5) 0; border-radius: 0; background: transparent; transform: rotate(45deg); }
 .option-words { display: grid; min-width: 0; overflow-wrap: anywhere; }
 .option-own { margin-top: var(--space-1); }
 .question:disabled .option { cursor: default; opacity: 0.5; }
@@ -1338,6 +1298,11 @@ kbd {
   :is(.entry, .row)[aria-current="true"], .row[aria-selected="true"], button[aria-pressed="true"], [role="tab"][aria-selected="true"], [role="option"][aria-selected="true"] { outline: var(--ring) solid Highlight; outline-offset: -2px; }
   .segments input:checked + span, .place:has(input:checked) { forced-color-adjust: none; background: Highlight; color: HighlightText; }
   .segments input:focus-visible + span { outline-color: CanvasText; }
+  .option > input, .option > input::after { forced-color-adjust: none; }
+  .option > input { border-color: ButtonText; background: ButtonFace; }
+  .option > input:checked { border-color: Highlight; background: Highlight; }
+  .option > input[type="radio"]:checked::after { background: HighlightText; }
+  .option > input[type="checkbox"]:checked::after { border-color: HighlightText; }
   .switch, .switch::after { forced-color-adjust: none; }
   .switch { border-color: ButtonText; background: ButtonFace; }
   .switch::after { background: ButtonText; }

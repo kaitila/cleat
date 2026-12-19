@@ -203,6 +203,16 @@ try {
   await page.waitForFunction(() => document.querySelector(".tip:not([hidden])")?.textContent === "New task (⌘⇧Space)", null, { timeout: 2000 });
   check(true, "New task's tooltip has the global hotkey: New task (⌘⇧Space)");
   const unnamed = await page.evaluate(unnamedControls);
+  await page.locator("#search").blur();
+  await page.mouse.move(700, 400);
+  await page.locator("#search").hover();
+  await page.locator(".tip:not([hidden])").waitFor({ timeout: 2000 });
+  await page.locator("#search").focus();
+  await page.mouse.move(700, 400);
+  await page.locator("#search").hover();
+  await page.waitForTimeout(700);
+  check(await page.locator(".tip").isHidden(), "a field somebody types in has no tooltip over what it finds");
+  await page.locator("#search").blur();
   check(unnamed.length === 0, `every button and link has a name, and every glyph-only one a tooltip (${unnamed.join("; ") || "all"})`);
 
   // ---- the agent: the head names it, and a row only when it isn't Claude Code ----
@@ -435,6 +445,9 @@ try {
   check((await allow.textContent()) === "Allow" && (await deny.textContent()) === "Deny", "Allow and Deny");
   check((await page.locator(".turn-work .working").getAttribute("data-asking")) !== null && (await page.locator(".working-word").textContent()) === "Waiting for you", "the mark waits too, and says so");
   check((await page.locator('.group[data-group="needs"] .session[aria-current="true"] .entry-line[data-tone="sand"]').textContent()) === "Let it write fake.txt?", "in the list it is under Needs you, its question in sand");
+  check((await box.getAttribute("placeholder")) === "Tell Claude something for after this" && (await page.locator("#reply-hint").textContent()) === "", "the field says it is for after this, and no line sends the person elsewhere");
+  const gap = await page.evaluate(() => document.querySelector(".working")!.getBoundingClientRect().top - document.getElementById("meta")!.getBoundingClientRect().bottom);
+  check(gap < 40, `with nothing between them the mark is close under the head (${Math.round(gap)}px)`);
   check((await page.evaluate(() => document.activeElement?.id)) !== undefined && !(await allow.evaluate((el: Element) => el === document.activeElement)), "Allow never takes the keyboard by itself");
   check(!(await box.isDisabled()), "and the answer field stays on, to queue a reply");
   await shot("chat-approval-open-light");
@@ -475,6 +488,11 @@ try {
     await page.goto(`${runner.url}/?session=${q.id}`);
     await ask().locator(".questions").waitFor();
     check((await ask().locator("input[type=radio]").count()) === 2 && (await ask().locator("input[type=checkbox]").count()) === 3 && (await allow.isDisabled()), "questions: one to pick, or several, and Answer waits for them");
+    const whole = (await page.evaluate(() => {
+      const body = document.querySelector(".ask-questions .ask-body")!;
+      return { all: body.scrollHeight <= body.clientHeight + 1, more: (document.querySelector(".ask-more") as HTMLElement).hidden };
+    })) as { all: boolean; more: boolean };
+    check(whole.all && whole.more, "both questions are in sight at once: the sheet gives way to the form");
     await shot("chat-question-light");
     await page.emulateMedia({ colorScheme: "dark" });
     await shot("chat-question-dark");
@@ -636,7 +654,7 @@ try {
 
       await open("Self-test on the linux layout");
       await page.locator('.session[aria-current="true"] .entry-line', { hasText: "Didn’t finish: no display" }).waitFor();
-      check((await page.locator("#meta").textContent())?.includes("didn’t finish") && (await note.locator(".turn-why").textContent()) === "No display.\nThe self-test needs a desktop to open its window on." && (await page.locator('.session[aria-current="true"] .entry-line').textContent()) === "Didn’t finish: no display", "an error says it didn't finish and why, whole on the sheet and in a few words in the list");
+      check((await page.locator("#meta").textContent())?.includes("didn’t finish") && (await note.locator(".turn-why").textContent()) === "Didn’t finish: no display" && (await note.locator(".turn-more").textContent()) === "The self-test needs a desktop to open its window on." && (await page.locator('.session[aria-current="true"] .entry-line').textContent()) === "Didn’t finish: no display", "an error says it didn't finish and why, whole on the sheet and in a few words in the list");
       await shot("sheet-failed-light");
       await open("Tidy the release notes");
       check((await note.textContent()) === "You stopped it here." && (await outcome().textContent()) === "Reading them now.", "a turn the person stopped keeps what it had said");
@@ -671,7 +689,7 @@ try {
       const started = Date.now();
       await open("Forty turns");
       const nodes = await page.evaluate(() => document.querySelectorAll("#stream *").length);
-      check((await page.locator(".earlier").textContent()) === "37 earlier" && nodes < 400, `forty turns of fifty steps draw the newest and two rows (${nodes} elements, ${Date.now() - started} ms)`);
+      check((await page.locator(".earlier").textContent()) === "37 earlier turns" && nodes < 400, `forty turns of fifty steps draw the newest and two rows (${nodes} elements, ${Date.now() - started} ms)`);
       await page.locator(".earlier").click();
       check((await past.count()) === 39 && (await page.locator(".earlier").isHidden()), "the 37 earlier ones are one press away");
       await past.first().locator(".turn-row").click();
