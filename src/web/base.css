@@ -156,7 +156,7 @@
   --float-top: 32px;
   --float-side: 52px;
   --float-bottom: 72px;
-  /* A changed file's row, and the gap between a sheet's parts. */
+  /* A row of a hairline list: a queued reply. */
   --file-row: 32px;
   /* The widest an outcome runs: a line of reading. */
   --reading: 64ch;
@@ -923,8 +923,8 @@ button.go-on { align-self: flex-start; }
 button.go-on[hidden] { display: none; }
 
 /* ---------- a sheet: one session's result (D0093) ----------
-   Top to bottom: .lead, what it is; .asked, what was asked; .outcome, what came of it; .changed, the
-   files; .fold, the steps behind one line; .tell or .ask, the one place to answer. */
+   Top to bottom: .lead, what it is; .asked, what was asked; .outcome, what came of it; .fold, the steps
+   behind one line; .tell or .ask, the one place to answer. */
 /* Its head: the title and one quiet line, "cleat · Claude Code · [Ledge] tied up 11m ago" (fillMeta). */
 .lead { min-width: 0; }
 .lead-title { margin: 0; font-size: var(--text-l); font-weight: var(--medium); line-height: var(--leading-tight); letter-spacing: var(--track-l); overflow-wrap: anywhere; }
@@ -944,14 +944,6 @@ button.go-on[hidden] { display: none; }
 .outcome.md { gap: var(--space-3); }
 .outcome.md :is(h1, h2, h3, h4, h5, h6) { font-size: var(--text-l); font-weight: var(--medium); }
 .outcome.md :is(pre, table) { font-size: var(--text-s); line-height: var(--leading); }
-/* The files a turn changed (changedList): hairlines between, the numbers at the end. */
-.changed { min-width: 0; }
-.changed > .label { margin: 0 0 var(--space-2); }
-.changed-files { margin: 0; padding: 0; list-style: none; border-bottom: var(--hairline) solid var(--line); }
-.changed-file { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); min-height: var(--file-row); border-top: var(--hairline) solid var(--line); font-size: var(--text-s); }
-/* A long path loses its start, not the file's name. */
-.changed-path { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; unicode-bidi: plaintext; }
-.changed-count { flex: none; color: var(--muted); font-variant-numeric: tabular-nums; }
 /* What is kept but not shown: <details class="fold"><summary>The 14 steps</summary>…</details>.
    .fold-links holds several such quiet links side by side. */
 .fold { min-width: 0; }
