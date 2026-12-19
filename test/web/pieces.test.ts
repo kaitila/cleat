@@ -11,7 +11,7 @@ const base = source("base.css").replace(/\/\*[\s\S]*?\*\//g, "");
 
 describe("the shared pieces", () => {
   test("no session text is set as HTML: only textContent, in pieces.js and working.js", () => {
-    for (const file of ["pieces.js", "working.js", "states.js", "ask.js", "changes.js", "turns.js", "glances.js"]) expect({ file, html: /innerHTML|outerHTML|insertAdjacentHTML|document\.write/.test(source(file)) }).toEqual({ file, html: false });
+    for (const file of ["pieces.js", "working.js", "states.js", "ask.js", "changes.js", "turns.js", "glances.js", "visible.js"]) expect({ file, html: /innerHTML|outerHTML|insertAdjacentHTML|document\.write/.test(source(file)) }).toEqual({ file, html: false });
     // The mark's own drawing is the one fixed markup, and takes nothing but its counter.
     expect([...source("ledge.js").matchAll(/\$\{([^}]*)\}/g)].map((m) => m[1]).sort()).toEqual(["++count", "el.dataset.id", "el.dataset.id", "id", "id", "shapes(id)"]);
   });

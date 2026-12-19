@@ -6,15 +6,16 @@ declare module "*/web/states.js" {
   export type State = "running" | "needs" | "tied" | "failed" | "stopped";
   export type Mark = "run" | "ask" | "done" | "fail" | "none";
   export interface OpenAsk { approvalId: string; toolName: string; input: unknown; reason?: string }
-  export interface Glance { seq: number; since: number | null; asks: OpenAsk[]; step: { id: string; name: string; input: unknown } | null; steps: number; outcome: string; error: string; end: "done" | "failed" | "stopped" | null; endedAt: number | null; edits: Event[] }
+  export interface Glance { seq: number; since: number | null; asks: OpenAsk[]; allowed: string[]; step: { id: string; name: string; input: unknown } | null; steps: number; outcome: string; error: string; end: "done" | "failed" | "stopped" | null; endedAt: number | null; edits: Event[] }
   export interface Line { text: string; tone: "" | "sand" }
-  export interface Ask { kind: "command" | "file" | "web" | "agent" | "plan" | "question" | "tool"; question: string; parts: { text: string; mono?: boolean }[]; full: string; verbatim: boolean; detail: string; removed?: string; tool: string }
+  export interface Ask { kind: "command" | "file" | "web" | "agent" | "plan" | "question" | "tool"; question: string; parts: { text: string; mono?: boolean }[]; full: string; verbatim: boolean; detail: string; removed?: string; rest: { name: string; value: string }[]; raw: string; says: string; tool: string }
   export interface Seen { since: string; seq: Record<string, number> }
   type Store = Pick<Storage, "getItem" | "setItem">;
   type About = { glance?: Glance | null; unseen?: boolean; now?: number };
   export const ASK_MAX: number;
   export function askText(toolName: unknown, input: unknown, options?: { cwd?: string }): Ask;
   export function visibleText(text: string): string;
+  export function readableText(text: string): string;
   export const STATES: Record<State, { name: string; says: string; mark: Mark }>;
   export function stateOf(session: Partial<Meta>, glance?: Glance | null): State;
   export function statusLabel(status: string): string;
@@ -64,11 +65,11 @@ declare module "*/web/glances.js" {
   type Event = import("../../src/shared/protocol").SessionEvent;
   type Glance = import("*/web/states.js").Glance;
   export const TAIL: number;
-  export function glances(options?: { onChange?: (id: string) => void; load?: (id: string, after: number) => Promise<Event[]> }): {
+  export function glances(options?: { onChange?: (id: string) => void; load?: (id: string, after: number) => Promise<Event[]>; retryMs?: number }): {
     get(id: string): Glance | null;
     event(id: string, event: Event): void;
     events(id: string, list: Event[]): void;
-    want(sessions: Pick<Meta, "id" | "lastSeq">[]): void;
+    want(sessions: (Pick<Meta, "id" | "lastSeq"> & Partial<Pick<Meta, "status">>)[]): void;
     drop(id: string): void;
     reset(): void;
   };
@@ -94,5 +95,15 @@ declare module "*/web/pieces.js" {
   export function fillMeta(el: HTMLElement, session: Meta, options?: { glance?: Glance | null; now?: number }): void;
   export function changedList(doc: Document, changes: import("*/web/changes.js").Changes, cwd?: string): HTMLElement | null;
   export function trail(doc: Document, calls: Event[], cwd?: string): HTMLElement;
+  export function askFrame(doc: Document, parts: { say?: HTMLElement | null; body?: Node[]; actions?: Node[] }): { el: HTMLElement; row: HTMLElement };
+  export function askRest(doc: Document, rest: Ask["rest"]): HTMLElement | null;
   export function askRow(doc: Document, ask: Ask, options?: { reason?: string; from?: string }): { el: HTMLElement; allow: HTMLButtonElement; deny: HTMLButtonElement; setDisabled(flag: boolean): void };
+}
+declare module "*/web/visible.js" {
+  export function visibleText(text: string): string;
+  export function readableText(text: string): string;
+  export function textParts(text: string): (string | { gap: string })[];
+  export function moreText(counts: { lines: number; above: number; below: number }): string;
+  export function sizeText(text: string): string;
+  export function saysAll(source: string, drawn: string): boolean;
 }

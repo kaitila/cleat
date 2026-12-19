@@ -43,7 +43,7 @@ export const PAGE_KEYS = [
       { id: "dock.pick", keys: [["Enter"]], what: "In the list: open that session" },
       { id: "dock.send", keys: [["Enter"]], what: "Send the reply" },
       { id: "dock.newline", keys: [["shift", "Enter"]], what: "New line in the reply" },
-      { id: "dock.close", keys: [["Esc"]], what: "Back to the list, then close the dock" },
+      { id: "dock.close", keys: [["Esc"]], what: "Back to the list, then put Cleat away" },
       { id: "dock.guide", keys: [["?"]], what: "Show these shortcuts" },
     ],
   },

@@ -10,6 +10,8 @@
 // numbered and task lists (nested), block quotes, rules, links (and bare http(s) URLs) and tables
 // with a header row and alignment. Anything else stays as plain text.
 //
+// `exact: true` is for text somebody decides on (a plan): a link says where it goes, beside its words.
+//
 // `streaming: true` is for text that is still arriving: an emphasis or code span that is open at the
 // very end of the text is drawn as if it were closed there. An open fence always runs to the end.
 
@@ -24,10 +26,10 @@ const SAFE_HREF = /^(?:https?:|mailto:)/i;
 const PUNCTUATION = /[!-/:-@[-`{-~]/;
 
 /** Text in, a DocumentFragment out. `doc` is the document to build on. */
-export function renderMarkdown(text, doc, { streaming = false } = {}) {
+export function renderMarkdown(text, doc, { streaming = false, exact = false } = {}) {
   const lines = String(text ?? "").replace(/\r\n?/g, "\n").replace(/^\t+/gm, (tabs) => "    ".repeat(tabs.length)).split("\n");
   const fragment = doc.createDocumentFragment();
-  const ctx = { doc, streaming, last: null };
+  const ctx = { doc, streaming, exact, last: null };
   fragment.append(...blocks(lines, ctx));
   if (streaming && ctx.last) finishLast(ctx);
   return fragment;
@@ -211,15 +213,17 @@ const SHORT_CELL = 24;
 function table(ctx, head, aligns, rows) {
   const wrap = el(ctx, "div", "table");
   const tableEl = el(ctx, "table");
+  // A row longer than the header keeps its cells: dropping them would hide what was written.
+  const columns = Math.max(aligns.length, ...rows.map((values) => values.length));
   const row = (tag, values) => {
     const tr = el(ctx, "tr");
-    aligns.forEach((align, column) => {
+    for (let column = 0; column < columns; column++) {
       const cell = el(ctx, tag);
-      if (align) cell.setAttribute("data-align", align);
+      if (aligns[column]) cell.setAttribute("data-align", aligns[column]);
       // A date, a name or a number stays on one line (base.css); a sentence wraps.
       if ((values[column] ?? "").length <= SHORT_CELL) cell.setAttribute("data-short", "");
       tr.append(leaf(ctx, cell, values[column] ?? ""));
-    });
+    }
     return tr;
   };
   const thead = el(ctx, "thead");
@@ -314,7 +318,7 @@ function linkAt(s, i) {
   if (k >= s.length) return null;
   const inside = s.slice(j + 2, k).trim();
   const target = /^<([^>]*)>|^(\S*)/.exec(inside);
-  return { label, url: target[1] ?? target[2], end: k + 1 };
+  return { label, url: target[1] ?? target[2], inside, end: k + 1 };
 }
 
 /** A bare URL at `i`: its length, without trailing punctuation or an unmatched ")". */
@@ -392,7 +396,7 @@ function inline(s, ctx, open, inLink = false) {
       if (link) {
         const source = s.slice(i, link.end);
         flush();
-        if (SAFE_HREF.test(link.url) && !inLink) out.push(anchor(ctx, link.url, inline(link.label, ctx, false, true)));
+        if (SAFE_HREF.test(link.url) && !inLink) out.push(anchor(ctx, link.url, inline(link.label, ctx, false, true)), ...(ctx.exact && link.label !== link.inside ? [ctx.doc.createTextNode(` (${link.inside})`)] : []));
         else out.push(ctx.doc.createTextNode(source));
         i = link.end;
         continue;
@@ -402,7 +406,7 @@ function inline(s, ctx, open, inLink = false) {
       const auto = /^<((?:https?:\/\/|mailto:)[^\s<>]+)>/i.exec(s.slice(i));
       if (auto) {
         flush();
-        out.push(anchor(ctx, auto[1], [ctx.doc.createTextNode(auto[1].replace(/^mailto:/i, ""))]));
+        out.push(anchor(ctx, auto[1], [ctx.doc.createTextNode(ctx.exact ? auto[1] : auto[1].replace(/^mailto:/i, ""))]));
         i += auto[0].length;
         continue;
       }

@@ -6,5 +6,5 @@ declare module "*/web/markdown.js" {
     createTextNode(text: string): unknown;
     createDocumentFragment(): unknown;
   }
-  export function renderMarkdown<D extends DocLike>(text: string, doc: D, options?: { streaming?: boolean }): ReturnType<D["createDocumentFragment"]>;
+  export function renderMarkdown<D extends DocLike>(text: string, doc: D, options?: { streaming?: boolean; exact?: boolean }): ReturnType<D["createDocumentFragment"]>;
 }

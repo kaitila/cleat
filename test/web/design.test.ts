@@ -166,7 +166,7 @@ describe("the tokens", () => {
   // Faded text fails its contrast where its colour passes: fade with a colour (--muted, --faint).
   test("no text is faded with opacity: only what is off, what has no words, or what still passes", () => {
     const fine = [
-      /:disabled|aria-disabled|aria-busy/,
+      /:disabled|aria-disabled|aria-busy|\[inert\]/,
       /::backdrop$/,
       // A picture still uploading, the notch's empty sliver, and the snip's dim.
       /^\.chip\[data-state="uploading"\] \.chip-thumb$/,

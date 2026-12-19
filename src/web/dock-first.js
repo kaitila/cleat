@@ -9,7 +9,7 @@
 // Text from the runner is set as text, never as markup.
 import { DOCK_SIZES, FIRST_WIDTHS } from "./dock-state.js";
 import { setMove } from "./ledge.js";
-import { loginInline } from "./login-dialog.js";
+import { loginInline, loginOver } from "./login-dialog.js";
 import { hotkeysOf } from "./shortcuts.js";
 import { keycaps, putBody } from "./settings-model.js";
 import { accountsFor, accountState, agentState, doneWords, dotsOf, FIRST_ORDER, firstSteps, folderRows, modeLine, nextStep, pluginChoices, refusedWords, resumeSteps, signInAgents, signInLine, signInRow, taskNeeds, typedPath, withFolder, withoutFolder } from "./welcome-model.js";
@@ -105,6 +105,11 @@ export function firstRun(doc, layer, { show, hide, resized, shown, keys = () => 
   const agent = () => settings?.agent ?? welcome?.agent ?? "claude";
   const word = (button, text) => void (button.querySelector("[data-word]").textContent = text);
 
+  /** The runner can't be reached (setAway). */
+  let away = false;
+  /** A row's sign-in, as the row says it: one lost with the runner only once the runner is back. */
+  const said = (login) => (away && loginOver(login) ? null : login);
+
   // ---------- the steps ----------
 
   function renderDots() {
@@ -137,7 +142,7 @@ export function firstRun(doc, layer, { show, hide, resized, shown, keys = () => 
     const before = views.get(step);
     step = next;
     if (!steps.includes(next)) steps = FIRST_ORDER.filter((s) => s === next || steps.includes(s));
-    if (welcome?.firstRun && next !== "done") keep({ steps, at: next });
+    place();
     const view = views.get(next);
     if (before && before !== view) leave(before);
     view.classList.remove("leaving");
@@ -148,6 +153,12 @@ export function firstRun(doc, layer, { show, hide, resized, shown, keys = () => 
     resized();
     // The step itself, not its button: a screen reader hears it. Enter is its primary button's (below).
     if (shown()) view.focus({ preventScroll: true });
+    if (next === "task") void refresh();
+  }
+
+  /** Keeps where the person is, and a path half typed, for a page that starts over. */
+  function place() {
+    if (welcome?.firstRun && step !== "done") keep({ steps, at: step, typed: typed.value });
   }
 
   function forward() {
@@ -169,7 +180,7 @@ export function firstRun(doc, layer, { show, hide, resized, shown, keys = () => 
   // The keyboard alone gets through: Enter presses the step's primary button from anywhere that isn't a
   // control of its own, and the arrows go along a list's switches.
   doc.addEventListener("keydown", (e) => {
-    if (!shown() || e.defaultPrevented || e.isComposing || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+    if (!shown() || away || e.defaultPrevented || e.isComposing || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
     const on = e.target instanceof Element ? e.target : null;
     const view = views.get(step);
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
@@ -301,7 +312,7 @@ export function firstRun(doc, layer, { show, hide, resized, shown, keys = () => 
     const ready = agentState(agents, agent()).state === "in";
     let primary = busy || ready;
     for (const [kind, own] of signIns) {
-      const v = signInRow(agents, kind, own.login, kind === agent());
+      const v = signInRow(agents, kind, said(own.login), kind === agent());
       // One primary button at a time; while a row asks for something, it is that row's own.
       const mine = !primary && v.button !== null && v.action !== "cancel";
       primary ||= mine;
@@ -337,19 +348,39 @@ export function firstRun(doc, layer, { show, hide, resized, shown, keys = () => 
   let chain = Promise.resolve();
   let saving = 0;
 
-  /** PUTs the whole settings, one at a time: null when the runner stored them, else why not. */
-  function save() {
+  let refused = 0;
+
+  /**
+   * PUTs the whole settings, one at a time: null when the runner stored them, else why not. `folders`: the
+   * one proposed goes with them, and stays proposed until the runner has it.
+   */
+  function save(folders = false) {
     saving += 1;
     const run = chain.then(async () => {
-      const res = await send("PUT", "/api/settings", putBody(settings).body);
+      const sent = folders ? proposed : null;
+      const res = await send("PUT", "/api/settings", putBody({ ...settings, workspaces: sent ? chosen() : settings.workspaces }).body);
       saving -= 1;
-      if (!res.ok || !res.body) return why(res);
+      if (!res.ok || !res.body) {
+        refused += 1;
+        return why(res);
+      }
+      if (sent && proposed === sent) {
+        settings.workspaces = chosen();
+        proposed = null;
+      }
       // With another change waiting, the page's own state is the newer one.
       if (saving === 0) adopt(res.body);
       return null;
     });
     chain = run.catch(() => {});
     return run;
+  }
+
+  /** What the runner has stored, over the page's copy: after a refusal, after the runner was away, and before the last word on what is missing. */
+  async function refresh() {
+    const res = await api("/api/settings");
+    if (res.ok && res.body && saving === 0) adopt(res.body);
+    render();
   }
 
   function adopt(stored) {
@@ -359,8 +390,8 @@ export function firstRun(doc, layer, { show, hide, resized, shown, keys = () => 
     if (settings.workspaces.length) proposed = null;
   }
 
-  /** The folders that are on: the stored ones, or the one proposed. */
-  const chosen = () => (proposed ? withFolder(settings.workspaces, proposed) : settings.workspaces);
+  /** The folders that are on: the one proposed, first, and the person's. */
+  const chosen = () => (proposed ? [proposed, ...settings.workspaces] : settings.workspaces);
 
   function renderFolders() {
     const list = folderRows(known, chosen(), welcome.home);
@@ -399,18 +430,25 @@ export function firstRun(doc, layer, { show, hide, resized, shown, keys = () => 
 
   /** Switches one folder on or off. Not stored, only that one goes back: another may have been switched meanwhile. */
   async function setFolder(path, on, undo) {
-    settings.workspaces = chosen();
-    proposed = null;
-    const was = settings.workspaces.find((w) => w.path === path);
-    settings.workspaces = on ? withFolder(settings.workspaces, path) : withoutFolder(settings.workspaces, path);
+    const own = proposed?.path === path;
+    const at = settings.workspaces.findIndex((w) => w.path === path);
+    const was = settings.workspaces[at];
+    if (own && !on) proposed = null;
+    else if (!own) settings.workspaces = on ? withFolder(chosen(), path).filter((w) => w !== proposed) : withoutFolder(settings.workspaces, path);
     renderFolders();
-    const error = await save();
-    if (error) {
+    // The one proposed was never stored, unless a change under way takes it along.
+    if (own && !on && saving === 0) {
+      say(foldersError, "");
+      return true;
+    }
+    const error = await save(true);
+    if (error && !own) {
       settings.workspaces = withoutFolder(settings.workspaces, path);
-      if (was) settings.workspaces.push(was);
+      if (was) settings.workspaces.splice(at, 0, was);
       undo?.();
     }
-    say(foldersError, error ? refusedWords(error, welcome.home) : "");
+    say(foldersError, error && !away ? refusedWords(error, welcome.home) : "");
+    if (error) void refresh();
     renderFolders();
     return error === null;
   }
@@ -449,6 +487,7 @@ export function firstRun(doc, layer, { show, hide, resized, shown, keys = () => 
     }
     if (!(await addFolder(path))) return false;
     typed.value = "";
+    place();
     renderFolders();
     return true;
   }
@@ -456,7 +495,10 @@ export function firstRun(doc, layer, { show, hide, resized, shown, keys = () => 
     e.preventDefault();
     void addTyped();
   });
-  typed.addEventListener("input", () => renderFolders());
+  typed.addEventListener("input", () => {
+    place();
+    renderFolders();
+  });
 
   $("first-auto").addEventListener("change", async (e) => {
     const was = settings.permissionMode;
@@ -471,8 +513,10 @@ export function firstRun(doc, layer, { show, hide, resized, shown, keys = () => 
   $("first-continue").addEventListener("click", async (e) => {
     const button = e.currentTarget;
     button.disabled = true;
-    // A path still in the field is meant; the folder proposed is now the person's.
-    const ok = (await addTyped()) && (!proposed || (await setFolder(proposed, true)));
+    // On only with what is on stored: a switch still on its way too. A path still in the field is meant,
+    // and the folder proposed is now the person's.
+    const before = refused;
+    const ok = (await addTyped()) && (!proposed || (await setFolder(proposed.path, true))) && (await chain, refused === before);
     button.disabled = false;
     if (ok && step === "workspaces") forward();
   });
@@ -565,7 +609,7 @@ export function firstRun(doc, layer, { show, hide, resized, shown, keys = () => 
     let asks = false;
     for (const w of wanted) {
       const { view, login } = accounts.get(w.key);
-      const v = accountState(login, w);
+      const v = accountState(said(login), w);
       asks ||= login?.status === "running" && Boolean(login.question || login.code);
       view.draw({ name: w.name, ...v });
     }
@@ -650,6 +694,8 @@ export function firstRun(doc, layer, { show, hide, resized, shown, keys = () => 
     // In the island the shell opens the pop-up for the link, and away() ends this. In a browser the task is written on its own page, here.
     if (!browser || e.metaKey || e.ctrlKey) return;
     e.preventDefault();
+    await refresh();
+    if (wanting().some((n) => n.stops)) return;
     const error = await markDone();
     if (error) return say($("first-done-error"), refusedWords(error, welcome.home));
     doc.defaultView.location.href = "/prompt";
@@ -677,8 +723,43 @@ export function firstRun(doc, layer, { show, hide, resized, shown, keys = () => 
     else hide();
   }
 
+  /**
+   * The runner is away, or back. Away, the mark's line is the one place that says so: the step waits,
+   * nothing on it can be pressed, and no row says it again. Back, what was lost is said in its row.
+   */
+  function setAway(on) {
+    if (away === on) return;
+    away = on;
+    $("first-brand-text").textContent = on ? "Reconnecting…" : "Cleat";
+    for (const view of views.values()) view.inert = on;
+    if (on) for (const id of ["first-folders-error", "first-plugins-error", "first-done-error"]) say($(id), "");
+    render();
+    if (!on && shown() && doc.activeElement === doc.body) views.get(step)?.focus({ preventScroll: true });
+  }
+
   // Each step's content may grow or shrink while it shows (a question, a folder): the island follows.
-  const sized = new ResizeObserver(() => shown() && resized());
+  // A list longer than its room ends inside a row, never at a row's edge, so it shows that it goes on.
+  const lists = [$("first-folders"), $("first-plugins").parentElement];
+  const cut = (list) => {
+    list.style.maxHeight = "";
+    const room = list.clientHeight;
+    if (list.scrollHeight - room <= 1) return;
+    // Measured by offsets: the step may still be growing into place.
+    const first = list.querySelector(":scope > li, :scope > ul > li").offsetTop;
+    const cuts = [...list.querySelectorAll(":scope > li, :scope > ul > li")].map((li) => li.offsetTop - first + li.offsetHeight * 0.6);
+    const end = cuts.filter((m) => m <= room).at(-1);
+    if (end) list.style.maxHeight = `${Math.round(end) + list.offsetHeight - room}px`;
+  };
+  const cutAll = () => lists.filter((l) => l.offsetParent).forEach((l) => {
+    const at = l.scrollTop;
+    cut(l);
+    l.scrollTop = at;
+  });
+  for (const list of lists) new MutationObserver(cutAll).observe(list, { childList: true, subtree: true, characterData: true });
+  const sized = new ResizeObserver(() => {
+    cutAll();
+    if (shown()) resized();
+  });
   for (const [name, el] of views) {
     el.style.setProperty("--first-w", `${FIRST_WIDTHS[name]}px`);
     el.style.setProperty("--first-h", `${DOCK_SIZES.first.height}px`);
@@ -706,8 +787,10 @@ export function firstRun(doc, layer, { show, hide, resized, shown, keys = () => 
       const suggested = (welcome.suggestions ?? []).filter((p) => !known.includes(p));
       known.push(...suggested);
       // The project worked in last is the likeliest first one: on already, and stored only once the person goes on with it.
-      if (welcome.firstRun && !settings.workspaces.length) proposed = suggested[0] ?? null;
-      const begin = resumeSteps(firstSteps({ agents, agent: agent(), workspaces: settings.workspaces, plugins, again }), welcome.firstRun ? readKept() : null);
+      if (welcome.firstRun && !settings.workspaces.length) proposed = suggested.length ? withFolder([], suggested[0])[0] : null;
+      const kept = welcome.firstRun ? readKept() : null;
+      typed.value = typeof kept?.typed === "string" ? kept.typed : "";
+      const begin = resumeSteps(firstSteps({ agents, agent: agent(), workspaces: settings.workspaces, plugins, again }), kept);
       steps = begin.steps;
       due = true;
       armedAt = Date.now() + ARM_MS;
@@ -725,7 +808,7 @@ export function firstRun(doc, layer, { show, hide, resized, shown, keys = () => 
     resume() {
       views.get(step)?.focus({ preventScroll: true });
       // Signed in meanwhile, in the browser or a terminal; the keys changed in Settings.
-      void Promise.all([loadAgents(), loadPlatform()]).then(render);
+      void Promise.all([loadAgents(), loadPlatform()]).then(refresh);
     },
     /** The pop-up is opening. From the last step that is what it asked for, so it is over; else it waits in the notch. */
     away() {
@@ -734,17 +817,15 @@ export function firstRun(doc, layer, { show, hide, resized, shown, keys = () => 
       if (over || step === "done") end();
       else hide();
     },
-    /** The runner went away: said beside the mark until it is back. */
-    offline() {
-      $("first-brand-text").textContent = "Reconnecting…";
-    },
+    /** The runner went away. */
+    offline: () => setAway(true),
     /** The runner's messages on /ws. */
     onMessage(message) {
+      if (message.type === "hello") setAway(false);
       if (!due) return;
       if (message.type === "hello") {
-        $("first-brand-text").textContent = "Cleat";
         for (const own of [...signIns.values(), ...accounts.values()]) void own.signIn.check();
-        void Promise.all([loadAgents(), loadPlugins(), loadGoogle(), loadPlatform()]).then(render);
+        void Promise.all([loadAgents(), loadPlugins(), loadGoogle(), loadPlatform()]).then(refresh);
       } else if (message.type === "login" && message.login) {
         for (const own of [...signIns.values(), ...accounts.values()]) own.signIn.update(message.login);
       } else if (message.type === "plugins") setPlugins(message.plugins);

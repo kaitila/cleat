@@ -908,20 +908,56 @@ button.fold-link { height: auto; min-height: 0; padding: 0; border: 0; backgroun
 .tell:focus-within { border-bottom-color: var(--accent); }
 .tell > :is(textarea, input) { flex: 1; min-width: 0; padding: 0; border: 0; background: transparent; line-height: var(--leading); resize: none; caret-color: var(--accent); outline: none; }
 .tell > :is(textarea, input)::placeholder { color: var(--muted); }
-/* An approval in the field's place (askRow, askText): the ring, the question, why, Allow and Deny;
-   under them .ask-full, all of what is being allowed, never folded away. */
-.ask { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); min-width: 0; padding: var(--space-2) var(--space-3); border-radius: var(--radius-m); background: var(--surface); box-shadow: inset 0 0 0 var(--hairline) var(--line); }
-/* Beside its ring at any width: long words wrap there, not under it. */
-.ask-words { flex: 0 1 auto; min-width: 0; max-width: calc(100% - var(--dot) - var(--space-3)); overflow-wrap: anywhere; }
+/* An approval in the field's place (askFrame, askRow, askText): the ring, the question and why, Allow
+   and Deny; under them .ask-body, all of what is being allowed. The whole of it has a limit: the body
+   scrolls inside it, .ask-more says how much is out of sight, and the buttons stay in view. */
+.ask { container-type: inline-size; display: flex; flex-direction: column; min-width: 0; padding: var(--space-2) var(--space-3); border-radius: var(--radius-m); background: var(--surface); box-shadow: inset 0 0 0 var(--hairline) var(--line); }
+.ask:has(> .ask-row) { max-height: 50vh; }
+.ask-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-rows: auto minmax(0, 1fr); align-items: center; gap: 0 var(--space-3); min-height: 0; }
+.ask-say { grid-column: 2; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-3); min-width: 0; }
+.ask-words { flex: 0 1 auto; min-width: 0; margin: 0; overflow-wrap: anywhere; }
 .ask-from { font-weight: var(--medium); }
-.ask-why { flex: 1 1 8em; min-width: 0; color: var(--muted); overflow-wrap: anywhere; }
-.ask-actions { display: flex; flex: none; align-items: center; gap: var(--space-1); margin: 0 calc(var(--space-2) * -1) 0 auto; }
+.ask-why { flex: 1 1 8em; min-width: 0; margin: 0; color: var(--muted); overflow-wrap: anywhere; }
+.ask-actions { display: flex; flex: none; align-items: center; gap: var(--space-1); margin-right: calc(var(--space-2) * -1); }
 button.ask-deny { padding: 0 var(--space-2); color: var(--text); }
-.ask-full, .ask-text { flex: 1 0 100%; min-width: 0; }
-.ask-full { max-height: 40vh; overflow: auto; padding-left: calc(var(--dot) + var(--space-3)); color: var(--text); overflow-wrap: anywhere; }
-.ask-text { padding-left: calc(var(--dot) + var(--space-3)); }
-.ask-text > pre { max-height: 40vh; overflow: auto; overflow-wrap: anywhere; }
+.ask-body { grid-column: 2 / -1; align-self: stretch; min-height: 0; margin-top: var(--space-1); overflow: hidden auto; overscroll-behavior: contain; border-radius: var(--radius-xs); font-size: var(--text-s); line-height: var(--leading); }
+.ask-all { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
+.ask-full, .ask-text > pre, .ask-rest, .ask-tool { min-width: 0; margin: 0; overflow-wrap: anywhere; }
+.ask-full { color: var(--text); }
+/* One thing scrolls, .ask-body, so what it counts is all there is: a page gives the ask a height, never these. */
+.ask .ask-body :is(.ask-full, .ask-text > pre) { max-height: none; overflow: visible; }
+/* The tool's own name, and the fields the question doesn't hold: quiet, and all there. */
+.ask-tool { color: var(--muted); }
+.ask-rest { display: grid; grid-template-columns: fit-content(40%) minmax(0, 1fr); gap: 0 var(--space-3); }
+.ask-rest > dt { color: var(--muted); }
+.ask-rest > dd { margin: 0; white-space: pre-wrap; }
+/* Words of the page's own inside a text: nothing in mono looks like it. */
+.ask-gap { display: inline-block; padding: 0 var(--space-1); border-radius: var(--radius-xs); background: var(--hover); color: var(--muted); font-family: var(--font); }
+/* How much is out of sight, under the edge it goes on behind. */
+.ask-more { grid-column: 2 / -1; margin: 0; padding-top: var(--space-1); border-top: var(--hairline) solid var(--line); font-size: var(--text-s); font-variant-numeric: tabular-nums; }
 .ask-text > .ask-removed { margin-bottom: var(--space-2); color: var(--muted); text-decoration: line-through; text-decoration-color: var(--line-strong); }
+/* A plan wraps: nothing of it goes on to the right, out of sight. */
+.ask-full.md pre.code-block { white-space: pre-wrap; overflow-wrap: anywhere; }
+.ask-full.md .table { overflow-x: visible; }
+.ask-full.md table { width: 100%; table-layout: fixed; }
+/* Questions: the form is beside the ring, the buttons under it. */
+.ask-questions .state-mark { align-self: start; margin-top: calc((var(--text-m) * var(--leading) - var(--dot)) / 2); }
+.ask-questions .ask-body { margin-top: 0; font-size: inherit; }
+.ask-questions .ask-row { grid-template-rows: minmax(0, 1fr); }
+.ask-questions .ask-actions { grid-column: 2 / -1; justify-self: end; margin-top: var(--space-2); }
+/* Narrow: the question, why, what it will do, and only then the buttons. */
+@container (max-width: 360px) {
+  .ask-row > .state-mark { align-self: start; margin-top: calc((var(--text-m) * var(--leading) - var(--dot)) / 2); }
+  .ask-say { grid-column: 2 / -1; }
+  .ask-why { flex-basis: 100%; }
+  .ask-row > .ask-actions { grid-column: 2 / -1; justify-self: end; margin-top: var(--space-2); }
+}
+/* Wide: the buttons end the question's own line, though they come after all of it for the keyboard. */
+@container (min-width: 360.02px) {
+  .ask:not(.ask-questions) > .ask-row > .ask-actions { grid-area: 1 / 3; }
+}
+/* For a screen reader alone. */
+.heard { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 /* ---------- a switch: a checkbox drawn as a track and a knob ---------- */
 .switch {
