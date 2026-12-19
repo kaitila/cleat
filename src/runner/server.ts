@@ -58,7 +58,7 @@ import { Notifications } from "./notifications";
 import { claudePluginAgent, fakePluginAgent, type PluginAgent } from "./plugin-agent";
 import { BUILT_IN_DIR, MAX_KEY, MAX_QUERY, Plugins } from "./plugins";
 import { layoutOrNull, parseReport, ShellState } from "./platform";
-import { NO_APPROVAL, Sessions, busy } from "./sessions";
+import { BUSY, NO_APPROVAL, Sessions, busy } from "./sessions";
 import { settingsOf, validateSettings, writePluginSetting, writeSettings } from "./settings";
 import { Store } from "./store";
 import { Sync, noThreads, noTranscripts, type SyncOptions } from "./sync";
@@ -216,6 +216,7 @@ async function reply(req: Request, app: App, id: string): Promise<Response> {
   if (imagePath === null) return fail(400, NOT_AN_IMAGE);
   const images = imagesOf(b.images, app.config.dataDir, app.mounts);
   if (images === null) return fail(400, BAD_IMAGES);
+  if (app.manage.moving.has(id)) return fail(409, BUSY);
   if (b.force !== undefined && typeof b.force !== "boolean") return fail(400, "force must be true or false");
   // The history (of an imported session) and what a terminal wrote since the last round are stored
   // first, so the reply follows them. A session another process wrote to lately waits for force.
@@ -237,6 +238,7 @@ async function reply(req: Request, app: App, id: string): Promise<Response> {
   const session = app.store.get(id);
   if (!session) return fail(404, "no such session");
   if (app.manage.deleting.has(id)) return fail(409, DELETING);
+  if (app.manage.moving.has(id)) return fail(409, BUSY);
   const why = !app.sessions.isRunning(id) && app.sync.isLive(id) ? null : busy(session);
   if (why) return fail(409, why);
   return json({ session: app.sessions.reply(id, b.prompt, imagePath, images) } satisfies SessionResponse, 202);
@@ -276,6 +278,12 @@ async function manageSession(req: Request, app: App, id: string, action: string)
       const session = await app.sessions.interrupt(id);
       return session ? answer(session) : fail(409, NOT_RUNNING);
     }
+    case "handover":
+      return answer(
+        await app.manage.handOver(id, ({ claudeSessionId, cwd, title, workspace }, unheard) =>
+          app.holders.handOver({ claudeSessionId: claudeSessionId!, cwd, title, permissionMode: permissionModeFor(app.config, workspace), ...(unheard ? { unheard } : {}) }),
+        ),
+      );
     case "fork":
       return answer(await app.manage.fork(id), 201);
     case "delete": {
@@ -582,7 +590,7 @@ async function handle(req: Request, app: App): Promise<Response> {
     if (messages) return reply(req, app, messages[1]!);
     const approval = /^\/api\/sessions\/([^/]+)\/approvals\/([^/]+)$/.exec(path);
     if (approval) return answerApproval(req, app, approval[1]!, approval[2]!);
-    const op = /^\/api\/sessions\/([^/]+)\/(rename|archive|pin|stop|fork|delete)$/.exec(path);
+    const op = /^\/api\/sessions\/([^/]+)\/(rename|archive|pin|stop|handover|fork|delete)$/.exec(path);
     if (op) return manageSession(req, app, op[1]!, op[2]!);
   }
   if (req.method === "GET") {

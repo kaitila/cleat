@@ -4,9 +4,9 @@
 // (renameSession, forkSession, deleteSession: read sdk.d.ts before changing them). Archive and pin
 // are the runner's alone. A session from the terminal is never deleted here, only archived.
 import type { ServerMessage, SessionMeta } from "../shared/protocol";
-import { TERMINAL_NOT_DELETED } from "../shared/protocol";
+import { NOT_HANDED_OVER, NOT_RUNNING, TERMINAL_NOT_DELETED } from "../shared/protocol";
 import { fakeFork } from "./agent-fake";
-import { BUSY, busy, cutTitle, TITLE_MAX, titleOf, type Sessions } from "./sessions";
+import { BUSY, busy, cutTitle, promptWithImage, TITLE_MAX, titleOf, type Sessions } from "./sessions";
 import type { Store } from "./store";
 import { hasTranscript, type Sync } from "./sync";
 
@@ -68,6 +68,8 @@ export interface Refused { status: number; error: string }
 export class Manage {
   /** Sessions being deleted: a reply or a fork of one is refused meanwhile. */
   readonly deleting = new Set<string>();
+  /** Sessions whose turn is being moved to the terminal (handOver): a reply is refused meanwhile. */
+  readonly moving = new Set<string>();
 
   constructor(
     private readonly store: Store,
@@ -85,7 +87,7 @@ export class Manage {
    */
   private busy(id: string): string | null {
     if (this.deleting.has(id)) return DELETING;
-    if (this.sync.isLive(id)) return BUSY;
+    if (this.moving.has(id) || this.sync.isLive(id)) return BUSY;
     return busy(this.store.get(id)!);
   }
 
@@ -124,6 +126,32 @@ export class Manage {
     const session = this.store.mark(id, { pinned });
     this.send({ type: "session", session });
     return session;
+  }
+
+  /**
+   * Moves the turn the runner runs to the terminal (D0113): it is stopped here and goes on as a
+   * background session of Claude Code, which `start` starts. Claude Code's agent view refuses to open a
+   * conversation another process has open, so this is how the person gets into one at work here. A turn
+   * that ends by itself meanwhile is left at that. When `start` fails the session is stopped, and can be
+   * continued here. `start` gets the person's last message when the turn was stopped before the agent got it.
+   */
+  async handOver(id: string, start: (session: SessionMeta, unheard?: string) => Promise<string | null>): Promise<SessionMeta | Refused> {
+    const session = this.store.get(id)!;
+    if (!session.claudeSessionId || !hasTranscript(session)) return { status: 409, error: NOT_HANDED_OVER };
+    if (this.moving.has(id) || !busy(session) || !this.sessions.isRunning(id)) return { status: 409, error: NOT_RUNNING };
+    this.moving.add(id);
+    try {
+      await this.sessions.interrupt(id);
+      if (this.sessions.isRunning(id)) return { status: 409, error: "it didn't stop here in time: try again" };
+      const events = this.store.events(id);
+      if (events.at(-1)?.kind !== "stopped") return this.store.get(id)!;
+      const asked = events.findLast((e) => e.kind === "user");
+      const last = asked?.kind === "user" ? promptWithImage(asked.text, asked.imagePath, asked.images) : "";
+      const why = await this.sync.handOver(id, last, (heard) => start(session, heard ? undefined : last));
+      return why === null ? this.store.get(id)! : { status: 500, error: `it is stopped here, and Claude Code didn't take it over: ${why}` };
+    } finally {
+      this.moving.delete(id);
+    }
   }
 
   /**

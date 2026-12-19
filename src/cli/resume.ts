@@ -1,9 +1,10 @@
 // `cleat resume [id or prefix]`: continue one of the runner's sessions in this terminal, in
 // the agent's own UI. It runs `claude --resume <claudeSessionId>` (`codex resume <thread id>` for a
 // Codex session) in the session's folder and hands the terminal over (stdin, stdout and stderr
-// inherited) until the agent exits.
+// inherited) until the agent exits. A Claude Code session that is at work in Cleat is moved to the
+// terminal first (D0113): Claude Code opens none that another process has open.
 import { existsSync } from "node:fs";
-import type { SessionMeta, SessionsResponse } from "../shared/protocol";
+import { NOT_RUNNING, type SessionMeta, type SessionsResponse } from "../shared/protocol";
 import { runnerUrl } from "./runner";
 
 type Env = Record<string, string | undefined>;
@@ -66,9 +67,16 @@ export function plan(sessions: SessionMeta[], wanted?: string): ResumePlan | { e
   return { session, cmd: resumeCmd(session), cwd: session.cwd };
 }
 
+/** Whether the runner runs a turn of it now that can move to the terminal. One arriving from a terminal is there already. */
+export function atWorkHere(s: SessionMeta): boolean {
+  return (s.status === "running" || s.status === "waiting_approval") && s.terminalTurn !== true && !isCodex(s);
+}
+
 export interface ResumeDeps {
   /** The runner's sessions. By default, asked of the runner that answers. */
   sessions?: () => Promise<SessionMeta[]>;
+  /** Moves the session's turn to the terminal. Resolves with why it couldn't, or null. By default, asked of the runner. */
+  handOver?: (id: string) => Promise<string | null>;
   /** Runs the command with the terminal handed over and resolves to its exit code. By default Bun.spawn. */
   run?: (cmd: string[], cwd: string) => Promise<number>;
   exists?: (path: string) => boolean;
@@ -80,6 +88,21 @@ async function runnerSessions(env: Env): Promise<SessionMeta[]> {
   const res = await fetch(new URL("/api/sessions", url), { signal: AbortSignal.timeout(2000) });
   if (!res.ok) throw new Error(`${url}/api/sessions answered ${res.status}`);
   return ((await res.json()) as SessionsResponse).sessions;
+}
+
+/** POST /api/sessions/:id/handover. A turn that ended meanwhile (409 NOT_RUNNING) has nothing to move, and the session opens as it is. */
+async function runnerHandOver(env: Env, id: string): Promise<string | null> {
+  const url = await runnerUrl(env);
+  if (!url) return "the runner is not running";
+  const res = await fetch(new URL(`/api/sessions/${id}/handover`, url), {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: "{}",
+    signal: AbortSignal.timeout(60_000),
+  });
+  if (res.ok) return null;
+  const { error } = (await res.json().catch(() => ({}))) as { error?: string };
+  return error === NOT_RUNNING ? null : (error ?? `the runner answered ${res.status}`);
 }
 
 /** Spawns with stdin, stdout and stderr inherited. Ctrl+C is the agent's while it runs, so this process ignores it. */
@@ -105,6 +128,14 @@ export async function resume(wanted: string | undefined, env: Env = process.env,
   if (!(deps.exists ?? existsSync)(picked.cwd)) {
     log(`the folder of "${picked.session.title}" is gone: ${picked.cwd}`);
     return 1;
+  }
+  if (atWorkHere(picked.session)) {
+    log(`moving "${picked.session.title}" from Cleat to the terminal: it goes on there`);
+    const why = await (deps.handOver ?? ((id) => runnerHandOver(env, id)))(picked.session.id).catch((e: Error) => e.message);
+    if (why !== null) {
+      log(`could not move it: ${why}`);
+      return 1;
+    }
   }
   log(`resuming "${picked.session.title}" in ${picked.cwd}`);
   try {

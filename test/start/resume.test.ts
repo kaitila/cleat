@@ -94,6 +94,33 @@ describe("a Codex session", () => {
   });
 });
 
+describe("a session at work in Cleat", () => {
+  const at = (more: Partial<SessionMeta>) => [{ ...meta("aaaa", "c1", "2026-11-13T10:00:00.000Z"), status: "running" as const, ...more }];
+  async function go(list: SessionMeta[], why: string | null = null) {
+    const did: string[] = [];
+    const lines: string[] = [];
+    const code = await resume("aaaa", {}, (l) => lines.push(l), {
+      sessions: async () => list,
+      exists: () => true,
+      handOver: async (id) => (did.push(`move ${id}`), why),
+      run: async (cmd) => (did.push(cmd.join(" ")), 0),
+    });
+    return { code, did, said: lines.join("\n") };
+  }
+  test("is moved to the terminal, then opened there", async () => {
+    expect(await go(at({}))).toMatchObject({ code: 0, did: ["move aaaa", "claude --resume c1"] });
+    expect((await go(at({ status: "waiting_approval" }))).did[0]).toBe("move aaaa");
+  });
+  test("one that is there already, at rest, or Codex's is only opened", async () => {
+    for (const more of [{ terminalTurn: true as const }, { status: "idle" as const }, { agent: "codex" as const }]) expect((await go(at(more))).did).toHaveLength(1);
+  });
+  test("when it can't be moved nothing is opened, and it says why", async () => {
+    const t = await go(at({}), "Workspace not trusted.");
+    expect(t).toMatchObject({ code: 1, did: ["move aaaa"] });
+    expect(t.said).toContain("Workspace not trusted.");
+  });
+});
+
 describe("what it runs", () => {
   test("claude --resume <claudeSessionId> in the session's folder, and its exit code", async () => {
     const ran: { cmd: string[]; cwd: string }[] = [];

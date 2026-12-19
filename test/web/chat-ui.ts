@@ -384,6 +384,30 @@ try {
     await tied();
   }
 
+  // ---- a turn at work here moves to the terminal (D0113) ----
+  {
+    const moving = testRunner();
+    try {
+      await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin: moving.url });
+      const { id } = await moving.startSession("count slowly and move");
+      await page.goto(`${moving.url}/?session=${id}`);
+      await page.locator("#reply-text").fill("queued before the move");
+      await page.keyboard.press("Enter");
+      await page.locator(".queue .queued").waitFor();
+      await page.locator("#head-more").click();
+      await page.locator(".menu-item", { hasText: "Move to terminal" }).click();
+      await page.locator("#undo", { hasText: "It goes on in the terminal" }).waitFor();
+      const copied = await page.evaluate(() => navigator.clipboard.readText());
+      check(copied.includes("&& claude --resume fake-"), `Move to terminal hands the turn over and copies the command that opens it there (${copied})`);
+      check((await page.locator(".queue-note").textContent()) === "Paused after Stop.", "what was queued waits, so it doesn't pull the session back out of the terminal");
+      await page.locator("#head-more").click();
+      check((await page.locator(".menu-item", { hasText: "Continue in terminal" }).count()) === 1, "there already, it is only continued by its command");
+      await page.keyboard.press("Escape");
+    } finally {
+      await moving.stop();
+    }
+  }
+
   // ---- a session from the terminal: its mark, a turn arriving from it, Send anyway, Continue in terminal ----
   {
     const transcripts = new MemoryTranscripts();
