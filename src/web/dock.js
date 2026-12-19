@@ -8,7 +8,7 @@
 // text nodes (textContent), never as markup.
 import { fromText } from "./ask-place.js";
 import { backoffMs, elsewhereHint, listTitle, pagesChanged, relativeTime, replyState, resumeCommand, startedInTerminal, TERMINAL_MARK_TITLE } from "./chat-format.js";
-import { canStop, manage, menuItems, renameInline, sessionMenu, visible } from "./chat-manage.js";
+import { canStop, manage, menuItems, namesWorkspace, renameInline, sessionMenu, visible } from "./chat-manage.js";
 import { keepReplies } from "./kept-replies.js";
 import { enterFor, replyBox } from "./reply-box.js";
 import { questionForm, questionsOf } from "./questions.js";
@@ -1051,7 +1051,7 @@ function makeRow(session) {
     const current = sessions.get(session.id);
     if (current) menu.open(menuItems(current, false), { x: e.clientX, y: e.clientY }, (action) => void act(session.id, action));
   });
-  const row = { item, link, mark: link.querySelector(".state-mark"), title: link.querySelector(".entry-title"), time: link.querySelector(".entry-time"), pin: h("span", "row-pin muted small", "Pinned"), key: h("kbd", "row-key"), line: null, lineFor: "" };
+  const row = { item, link, mark: link.querySelector(".state-mark"), title: link.querySelector(".entry-title"), time: link.querySelector(".entry-time"), where: h("span", "entry-where"), pin: h("span", "row-pin muted small", "Pinned"), key: h("kbd", "row-key"), line: null, lineFor: "" };
   row.time.before(row.pin);
   row.time.after(row.key);
   item.append(link);
@@ -1114,6 +1114,7 @@ function renderList() {
   // Exactly one waits: it is answered here, without opening it. With more, each is opened to be answered.
   const waiting = shown().filter((s) => s.status === "waiting_approval");
   const asks = held ?? (waiting.length === 1 ? waiting[0].id : null);
+  const named = namesWorkspace(sessions.values(), { workspace });
   drawn.forEach((session, i) => {
     let row = rows.get(session.id);
     if (!row) rows.set(session.id, (row = makeRow(session)));
@@ -1123,6 +1124,12 @@ function renderList() {
     const title = listTitle(session);
     if (row.title.textContent !== title) row.title.textContent = title;
     row.pin.hidden = session.pinned !== true;
+    // Which workspace, beside the time, while the list holds more than one (D0106).
+    const where = named ? session.workspace || "" : "";
+    if (row.where.textContent !== where) row.where.textContent = where;
+    if (where) {
+      if (row.where.parentNode !== row.pin.parentNode) row.pin.before(row.where);
+    } else row.where.remove();
     row.time.dateTime = session.updatedAt;
     row.time.textContent = relativeTime(session.updatedAt, now);
     renderLine(row, session, g, unseen, now);
