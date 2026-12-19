@@ -1,9 +1,11 @@
 // Settings: GET and PUT /api/settings, the config file they write, and the 'settings' message.
 import { afterAll, describe, expect, test } from "bun:test";
-import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ServerMessage, Settings, SettingsErrorResponse } from "../../src/shared/protocol";
 import { loadConfig, permissionModeFor } from "../../src/runner/config";
+import { writePluginSetting, writeSettings } from "../../src/runner/settings";
 import { connect, testRunner, type TestRunner } from "./helpers";
 
 const runners: TestRunner[] = [];
@@ -225,6 +227,20 @@ test("/settings serves the dock's page, which opens into Settings in the island 
   const res = await r.get("/settings");
   expect(res.status).toBe(200);
   expect(await res.text()).toContain("/assets/dock.js");
+});
+
+test("a config its person made private stays private when Cleat writes it", () => {
+  const dir = mkdtempSync(join(tmpdir(), "cleat-mode-"));
+  const path = join(dir, "config.json");
+  writeFileSync(path, '{ "workspaces": [] }');
+  chmodSync(path, 0o600);
+  const { settings } = loadConfig({ CLEAT_CONFIG: path, CLEAT_DATA_DIR: dir });
+  writeSettings(path, settings);
+  expect(statSync(path).mode & 0o777).toBe(0o600);
+  writePluginSetting(path, "timer", { enabled: true });
+  expect(statSync(path).mode & 0o777).toBe(0o600);
+  expect(JSON.parse(readFileSync(path, "utf8")).plugins).toEqual({ timer: { enabled: true } });
+  rmSync(dir, { recursive: true });
 });
 
 describe("config settings", () => {
