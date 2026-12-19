@@ -146,11 +146,12 @@ export function dockBounds(area: Area, chat: Size = DOCK_SIZES.chat): Area {
  * The island's rectangle in a state, inside the window: top centre, the state's size. It is where
  * the shell takes the mouse. With a notch, idle's is the notch and its wings while the page shows
  * them (`wings`: something going on, D0064), else the notch alone: nothing is drawn beside it, and
- * the menu bar there takes its clicks. In the first run and in Settings it is the size the page told
+ * the menu bar there takes its clicks; the wings are as wide as their words, which the page tells
+ * (`told`, D0093). In the first run and in Settings it is the size the page told
  * with the state (`told`: the step's, the section's), once told.
  */
 export function islandRect(state: DockState, notch: Notch | null = null, chat: Size = DOCK_SIZES.chat, wings = false, told: Size | null = null): Area {
-  const { width, height } = state === "idle" && notch && !wings ? notch : (state === "first" || state === "settings") && told ? told : dockSizes(notch, chat)[state];
+  const { width, height } = state === "idle" && notch && !wings ? notch : told && (state === "first" || state === "settings" || (state === "idle" && notch)) ? told : dockSizes(notch, chat)[state];
   return { x: (dockWindow(chat).width - width) / 2, y: 0, width, height };
 }
 
@@ -218,8 +219,20 @@ export function settingsSize(value: unknown, chat: Size = DOCK_SIZES.chat): Size
   return fits(width, most.width) && fits(height, most.height) ? { width, height } : null;
 }
 
-/** The size told with a state: the first run's step or the Settings section; null for the other states. */
-export function toldSize(state: DockState, value: unknown, chat: Size = DOCK_SIZES.chat): Size | null {
+/**
+ * The size of the notch with its wings, as the page says it: they are as wide as their words (D0093).
+ * A whole width from the notch's own to the most the wings take; as tall as the notch, whatever is
+ * said. Null for anything else: then the most is taken.
+ */
+export function wingsSize(value: unknown, notch: Size | null): Size | null {
+  if (!notch) return null;
+  const width = typeof value === "object" && value !== null ? (value as { width?: unknown }).width : null;
+  return Number.isInteger(width) && (width as number) >= notch.width && (width as number) <= dockSizes(notch).idle.width ? { width: width as number, height: notch.height } : null;
+}
+
+/** The size told with a state: the pill's with its wings out of a notch, the first run's step or the Settings section; null for the other states. */
+export function toldSize(state: DockState, value: unknown, chat: Size = DOCK_SIZES.chat, notch: Size | null = null): Size | null {
+  if (state === "idle") return wingsSize(value, notch);
   if (state === "first") return firstSize(value);
   if (state === "settings") return settingsSize(value, chat);
   return null;

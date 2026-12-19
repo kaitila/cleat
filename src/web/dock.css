@@ -158,6 +158,8 @@ body { display: flex; justify-content: center; align-items: flex-start; }
 /* Idle: the notch, or a faint sliver where there is none. At work a fog dot and a few quiet words;
    sand or rose only when a session needs the person or didn't finish. */
 .pill { display: flex; align-items: center; justify-content: center; gap: var(--space-2); padding: 0 var(--space-3); white-space: nowrap; line-height: var(--leading-tight); }
+/* The pill's words, laid out as it draws them and never seen: dock.js measures them. */
+.pill-size { position: absolute; visibility: hidden; white-space: nowrap; line-height: var(--leading-tight); }
 .pill-text { color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
 .pill[data-tone="needs"] .pill-text { color: var(--sand); }
 .pill[data-tone="failed"] .pill-text { color: var(--rose); }
@@ -180,10 +182,12 @@ body { display: flex; justify-content: center; align-items: flex-start; }
 .panel-head { position: absolute; z-index: 1; top: 0; right: 0; display: flex; align-items: center; justify-content: flex-end; gap: var(--hairline); width: calc((100% - var(--notch-w)) / 2); height: var(--band); padding-inline: var(--space-2); }
 .panel-head > :is(.button, button) { flex: none; color: var(--muted); font-weight: var(--regular); }
 .panel-head > :is(.button, button):is(:hover, [aria-expanded="true"]) { color: var(--text); }
-button.more { width: var(--control-s); padding: 0 0 var(--space-1); letter-spacing: var(--track-l); }
+/* Small to look at, large enough to press. */
+:is(button.more, button.expand, button.back) { width: var(--space-5); height: var(--space-5); }
+button.more { padding: 0 0 var(--space-1); letter-spacing: var(--track-l); }
 .more[aria-expanded="true"] { background: var(--hover); }
 .panel-head > .new-task { padding-inline: var(--space-1); }
-button.expand { width: var(--control-s); padding: 0; }
+button.expand { padding: 0; }
 .expand-mark { flex: none; width: var(--space-3); height: var(--space-3); fill: none; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 
 /* The list (D0093): what waits, then what runs, then the rest, two quiet lines each (.entry, base.css). */
@@ -208,7 +212,7 @@ select.workspace { flex: 0 1 auto; min-width: 0; max-width: 40%; }
 .session-item[data-asks] { background: var(--selected-ask); }
 .session-item[data-asks] > .session-row { background: transparent; }
 .session-item[data-asks] .entry-line { display: none; }
-.session-item > .ask { margin: 0 var(--mark-gap); padding: 0 0 var(--space-3) calc(var(--dot) + var(--mark-gap)); border-radius: 0; background: transparent; box-shadow: none; }
+.session-item > .ask { max-height: calc(var(--control) * 10); margin: 0 var(--mark-gap); padding: 0 0 var(--space-3) calc(var(--dot) + var(--mark-gap)); border-radius: 0; background: transparent; box-shadow: none; }
 /* Its row has the ring: the ask's own column for it is closed. */
 .session-item > .ask > .ask-row > .state-mark { display: none; }
 .session-item > .ask > .ask-row { grid-template-columns: 0 minmax(0, 1fr) auto; margin-left: calc(var(--space-3) * -1); }
@@ -216,9 +220,12 @@ select.workspace { flex: 0 1 auto; min-width: 0; max-width: 40%; }
 /* Why has its own line: the question and its two answers stay side by side. */
 .ask-why { flex: 1 0 100%; font-size: var(--text-s); }
 /* An agent's own questions (questions.js): the form the whole width, its buttons under it. */
-.ask-questions { display: grid; gap: var(--space-3); }
-.ask-questions > .state-mark { display: none; }
-.ask-questions > .ask-actions { margin: 0; }
+.ask-slot > .ask-questions > .ask-row > .state-mark { display: none; }
+.ask-slot > .ask-questions > .ask-row { grid-template-columns: 0 minmax(0, 1fr) auto; margin-left: calc(var(--space-3) * -1); }
+/* It has not stood still long enough to be pressed (dock-press.js). */
+.ask[data-arming] .ask-actions { pointer-events: none; }
+/* Allow would lie where the pointer just pressed the row: the buttons go under what is asked, on the other side. */
+.ask-slot > .ask[data-aside] > .ask-row > .ask-actions { grid-area: auto / 2 / auto / -1; justify-self: start; margin-top: var(--space-2); }
 .ask-error { flex: 1 0 100%; color: var(--rose); overflow-wrap: anywhere; }
 .ask-error:empty { display: none; }
 .empty { padding: var(--space-4) var(--space-5) var(--space-5); text-align: center; overflow-wrap: anywhere; }
@@ -229,7 +236,7 @@ select.workspace { flex: 0 1 auto; min-width: 0; max-width: 40%; }
 .session-head > .lead { flex: 1; }
 .session-head .lead-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .session-head .rename { width: 100%; }
-button.back { flex: none; width: var(--control-s); padding: 0; color: var(--muted); }
+button.back { flex: none; padding: 0; color: var(--muted); }
 .back:hover { color: var(--text); }
 .back svg { width: var(--space-3); height: var(--space-3); fill: none; stroke: var(--muted); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 .back:hover svg { stroke: var(--text); }
@@ -269,8 +276,9 @@ button.asked:hover { background: transparent; color: var(--text); }
 .earlier-turn { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; padding-top: var(--space-3); border-top: var(--hairline) solid var(--line); }
 /* Under the sheet: what it asks, the answer field, and the one line for another that waits. */
 .session-foot { flex: none; display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; padding-block: var(--space-2) var(--space-4); }
-/* The ask scrolls inside itself and counts what is out of sight (base.css); a form built here scrolls in the slot. */
-.ask-slot { display: flex; flex-direction: column; min-width: 0; max-height: calc(var(--control) * 10); margin-inline: calc(var(--space-3) * -1) calc(var(--space-2) * -1); overflow-y: auto; }
+/* The ask scrolls inside itself and counts what is out of sight (base.css). */
+.ask-slot { display: flex; flex-direction: column; min-width: 0; max-height: calc(var(--control) * 10); margin-inline: calc(var(--space-3) * -1) calc(var(--space-2) * -1); }
+.ask-slot > .ask { flex: 0 1 auto; min-height: 0; }
 button.others { align-self: flex-start; display: inline-flex; gap: var(--mark-gap); max-width: 100%; min-width: 0; margin-left: calc(var(--space-2) * -1); padding-inline: var(--space-2); color: var(--sand); font-weight: var(--regular); }
 .others-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* The panel's foot: what was refused or copied, for a moment, or that the runner is away. */

@@ -18,10 +18,13 @@
   <main id="island" class="island" data-state="idle" data-tone="none">
     <div class="surface">
     <!-- Idle: the notch. At work or needing the person, a mark on its left and a few words on its right. -->
-    <div id="pill" class="pill layer small" role="status" aria-label="Cleat" data-tone="none">
+    <div id="pill" class="pill layer small" role="img" aria-label="Cleat" data-tone="none">
       <span id="pill-mark" class="state-mark" data-mark="none" aria-hidden="true"></span>
       <span id="pill-text" class="pill-text" aria-hidden="true" hidden></span>
     </div>
+    <!-- What the pill says, for a screen reader as it changes; and its words out of sight, to measure them. -->
+    <p id="pill-said" class="unseen" role="status"></p>
+    <span id="pill-size" class="pill-size small" aria-hidden="true">Cleat</span>
 
     <div id="peek" class="peek layer" role="status" hidden>
       <span id="peek-mark" class="state-mark" data-mark="none"></span>
@@ -53,6 +56,7 @@
         </div>
       </div>
       <div id="session" class="session" hidden>
+        <p id="said" class="unseen" role="status"></p>
         <header class="session-head">
           <button id="back" class="back quiet small" type="button" aria-label="Back to the list" title="Back to the list"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M7.5 3 4.5 6 7.5 9" /></svg></button>
           <div class="lead">
@@ -62,7 +66,7 @@
           <button id="stop" class="stop quiet small" type="button" hidden>Stop</button>
         </header>
         <div id="scroller" class="scroller">
-          <div id="stream" class="stream" role="log" aria-label="Session"></div>
+          <div id="stream" class="stream" role="region" aria-label="Session"></div>
         </div>
         <div class="session-foot">
           <div id="ask" class="ask-slot" hidden></div>

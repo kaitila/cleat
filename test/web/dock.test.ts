@@ -29,6 +29,8 @@ import {
   mayClose,
   nextPeek,
   NOTCH_WING,
+  pillRoom,
+  wingFor,
   onIsland,
   showsWings,
   parseNotch,
@@ -91,7 +93,7 @@ describe("served by the runner", () => {
 
   test("every module the dock imports is one the runner serves", async () => {
     const imports = (file: string) => [...source(file).matchAll(/from "\.\/([^"]+)"/g)].map((m) => m[1]!);
-    expect(imports("dock.js")).toEqual(["chat-format.js", "chat-manage.js", "kept-replies.js", "reply-box.js", "questions.js", "agent.js", "keys.js", "shortcuts.js", "shortcuts-sheet.js", "states.js", "pieces.js", "glances.js", "dock-state.js", "dock-sheet.js", "dock-first.js", "settings.js", "dock-plugins.js", "ledge.js"]);
+    expect(imports("dock.js")).toEqual(["chat-format.js", "chat-manage.js", "kept-replies.js", "reply-box.js", "questions.js", "agent.js", "keys.js", "shortcuts.js", "shortcuts-sheet.js", "states.js", "pieces.js", "glances.js", "dock-state.js", "dock-press.js", "dock-sheet.js", "dock-first.js", "settings.js", "dock-plugins.js", "ledge.js"]);
     expect(imports("dock-state.js")).toEqual(["chat-format.js", "keys.js", "states.js"]);
     for (const file of [...imports("dock.js"), ...imports("dock-state.js"), ...imports("dock-sheet.js")]) expect((await runner.get(`/assets/${file}`)).status).toBe(200);
   });
@@ -139,7 +141,13 @@ describe("the contract with the shell", () => {
   test("out of a notch: idle is the notch with nothing going on and the notch with its wings otherwise; peek below the notch's band; the handle is what is drawn (D0064)", () => {
     const notch = { width: 179, height: 38 };
     expect(islandSize("idle", { pill: 30, quiet: true }, notch)).toEqual(notch);
-    expect(islandSize("idle", { pill: 30 }, notch)).toEqual({ width: 179 + 2 * NOTCH_WING, height: 38 });
+    // Each wing is as wide as its words need, both alike, and never wider than NOTCH_WING.
+    expect([wingFor(53), wingFor(52.2), wingFor(400)]).toEqual([77, 77, NOTCH_WING]);
+    expect(islandSize("idle", { pill: 179 + 2 * wingFor(53) }, notch)).toEqual({ width: 333, height: 38 });
+    expect(islandSize("idle", { pill: 900 }, notch)).toEqual({ width: 179 + 2 * NOTCH_WING, height: 38 });
+    expect(islandSize("idle", { pill: 30 }, notch)).toEqual(notch);
+    expect(pillRoom(notch)).toBe(NOTCH_WING - 24);
+    expect(pillRoom(null)).toBeLessThan(DOCK_SIZES.idle.width);
     expect(islandSize("peek", {}, notch)).toEqual({ width: 460, height: 86 });
     expect(islandSize("open", { panel: 0 }, notch)).toEqual({ width: 460, height: 86 });
     const wings = { width: 179 + 2 * NOTCH_WING, height: 38 };
@@ -156,7 +164,9 @@ describe("the contract with the shell", () => {
     expect(showsWings("idle", notch, true)).toBe(false);
     expect(showsWings("peek", notch, false)).toBe(false);
     expect(showsWings("idle", null, false)).toBe(false);
-    expect(islandRect("idle", notch, undefined, true).width).toBe(islandSize("idle", { pill: 30 }, notch).width);
+    const told = islandSize("idle", { pill: 333 }, notch);
+    expect(islandRect("idle", notch, undefined, true, told)).toEqual(shellIslandRect("idle", { ...notch, x: 666.5 }, undefined, true, told));
+    expect(islandRect("idle", notch, undefined, true, told).width).toBe(333);
     expect(islandRect("idle", notch, undefined, false).width).toBe(islandSize("idle", { pill: 30, quiet: true }, notch).width);
     expect(onIsland("peek", { width: 460, height: 86 }, 0, 80, notch)).toBe(true);
   });
@@ -338,10 +348,10 @@ describe("what the pill says", () => {
     expect(pillOf([session("a", "running")]).text).toBe(pillOf([session("a", "running")]).text);
   });
 
-  test("a session that waits wins over running ones: the question itself when it is short, the number when several wait", () => {
+  test("a session that waits wins over running ones: the question itself when it fits, the number when several wait", () => {
     const waits = session("b", "waiting_approval");
     expect(pillOf([session("a", "running"), waits], { glance: asks("git push") })).toMatchObject({ tone: "needs", mark: "ask", text: "Allow git push?", label: "Needs you: Allow git push?" });
-    expect(pillOf([waits], { glance: asks("git push origin a-long-branch-name") })).toMatchObject({ text: "Needs you", label: "Needs you: Allow git push origin a-long-branch-name?" });
+    expect(pillOf([waits], { glance: asks("git push origin a-long-branch-name"), fits: (t) => t.length < 20 })).toMatchObject({ text: "Needs you", label: "Needs you: Allow git push origin a-long-branch-name?" });
     expect(pillOf([waits])).toMatchObject({ text: "Needs you", label: "Needs you" });
     expect(pillOf([waits, session("c", "waiting_approval")], { glance: asks("ls") })).toMatchObject({ text: "2 need you" });
   });

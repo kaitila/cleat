@@ -112,15 +112,21 @@ export function glanceOf(events, prev = null) {
 
 // ---------- the line under the title ----------
 
+/**
+ * Inline markdown as plain words: the marks of emphasis and code go, and only those. A name keeps its
+ * own underscores (__init__.py, snake_case), and code is kept as it is.
+ */
+function unmarked(text) {
+  return text.replace(/`([^`]*)`|(\*\*|~~)(?=\S)(.+?)(?<=\S)\2|(?<!\w)__(?=\S)((?:(?!__).)+)(?<=\S)__(?!\w|[./-]\w)|(?<![\w*])\*(?=\S)([^*]+)(?<=\S)\*(?![\w*])|(?<![\w_])_(?=[^\s_])([^_]+)(?<=\S)_(?![\w_]|[./-]\w)/g, (_, code, __, strong, bold, star, line) => code ?? unmarked(strong ?? bold ?? star ?? line));
+}
+
 /** Markdown's first telling line as plain words: "One calm line per step, and every failure links to its own page." */
 export function firstLine(text, max = 140) {
   for (const raw of String(text ?? "").split("\n")) {
     if (/^\s*(?:```|~~~|\|?\s*:?-{3,})/.test(raw)) continue;
-    const line = raw
+    const line = unmarked(raw
       .replace(/^\s*(?:#{1,6}\s+|>\s*|[-*+]\s+(?:\[[ xX]\]\s+)?|\d+[.)]\s+)+/, "")
-      .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
-      .replace(/(\*\*|__|~~|`)/g, "")
-      .replace(/(^|[\s(])[*_]([^*_]+)[*_](?=[\s).,;:!?]|$)/g, "$1$2")
+      .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1"))
       .replace(/\s+/g, " ")
       .trim();
     if (line) return line.length > max ? `${line.slice(0, max - 1).trimEnd()}…` : line;

@@ -122,24 +122,25 @@ export const PEEK_MAX = 5;
 export const SHEET_EVENTS = 120;
 /** A sheet the dock closed on is what it opens on again this long after: the pointer slipped off it, or the person looked something up. */
 export const RETURN_MS = 60_000;
-/** An approval that has just come up takes no press for this long: a click meant for what was there before must not allow it. */
-export const ASK_GUARD_MS = 400;
+/** An approval takes no press until its buttons have stood still in view for this long (dock-press.js): a click meant for what was there before must not allow it. */
+export const ASK_GUARD_MS = 600;
 
 const KINDS = ["finished", "needs_approval", "error"];
 
 /**
  * The island's rectangle in a state, inside the window: the same as the shell's islandRect. With a
  * notch, idle's is the notch and its wings while they show (`wings`: something going on, D0064),
- * else the notch alone: nothing is drawn beside it, and the menu bar there takes its clicks.
+ * else the notch alone: nothing is drawn beside it, and the menu bar there takes its clicks. The
+ * wings are as wide as their words (`told`: the size drawn, as setState's third argument says it).
  */
-export function islandRect(state, notch = null, chat = DOCK_SIZES.chat, wings = false) {
-  const { width, height } = state === "idle" && notch && !wings ? notch : dockSizes(notch, chat)[state];
+export function islandRect(state, notch = null, chat = DOCK_SIZES.chat, wings = false, told = null) {
+  const { width, height } = state === "idle" && notch ? (wings ? (told ?? dockSizes(notch, chat).idle) : notch) : dockSizes(notch, chat)[state];
   return { x: (dockWindow(chat).width - width) / 2, y: 0, width, height };
 }
 
 /**
  * The size the island is drawn at: never more than the state's rectangle. Idle is as wide as the
- * pill's content (`measured.pill`, in pixels) and at least as wide as it is tall, and shorter with nothing going on
+ * pill's content (`measured.pill`, in pixels; with a notch, the notch and both wings) and at least as wide as it is tall, and shorter with nothing going on
  * (`measured.quiet`); open is as tall
  * as the panel's content (`measured.panel`); the first run has its step's size (`measured.first`),
  * Settings its section's (`measured.settings`); peek and chat are exactly their rectangles.
@@ -149,7 +150,7 @@ export function islandSize(state, measured, notch = null, chat = DOCK_SIZES.chat
   const most = sizes[state];
   const fit = (value, least, limit) => Math.min(limit, Math.max(least, Math.ceil(Number.isFinite(value) ? value : 0)));
   // With a notch, idle is the notch itself when nothing goes on (black on black: nothing shows), else the notch and its wings.
-  if (state === "idle" && notch) return measured?.quiet ? { width: notch.width, height: notch.height } : { ...most };
+  if (state === "idle" && notch) return { width: measured?.quiet ? notch.width : fit(measured?.pill, notch.width, most.width), height: notch.height };
   if (state === "idle") {
     const height = measured?.quiet ? Math.min(QUIET_HEIGHT, most.height) : most.height;
     return { width: fit(measured?.pill, height, most.width), height };
@@ -229,8 +230,19 @@ export function clickAction(state, { y, head = false, control = false }, notch =
   return null;
 }
 
-/** The longest question the pill says in full; a longer one is "Needs you" there, and whole in the peek and the list. */
-const PILL_WORDS = 18;
+/** Around the pill's words: from the notch to them and from them to the pill's end (dock.css, .pill: --space-3 twice). */
+const WORDS_PAD = 24;
+
+/** How wide each wing is for words of a width, in pixels: both alike, so the island stays centred on the notch (D0093). */
+export function wingFor(words) {
+  return Math.min(NOTCH_WING, Math.ceil(words) + WORDS_PAD);
+}
+
+/** The widest words the pill takes whole: in a wing, or beside its mark where there is no notch. */
+export function pillRoom(notch) {
+  // The mark and the gap after it (--dot and --space-2).
+  return notch ? NOTCH_WING - WORDS_PAD : DOCK_SIZES.idle.width - WORDS_PAD - 15;
+}
 
 /** Whether a session that didn't finish is still news: it ended after the person last looked. */
 export function failedUnseen(session, seen) {
@@ -244,17 +256,17 @@ export function failedUnseen(session, seen) {
  * What the idle pill says for a set of sessions: { tone, mark, text, label }. `tone` is "needs",
  * "running", "failed" or "none" (nothing is drawn: the notch itself). What waits for the person wins
  * over what runs, and that over the newest one that didn't finish, which is said until they have looked.
- * `text` is the question itself when it is short, or one sea word; `label` is what a screen reader
+ * `text` is the question itself when it fits (`fits(text)`, measured by the page), or one sea word; `label` is what a screen reader
  * hears, the number at work with it. `glance(id)` gives a session's glance (glances.js), `seen` is readSeen's.
  */
-export function pillOf(sessions, { glance = () => null, seen = null } = {}) {
+export function pillOf(sessions, { glance = () => null, seen = null, fits = () => true } = {}) {
   const all = [...sessions];
   const waiting = byActivity(all.filter((s) => s.status === "waiting_approval"));
   if (waiting.length > 1) return { tone: "needs", mark: "ask", text: `${waiting.length} need you`, label: `${waiting.length} sessions need you` };
   if (waiting.length) {
     const ask = glance(waiting[0].id)?.asks[0];
     const question = ask ? askText(ask.toolName, ask.input, { cwd: waiting[0].cwd }).question : "";
-    return { tone: "needs", mark: "ask", text: question && question.length <= PILL_WORDS ? question : STATES.needs.name, label: question ? `${STATES.needs.name}: ${question}` : STATES.needs.name };
+    return { tone: "needs", mark: "ask", text: question && fits(question) ? question : STATES.needs.name, label: question ? `${STATES.needs.name}: ${question}` : STATES.needs.name };
   }
   const running = dockOrder(byActivity(all.filter((s) => s.status === "running")));
   if (running.length) {
