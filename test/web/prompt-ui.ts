@@ -26,7 +26,7 @@ interface Page {
   isClosed(): boolean;
   close(): Promise<void>;
   addInitScript(fn: () => void): Promise<void>;
-  route(url: string, handler: (route: { abort(): Promise<void>; continue(): Promise<void>; fulfill(answer: { status?: number; contentType?: string; body: string }): Promise<void> }) => unknown): Promise<void>;
+  route(url: string, handler: (route: { request(): { postData(): string | null }; abort(): Promise<void>; continue(): Promise<void>; fulfill(answer: { status?: number; contentType?: string; body: string }): Promise<void> }) => unknown): Promise<void>;
   unroute(url: string): Promise<void>;
   keyboard: { type(text: string): Promise<void>; press(key: string): Promise<void> };
 }
@@ -569,6 +569,102 @@ try {
     check("and nothing is kept of it", !(await kept(draft)) && (await draft.evaluate(state)).task === "");
     await draft.close();
   }
+  // What is sent is fixed at Enter: what comes after is the next task's, whatever becomes of the first (D0093).
+  /** The runner's answer to a start, held until it is let go: the real one, or a refusal. */
+  const held = async (p: Page, refuse = false) => {
+    const bodies: { prompt: string; images?: string[]; workspace: string; agent: string }[] = [];
+    let go = () => {};
+    const gate = new Promise<void>((resolve) => (go = resolve));
+    await p.route("**/api/sessions", (route) => {
+      if (route.request().postData() === null) return route.continue();
+      bodies.push(JSON.parse(route.request().postData()!));
+      void gate.then(() => (refuse ? route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: "the disk is full" }) }) : route.continue()));
+    });
+    return { bodies, answer: async () => (go(), await Bun.sleep(250), await p.unroute("**/api/sessions")) };
+  };
+  const left = (p: Page) => p.evaluate<boolean>("window.__asked.some((a) => a.startsWith('leave'))");
+  const shown = (p: Page) => p.evaluate<string>("document.querySelector('.sent')?.textContent ?? ''");
+
+  const on = await open("light");
+  await on.keyboard.press("ControlOrMeta+2");
+  let first = await held(on);
+  await on.keyboard.type("first task");
+  await atRest(on as unknown as FramePage);
+  const tall = await on.evaluate(sheet);
+  await on.keyboard.press("Enter");
+  await Bun.sleep(80);
+  check("while it starts the task shows where it was, and the sheet keeps its size", (await shown(on)) === "first task" && (await on.evaluate(sheet)).height === tall.height, JSON.stringify(await on.evaluate(sheet)));
+  await shot(on, "light-starting");
+  await on.keyboard.type("second task ");
+  await pastePicture(on);
+  await on.keyboard.press("ControlOrMeta+3");
+  check("typing on shows the next task alone", (await shown(on)) === "" && (await on.evaluate(state)).task.startsWith("second task "));
+  await Bun.sleep(150);
+  await first.answer();
+  s = await on.evaluate(state);
+  check("only the first was sent, to where it was aimed", first.bodies.length === 1 && first.bodies[0]!.prompt === "first task" && !first.bodies[0]!.images && first.bodies[0]!.workspace === "alpha" && first.bodies[0]!.agent === "claude", JSON.stringify(first.bodies));
+  check("started, the pop-up stays with the second task, text and picture, and the way to the first", !on.isClosed() && !(await left(on)) && s.task.startsWith("second task ") && (await chips(on)).length === 1 && s.status === "Started: open the session" && s.focus === "task" && (await kept(on)), JSON.stringify(s));
+  check("the way to the first opens elsewhere, not over the second", (await on.evaluate<string>("document.querySelector('#status a').target")) === "_blank");
+  await shot(on, "light-typed-on");
+  first = await held(on);
+  await on.keyboard.press("Enter");
+  await Bun.sleep(150);
+  await first.answer();
+  check("then the second goes as a task of its own, and the sheet lets go", first.bodies.length === 1 && first.bodies[0]!.prompt.startsWith("second task [Image #1]") && first.bodies[0]!.images?.length === 1 && first.bodies[0]!.workspace === "beta" && (on.isClosed() || (await left(on))), JSON.stringify(first.bodies));
+  if (!on.isClosed()) await on.close();
+
+  const no = await open("dark");
+  first = await held(no, true);
+  await no.keyboard.type("first task ");
+  await pasteText(no, LOG);
+  await no.keyboard.press("Enter");
+  await Bun.sleep(60);
+  await no.keyboard.type("second");
+  await first.answer();
+  await no.keyboard.type(" task");
+  s = await no.evaluate(state);
+  check("failed, the first is back above the second, its paste a chip, and the caret is still in the second", s.task.startsWith("first task ") && s.task.endsWith("\n\nsecond task") && (await chips(no)).length === 1, JSON.stringify(s.task));
+  await no.close();
+
+  for (const how of ["starts", "fails"] as const) {
+    const re = await open("dark");
+    first = await held(re, how === "fails");
+    await re.keyboard.type("first task");
+    await re.keyboard.press("Enter");
+    await hidden(re, true);
+    await Bun.sleep(60);
+    await hidden(re, false);
+    await Bun.sleep(60);
+    s = await re.evaluate(state);
+    check(`opened again while one is starting (it ${how}): an empty field for the next`, s.task === "" && (await shown(re)) === "" && s.focus === "task" && (await kept(re)), JSON.stringify(s));
+    if (how === "starts") await re.keyboard.type("second task");
+    await first.answer();
+    s = await re.evaluate(state);
+    if (how === "starts") check("the first started, the second is still there", first.bodies[0]?.prompt === "first task" && s.task === "second task" && !(await left(re)), JSON.stringify(s));
+    else check("the first failed: it is back, with why", s.task === "first task" && s.status === "Couldn't start: the disk is full", JSON.stringify(s));
+    if (how === "fails") {
+      first = await held(re);
+      await re.keyboard.press("Enter");
+      await hidden(re, true);
+      await hidden(re, false);
+      await first.answer();
+      s = await re.evaluate(state);
+      check("opened again for another, and nothing typed yet: it stays, empty, when the first has started", !re.isClosed() && !(await left(re)) && s.task === "" && s.status === "Started: open the session" && !(await kept(re)), JSON.stringify(s));
+      await shot(re, "dark-reopened-started");
+    }
+    await re.close();
+  }
+
+  // The same with nothing typed, put away: it goes by itself.
+  const gone = await open("light");
+  first = await held(gone);
+  await gone.keyboard.type("only task");
+  await gone.keyboard.press("Enter");
+  await hidden(gone, true);
+  await first.answer();
+  check("put away while it started, with nothing typed since, it goes", gone.isClosed() || (await left(gone)));
+  if (!gone.isClosed()) await gone.close();
+
   const emptied = await open("light");
   await emptied.keyboard.type("No");
   await emptied.keyboard.press("Backspace");

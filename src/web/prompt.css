@@ -12,6 +12,7 @@ body[data-in="tab"] { background: var(--paper); overflow: auto; }
 
 /* Its spacing is its parts' own, so their heights are the sheet's (prompt.js asks the shell for it). */
 .prompt {
+  position: relative;
   display: flex;
   flex-direction: column;
   width: 100%;
@@ -42,6 +43,11 @@ body[data-in="flush"] .prompt { height: 100%; overflow: hidden; }
 .task:focus-visible { outline: none; }
 /* Its placeholder, while it holds nothing (composer.js keeps an emptied box truly empty). */
 .task.empty::before { content: attr(data-placeholder); float: left; height: 0; color: var(--muted); pointer-events: none; }
+
+/* Sent, the task shows where it was until it has started or another is typed: the emptied field lies over it, unseen, and takes the keys. */
+.sent { pointer-events: none; }
+.sent .chip { animation: none; }
+.sent + .task { position: absolute; inset: 0 0 auto; opacity: 0; }
 
 /* A picture stands in the text as itself: a small plain thumbnail, its number said on hover and to a screen reader. */
 .prompt .chip[data-kind="image"] {
@@ -88,7 +94,6 @@ body[data-in="flush"] .prompt { height: 100%; overflow: hidden; }
    shell carries its window the rest of the way (popup.ts). */
 .prompt[data-leaving] { animation: let-go var(--dur-let-go) var(--ease-let-go) forwards, let-go-fade var(--dur-let-go) linear forwards; pointer-events: none; }
 /* Its ground goes lighter in the dark, where the sheet would vanish into the desktop. */
-.prompt[data-leaving] { position: relative; }
 .prompt[data-leaving]::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: var(--going); animation: fade-in var(--dur-out) var(--ease) backwards; }
 .prompt[data-leaving] > * { animation: fade-out var(--dur-out) var(--ease) forwards; }
 

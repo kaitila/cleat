@@ -396,7 +396,7 @@
   --device-px: 1px;
   --snip-line: rgb(255 255 255 / 0.9);
   --snip-mark: rgb(255 255 255 / 0.96);
-  --snip-label: rgb(255 255 255 / 0.18);
+  --snip-label: rgb(0 0 0 / 0.72);
   --snip-dim: 0.5;
   /* The corner marks' width: two device pixels. */
   --snip-mark-w: calc(var(--device-px) * 2);
