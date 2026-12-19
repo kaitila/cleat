@@ -206,9 +206,8 @@ button.queued-text { flex: 1; justify-content: flex-start; min-width: 0; height:
 }
 
 /* ---------- inside the dock, grown into the sheet (/?embed=dock, D0042) ---------- */
-/* The dock draws the surface behind it. Dark at its root, as the frame that holds it is: a frame whose
-   scheme differs from its page's is painted opaque. The island's bottom corners are round: keep clear. */
-:root[data-embed] { color-scheme: dark; }
+/* The dock draws the sheet behind it, in the same theme: a frame whose scheme differs from its page's
+   is painted opaque. The island's bottom corners are round: keep clear. */
 :root[data-embed] body { background: transparent; }
 :root[data-embed] .sidebar-foot { padding: var(--space-2) var(--space-3) var(--space-4) var(--space-4); }
 :root[data-embed] .reply { padding-bottom: var(--space-4); }

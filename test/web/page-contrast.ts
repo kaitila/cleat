@@ -28,6 +28,16 @@ export function pageContrast(root: string): Seen[] {
     const draw = (i: number, under: C): C => {
       const style = getComputedStyle(chain[i]!);
       let c = over(read(style.backgroundColor), under);
+      // The island's sheet (dock.css, .surface::before) lies on its black from under the notch's strip down.
+      if (chain[i]!.matches(".surface")) {
+        const sheet = getComputedStyle(chain[i]!, "::before");
+        const top = chain[i]!.getBoundingClientRect().top + parseFloat(sheet.top);
+        const box = el.getBoundingClientRect();
+        if (box.top + box.height / 2 >= top) {
+          const [r, g, b, a] = read(sheet.backgroundColor);
+          c = over([r, g, b, a * Number(sheet.opacity)], c);
+        }
+      }
       if (i + 1 < chain.length) c = draw(i + 1, c);
       else if (ink !== null) c = over(read(ink), c);
       const o = Number(style.opacity);

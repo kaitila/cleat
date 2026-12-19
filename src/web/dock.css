@@ -1,8 +1,8 @@
 /* The dock's layout: one dark island hanging from the top edge (docs/protocol.md, "Dock"). Every
    colour, size, radius, border and duration is a token or a component of base.css (docs/design.md);
-   nothing here is a raw value. The sizes are the contract's, and dock.js sets them. The page is
-   dark in both schemes and themes: <body class="dark"> (on <body>, since a forced theme on <html>
-   would outrank .dark there).
+   nothing here is a raw value. The sizes are the contract's, and dock.js sets them. The notch, its
+   wings, the peek and the strip level with the notch are dark in every theme (.dark on each); what
+   opens below follows the theme (D0095).
 
    The window never changes size, and neither does any box in it. The island is one element as large
    as the window; what is seen of it is its clip-path, a rectangle hanging from the top centre whose
@@ -10,8 +10,9 @@
    opacity and transform of the content, and nothing else: no layout on the way. With nothing
    happening nothing moves at all: no animation here repeats.
 
-   It is the notch's own black on every screen and in both themes (D0093), opaque, with a hairline
-   edge where there is no notch: no backdrop-filter, no shadow, no blur. */
+   It is the notch's own black on every screen (D0093), opaque, with a hairline edge where there is
+   no notch: no backdrop-filter, no shadow, no blur. Open, a sheet in the theme's ground lies on that
+   black from under the strip down (.surface::before); in dark the sheet is the same black. */
 html, body { background: transparent; overflow: hidden; }
 /* In the shell the window is exactly the island's box. In a browser it hangs from the top of the
    page, in the middle. */
@@ -45,6 +46,21 @@ body { display: flex; justify-content: center; align-items: flex-start; }
   background: var(--notch);
   clip-path: inset(0 calc((100% - max(min(var(--island-w), var(--cap-w)), var(--notch-w))) / 2 + var(--hairline)) calc(100% - max(min(var(--island-h), var(--cap-h)), var(--notch-h)) + var(--hairline)) calc((100% - max(min(var(--island-w), var(--cap-w)), var(--notch-w))) / 2 + var(--hairline)) round 0 0 calc(min(max(min(var(--island-h), var(--cap-h)), var(--notch-h)) / 2, var(--radius-island)) - var(--hairline)) calc(min(max(min(var(--island-h), var(--cap-h)), var(--notch-h)) / 2, var(--radius-island)) - var(--hairline)));
 }
+/* The sheet (D0095): it comes in as the shape grows and is gone first as it closes, so the notch is
+   black before it is small again. --ground-top is the black strip it leaves at the top. */
+.surface::before {
+  content: "";
+  position: absolute;
+  inset: var(--ground-top) 0 0;
+  background: var(--island);
+  opacity: 0;
+  transition: opacity var(--dur-out) var(--ease);
+}
+.island:is([data-state="open"], [data-state="chat"], [data-state="settings"], [data-state="first"]) > .surface::before { opacity: 1; transition-duration: var(--motion); }
+.island[data-state="open"] { --ground-top: var(--band); }
+.island[data-state="first"] { --ground-top: var(--first-band); }
+.island[data-notch] { --ground-top: var(--notch-h); }
+.island .dark { color: var(--text); }
 /* Shrinking: it gathers back into the pill on the soft spring, narrowing a moment before it rises. */
 .island, .island > .surface {
   transition: --island-w var(--dur-soft) var(--ease-soft), --island-h var(--dur-soft) var(--ease-soft) calc(var(--lag) * 0.75), opacity var(--motion) var(--ease);
@@ -66,10 +82,9 @@ body { display: flex; justify-content: center; align-items: flex-start; }
   transition: --island-h var(--dur-drop) var(--ease-drop), --island-w var(--dur-drop) var(--ease-drop) var(--lag), opacity var(--motion) var(--ease);
 }
 /* Settings (D0088): the island grows from the notch into the panel and takes each section's shape on
-   the same spring, height first and the width a moment later. Its ink is the notch's black in both
-   themes, light text on it (the page's .dark), with or without a notch. */
+   the same spring, height first and the width a moment later. */
+.island[data-state="settings"] { background: var(--island-edge); }
 .island[data-state="settings"], .island[data-state="settings"] > .surface {
-  background: var(--notch);
   transition: --island-h var(--dur-drop) var(--ease-drop), --island-w var(--dur-drop) var(--ease-drop) var(--lag), opacity var(--motion) var(--ease);
 }
 /* The panel itself comes into focus once the shape is most of the way there; its sections do the same on each choice (settings.css). */
@@ -145,6 +160,9 @@ body { display: flex; justify-content: center; align-items: flex-start; }
    side holds the mark (left) and the words (right), never under the notch. Peek's line starts below
    the notch's band, which the hardware covers. */
 .island[data-notch] { background: var(--notch); }
+/* Open, the strip keeps the notch's black to its edge, and the sheet under it has an edge of its own. */
+.island[data-notch]:is([data-state="open"], [data-state="chat"], [data-state="settings"], [data-state="first"]) { background: var(--island-edge); }
+.island[data-notch]::before { content: ""; position: absolute; inset: 0 0 auto; height: var(--ground-top); background: var(--notch); }
 .island[data-notch][data-state="idle"][data-tone="none"] { opacity: 1; }
 /* Closing into the notch: it rises first and narrows a moment later, so it withdraws up into the
    notch as one drop and never stands as a tall thin column on the way. */
@@ -593,7 +611,7 @@ button.plugin-row:is(:hover, :active) { background: var(--hover); transform: non
 .first-foot > .quiet:first-child { margin-left: calc(var(--space-3) * -1); }
 .first-foot > :last-child:not(.quiet:first-child) { margin-left: auto; }
 /* Enter presses it: its key, quiet, at the button's end. */
-.first-enter { min-width: 0; height: auto; padding: 0; border: 0; color: inherit; opacity: 0.75; }
+.first-enter { min-width: 0; height: auto; padding: 0; border: 0; background: transparent; color: inherit; opacity: 0.75; }
 .quiet > .first-enter { display: none; }
 .first-add { display: flex; align-items: center; gap: var(--space-2); }
 .first-add[hidden] { display: none; }
@@ -605,6 +623,7 @@ button.plugin-row:is(:hover, :active) { background: var(--hover); transform: non
 body:has(.island:is([data-state="first"], [data-state="settings"])) { overflow: clip; }
 /* The first run and Settings in a browser, where there is no desktop behind the island: it hangs from a sheet of paper. */
 html[data-browser] { background: var(--paper); }
-/* Out of a notch or not, the first run is the notch's black, as Settings is; on a dark page in a browser that would be no island at all, so there it keeps the dark sheet's ground. */
-html:not([data-browser]) .island[data-state="first"], html:not([data-browser]) .island[data-state="first"] > .surface { background: var(--notch); }
-html[data-browser] .island[data-state="settings"], html[data-browser] .island[data-state="settings"] > .surface { --settings-ground: var(--bg); background: var(--bg); }
+/* On a dark page in a browser the notch's black would be no island at all: there the sheet is the window's. */
+html:not([data-browser]) .island[data-state="first"] { background: var(--island-edge); }
+html[data-browser] .surface::before { background: var(--bg); }
+html[data-browser] .island[data-state="settings"] { --settings-ground: var(--bg); background: var(--glass-rim); }

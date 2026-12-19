@@ -664,10 +664,15 @@ describe("the sources", () => {
     }
   });
 
-  test("the page is dark in both schemes: .dark in base.css has the dark scheme's own values", () => {
-    // On <body>, not <html>: theme.js puts data-theme on <html>, and :root[data-theme="light"]
-    // outranks .dark on the same element. On <body> the dark tokens win whatever the theme.
-    expect(source("dock.html")).toMatch(/<body class="dark">/);
+  test("the notch is dark in every theme and what opens below follows it (D0095): .dark in base.css has the dark scheme's own values", () => {
+    // Never on <html>: theme.js puts data-theme there, and :root[data-theme="light"] outranks .dark on
+    // the same element. Not on <body> either, or Light would change nothing.
+    expect(source("dock.html")).toMatch(/<body>/);
+    for (const part of ["pill layer small", "peek layer", "panel-head", "first-brand small", "first-dots"]) expect(source("dock.html")).toContain(`class="${part} dark"`);
+    expect(source("dock-plugins.js")).toContain('"tabs dark"');
+    expect(source("chat.js")).not.toContain('classList.add("dark")');
+    expect(noComments(source("dock.css"))).toMatch(/\.surface \{[^}]*background: var\(--notch\);/);
+    expect(noComments(source("dock.css"))).toMatch(/\.surface::before \{[^}]*background: var\(--island\);[^}]*opacity: 0;/);
     expect(source("dock.html")).not.toMatch(/<html[^>]*class=/);
     const base = noComments(source("base.css"));
     const tokens = (block: string) => Object.fromEntries([...block.matchAll(/(--[a-z0-9-]+)\s*:\s*([^;]+);/g)].map((m) => [m[1]!, m[2]!.trim()]));

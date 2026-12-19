@@ -13,12 +13,12 @@
   <link rel="stylesheet" href="/assets/settings.css">
   <script type="module" src="/assets/dock.js"></script>
 </head>
-<body class="dark">
+<body>
   <!-- The island is as large as the window and never changes size: what is seen of it is its clip. -->
   <main id="island" class="island" data-state="idle" data-tone="none">
     <div class="surface">
     <!-- Idle: the notch. At work or needing the person, a mark on its left and a few words on its right. -->
-    <div id="pill" class="pill layer small" role="img" aria-label="Cleat" data-tone="none">
+    <div id="pill" class="pill layer small dark" role="img" aria-label="Cleat" data-tone="none">
       <span id="pill-mark" class="state-mark" data-mark="none" aria-hidden="true"></span>
       <span id="pill-text" class="pill-text" aria-hidden="true" hidden></span>
     </div>
@@ -26,7 +26,7 @@
     <p id="pill-said" class="unseen" role="status"></p>
     <span id="pill-size" class="pill-size small" aria-hidden="true">Cleat</span>
 
-    <div id="peek" class="peek layer" role="status" hidden>
+    <div id="peek" class="peek layer dark" role="status" hidden>
       <span id="peek-mark" class="state-mark" data-mark="none"></span>
       <span id="peek-strong" class="peek-strong strong"></span>
       <span id="peek-rest" class="peek-rest muted"></span>
@@ -35,7 +35,7 @@
     <!-- Open (D0093): the list first, and one session's sheet one step in (data-view). Over both, beside
          the notch or on the first line without one, "…", New task and the chat. -->
     <section id="panel" class="panel layer" aria-label="Sessions" data-view="list" hidden>
-      <header class="panel-head">
+      <header class="panel-head dark">
         <button id="more" class="more quiet small" type="button" aria-label="More" aria-haspopup="menu" aria-expanded="false" title="More">…</button>
         <a class="button quiet small new-task" href="/prompt" target="_blank" rel="noopener">New task</a>
         <!-- The chat, the island grown large (D0042): as a click on the notch's band or the head does. -->
@@ -83,8 +83,8 @@
     <!-- The first run (D0085, dock-first.js): one step at a time, the island as large as the step, tiny
          dots in its band for where it is. Each step is laid out at its own width and measured. -->
     <section id="first" class="first layer" aria-label="Set up Cleat" hidden>
-      <p id="first-brand" class="first-brand small"><span class="mark" data-ledge="calm"></span><span id="first-brand-text" role="status">Cleat</span></p>
-      <div id="first-dots" class="first-dots" role="img" hidden></div>
+      <p id="first-brand" class="first-brand small dark"><span class="mark" data-ledge="calm"></span><span id="first-brand-text" role="status">Cleat</span></p>
+      <div id="first-dots" class="first-dots dark" role="img" hidden></div>
       <div class="first-step" data-step="signin" tabindex="-1" hidden>
         <div><h2 class="first-line">Sign in</h2><p id="first-signin-line" class="muted"></p></div>
         <ul id="first-agents" class="first-rows" aria-label="Agents"></ul>

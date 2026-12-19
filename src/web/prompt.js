@@ -318,10 +318,11 @@ function start() {
         path.textContent = w.exists ? w.path : "The folder is missing";
         row.append(radio, name, path);
         if (i < 9) {
-          const key = document.createElement("kbd");
-          key.textContent = `${commandLabel()}${i + 1}`;
+          const keys = document.createElement("span");
+          keys.className = "combo";
+          keys.append(...[commandLabel().replace(/\+$/, ""), String(i + 1)].map((cap) => Object.assign(document.createElement("kbd"), { textContent: cap })));
           radio.setAttribute("aria-keyshortcuts", `${commandAria()}+${i + 1}`);
-          row.append(key);
+          row.append(keys);
         }
         return row;
       }),
