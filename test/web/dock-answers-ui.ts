@@ -152,7 +152,7 @@ async function dock(notch: { width: number; height: number } | null = null) {
   /** Lists the earlier ones too (D0100). */
   const unfold = async () => {
     await page.locator(".session-item, #sunk").first().waitFor();
-    if (await page.locator("#sunk").isVisible()) await page.locator("#sunk").click();
+    for (let i = 0; i < 2 && (await page.locator("#sunk").isVisible()); i++) await page.locator("#sunk").click();
   };
   /** Presses a row, from under the line of the earlier ones if it is there (D0100). */
   const press = async (id: string, options?: Any) => {

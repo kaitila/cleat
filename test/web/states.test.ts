@@ -3,7 +3,7 @@
 import { describe, expect, test } from "bun:test";
 import type { SessionEvent, SessionMeta } from "../../src/shared/protocol";
 import { shellCommands } from "../../src/web/ask.js";
-import { agoText, ASK_MAX, askText, calmText, doing, failure, firstLine, glance, glanceOf, groupOf, groupSessions, inbox, isNews, isUnseen, markOf, markSeen, metaParts, readSeen, seaWord, spanText, stateLine, stateOf, STATES, stepText, tellText, visibleText } from "../../src/web/states.js";
+import { agoText, ASK_MAX, askText, calmText, doing, failure, firstLine, glance, glanceOf, groupOf, groupSessions, inbox, isNews, isUnseen, markOf, markSeen, metaParts, readSeen, seaWord, spanText, stateLine, stateOf, STATES, stepText, tellText, visibleText, sunkText, surface } from "../../src/web/states.js";
 
 const NOW = new Date(2026, 11, 17, 15, 0, 0).getTime();
 const ago = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString();
@@ -383,6 +383,26 @@ describe("what is afloat (D0100)", () => {
     expect(shape(inbox(list, { seen: after })).sunk).toEqual(["terminal", "new", "failed", "read", "failedread", "old"]);
     // Pinned is its own reason, not a memory of one.
     expect(up.has("pinned")).toBe(false);
+  });
+
+  test("asked for, today's come up first, and the older ones when asked again", () => {
+    const now = new Date(2026, 11, 19, 0, 30).getTime();
+    const at = (id: string, ...d: [number, number, number]) => meta({ id, updatedAt: new Date(2026, 11, ...d).toISOString() });
+    const today = at("today", 19, 0, 10);
+    const late = at("late", 18, 23, 50);
+    const noon = at("noon", 18, 12, 0);
+    const old = at("old", 12, 12, 0);
+    const ids = (depth: number, list = [today, late, noon, old]) => {
+      const { shown, under } = surface(list, depth, now);
+      return [shown.map((s) => s.id).join(), under.map((s) => s.id).join()];
+    };
+    expect(ids(0)).toEqual(["", "today,late,noon,old"]);
+    expect(ids(1)).toEqual(["today", "late,noon,old"]);
+    expect(ids(2)).toEqual(["today,late,noon,old", ""]);
+    // None today: the last day that has some, so a press always lists something.
+    expect(ids(1, [late, noon, old])).toEqual(["late,noon", "old"]);
+    expect(ids(1, [])).toEqual(["", ""]);
+    expect([sunkText(3), sunkText(1, true)]).toEqual(["3 earlier sessions", "1 older session"]);
   });
 
   test("calm water says what is so, and never that nothing needs you when something does", () => {

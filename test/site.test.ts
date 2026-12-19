@@ -40,7 +40,7 @@ describe("the build", () => {
   test("writes the page, its stylesheets and script, the app's base.css, fonts and mark, and the pictures", () => {
     for (const file of ["index.html", "site.css", "site.js", "gallery.js", "lean.js", "tokens.css", "mark.css", "base.css", "fonts.css", "mark.svg", "fonts/geist-latin.woff2", "fonts/geist-mono-latin.woff2", "fonts/geist-LICENSE.txt"]) expect(files).toContain(file);
     for (const file of ["index.html", "brand.css", "brand.js", "fit.js", "glide.js", "scroll.js", "deck.css", "phone.css"]) expect(files).toContain(`brand/${file}`);
-    expect(files.filter((f) => /\.(png|jpe?g|webp|gif|avif)$/.test(f))).toEqual(["ash", "glass", "porcelain", "rings-tall", "rings", "stone", "water"].map((n) => `img/${n}.jpg`).concat("water.webp"));
+    expect(files.filter((f) => /\.(png|jpe?g|webp|gif|avif)$/.test(f))).toEqual(["ash", "glass", "porcelain", "rings-tall", "rings", "stone", "water"].map((n) => `img/${n}.jpg`).concat("water-day.webp", "water.webp"));
   });
 
   test("the pictures are compressed, and every <img> has its size, so nothing moves as they load", () => {

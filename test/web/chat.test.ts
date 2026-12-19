@@ -62,11 +62,13 @@ describe("served by the runner", () => {
     expect(css.headers.get("content-type")).toContain("text/css");
   });
 
-  test("the still water is one file the runner serves, under 100 kB", async () => {
-    const res = await runner.get("/assets/water.webp");
-    expect(res.status).toBe(200);
-    expect(res.headers.get("content-type")).toContain("image/webp");
-    expect((await res.arrayBuffer()).byteLength).toBeLessThan(100_000);
+  test("the still water, by day and by night, is served by the runner, under 100 kB", async () => {
+    for (const name of ["water.webp", "water-day.webp"]) {
+      const res = await runner.get(`/assets/${name}`);
+      expect(res.status).toBe(200);
+      expect(res.headers.get("content-type")).toContain("image/webp");
+      expect((await res.arrayBuffer()).byteLength).toBeLessThan(100_000);
+    }
   });
 
   test("every module chat.js imports is one the runner serves", async () => {
