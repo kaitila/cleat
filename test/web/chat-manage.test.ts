@@ -70,6 +70,16 @@ describe("what a session offers", () => {
     expect(menuItems(s("a"), false).map((i) => i.label)).toEqual(["Rename", "Pin", "Archive"]);
   });
 
+  test("one at work here moves to the terminal; Codex's, and one that is there already, are continued by their command", () => {
+    const label = (more: object) => menuItems(s("a", { claudeSessionId: "c", cwd: "/w", ...more })).find((i) => i.action === "resume")?.label;
+    expect(label({ status: "running" })).toBe("Move to terminal");
+    expect(label({ status: "waiting_approval" })).toBe("Move to terminal");
+    expect(label({})).toBe("Continue in terminal");
+    expect(label({ status: "running", terminalTurn: true })).toBe("Continue in terminal");
+    expect(label({ status: "running", agent: "codex" })).toBe("Continue in terminal");
+    expect(label({ status: "running", claudeSessionId: null })).toBeUndefined();
+  });
+
   test("the delete confirmation names the session, the transcript that goes, and that it can't come back", () => {
     const c = deleteConfirm(s("Fix the bug"));
     expect(c.title).toBe("Delete “Fix the bug”?");

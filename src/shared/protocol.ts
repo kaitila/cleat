@@ -313,6 +313,8 @@ export interface DeletedResponse { deleted: string }
 export const TERMINAL_NOT_DELETED = "a session from the terminal is not deleted here: archive it instead";
 /** The 409 for stopping a session the runner runs no turn of. */
 export const NOT_RUNNING = "no turn of this session is running here";
+/** The 409 for moving a session to the terminal that Claude Code can't go on with there: a Codex one, or one without a conversation yet (D0111). */
+export const NOT_HANDED_OVER = "only a Claude Code session with a conversation can be moved to the terminal";
 export interface EventsResponse { events: SessionEvent[] }
 /** `answers`: required to allow an AskUserQuestion call, refused for any other tool. */
 export interface ApprovalRequest { decision: ApprovalDecision; answers?: QuestionAnswers }

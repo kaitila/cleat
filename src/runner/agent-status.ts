@@ -32,13 +32,13 @@ export const TIMEOUT_MS = 10_000;
 /** How long what a command printed is waited for once it has exited. */
 const PIPE_GRACE_MS = 1000;
 
-/** Runs a command, killed after `timeout` ms. Never throws. */
-export function runCommand(timeout = TIMEOUT_MS): Run {
+/** Runs a command, in `cwd` (the runner's own folder by default), killed after `timeout` ms. Never throws. */
+export function runCommand(timeout = TIMEOUT_MS, cwd?: string): Run {
   return async (cmd) => {
     const start = Date.now();
     let timedOut = false;
     try {
-      const proc = Bun.spawn(cmd, { stdin: "ignore", stdout: "pipe", stderr: "pipe" });
+      const proc = Bun.spawn(cmd, { ...(cwd ? { cwd } : {}), stdin: "ignore", stdout: "pipe", stderr: "pipe" });
       const timer = setTimeout(() => {
         timedOut = true;
         proc.kill();

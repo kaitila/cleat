@@ -51,6 +51,19 @@ function settled(session) {
   return session?.status === "idle" || session?.status === "error";
 }
 
+/**
+ * A turn the runner runs that can go on in the terminal instead (D0111): Claude Code's agent view opens
+ * no session that is at work here. Codex has nothing that would go on with it.
+ */
+export function canMove(session) {
+  return canStop(session) && Boolean(session?.claudeSessionId) && session.agent !== "codex";
+}
+
+/** The menu item that takes a session to a terminal: one at work here moves there, any other is continued by its command. */
+export function terminalItem(session) {
+  return { action: "resume", label: canMove(session) ? "Move to terminal" : "Continue in terminal" };
+}
+
 /** Only a session cleat started, and not while a turn runs. One from the terminal is only archived. */
 export function canDelete(session) {
   return session?.source !== "terminal" && settled(session);
@@ -72,7 +85,7 @@ export function menuItems(session, full = true) {
   ];
   if (full) items.push({ action: "fork", label: "Fork", disabled: !canFork(session) });
   // Only once the agent has given its id.
-  if (full && resumeCommand(session)) items.push({ action: "resume", label: "Continue in terminal" });
+  if (full && resumeCommand(session)) items.push(terminalItem(session));
   items.push({ action: "archive", label: session?.archived ? "Unarchive" : "Archive" });
   if (full && session?.source !== "terminal") items.push({ action: "delete", label: "Delete", disabled: !canDelete(session), danger: true });
   return items;

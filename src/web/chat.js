@@ -2,7 +2,7 @@
 // first, with one place to answer. The contract is docs/protocol.md. Text from the model, from tools
 // and from the person is untrusted: it reaches the page only as text nodes (textContent), never as markup.
 import { backoffMs, elsewhereHint, listTitle, pagesChanged, pickSession, relativeTime, replyState, resumeCommand, startedInTerminal, TERMINAL_MARK_TITLE } from "./chat-format.js";
-import { archivedLine, canStop, deleteConfirm, manage, menuItems, namesWorkspace, renameInline, sessionMenu, UNDO_MS, visible, workspacesOf } from "./chat-manage.js";
+import { archivedLine, canMove, canStop, deleteConfirm, manage, menuItems, namesWorkspace, renameInline, sessionMenu, UNDO_MS, visible, workspacesOf } from "./chat-manage.js";
 import { agentMark, agentName, agentOf } from "./agent.js";
 import { askPlace } from "./ask-place.js";
 import { glances } from "./glances.js";
@@ -820,16 +820,26 @@ async function act(id, action) {
   }
 }
 
-/** Continue in terminal: the command that resumes the session there, on the clipboard (D0093: in the menu). */
+/**
+ * Continue in terminal: the command that resumes the session there, on the clipboard (D0093: in the
+ * menu). One at work here moves there first (D0111), and the same command opens it.
+ */
 async function copyCommand(session) {
   const command = resumeCommand(session);
   if (!command) return;
+  const moves = canMove(session);
+  let copied = true;
   try {
     await navigator.clipboard.writeText(command);
-    say("Copied: paste it in a terminal");
   } catch {
-    say(`Couldn’t copy it: ${command}`);
+    copied = false;
   }
+  if (moves) {
+    say("Moving it to the terminal…");
+    if (!(await run("move", session.id, "handover"))) return;
+  }
+  if (copied) say(moves ? "It goes on in the terminal. Copied: paste it there to open it" : "Copied: paste it in a terminal");
+  else say(`${moves ? "It goes on in the terminal. " : ""}Couldn’t copy it: ${command}`);
 }
 
 /** Archives (with Undo on the line) or brings back. */
@@ -1246,6 +1256,8 @@ function onMessage(message) {
       const event = message.event;
       if (!event) break;
       glance.event(message.sessionId, event);
+      // Stopped from another page, or moved to the terminal (D0111): what was queued here waits for the person too.
+      if (event.kind === "stopped") box.pause(message.sessionId, "stopped");
       // The complete text (or the turn's end) replaces what was streamed.
       if (event.kind === "assistant_text" || event.kind === "result" || event.kind === "error" || event.kind === "stopped") streamed.delete(message.sessionId);
       if (message.sessionId !== selected) break;

@@ -7,6 +7,7 @@ import { join } from "node:path";
 import type { SDKSessionInfo, SessionMessage } from "@anthropic-ai/claude-agent-sdk";
 import { OPEN_IN_TERMINAL, type EventsResponse, type SessionEvent, type SessionMeta, type NotificationsResponse, type SessionsResponse } from "../../src/shared/protocol";
 import type { AgentDriver } from "../../src/runner/agent";
+import type { Handover } from "../../src/runner/held";
 import { claudeEnv, claudeOptions, ENTRYPOINT } from "../../src/runner/agent-claude";
 import { BUSY } from "../../src/runner/sessions";
 import { MAX_AGE_MS, MAX_PER_WORKSPACE, OPEN_MS, UNTITLED, eventsOf, isMainCheckout, titleFrom, type Transcripts } from "../../src/runner/sync";
@@ -362,6 +363,18 @@ describe("live transcripts", () => {
       expect(note).toMatchObject({ kind: "error", sessionId: id });
     });
 
+    test("what Claude Code writes when a conversation is resumed with nothing to answer is no message", async () => {
+      const t = new FakeTranscripts();
+      const { r, id, reach } = await imported(t);
+      const nothing = base("assistant", { role: "assistant", model: "<synthetic>", content: [{ type: "text", text: "No response requested." }], stop_reason: "stop_sequence" });
+      t.write("term-1", workPath(r), [nothing, user("go on"), assistant("On it.")]);
+      await reach("running");
+      await reach("idle");
+      const { events } = (await (await r.get(`/api/sessions/${id}/events`)).json()) as { events: { kind: string; text?: string }[] };
+      expect(events.some((e) => e.text === "No response requested.")).toBe(false);
+      expect(events.slice(-3).map((e) => e.kind)).toEqual(["user", "assistant_text", "result"]);
+    });
+
     test("a turn that ended while the runner was off, or without an end, is not notified", async () => {
       const t = new FakeTranscripts();
       const { r, reach } = await imported(t);
@@ -494,5 +507,49 @@ describe("a transcript that can't be read", () => {
     expect(events.status).toBe(200);
     expect(((await events.json()) as EventsResponse).events).toEqual([]);
     expect((await r.post(`/api/sessions/${session.id}/messages`, { prompt: "still there?" })).status).toBe(202);
+  });
+});
+
+describe("a turn moved to the terminal (D0111)", () => {
+  /** A turn that works until it is stopped. `hears`: its prompt reached the conversation before that. */
+  const working = (t: FakeTranscripts, hears: boolean): AgentDriver => ({
+    async *run(input) {
+      const id = input.resume ?? "claude-moved";
+      if (hears) t.write(id, input.cwd, [user(input.prompt)]);
+      yield { type: "session_id", id };
+      await new Promise((r) => input.interrupt!.addEventListener("abort", r, { once: true }));
+      if (hears) t.write(id, input.cwd, [user("[Request interrupted by user]")]);
+    },
+  });
+  async function move(hears: boolean) {
+    const t = new FakeTranscripts();
+    const got: Handover[] = [];
+    const r = testRunner({
+      sync: { transcripts: t, ...SYNC },
+      driver: working(t, hears),
+      holders: { of: async () => null, release: async () => true, handOver: async (c) => (got.push(c), t.write(c.claudeSessionId, c.cwd, [user("moved")]), null) },
+    });
+    runners.push(r);
+    t.write("claude-moved", workPath(r), [user("long ago"), assistant("yes")], Date.now() - 60_000);
+    const { id } = await r.startSession("build it");
+    const now = async () => (await sessionsOf(r)).find((s) => s.id === id)!;
+    await until("the conversation", async () => ((await now()).claudeSessionId ? true : undefined));
+    const res = await r.post(`/api/sessions/${id}/handover`, {});
+    expect(res.status).toBe(200);
+    return { t, r, id, now, got };
+  }
+
+  test("what it does there is stored after the stop, once, until it ends", async () => {
+    const { t, r, id, now, got } = await move(true);
+    expect(got[0]!.unheard).toBeUndefined();
+    expect(await now()).toMatchObject({ status: "running", terminalTurn: true });
+    t.write("claude-moved", workPath(r), [assistant("Built.")]);
+    await until("the end", async () => ((await now()).status === "idle" ? true : undefined));
+    const { events } = (await (await r.get(`/api/sessions/${id}/events`)).json()) as EventsResponse;
+    expect(events.map((e) => ("text" in e && e.text) || e.kind)).toEqual(["build it", "stopped", "moved", "Built.", "Built."]);
+  });
+
+  test("a message the turn was stopped before hearing goes along", async () => {
+    expect((await move(false)).got[0]!.unheard).toBe("build it");
   });
 });

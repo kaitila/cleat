@@ -8,7 +8,7 @@
 // text nodes (textContent), never as markup.
 import { fromText } from "./ask-place.js";
 import { backoffMs, elsewhereHint, listTitle, pagesChanged, relativeTime, replyState, resumeCommand, startedInTerminal, TERMINAL_MARK_TITLE } from "./chat-format.js";
-import { canStop, manage, menuItems, namesWorkspace, renameInline, sessionMenu, visible } from "./chat-manage.js";
+import { canMove, canStop, manage, menuItems, namesWorkspace, renameInline, sessionMenu, terminalItem, visible } from "./chat-manage.js";
 import { keepReplies } from "./kept-replies.js";
 import { enterFor, replyBox } from "./reply-box.js";
 import { questionForm, questionsOf } from "./questions.js";
@@ -1236,16 +1236,23 @@ async function act(id, action) {
   }
 }
 
-/** Copies the command that continues the session in a terminal, and says so for a moment. */
+/** Copies the command that continues the session in a terminal, and says so for a moment. One at work here moves there first (D0111). */
 async function copyResume(session) {
   const command = resumeCommand(session);
   if (!command) return;
+  const moves = canMove(session);
+  let said = "Copied";
   try {
     await navigator.clipboard.writeText(command);
-    say("Copied");
   } catch {
-    say("Couldn’t copy");
+    said = "Couldn’t copy";
   }
+  if (moves) {
+    say("Moving it to the terminal…");
+    if (!(await run("move it", session.id, "handover"))) return;
+    said = `In the terminal now. ${said}`;
+  }
+  say(said);
 }
 
 /**
@@ -1269,7 +1276,7 @@ els.more.addEventListener("click", () => {
   const items = [];
   if (session) {
     items.push({ action: "chat", label: "Open in chat" });
-    if (resumeCommand(session)) items.push({ action: "resume", label: "Continue in terminal" });
+    if (resumeCommand(session)) items.push(terminalItem(session));
     items.push(...menuItems(session, false));
   } else if (onSessions && shown().length > 0) items.push({ action: "find", label: "Find a session" });
   // Settings grows out of the same island (D0088): never a window of its own.
@@ -2368,6 +2375,8 @@ function onMessage(message) {
       // The complete text (or the turn's end) replaces what was streamed.
       if (event.kind === "assistant_text" || event.kind === "result" || event.kind === "error" || event.kind === "stopped") streamed.delete(message.sessionId);
       known.event(message.sessionId, event);
+      // Stopped from another page, or moved to the terminal (D0111): what was queued here waits for the person too.
+      if (event.kind === "stopped") box.pause(message.sessionId, "stopped");
       // Out of sight, the sheet isn't drawn: showing it fetches what was missed.
       if (state !== "open" || view !== "session" || message.sessionId !== selected) break;
       if (loading || event.seq > lastSeq + 1) {

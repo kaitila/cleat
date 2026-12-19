@@ -147,8 +147,7 @@ function failedWith(m: SessionMessage): string | undefined {
   const message = m.message as { model?: unknown } | undefined;
   if (m.type !== "assistant" || message?.model !== "<synthetic>") return undefined;
   const said = eventsOf(m).find((e) => e.kind === "assistant_text");
-  // What it writes when a conversation is resumed with nothing to answer: no failure.
-  return said?.kind === "assistant_text" && said.text !== "No response requested." ? said.text : undefined;
+  return said?.kind === "assistant_text" ? said.text : undefined;
 }
 
 /** Claude Code's transcripts as the sync's Threads. */
@@ -175,6 +174,9 @@ export function titleFrom(info: SDKSessionInfo): string {
   return titleOf(info.customTitle || info.summary || info.firstPrompt || "") || UNTITLED;
 }
 
+/** What Claude Code writes as the reply when a conversation is resumed with nothing to answer: nobody said it. */
+const NO_RESPONSE = "No response requested.";
+
 /** Text a transcript keeps for Claude Code itself, not something the person said: also the note that a background task ended. */
 function hidden(text: string): boolean {
   return /^\s*<(local-command-caveat|system-reminder|task-notification)>/.test(text);
@@ -187,7 +189,7 @@ function hidden(text: string): boolean {
  */
 export function eventsOf(message: SessionMessage): NewEvent[] {
   if (message.parent_tool_use_id !== null && message.parent_tool_use_id !== undefined) return [];
-  const m = message.message as { content?: unknown; stop_reason?: unknown } | null;
+  const m = message.message as { content?: unknown; stop_reason?: unknown; model?: unknown } | null;
   if (!m) return [];
   const blocks: { type?: string; text?: unknown; id?: unknown; name?: unknown; input?: unknown; tool_use_id?: unknown; content?: unknown; is_error?: unknown }[] =
     typeof m.content === "string" ? [{ type: "text", text: m.content }] : Array.isArray(m.content) ? m.content : [];
@@ -206,6 +208,7 @@ export function eventsOf(message: SessionMessage): NewEvent[] {
     let last = "";
     for (const b of blocks) {
       if (b.type === "text" && typeof b.text === "string" && b.text) {
+        if (m.model === "<synthetic>" && b.text === NO_RESPONSE) return [];
         last = b.text;
         out.push({ kind: "assistant_text", text: b.text });
       } else if (b.type === "tool_use" && typeof b.id === "string" && typeof b.name === "string") {
@@ -660,6 +663,36 @@ export class Sync implements TurnWatcher {
     this.live.delete(id);
     delete this.file.sessions[id];
     this.save();
+  }
+
+  /**
+   * A runner turn that was stopped goes on as a background session of Claude Code (D0111), which `start`
+   * starts: the session shows running from now, not only once the transcript grows, and as a terminal's
+   * turn once it is one (until then a restart of the runner would cut it off: at-work.ts). `start` waits
+   * for the stopped turn's end to be caught up with, so what it writes is all new. It is told whether
+   * `last`, what the person said last, is in the conversation. Resolves with why it didn't start, or null.
+   */
+  async handOver(id: string, last: string, start: (heard: boolean) => Promise<string | null>): Promise<string | null> {
+    this.live.set(id, { at: this.options.now(), assistant: false, end: null });
+    this.send({ type: "session", session: this.store.update(id, { status: "running" }) });
+    const heard = await this.lock(id, () => this.heard(id, last));
+    const why = await start(heard);
+    if (why !== null) this.settle(id);
+    else if (this.live.has(id)) this.send({ type: "session", session: this.store.update(id, { status: "running", terminalTurn: true }) });
+    return why;
+  }
+
+  /** Whether `text` is the last thing the person said in the session's conversation. True when that can't be told: a slash command is kept in words of Claude Code's own. */
+  private async heard(id: string, text: string): Promise<boolean> {
+    const session = this.store.get(id);
+    if (!session?.claudeSessionId || text.startsWith("/")) return true;
+    try {
+      const entries = await this.threadsOf(session).entries(session.claudeSessionId, session.cwd);
+      const said = entries.flatMap((e) => e.events).findLast((e) => e.kind === "user" && !e.text.startsWith("[Request interrupted by user"));
+      return said?.kind !== "user" || said.text.trim() === text.trim();
+    } catch {
+      return true;
+    }
   }
 
   turnStarted(id: string): void {
