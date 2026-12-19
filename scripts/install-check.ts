@@ -158,8 +158,19 @@ async function get<T>(path: string): Promise<T | null> {
   }
 }
 
-async function picture(name: string): Promise<void> {
+/** How many colours the middle of the notch's panel has, on Ubuntu's 1440 wide screen: one is a window nobody painted. */
+const colours = () => Number(/\d+/.exec(sh(["import", "-window", "root", "-crop", "400x200+520+10", "+repage", "-format", "%k", "info:"]).out)?.[0] ?? 0);
+
+/** A picture of the screen. `shows`: the app's panel is open on it, and has to be drawn. */
+async function picture(name: string, shows = true): Promise<void> {
+  if (!MAC && shows) {
+    const from = Date.now();
+    const drawn = await until(() => colours() > 1, 30_000);
+    check(drawn, `${name}: the app's panel is drawn`, "one colour for 30 s");
+    console.log(`       after ${Date.now() - from} ms`);
+  }
   await Bun.sleep(4000);
+  if (!MAC && shows) check(colours() > 1, `${name}: and stays drawn`);
   const file = join(OUT, `${++shots}-${name}.png`);
   const p = MAC ? sh(["/usr/sbin/screencapture", "-x", file]) : sh(["import", "-window", "root", file]);
   check(p.code === 0 && existsSync(file), `a picture of the screen: ${name}`, p.out.trim());
@@ -272,7 +283,7 @@ async function fromNothing(): Promise<void> {
     title("That time with no as the answer");
     check(!allowed(), "chrome-sandbox is left alone");
     check(processes().apps.length === 0, "the app was not started");
-    await picture("answered-no");
+    await picture("answered-no", false);
     const quit = await install("ctrl-c-at-question", 80, async (t) => {
       if (await t.sees(QUESTION)) await Bun.sleep(300);
       t.type("\x03");
@@ -360,7 +371,7 @@ async function oldVersion(name: string, sandbox: boolean): Promise<{ build: stri
   // This person has been through main's first run.
   await fetch(`${URL_}/api/welcome/done`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
   await firstRun(name, false);
-  await picture(name);
+  await picture(name, sandbox);
   return { build: health?.build ?? "", pids: processes().all.map((p) => p.pid), kept };
 }
 
@@ -397,6 +408,16 @@ async function fromMain(): Promise<void> {
   check(up.code === 0, "it exits 0", String(up.code));
   asTold(up);
   await upgraded("upgrade-line", one);
+
+  if (!MAC) { // TEMPORARY: how often is the panel blank?
+    for (let i = 1; i <= 15; i++) {
+      newTerminal("cleat shell stop; cleat shell start");
+      const seen: string[] = [];
+      for (let t = 0; t < 12; t++) { seen.push(String(colours())); await Bun.sleep(1000); }
+      console.log(`restart ${i}: ${seen.join(" ")}`);
+      if (seen.at(-1) === "1") { sh(["import", "-window", "root", join(OUT, `blank-${i}.png`)]); console.log(sh(["xwininfo", "-root", "-tree"]).out.split("\n").filter((l) => /cleat|electron/i.test(l)).join("\n")); }
+    }
+  }
 
   title("main's version, then cleat update");
   const two = await oldVersion("main-2", true);
