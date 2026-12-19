@@ -1,4 +1,4 @@
-# D0104: An option's preview is drawn with its question, and a question form lists no raw fields
+# D0105: An option's preview is drawn with its question, and a question form lists no raw fields
 
 Date: 2026-12-19. Changes a part of D0093 for an agent's questions, and draws what D0039 left out.
 
