@@ -50,11 +50,17 @@ Then press the keys for a new task anywhere. Every other key is in the dock's an
 `setup` turns it on unless you say no. Change it later with `cleat shell login on` or `off` (`status` says which it is), or with "Start when you log in" in the tray icon's menu. At login the tray app starts, and it starts the runner itself the first time you press the keys or open the chat. On Windows, WSL boots first, so allow a few seconds after signing in.
 
 ## Update
+Cleat looks for a new version every few hours and asks at the foot of the notch's list when there is one: Update, or Later. Settings → About has the version, Check for updates and the same Update. It installs the release and restarts Cleat; while a task runs it waits for you to press it again ([D0098](docs/decisions/D0098-updates-in-the-app.md)).
+
+In a terminal, for main's newest commit rather than the newest release:
 ```sh
 cleat update
 ```
 
 It installs main's newest commit from GitHub by its sha, so bun's cache can't hand back an older copy (or, in a clone, runs `git pull` and `bun install`), says which commit it was at and which it installed, then runs `cleat up`, which restarts the runner and the tray app when they are older than the code. A runner with a session still running is kept until the session ends (`cleat restart --force` to stop it anyway).
+
+### Releasing a version
+Change `version` in `package.json` in a pull request. When it is merged, `.github/workflows/release.yml` publishes the GitHub release `v<version>` at that commit, and every installed Cleat offers it within a few hours.
 
 ## Uninstall
 ```sh
@@ -97,7 +103,7 @@ Sessions sync with Claude Code both ways ([D0015](docs/decisions/D0015-transcrip
 | `cleat setup [--yes]` | Check requirements, ask for workspaces and keys, install and start everything. With `--yes` it asks nothing (but the sandbox, on Ubuntu); on a new config the app's first run, in the notch, asks the rest |
 | `cleat up`, or `cleat` alone | Start the runner and the tray app, installing or updating the tray app if needed |
 | `cleat login [claude\|codex]` | Log the agent in: Claude Code's own login, or Codex's |
-| `cleat update` | Get the newest version, then `up` |
+| `cleat update` | Get the newest version, then `up` (`--to <version>`: that release) |
 | `cleat start` / `stop` / `restart [--force]` | The runner alone |
 | `cleat status` | Whether the runner runs (exit code 0 when it does, 1 when not) |
 | `cleat logs` | The end of the runner's log |

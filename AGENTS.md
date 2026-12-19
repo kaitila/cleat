@@ -45,4 +45,5 @@ Work here is tracked in foreman: the MCP server `foreman` in `.mcp.json`, or its
 - Never start a real Claude Code or Codex session in a real workspace from a test or a script. Use a throwaway folder made with `mkdtemp`.
 - Pages use only the tokens in `src/web/base.css`: no colours or font sizes anywhere else. The feel is small, clean and calm.
 - Don't add dependencies: `package.json` and `bun.lock` need a person's approval. Use bun's built-ins and what is installed. The approved ones: `@anthropic-ai/claude-agent-sdk`, `@openai/codex-sdk` (for the Codex agent, approved by the owner on 2026-11-15), `@clack/prompts` (setup's prompts, approved by the owner on 2026-11-15; colour is written by `src/cli/ui.ts`, not picocolors), `zod`, and the dev tools.
+- A release is a new `version` in `package.json` merged to main: `.github/workflows/release.yml` tags it `v<version>` and every installed app offers it (D0098). Don't change the version on the way past.
 - Every non-obvious choice gets a decision file in `docs/decisions/` (number from foreman's `reserve_number`), and a line in its README.

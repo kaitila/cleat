@@ -13,7 +13,7 @@ import { doctor, machineProbes, parseDoctorArgs } from "./cli/doctor";
 import { clackAsk, commandNote, DEFAULTS, firstRun, parseSetupArgs, setup } from "./cli/setup";
 import { parseUninstallArgs, uninstall } from "./cli/uninstall";
 import { installCurrentShell } from "./cli/up";
-import { agentLogin, APP, installKind, packageName, parseLoginAgent, update } from "./cli/update";
+import { agentLogin, APP, installKind, packageName, parseLoginAgent, parseUpdateArgs, update } from "./cli/update";
 import { CleatError, detailsOf, explain, failureLines, plainError, type ErrorCode, type Failure } from "./cli/errors";
 import { errorText, makeUi, promptOutput, stripAnsi, termOf, type Spinner, type State, type Ui } from "./cli/ui";
 import { dataDirOf, onConfigWarning } from "./runner/config";
@@ -319,7 +319,11 @@ const commands: Record<string, (rest: string[]) => Promise<number | void> | numb
     if (!agent) usageError(`login takes claude or codex, not ${rest.join(" ")}`);
     return agentLogin(agent);
   },
-  update: () => update((l) => ui.line(`${ui.mark("ok")} ${l}`)),
+  update: (rest) => {
+    const options = parseUpdateArgs(rest);
+    if (!options) usageError(`update takes --to <version>, such as --to 0.3.0, not ${rest.join(" ")}`);
+    return update((l) => ui.line(`${ui.mark("ok")} ${l}`), options);
+  },
   link: (rest) => link(rest[0]),
   unlink: (rest) => unlink(rest[0]),
   help: () => console.log(usage()),
@@ -378,7 +382,7 @@ const picked = words.length === 0 && firstRun() ? { name: "setup", rest: [] } : 
 if (!picked) usageError(`unknown command: ${words.join(" ")}`);
 const { name, rest } = picked;
 /** How many words each command takes after its name; the others take none. */
-const takes: Record<string, number> = { setup: Infinity, uninstall: Infinity, login: 1, start: 1, restart: 1, resume: 1, doctor: 1, "shell login": 1, "plugin new": 1, "plugin login": 1, link: 1, unlink: 1 };
+const takes: Record<string, number> = { setup: Infinity, uninstall: Infinity, login: 1, start: 1, restart: 1, resume: 1, doctor: 1, update: 2, "shell login": 1, "plugin new": 1, "plugin login": 1, link: 1, unlink: 1 };
 if (rest.length > (takes[name] ?? 0)) usageError(`${name} does not take ${rest.join(" ")}`);
 try {
   const code = await commands[name]!(rest);

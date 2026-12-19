@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { currentCommit, installKind, loginCommand, PACKAGE, packageName, parseLoginAgent, pinned, type Step, type UpdateDeps, update, updateSteps } from "../../src/cli/update";
+import { currentCommit, installKind, loginCommand, PACKAGE, packageName, parseLoginAgent, parseUpdateArgs, pinned, type Step, type UpdateDeps, update, updateSteps } from "../../src/cli/update";
 
 const OLD = "4981510" + "a".repeat(33);
 const NEW = "8b5b377cb839f1d6b0f984cb4171be10efc3696f";
@@ -110,6 +110,19 @@ describe("update", () => {
     expect(lines.slice(1)).toEqual(["installed 8b5b377 (build b-new)", "the runner runs build b-old, from 4981510: up restarts it on 8b5b377"]);
     // up runs from the new code, after the install: start there sees the build differ and restarts the runner.
     expect(w.ran.at(-1)).toEqual(["/bun", "/app/src/cli.ts", "up"]);
+  });
+
+  test("--to <version> installs that release's commit (the app's Update button, D0098); other words are refused", async () => {
+    expect(parseUpdateArgs([])).toEqual({});
+    expect(parseUpdateArgs(["--to", "0.3.0"])).toEqual({ to: "0.3.0" });
+    for (const bad of [["--to"], ["--to", "main"], ["--to", "0.3.0;ls"], ["0.3.0"], ["--to", "0.3.0", "x"]]) expect(parseUpdateArgs(bad)).toBeNull();
+    const asked: (string | undefined)[] = [];
+    const w = world({ to: "0.3.0", latest: async (to) => (asked.push(to), NEW) });
+    const lines: string[] = [];
+    expect(await update((l) => lines.push(l), w.deps)).toBe(0);
+    expect(asked).toEqual(["0.3.0"]);
+    expect(w.ran[0]).toEqual(["/bun", "add", "--global", pinned(NEW)]);
+    expect(lines[0]).toContain("version 0.3.0 is at 8b5b377");
   });
 
   test("a runner already on the new build is said to be so; with none running, up starts one", async () => {

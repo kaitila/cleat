@@ -126,6 +126,8 @@ export type ServerMessage =
   | { type: "notification"; notification: Notification }
   /** The whole Settings, after every change (PUT /api/settings). Not sent on connect: GET /api/settings has them. */
   | { type: "settings"; settings: Settings }
+  /** GET /api/update's answer, whenever it changes: a check, a new version found, an update starting or failing. */
+  | { type: "update"; update: UpdateInfo }
   /** GET /api/platform's answer, whenever the shell's side changes: a report, or the shell connecting or going. */
   | { type: "platform"; platform: PlatformResponse }
   /**
@@ -218,6 +220,22 @@ export interface PlatformResponse {
    * is connected; null before its first, and once its last socket closed.
    */
   shell: { connected: boolean; report: (ShellReport & { reportedAt: string }) | null };
+}
+
+/**
+ * GET /api/update, and what POST /api/update/check and /install answer (D0098). `current`: the version this runner runs;
+ * `latest`: the newest release GitHub named, null before the first answer or with none; `available`: it is newer.
+ * `notesUrl`: that release's page. `error`: why the last check or update the person asked for failed, as a line to show.
+ */
+export interface UpdateInfo {
+  current: string;
+  latest: string | null;
+  available: boolean;
+  notesUrl: string | null;
+  status: "idle" | "checking" | "installing";
+  error: string | null;
+  /** When GitHub last answered (ISO 8601). */
+  checkedAt: string | null;
 }
 
 export interface Notification {
