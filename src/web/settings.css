@@ -8,8 +8,8 @@
 .settings {
   display: flex;
   flex-direction: column;
-  width: min(var(--settings-w), 100vw);
-  max-height: min(var(--settings-h), 100vh);
+  width: min(var(--settings-w), var(--room-w));
+  max-height: min(var(--settings-h), var(--room-h));
   user-select: none;
 }
 .island[data-notch] .settings { padding-top: var(--notch-h); }

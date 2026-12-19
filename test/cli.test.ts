@@ -1,7 +1,7 @@
 // How the command line prints (src/cli/ui.ts): when there is a terminal, colour, the marks, spinners,
 // hotkeys in words; and that each command, run into a pipe, prints plain lines with no escape codes.
 import { describe, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { acceleratorError, depthOf, inTones, keyWords, makeUi, marks, paint, stripAnsi, termOf, TONES, type Term, wrap } from "../src/cli/ui";
@@ -195,13 +195,24 @@ describe("every command into a pipe", () => {
     expect(run(["help"], { FORCE_COLOR: "1" }).out).toContain("\x1b[1mUSAGE\x1b[22m");
   });
 
+  test("what the config warns about is said once, as a line of the list, after the step", () => {
+    const dir = mkdtempSync(join(tmpdir(), "cleat-cli-warn-"));
+    const file = join(dir, "config.json");
+    writeFileSync(file, '{ "workspaces": [], "plugins": [] }');
+    for (const words of [["status"], ["doctor"], ["stop"]]) {
+      const { out, err } = run(words, { CLEAT_CONFIG: file });
+      expect(err).toBe("");
+      expect(out.split("\n").filter((l) => l.includes("plugin ids"))).toEqual([`▲ ${file}: plugins: must be an object of plugin ids; left out`]);
+    }
+  });
+
   test("doctor --json is one JSON document: the layout, ok, and every check", () => {
     const { out } = run(["doctor", "--json"]);
     const report = JSON.parse(out);
     expect(report.layout).toBe("linux");
     expect(typeof report.ok).toBe("boolean");
     expect(report.checks.map((c: { name: string }) => c.name)).not.toContain("node and npm");
-    for (const c of report.checks) expect(Object.keys(c).sort()).toEqual(["detail", "fix", "name", "needed", "ok"]);
+    for (const c of report.checks) expect(Object.keys(c).filter((k) => k !== "later").sort()).toEqual(["detail", "fix", "name", "needed", "ok"]);
   });
 
   test("setup without a terminal and without --yes asks nothing: it says to pass --yes or the flags and exits 2, with no config written", () => {

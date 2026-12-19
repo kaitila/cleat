@@ -2,6 +2,8 @@
 // A terminal to write to (stdout a TTY, no CI, TERM not dumb) gets spinners; with stdin one too it gets prompts.
 // The install line's setup has only the first: its stdin is the pipe from curl (D0094). Colour follows NO_COLOR,
 // FORCE_COLOR and whether stdout is a TTY. Without a terminal nothing moves the cursor.
+import { closeSync, constants, openSync, readSync } from "node:fs";
+import { open } from "node:fs/promises";
 import { Writable } from "node:stream";
 
 type Env = Record<string, string | undefined>;
@@ -192,6 +194,11 @@ export interface Ui {
   link(label: string, url: string, short: string): void;
   /** A command to copy, under its label: never wrapped or indented, so what is copied is the command. Then an empty line. */
   command(label: string, text: string): void;
+  /**
+   * A yes or no on the terminal itself, also when stdin is something else (`curl | sh`); Enter is yes. `before`: lines
+   * said first, only when it can be asked. Null when there is no terminal to ask on.
+   */
+  yes(question: string, before?: string[]): Promise<boolean | null>;
   /** Runs one step under a spinner; what `done` returns ends the spinner (null: without a line, for a step with nothing to say). A throw ends it as a failure with the error's message. */
   task<T>(title: string, run: (update: (line: string) => void) => Promise<T>, done: (value: T) => Outcome | null, failed?: (error: unknown) => Outcome): Promise<T | undefined>;
 }
@@ -210,8 +217,42 @@ export interface UiOptions {
   guide?: boolean;
   /** Without the guide, lines start two spaces in: a calm left margin (the install script's, so the two are one list). */
   margin?: boolean;
-  /** What Ctrl+C under a spinner says. */
+  /** What Ctrl+C says, at any moment; without it, only under a spinner, and "Stopped". */
   stopped?: string;
+  /** Reads one answer, or null without a terminal: the person's own (readTty). Replaced in tests. */
+  answer?: () => Promise<string | null>;
+}
+
+/** The terminal this runs on, when there is one: what was typed before the question is dropped. */
+function ttyReady(): boolean {
+  try {
+    const fd = openSync("/dev/tty", constants.O_RDONLY | constants.O_NONBLOCK);
+    try {
+      const typed = Buffer.alloc(1024);
+      while (readSync(fd, typed) > 0);
+    } catch {
+      // Nothing more was typed.
+    } finally {
+      closeSync(fd);
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** One line typed on the terminal. One read and no more: a stream would go on reading, and take the password meant for sudo. */
+async function readTty(): Promise<string | null> {
+  const tty = await open("/dev/tty", "r").catch(() => null);
+  if (!tty) return null;
+  try {
+    const { bytesRead, buffer } = await tty.read(Buffer.alloc(1024), 0, 1024, null);
+    return bytesRead === 0 ? null : buffer.toString("utf8", 0, bytesRead);
+  } catch {
+    return null;
+  } finally {
+    await tty.close().catch(() => {});
+  }
 }
 
 /** One frame of the living mark: a dive takes about a second, and the rest before the next is longer. */
@@ -291,6 +332,13 @@ export function makeUi(options: UiOptions = {}): Ui {
     for (const l of more) line(`  ${c.dim(l)}`);
   };
 
+  // One way to stop, whatever is going on: a spinner, a question, or nothing to see.
+  const stop = () => {
+    write(`\r\x1b[2K${prefix}${c.dim(options.stopped ?? "Stopped")}\n${options.stopped ? "\n" : ""}\x1b[?25h`);
+    process.exit(130);
+  };
+  if (options.stopped && live) process.once("SIGINT", stop);
+
   const spin = (title: string): Spinner => {
     if (!live) {
       return {
@@ -326,10 +374,9 @@ export function makeUi(options: UiOptions = {}): Ui {
     }, FRAME_MS);
     const onInt = () => {
       clearInterval(timer);
-      write(`\r\x1b[2K${prefix}${c.dim(options.stopped ?? "Stopped")}\n\x1b[?25h`);
-      process.exit(130);
+      stop();
     };
-    process.once("SIGINT", onInt);
+    if (!options.stopped) process.once("SIGINT", onInt);
     return {
       update: (l) => {
         const t = stripAnsi(l).trim();
@@ -382,6 +429,17 @@ export function makeUi(options: UiOptions = {}): Ui {
         line();
         for (const l of lines) line(l);
       }
+    },
+    yes: async (question, before = []) => {
+      if (!live || (!options.answer && !ttyReady())) return null;
+      for (const l of before) line(l);
+      write(`${prefix}${question} ${c.dim("[Y/n]")} `);
+      const said = await (options.answer ?? readTty)();
+      if (said === null) {
+        write("\n");
+        return null;
+      }
+      return /^(y|yes)?$/i.test(said.trim());
     },
     task: async (title, run, done, failed) => {
       const s = spin(title);

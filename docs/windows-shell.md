@@ -50,7 +50,7 @@ What the shell applies, from the runner's settings:
 }
 ```
 
-- `runnerUrl`: where the runner listens. The shell's windows load this origin and nothing else. Stop and start the shell after changing it.
+- `runnerUrl`: where the runner listens. The shell's windows load this origin and nothing else. The command line keeps it at the runner's address, which the config's `port` decides: `cleat up`, `start` and `restart` write it, and start a running shell again when it changed (D0094). An address on another machine is left alone.
 - `wsl`: where the runner lives, so the shell can start it. Not in the defaults: `shell install` and `up` write it, from `WSL_DISTRO_NAME`, the repo the command was run from and the bun that ran it, and keep everything else in the file. `distro` is letters, digits, `.`, `_` and `-`; `repo` and `bun` are absolute WSL paths. Run from a git worktree, the command writes that worktree's path.
 
 A value that is missing or malformed falls back to its default. A `wsl` with any part missing or malformed counts as absent, and the shell then starts no runner.

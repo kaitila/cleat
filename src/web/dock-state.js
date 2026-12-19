@@ -91,14 +91,14 @@ export const FIRST_WIDTHS = { signin: 440, workspaces: 440, plugins: 440, task: 
  * opens on the first time.
  */
 export const SETTINGS_SECTIONS = [
-  { key: "accounts", name: "Accounts", width: 540 },
-  { key: "general", name: "General", width: 540 },
-  { key: "agents", name: "Agents", width: 540 },
+  { key: "accounts", name: "Accounts", width: 560 },
+  { key: "general", name: "General", width: 560 },
+  { key: "agents", name: "Agents", width: 560 },
   { key: "workspaces", name: "Workspaces", width: 580 },
-  { key: "keys", name: "Keys", width: 540 },
+  { key: "keys", name: "Keys", width: 560 },
   { key: "plugins", name: "Plugins", width: 560 },
-  { key: "notch", name: "Notch", width: 540 },
-  { key: "about", name: "About", width: 540 },
+  { key: "notch", name: "Notch", width: 560 },
+  { key: "about", name: "About", width: 560 },
 ];
 
 /** The section Settings opens on: the one asked for when it is one, else the one shown last, else Accounts. */

@@ -37,7 +37,7 @@ async function api(path, init) {
  * asks the dock to gather it back into the notch, `mac` picks the keycaps. Gives back open(section),
  * shown, size(), picking(), onMessage(message) and offline().
  */
-export function settingsPanel(doc, layer, { mac = false, resized = () => {}, close = () => {} } = {}) {
+export function settingsPanel(doc, layer, { mac = false, resized = () => {}, close = () => {}, room = () => Infinity } = {}) {
   const $ = (id) => doc.getElementById(id);
   const all = (selector) => layer.querySelectorAll(selector);
   const status = $("status");
@@ -729,7 +729,7 @@ export function settingsPanel(doc, layer, { mac = false, resized = () => {}, clo
     },
     /** The size the island takes for the section shown: its width, and the panel's height up to its most. */
     // The section's width, never wider than the page (a narrow browser at /settings: the shell's window is wider).
-    size: () => ({ width: Math.min(SETTINGS_SECTIONS.find((s) => s.key === section)?.width ?? 0, doc.documentElement.clientWidth || Infinity), height: layer.offsetHeight }),
+    size: () => ({ width: Math.min(SETTINGS_SECTIONS.find((s) => s.key === section)?.width ?? 0, room()), height: layer.offsetHeight }),
     /** True while a select's list is open: it may hang past the island, so the shell takes the mouse on all of it. */
     picking() {
       try {
