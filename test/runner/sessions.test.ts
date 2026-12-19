@@ -27,6 +27,17 @@ describe("API", () => {
     expect(JSON.parse(readFileSync(join(runner.config.dataDir, "state.json"), "utf8"))).toEqual({ lastWorkspace: "work" });
   });
 
+  test("PUT /api/workspaces/last keeps a pick with nothing started, only of a workspace there is (D0104)", async () => {
+    const put = (body: unknown, type = "application/json") => fetch(`${runner.url}/api/workspaces/last`, { method: "PUT", headers: { "content-type": type }, body: JSON.stringify(body) });
+    const res = await put({ workspace: "gone" });
+    expect([res.status, await res.json()]).toEqual([200, { lastUsed: "gone" }]);
+    expect(((await (await runner.get("/api/workspaces")).json()) as WorkspacesResponse).lastUsed).toBe("gone");
+    for (const bad of [{ workspace: "nope" }, { workspace: 1 }, {}, []]) expect((await put(bad)).status).toBe(400);
+    expect((await put({ workspace: "work" }, "text/plain")).status).not.toBe(200);
+    expect(((await (await runner.get("/api/workspaces")).json()) as WorkspacesResponse).lastUsed).toBe("gone");
+    expect((await put({ workspace: "work" })).status).toBe(200);
+  });
+
   test("POST /api/sessions answers 400 for an unknown or missing workspace and an empty prompt", async () => {
     const bad: unknown[] = [
       { workspace: "nope", prompt: "hi" },

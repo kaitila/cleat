@@ -151,6 +151,7 @@ export class Store {
   }
 
   set lastWorkspace(name: string | null) {
+    if (name === this.state.lastWorkspace) return;
     this.state = { lastWorkspace: name };
     writeJson(this.statePath, this.state);
   }

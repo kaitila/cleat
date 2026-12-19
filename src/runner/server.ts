@@ -19,6 +19,7 @@ import {
   type GoogleAccountsResponse,
   type GoogleRemoveResponse,
   type HealthResponse,
+  type LastWorkspaceResponse,
   type LoginResponse,
   type LoginTarget,
   type ImageUploadResponse,
@@ -288,6 +289,15 @@ function clipboardImage(app: App): Response {
   return new Response(Bun.file(path), { headers: { "content-type": "image/png", "cache-control": "no-store", "x-content-type-options": "nosniff" } });
 }
 
+/** PUT /api/workspaces/last: the workspace the person picked, for the next pop-up to open on (D0104). */
+async function putLastWorkspace(req: Request, app: App): Promise<Response> {
+  const input = await body(req);
+  const name = input?.workspace;
+  if (typeof name !== "string" || !app.config.workspaces.some((w) => w.name === name)) return fail(400, "workspace must be the name of one of the config's workspaces");
+  app.store.lastWorkspace = name;
+  return json({ lastUsed: name } satisfies LastWorkspaceResponse);
+}
+
 /** PUT /api/settings: the whole Settings, validated, written to the config file, put into effect and sent to every client. */
 async function putSettings(req: Request, app: App): Promise<Response> {
   let value: unknown;
@@ -513,6 +523,7 @@ async function handle(req: Request, app: App): Promise<Response> {
   const url = new URL(req.url);
   const path = url.pathname;
   if (req.method === "PUT" && path === "/api/settings") return putSettings(req, app);
+  if (req.method === "PUT" && path === "/api/workspaces/last") return putLastWorkspace(req, app);
   if (req.method === "PUT" && path === "/api/platform/shell") return putShellReport(req, app);
   const pluginPut = req.method === "PUT" ? /^\/api\/plugins\/([a-z0-9-]+)$/.exec(path) : null;
   if (pluginPut) return putPlugin(req, app, pluginPut[1]!);

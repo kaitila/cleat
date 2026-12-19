@@ -3,6 +3,8 @@
 // When the task plainly goes on from a session of that workspace (continue.js), a row under the field
 // offers it, "↳ Continue <session>": ⌘K (Ctrl+K off a Mac) or a click takes it and Enter then sends
 // the task there. Not taken, Enter starts a new task as ever (D0099).
+// When it is plainly about another workspace (whereabouts.js), the same row offers that one: "↳ Switch
+// to <workspace>". The workspace picked is there the next time the pop-up opens, sent or not (D0104).
 // The shell opens it in a small window on the hotkey, so everything works from the keyboard:
 // Enter starts, Shift+Enter is a new line, ⌘1..9 (Ctrl+1..9 off a Mac) picks a workspace, Alt+A flips the agent
 // (Claude Code or Codex, the workspace's own until flipped), Esc closes. Started, the sheet lets go
@@ -19,6 +21,7 @@ import { hintLine, keyText, tip } from "./shortcuts.js";
 import { renderHint, tooltips } from "./shortcuts-sheet.js";
 import { slashList } from "./slash.js";
 import { replyRefusal, sessionTitle } from "./snip-target.js";
+import { workspaceFor } from "./whereabouts.js";
 
 export { sessionBody };
 
@@ -182,6 +185,10 @@ function start() {
   /** The session the row offers, and whether the person took it: the task then goes there, to the agent it runs on. */
   let offered = null;
   let taken = false;
+  /** Or the workspace the row offers instead (D0104). */
+  let elsewhere = null;
+  /** The person picked the workspace with the task before them: no other is offered for it. */
+  let settled = false;
   const agent = () => (taken ? agentOf(offered) : pickAgent(listed, workspace, agentOverride));
 
   /** The hint line: the box's own keys, or the list's while it is open. */
@@ -239,47 +246,56 @@ function start() {
   /** What came of the newest ones: a title alone often says too little. */
   const came = glances({ onChange: () => lookSoon() });
 
-  function offer(session, take = false) {
-    const other = session?.id !== offered?.id;
+  /** Draws the row: a session to go on with, or (`place`) a workspace to switch to; neither, and it goes. */
+  function offer(session, take = false, place = null) {
+    const other = session?.id !== offered?.id || place !== elsewhere;
     const change = other || take !== taken;
     offered = session;
+    elsewhere = place;
     taken = session !== null && take;
     if (!change) return;
-    route.hidden = session === null;
-    if (session) {
+    route.hidden = session === null && place === null;
+    if (!route.hidden) {
       const part = (className, ...text) => {
         const el = document.createElement("span");
         el.className = className;
         el.append(...text);
         return el;
       };
-      const title = sessionTitle(session);
+      const verb = session ? "Continue" : "Switch to";
+      const title = session ? sessionTitle(session) : place;
       const keys = part("route-keys", taken ? "Enter sends it there" : keyText("task.reply"));
       // Only what changed comes in anew: taking it leaves its name as it stands.
       if (other) {
         const arrow = part("route-arrow", "\u21b3");
         arrow.setAttribute("aria-hidden", "true");
-        route.replaceChildren(arrow, part("route-words", "Continue ", part("route-title", title)), keys);
+        route.replaceChildren(arrow, part("route-words", `${verb} `, part("route-title", title)), keys);
       } else route.lastElementChild.replaceWith(keys);
-      route.setAttribute("aria-pressed", String(taken));
-      route.setAttribute("aria-label", `Continue ${title}`);
+      // Taking a session is on or off; switching is done at once.
+      if (session) route.setAttribute("aria-pressed", String(taken));
+      else route.removeAttribute("aria-pressed");
+      route.setAttribute("aria-label", `${verb} ${title}`);
       route.setAttribute("aria-keyshortcuts", `${commandAria()}+K`);
       route.title = title;
     }
     drawAgent();
     fit();
   }
-  /** Takes the session offered, or goes back to a new task. */
+  /** Takes the session offered, or goes back to a new task; or switches to the workspace offered. */
   function take() {
-    if (!offered || busy) return;
+    if ((!offered && elsewhere === null) || busy) return;
     if (said?.kind === "error") say("");
+    if (elsewhere !== null) return pick(elsewhere);
     offer(offered, !taken);
   }
 
   function lookSoon() {
     clearTimeout(looking);
     // Emptied, or sent: the row goes at once, what was taken with it.
-    if (box.isEmpty()) return offer(null);
+    if (box.isEmpty()) {
+      settled = false;
+      return offer(null);
+    }
     looking = setTimeout(look, LOOK_AFTER_MS);
   }
   async function look() {
@@ -300,7 +316,21 @@ function start() {
     came.want(continuable(sessions, workspace));
     // Taken, it stays until the person lets it go: Enter never goes somewhere else by itself.
     if (taken) return;
-    offer(sessionFor(box.typed(), sessions, { workspace, outcome: (id) => came.get(id)?.outcome ?? "", shown: offered?.id }));
+    const text = box.typed();
+    const place = settled ? null : workspaceFor(text, sessions, { workspaces: listed.filter((w) => w.exists).map((w) => w.name), workspace, shown: elsewhere });
+    // Said outright ("in cleat"), the place comes first; else a session here that plainly matches does.
+    const session = place?.told ? null : sessionFor(text, sessions, { workspace, outcome: (id) => came.get(id)?.outcome ?? "", shown: offered?.id });
+    offer(session, false, session ? null : (place?.name ?? null));
+  }
+
+  /** The person's own pick: kept by the runner, so the next pop-up opens on it, started or not. */
+  function pick(name) {
+    if (name === null || name === workspace) return;
+    settled = !box.isEmpty();
+    choose(name);
+    void api("/api/workspaces/last", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ workspace: name }), keepalive: true }).catch(() => {
+      // Not kept: the next one opens on the workspace last started in.
+    });
   }
 
   /** The workspace the task goes to: its pill, its row, and the agent that follows it. */
@@ -308,7 +338,9 @@ function start() {
     if (name !== workspace) {
       workspace = name;
       offer(null);
-      lookSoon();
+      // Known already, what it offers here is in the same frame: the row changes its words, not its place.
+      if (sessions !== null && !box.isEmpty()) void look();
+      else lookSoon();
     }
     for (const radio of radios()) radio.checked = radio.value === name;
     for (const pill of pills.children) {
@@ -591,11 +623,11 @@ function start() {
   pills.addEventListener("click", (e) => {
     const pill = e.target.closest(".aim-pill");
     if (!pill) return;
-    choose(pill.value);
+    pick(pill.value);
     closeList(false);
     box.focus();
   });
-  list.addEventListener("change", (e) => choose(e.target.value));
+  list.addEventListener("change", (e) => pick(e.target.value));
   // A click on a row takes it and goes back to typing. Keyboard changes (arrows) keep their focus.
   list.addEventListener("click", (e) => {
     if (e.detail > 0 && !e.target.closest(".place")?.querySelector("input").disabled) closeList();
@@ -647,7 +679,7 @@ function start() {
     // On a pill the arrows step through the workspaces, as they do in the list.
     if (pills.contains(e.target) && /^Arrow(?:Left|Right|Up|Down)$/.test(e.key)) {
       e.preventDefault();
-      choose(nextWorkspace(listed, workspace, /Right|Down/.test(e.key) ? 1 : -1));
+      pick(nextWorkspace(listed, workspace, /Right|Down/.test(e.key) ? 1 : -1));
       [...pills.children].find((p) => p.value === workspace)?.focus();
       return;
     }
@@ -655,7 +687,7 @@ function start() {
     if (position === null) return;
     e.preventDefault();
     const w = listed[position];
-    if (w?.exists) choose(w.name);
+    if (w?.exists) pick(w.name);
   });
 
   // Shown again with the task it was put away with: the caret is back in it, and what may have changed is asked again.

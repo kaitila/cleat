@@ -643,6 +643,29 @@ try {
     check("sent, it is a reply in that session, and no new one", texts.at(-1) === "Also print the error code in the installer’s last line" && texts.length === 2 && (await sessions()).length === count, JSON.stringify(texts));
     if (!p.isClosed()) await p.close();
   }
+  // The workspace a task is about (D0104): offered in the same row, never switched to by itself; a pick is there the next time.
+  {
+    const last = async () => ((await (await fetch(`${runner.url}/api/workspaces`)).json()) as WorkspacesResponse).lastUsed;
+    const p = await open("light");
+    await p.keyboard.press("ControlOrMeta+3");
+    await Bun.sleep(150);
+    check("a pick is kept by the runner with nothing started", (await last()) === "beta", String(await last()));
+    await p.close();
+    const next = await open("dark");
+    check("and the next pop-up opens on it", (await next.evaluate(state)).word === "beta");
+    await next.keyboard.type("In alpha, print the code the installer ends with, in calm output");
+    await Bun.sleep(500);
+    let r = await row(next);
+    check("a task that says another workspace is offered it, and nothing switches", r?.words === "Switch to alpha" && (await next.evaluate(state)).word === "beta", JSON.stringify(r));
+    await shot(next, "dark-switch");
+    await next.keyboard.press("ControlOrMeta+k");
+    r = await row(next);
+    check("⌘K switches, typing goes on, and what goes on there is offered at once", (await next.evaluate(state)).word === "alpha" && (await next.evaluate(state)).focus === "task" && r?.words === "Continue Installer: calm output" && !r.taken, JSON.stringify(r));
+    await next.keyboard.press("ControlOrMeta+3");
+    await Bun.sleep(400);
+    check("picked by hand with the task written, it isn't argued with", (await row(next)) === null && (await next.evaluate(state)).word === "beta");
+    await next.close();
+  }
   // The row opens and closes as one movement: what is under it glides, and the window is never smaller than the sheet.
   {
     const p = await open("dark");
