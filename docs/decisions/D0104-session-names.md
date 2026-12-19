@@ -1,4 +1,4 @@
-# D0103: Sessions are named by their purpose, in as few words as possible
+# D0104: Sessions are named by their purpose, in as few words as possible
 
 Date: 2026-12-19. Changes how D0015 and D0020 title the runner's own sessions.
 

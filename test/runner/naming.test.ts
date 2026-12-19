@@ -1,4 +1,4 @@
-// Session names (src/runner/naming.ts, D0103), with a model that is a function here.
+// Session names (src/runner/naming.ts, D0104), with a model that is a function here.
 import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";

@@ -215,6 +215,8 @@ async function reply(req: Request, app: App, id: string): Promise<Response> {
   if (app.manage.deleting.has(id)) return fail(409, DELETING);
   const why = !app.sessions.isRunning(id) && app.sync.isLive(id) ? null : busy(session);
   if (why) return fail(409, why);
+  // A git worktree removed since, say.
+  if (!existsSync(session.cwd)) return fail(400, `the folder is missing: ${session.cwd}`);
   return json({ session: app.sessions.reply(id, b.prompt, imagePath, images) } satisfies SessionResponse, 202);
 }
 
@@ -629,7 +631,7 @@ const SHELL_TOPIC = "shell";
  * `logins.agent` replaces the agents' login commands (with the fake agent: login-fake.ts, which signs nothing in).
  * `welcomeHome` is where the first run's suggested folders are looked for (D0079).
  * `updates` replaces how new versions are asked for and installed (D0098); with the fake agent nothing is asked by itself.
- * `naming.agent` is what names sessions (D0103); with the fake agent nothing does.
+ * `naming.agent` is what names sessions (D0104); with the fake agent nothing does.
  * `google.fetcher` is how the Google accounts reach Google (D0081): tests pass a fake token endpoint.
  */
 export function startServer(

@@ -1,4 +1,4 @@
-// Names sessions by what they are for, in as few words as possible (D0103). A session starts with its
+// Names sessions by what they are for, in as few words as possible (D0104). A session starts with its
 // task's first line as its title; a small model then gives it a name of two or three words. Only that
 // first line is ever replaced: any other title is a name, the person's or Claude Code's own, and stays.
 // The model runs as a plugin's question does (plugin-agent.ts): no tools, no settings, no transcript.

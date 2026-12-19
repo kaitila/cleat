@@ -1,4 +1,4 @@
-// What the small model is asked when it names sessions (naming.ts, D0103).
+// What the small model is asked when it names sessions (naming.ts, D0104).
 
 /** A session to name: what was asked, and what came of it once its first turn is over. */
 export interface Unnamed {

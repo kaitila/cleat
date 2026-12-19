@@ -2,14 +2,14 @@
 // imported, their history read on first request, growth streamed as events, the runner's own turns
 // never taken for another process's, and the reply guard for a session open in a terminal.
 import { afterEach, describe, expect, test } from "bun:test";
-import { readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { SDKSessionInfo, SessionMessage } from "@anthropic-ai/claude-agent-sdk";
 import { OPEN_IN_TERMINAL, type EventsResponse, type SessionEvent, type SessionMeta, type SessionsResponse } from "../../src/shared/protocol";
 import type { AgentDriver } from "../../src/runner/agent";
 import { claudeEnv, claudeOptions, ENTRYPOINT } from "../../src/runner/agent-claude";
 import { BUSY } from "../../src/runner/sessions";
-import { MAX_AGE_MS, MAX_PER_WORKSPACE, OPEN_MS, UNTITLED, eventsOf, titleFrom, type Transcripts } from "../../src/runner/sync";
+import { MAX_AGE_MS, MAX_PER_WORKSPACE, OPEN_MS, UNTITLED, eventsOf, isMainCheckout, titleFrom, type Transcripts } from "../../src/runner/sync";
 import { connect, settled, testRunner, type Socket, type TestRunner } from "./helpers";
 
 /** Transcripts in memory. Every write moves the transcript's lastModified to now, as a file's mtime. */
@@ -27,7 +27,7 @@ class FakeTranscripts implements Transcripts {
 
   async list(dir: string, limit: number): Promise<SDKSessionInfo[]> {
     return [...this.all.values()]
-      .filter((t) => t.info.cwd === dir)
+      .filter((t) => t.info.cwd === dir || t.info.cwd?.startsWith(`${dir}/.claude/worktrees/`))
       .map((t) => ({ ...t.info }))
       .sort((a, b) => b.lastModified - a.lastModified)
       .slice(0, limit);
@@ -153,6 +153,59 @@ describe("claudeOptions for the sync", () => {
   });
 });
 
+describe("git worktrees (D0103)", () => {
+  test("only a repo's main checkout lists its worktrees", () => {
+    const r = runner(new FakeTranscripts());
+    const main = join(r.dir, "main");
+    const tree = join(r.dir, "tree");
+    mkdirSync(join(main, ".git"), { recursive: true });
+    mkdirSync(join(main, "src"));
+    mkdirSync(tree);
+    writeFileSync(join(tree, ".git"), "gitdir: elsewhere\n");
+    expect([main, join(main, "src"), tree, join(r.dir, "gone")].map(isMainCheckout)).toEqual([true, false, false, false]);
+  });
+
+  test("a session in a worktree is the workspace's, and its folder follows it there and back", async () => {
+    const t = new FakeTranscripts();
+    const r = runner(t);
+    const tree = join(workPath(r), ".claude/worktrees/fix");
+    t.write("term-1", workPath(r), [user("hello")], Date.now() - 5 * 60_000);
+    const { id, updatedAt } = await terminalSession(r);
+    const cwdIs = (cwd: string) => until(cwd, async () => (await sessionsOf(r)).find((s) => s.id === id && s.cwd === cwd));
+    t.all.get("term-1")!.info.cwd = tree;
+    expect((await cwdIs(tree)).updatedAt).toBe(updatedAt);
+    t.write("term-1", tree, [user("go on"), assistant("working", false)]);
+    await until("running", async () => (await sessionsOf(r)).find((s) => s.id === id && s.status === "running"));
+    t.all.get("term-1")!.info.cwd = workPath(r);
+    await cwdIs(workPath(r));
+    t.write("term-2", tree, [user("started there")]);
+    expect(await until("the second", async () => (await sessionsOf(r)).find((s) => s.claudeSessionId === "term-2"))).toMatchObject({ workspace: "work", cwd: tree });
+  });
+
+  test("a worktree that is a workspace of its own keeps its sessions", async () => {
+    const t = new FakeTranscripts();
+    const r = runner(t);
+    const own = join(workPath(r), ".claude/worktrees/own");
+    // After "work" in the list, so "work" sees the transcript first.
+    r.config.workspaces.push({ name: "own", path: own, exists: true });
+    t.write("term-1", own, [user("hello")]);
+    expect((await terminalSession(r)).workspace).toBe("own");
+  });
+
+  test("a reply to a session whose worktree is gone names the folder", async () => {
+    const t = new FakeTranscripts();
+    const r = runner(t);
+    const tree = join(workPath(r), ".claude/worktrees/gone");
+    mkdirSync(tree, { recursive: true });
+    t.write("term-1", tree, [user("hello")], Date.now() - 5 * 60_000);
+    const { id } = await terminalSession(r);
+    rmSync(tree, { recursive: true });
+    const res = await r.post(`/api/sessions/${id}/messages`, { prompt: "go on" });
+    expect(res.status).toBe(400);
+    expect(((await res.json()) as { error: string }).error).toContain(tree);
+  });
+});
+
 describe("importing terminal sessions", () => {
   test("a transcript in a workspace becomes a terminal session, idle, its events read on first request", async () => {
     const t = new FakeTranscripts();
@@ -255,6 +308,20 @@ describe("live transcripts", () => {
     // The socket said running before the first new event's session update said anything else.
     const later = socket.messages.slice(before).flatMap((m) => (m.type === "session" && m.session.id === session.id ? [m.session.status] : []));
     expect(later[0]).toBe("running");
+  });
+
+  test("a session waiting on a tool stays running until the turn ends (D0103)", async () => {
+    const t = new FakeTranscripts();
+    const r = runner(t);
+    t.write("term-1", workPath(r), [user("hello")], Date.now() - 5 * 60_000);
+    const { id } = await terminalSession(r);
+    const status = async () => (await sessionsOf(r)).find((s) => s.id === id)!.status;
+    t.write("term-1", workPath(r), [user("build it"), toolUse("t1")]);
+    await until("running", async () => ((await status()) === "running" ? true : undefined));
+    await Bun.sleep(SYNC.idleMs * 4);
+    expect(await status()).toBe("running");
+    t.write("term-1", workPath(r), [toolResult("t1"), assistant("built")]);
+    await until("idle", async () => ((await status()) === "idle" ? true : undefined));
   });
 
   test("a terminal session that was read shows its new turns", async () => {
