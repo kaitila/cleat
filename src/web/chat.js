@@ -60,7 +60,7 @@ const box = replyBox({
 
 /**
  * True inside the dock, grown into the chat (`/?embed=dock`, D0042): the page is the island's
- * content, dark on the notch's black, with no backdrop of its own. The dock shows and hides it
+ * content, in the theme as it is, with no ground of its own. The dock shows and hides it
  * (window.cleatEmbed, below), and the page takes the keyboard only while it is shown. A link to
  * another page opens as a window of the shell (target _blank), never inside the island, and Esc that
  * nothing here takes steps back down to the small dock.
@@ -80,7 +80,6 @@ function stepDown() {
 if (EMBED) {
   document.documentElement.dataset.embed = "dock";
   document.body.classList.remove("backdrop");
-  document.body.classList.add("dark");
   for (const a of document.querySelectorAll('a[href="/prompt"]')) a.target = "_blank";
   // The gear: Settings grows out of the dock's own island (D0088), not a page of its own.
   for (const a of document.querySelectorAll("a.settings-link")) {

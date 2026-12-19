@@ -610,7 +610,7 @@ try {
   const closedCall = await d.lastCall();
   check(closedCall.state === "idle" && closedCall.at - leftAt >= 380, `the pointer leaves and the dock closes, not sooner than 400 ms after (${closedCall.at - leftAt} ms)`);
   check((await page.locator("#pill-text").evaluate((e: HTMLElement) => e.scrollWidth <= e.clientWidth && e.textContent === "Let it write fake.txt?")) && (await page.locator("#pill .state-mark").getAttribute("data-mark")) === "ask", "opened but not answered: no peek again, and the pill has the sand ring");
-  check((await page.locator("#pill-text").evaluate((el: Element) => getComputedStyle(el).color)) === colours[0], "in sand");
+  check((await page.locator("#pill-text").evaluate((el: Element) => getComputedStyle(el).color)) === "rgb(200, 162, 127)", "in the dark sand, on the notch's black");
   await d.fits("idle");
   await d.shot("idle-needs-you", false);
   {
@@ -1059,13 +1059,23 @@ try {
   await k.settle("open");
   check((await k.page.locator(".session-item", { hasText: darkPrompt }).locator(".state-mark").getAttribute("data-mark")) === "none", "and, seen, its row has no sea dot");
   await k.shot("open-list");
-  const ground = (p: Any) => p.evaluate(() => [getComputedStyle(document.querySelector(".surface")!).backgroundColor, getComputedStyle(document.body).color]) as Promise<string[]>;
-  const darkColours = await ground(k.page);
+  // The notch and its strip are black in every theme; the sheet below takes the theme (D0095).
+  const ground = (p: Any) => p.evaluate(() => {
+    const of = (s: string, pseudo?: string) => getComputedStyle(document.querySelector(s)!, pseudo);
+    return { notch: of(".surface").backgroundColor, strip: of(".panel-head").color, pill: of("#pill").color, sheet: of(".surface", "::before").backgroundColor, text: of("#list").color };
+  }) as Promise<Record<string, string>>;
+  const DARK = { notch: "rgb(0, 0, 0)", strip: "rgb(217, 222, 224)", pill: "rgb(217, 222, 224)", sheet: "rgb(0, 0, 0)", text: "rgb(217, 222, 224)" };
+  const LIGHT = { ...DARK, sheet: "rgb(250, 249, 247)", text: "rgb(18, 21, 23)" };
+  const isGround = async (want: object, what: string) => {
+    const got = await ground(k.page);
+    check(JSON.stringify(got) === JSON.stringify(want), `${what} (${JSON.stringify(got)})`);
+  };
+  await isGround(DARK, "dark: the sheet is the notch's own black");
   await k.page.emulateMedia({ colorScheme: "light" });
-  check((await ground(k.page)).join() === darkColours.join() && darkColours[0] === "rgb(0, 0, 0)", `the island is the notch's black in both schemes (${darkColours.join(" on ")})`);
-  for (const forced of ["light", "dark", "system"]) {
+  await isGround(LIGHT, "a light desktop: the notch stays black, the sheet is light");
+  for (const [forced, want] of [["dark", DARK], ["light", LIGHT], ["system", LIGHT]] as const) {
     await k.page.evaluate((t: string) => (window as Any).cleatTheme.apply(t), forced);
-    check((await ground(k.page)).join() === darkColours.join(), `and with the theme forced to ${forced}`);
+    await isGround(want, `the theme set to ${forced}`);
   }
   await k.leave();
   await k.settle("idle");
@@ -1454,12 +1464,12 @@ try {
       check(Math.abs(grown.width - DOCK_SIZES.chat.width) <= 0.5 && Math.abs(grown.height - DOCK_SIZES.chat.height) <= 0.5, `${where}: the chat is the island grown to ${grown.width}x${grown.height}, the window's whole size`);
       const frame = p.frameLocator("#chat-frame");
       check(await p.evaluate(() => document.activeElement?.id === "chat-frame"), `${where}: the keyboard is in the chat`);
-      // The colour: the notch's own black (or the dock's dark glass) shows through the chat's page.
+      // The colour: the island's sheet shows through the chat's page, in the same theme.
       const through = await p.evaluate(() => {
         const doc = (document.getElementById("chat-frame") as HTMLIFrameElement).contentDocument!;
-        return [getComputedStyle(doc.body).backgroundColor, getComputedStyle(doc.querySelector(".sidebar")!).backgroundColor, getComputedStyle(doc.documentElement).colorScheme];
+        return [getComputedStyle(doc.body).backgroundColor, getComputedStyle(doc.querySelector(".sidebar")!).backgroundColor, getComputedStyle(doc.documentElement).colorScheme, getComputedStyle(doc.body).color];
       });
-      check(through[0] === "rgba(0, 0, 0, 0)" && through[1] === "rgba(0, 0, 0, 0)" && through[2] === "dark", `${where}: the chat's page draws no ground of its own (${through.join(", ")})`);
+      check(through[0] === "rgba(0, 0, 0, 0)" && through[1] === "rgba(0, 0, 0, 0)" && through[2] === "light dark" && through[3] === (scheme === "dark" ? "rgb(217, 222, 224)" : "rgb(18, 21, 23)"), `${where}: the chat's page draws no ground of its own (${through.join(", ")})`);
       if (notch) {
         const frameTop = await p.evaluate(() => document.getElementById("chat-frame")!.getBoundingClientRect().top);
         check(frameTop >= notch.height, `${where}: the chat starts below the notch's band, at ${frameTop}px`);

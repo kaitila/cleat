@@ -1,6 +1,6 @@
 /* Settings in the island (D0088, settings.js): the dock's island grown from the notch into a panel,
-   its section pills in the head and one section under them. Its ground is the notch's black with
-   light text in both themes (dock.html's .dark, dock.css): one calm column of hairline rows, a name
+   its section pills in the head and one section under them. Its ground is the
+   theme's sheet under the notch's black strip (dock.css, D0095): one calm column of hairline rows, a name
    and a line on the left, the control on the right. The island springs to the section's size, height
    first and width a moment later (dock.css); the rows come into focus after, out of a blur, on the
    gentle spring. Layout only: every colour, size, radius and border is a token or a component of
@@ -254,7 +254,6 @@ button.settings-tab {
 .settings .shortcut[data-recording="true"] { border-color: var(--accent); background: var(--surface); outline: var(--ring) solid var(--accent-soft); outline-offset: 0; }
 .settings .shortcut[aria-invalid="true"] { border-color: var(--danger); }
 .settings .keycaps { display: inline-flex; align-items: center; gap: var(--space-1); }
-.settings .keycaps kbd { color: var(--text); background: var(--surface); }
 /* The pages' keys under them (D0046): one row that opens to the guide's list, read-only. */
 .settings .page-keys { border-top: var(--hairline) solid var(--line); }
 .settings .page-keys > summary { cursor: pointer; list-style: none; }

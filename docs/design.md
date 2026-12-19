@@ -31,7 +31,7 @@ This file has the rules; the decisions have the reasons. The values are in `src/
 | `--fjord` | `#2f5a60` | `#8fb0b6` | Links and focus |
 
 - **Quiet grounds** are ink at a few per cent: `--sunken` and `--surface` (wells, an approval), `--hover`, `--selected`. A selected row with a sand line in it takes `--selected-ask`, as sand on `--selected` is too weak in light: the ground gives, not the colour.
-- **The notch** is `--notch`, pure black in every theme, so that it and a Mac's own notch are one shape.
+- **The notch** is `--notch`, pure black in every theme, so that it and a Mac's own notch are one shape: at rest, at work, in a peek, and the strip level with it when it is open. **What opens below** is `--island`: the light sheet in light, the same black in dark ([D0095](decisions/D0095-light-below-the-notch.md)).
 - **Older names** still work with the new values: `--accent` is fjord, `--warn` sand, `--danger` rose, `--running` fog. Use the new ones. `--glass` and `--glass-float` are opaque sheets now.
 - **Contrast.** Text, muted text and the four colours as text are at least 4.5:1 on the grounds they are used on, and the marks at least 3:1. `design.test.ts` measures the colour a reader sees, with translucent grounds laid over what is under them (`test/web/glass.ts`).
 - **Text is never faded with opacity**, only with a quieter colour. What is switched off is the exception.
@@ -39,10 +39,10 @@ This file has the rules; the decisions have the reasons. The values are in `src/
 ## Themes
 The setting `theme` is `system`, `light` or `dark` ([D0018](decisions/D0018-themes-and-settings-page.md)). `src/web/theme.js` puts `data-theme="light"` or `"dark"` on `<html>`, and nothing for `system`, which leaves it to `prefers-color-scheme`. A page that follows the setting loads it first, as a plain script before its stylesheets.
 
-One palette is designed per scheme, and base.css repeats it where it is needed: `:root`, `prefers-color-scheme: dark`, `:root[data-theme]`, and `.light` and `.dark`, which give one part of a page a scheme of its own. `test/web/theme.test.ts` and `test/web/dock.test.ts` fail when two copies differ. The dock is always dark: `class="dark"` on its `<body>`, not on `<html>`, where `data-theme` would outrank it.
+One palette is designed per scheme, and base.css repeats it where it is needed: `:root`, `prefers-color-scheme: dark`, `:root[data-theme]`, and `.light` and `.dark`, which give one part of a page a scheme of its own. `test/web/theme.test.ts` and `test/web/dock.test.ts` fail when two copies differ. In the dock, the notch, its wings, the peek and the strip beside the notch have `class="dark"`; everything below the strip, Settings and the chat too, follows the theme.
 
 ## Type
-Geist for everything, Geist Mono for code, key hints and the snip's size. Both are served from `src/web/fonts`: the pages ask no other host for anything.
+Geist for everything, Geist Mono for code and the snip's size. Both are served from `src/web/fonts`: the pages ask no other host for anything.
 
 | Token | Size | For |
 |---|---|---|
@@ -137,14 +137,14 @@ The styles are in base.css, with the markup in a comment over each. The scripts 
 - **Approval** (`.ask`): the sand ring, the question, why, Deny and Allow, and under them all of what is being allowed. That part scrolls inside its limit, what is out of sight is counted ("61 lines, 45 below"), and the buttons stay in view. An agent's own questions take the same place, and as much height as there is.
 - **Tool call** (`.tool`): one quiet line until opened.
 - **Well** (`.well`): code and output. **Markdown** (`.md`, `markdown.js`): compact, its headings hardly larger than the text; code and tables scroll inside themselves and never widen the page.
-- **Key hint** (`kbd`): one to a key, its meaning in plain text beside it. Every key a page names comes from `shortcuts.js` ([D0046](decisions/D0046-chat-hotkey-and-shortcuts-guide.md)).
+- **Key hint** (`kbd`): one to a key, and it looks like one: a raised ground, an edge heavier at its foot, the letter in Geist. Never bare text. Its meaning is in quiet text beside it. Every key a page names comes from `shortcuts.js` ([D0046](decisions/D0046-chat-hotkey-and-shortcuts-guide.md)).
 - **Tooltip** (`.tip`): what the control does, then its key. Not on a text field that has the focus.
 - **A plugin's rows, marks and timeline** ([plugins](plugins.md); `plugin-rows.js`, `plugin-marks.js`, `timeline.js`): the same parts as everything else. A plugin gives text, never its own look.
 
 **Pressing Allow.** Allow, Deny and Answer go through one guard (`dock-press.js`): a press counts only on buttons that have stood still for 600 ms, and never as the second click of a double click that was meant for something else. A held Enter is one press. Any new place with an Allow uses the same guard.
 
 ## The surfaces
-- **The notch** (`dock.html`). Black, hanging from the top edge, out of a Mac's own notch where there is one. At rest it is the notch itself, and nothing runs. At work it has a mark on one side and a few words on the other, as wide as the words need. A peek is one line; one that needs you stays until it is answered. Open, it is the list, with what waits first; a session's sheet is one step in, and Esc undoes one step at a time. The same shape grows into Settings, the first run and the chat: never a window of its own.
+- **The notch** (`dock.html`). Black, with a sheet in the theme below it when it is open, hanging from the top edge, out of a Mac's own notch where there is one. At rest it is the notch itself, and nothing runs. At work it has a mark on one side and a few words on the other, as wide as the words need. A peek is one line; one that needs you stays until it is answered. Open, it is the list, with what waits first; a session's sheet is one step in, and Esc undoes one step at a time. The same shape grows into Settings, the first run and the chat: never a window of its own.
 - **The chat** (`chat.html`). The sessions beside one sheet, grouped by what needs you and then by day. On a narrow window, one or the other.
 - **The pop-up** (`prompt.html`). One field on one line. Where the task goes and which agent does it are words under it. It lets go upwards, towards the notch, when the task has started and not before. Closing it doesn't lose what was typed.
 - **The snip** (`snip.html`). The frozen screen, dimmed, with the selection cut clear. Its marks are white and neutral, the same in both themes (the `--snip-` tokens), and its box is the pop-up's, smaller.

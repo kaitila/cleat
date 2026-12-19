@@ -3,7 +3,7 @@
 // GET /api/settings, saved on change with PUT /api/settings (the whole Settings each time), a quiet
 // "Saved", and a 400's error shown at the field it names (docs/protocol.md, "Settings"). Other
 // windows' changes arrive as { type: "settings" } on the dock's /ws, handed in through onMessage. The
-// theme is applied by theme.js, at once on a choice here; the island itself stays the notch's black.
+// theme is applied by theme.js, at once on a choice here; the notch itself stays black.
 // About's status lines are GET /api/platform, followed by { type: "platform" } ("Platform"). The
 // agents' lines are GET /api/agents (as `cleat doctor` checks them), asked again when Settings comes
 // back into view, so a login made meanwhile shows. Every sign-in is under Accounts (D0082) and is drawn
@@ -471,7 +471,7 @@ export function settingsPanel(doc, layer, { mac = false, resized = () => {}, clo
     input.addEventListener("change", () => {
       if (!state) return;
       state.theme = input.value;
-      // The pages take the theme before the runner answers; the island stays the notch's black.
+      // The pages take the theme before the runner answers; the notch stays black.
       window.cleatTheme?.apply(state.theme);
       void save();
     });

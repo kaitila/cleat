@@ -59,7 +59,10 @@
   /* A sheet letting go: lighter than the dark sheet, or a dark desktop would hide it. */
   --going: #faf9f7;
   /* The rim of the dock's island, where an edge is drawn as a ring. */
+  /* What opens below the notch (D0095) and its edge: a sheet in light; in dark the notch's own black. */
   --glass-rim: rgb(18 21 23 / 0.12);
+  --island: #faf9f7;
+  --island-edge: rgb(18 21 23 / 0.24);
   /* A Mac's notch, the same black in every scheme: the dock grows out of it as one object (D0035). */
   --notch: rgb(0 0 0);
   /* On a sheet: wells for code and output; inputs, an approval and inner parts. */
@@ -221,7 +224,8 @@
   --first-h: 100%; /* the most a step takes (dock-first.js): then its list scrolls */
   --first-band: 32px;
   --first-half: 0px; /* half the step's width, for what sits at the band's ends */
-  --settings-ground: var(--notch); /* what Settings stands on: the dark sheet in a browser */
+  --settings-ground: var(--island); /* what Settings stands on: the sheet in a browser */
+  --ground-top: 0px; /* where the sheet under the notch's strip begins (dock.css) */
   /* The open dock (D0093): the line along its top, the notch's own height beside one (dock.css), and how far a sheet's text is in from the edge, under its title. */
   --band: 32px;
   --sheet-inset: 32px;
@@ -246,6 +250,8 @@
     --glass-float: #15181a;
     --going: #2e353a;
     --glass-rim: rgb(217 222 224 / 0.12);
+    --island: rgb(0 0 0);
+    --island-edge: rgb(0 0 0);
     --notch: rgb(0 0 0);
     --sunken: rgb(217 222 224 / 0.04);
     --surface: rgb(217 222 224 / 0.04);
@@ -283,6 +289,8 @@
   --glass-float: #15181a;
   --going: #2e353a;
   --glass-rim: rgb(217 222 224 / 0.12);
+  --island: rgb(0 0 0);
+  --island-edge: rgb(0 0 0);
   --notch: rgb(0 0 0);
   --sunken: rgb(217 222 224 / 0.04);
   --surface: rgb(217 222 224 / 0.04);
@@ -323,6 +331,8 @@
   --glass-float: #faf9f7;
   --going: #faf9f7;
   --glass-rim: rgb(18 21 23 / 0.12);
+  --island: #faf9f7;
+  --island-edge: rgb(18 21 23 / 0.24);
   --notch: rgb(0 0 0);
   --sunken: rgb(18 21 23 / 0.03);
   --surface: rgb(18 21 23 / 0.03);
@@ -357,6 +367,8 @@
   --glass-float: #15181a;
   --going: #2e353a;
   --glass-rim: rgb(217 222 224 / 0.12);
+  --island: rgb(0 0 0);
+  --island-edge: rgb(0 0 0);
   --notch: rgb(0 0 0);
   --sunken: rgb(217 222 224 / 0.04);
   --surface: rgb(217 222 224 / 0.04);
@@ -671,8 +683,8 @@ button.aim-word[hidden] { display: none; }
 .aim-word:not([hidden]) + button.aim-word { flex: none; }
 .aim-word:not([hidden]) + .aim-word:not([hidden])::before { content: "\00b7"; margin: 0 var(--space-1); color: var(--muted); }
 .keys { flex: none; display: flex; align-items: center; gap: var(--space-1); margin-left: auto; padding-left: var(--space-3); white-space: nowrap; font-size: var(--text-xs); }
-/* The caps are plain here: a box round each would be louder than the line. */
-.keys kbd, .place kbd { min-width: 0; height: auto; padding: 0; border: 0; background: transparent; }
+/* Keys pressed together stand together. */
+.keys kbd + kbd { margin-left: calc(var(--space-1) / -2); }
 .keys span:not(:last-child) { margin-right: var(--space-2); }
 @keyframes let-go { to { transform: translate(var(--go-x), var(--go-y)) scale(var(--let-go)); } }
 @keyframes let-go-fade { 72% { opacity: 1; } to { opacity: 0; } }
@@ -986,7 +998,9 @@ button.ask-deny { padding: 0 var(--space-2); color: var(--text); }
 .segments input:checked + span { background: var(--selected); color: var(--text); }
 .segments input:focus-visible + span { outline: var(--ring) solid var(--accent); outline-offset: var(--hairline); }
 
-/* ---------- keyboard hint ---------- */
+/* ---------- keyboard hint: <kbd>, one to a key ----------
+   It looks like a key: a raised ground, an edge that is heavier at its foot, and the letter in the
+   interface's own face. The word beside it is quiet. */
 kbd {
   display: inline-flex;
   align-items: center;
@@ -994,10 +1008,12 @@ kbd {
   min-width: var(--control-s);
   height: var(--control-s);
   padding: 0 var(--space-1);
-  border: var(--hairline) solid var(--line);
-  border-radius: var(--radius-xs);
-  font: var(--regular) var(--text-xs) / 1 var(--mono);
-  color: var(--muted);
+  border: var(--hairline) solid var(--line-strong);
+  border-bottom-width: calc(var(--hairline) * 3);
+  border-radius: calc(var(--radius-xs) - var(--hairline));
+  background: var(--selected);
+  font: var(--medium) var(--text-xs) / 1 var(--font);
+  color: var(--text);
 }
 
 /* ---------- tool call: <details class="tool">, one quiet line until opened (D0051) ----------
@@ -1243,7 +1259,6 @@ kbd {
 .guide-keys { display: flex; flex: none; align-items: center; gap: var(--space-1); margin: 0; }
 .guide-or { font-size: var(--text-xs); }
 .combo { display: inline-flex; gap: var(--hairline); }
-.combo kbd { color: var(--text); }
 
 /* The sheet: a calm panel over the page or the island, its list scrolling under a fixed head. */
 .sheet {
