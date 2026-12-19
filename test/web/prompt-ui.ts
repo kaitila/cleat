@@ -221,7 +221,7 @@ try {
   await page.keyboard.press("Enter");
   await page.waitForFunction(() => document.querySelector<HTMLElement>("#status")!.dataset.kind === "error");
   s = await page.evaluate(state);
-  check("an unreachable runner is one line, and the task is kept", s.status === "Couldn't start: Cleat isn't answering" && s.task.startsWith("Tidy the notes"), s.status);
+  check("an unreachable runner is one line, and the task is kept", s.status === "Couldn’t start: Cleat isn’t answering" && s.task.startsWith("Tidy the notes"), s.status);
   check("no scrollbars with the error line", !s.overflow && s.gutter === 0);
   await shot(page, "light-error");
   await page.unroute("**/api/sessions");
@@ -444,7 +444,7 @@ try {
   await out2.keyboard.press("ControlOrMeta+2");
   await out2.waitForFunction(() => document.querySelector("#status a") !== null, undefined, { timeout: 3000 }).catch(() => {});
   s = await out2.evaluate(state);
-  check("not signed in: said for the agent that isn't, with the way to it", s.status === "Claude Code isn't signed in: sign in from Settings" && s.link === "/settings", JSON.stringify(s));
+  check("not signed in: said for the agent that isn't, with the way to it", s.status === "Claude Code isn’t signed in: sign in from Settings" && s.link === "/settings", JSON.stringify(s));
   await Bun.sleep(80);
   await shot(out2, "dark-signed-out");
   await out2.keyboard.press("Alt+A");
@@ -526,7 +526,7 @@ try {
   const waiting = (await slowly.evaluate(state)).status;
   await slowly.waitForFunction(() => document.querySelector<HTMLElement>("#status")!.dataset.kind === "error", undefined, { timeout: 3000 }).catch(() => {});
   s = await slowly.evaluate(state);
-  check("only a slow start says Starting…, and one that is refused says why, the task kept", early === "" && waiting === "Starting…" && s.status === 'Couldn\'t start: the folder of workspace "alpha" is missing: /code/alpha' && s.task === "Wait for it" && !(await slowly.evaluate<boolean>("document.querySelector('#prompt').hasAttribute('data-leaving')")), JSON.stringify([early, waiting, s.status, s.task]));
+  check("only a slow start says Starting…, and one that is refused says why, the task kept", early === "" && waiting === "Starting…" && s.status === 'Couldn’t start: the folder of workspace "alpha" is missing: /code/alpha' && s.task === "Wait for it" && !(await slowly.evaluate<boolean>("document.querySelector('#prompt').hasAttribute('data-leaving')")), JSON.stringify([early, waiting, s.status, s.task]));
   await slowly.close();
 
   // Put away with a task in it: the shell keeps the page as it is while `keep` is true (shell/src/main.ts), and shows it again.
@@ -561,7 +561,7 @@ try {
   await hidden(draft, false);
   await Bun.sleep(200);
   s = await draft.evaluate(state);
-  check("and opened again it says why, with the text and both chips", s.status === "Couldn't start: the disk is full" && s.task.startsWith("Why does this fail") && (await chips(draft)).length === 2 && s.focus === "task", JSON.stringify(s));
+  check("and opened again it says why, with the text and both chips", s.status === "Couldn’t start: the disk is full" && s.task.startsWith("Why does this fail") && (await chips(draft)).length === 2 && s.focus === "task", JSON.stringify(s));
   await shot(draft, "dark-failed-while-away");
   await draft.unroute("**/api/sessions");
   const had = (await sessions()).length;
@@ -647,7 +647,7 @@ try {
     await first.answer();
     s = await re.evaluate(state);
     if (how === "starts") check("the first started, the second is still there", first.bodies[0]?.prompt === "first task" && s.task === "second task" && !(await left(re)), JSON.stringify(s));
-    else check("the first failed: it is back, with why", s.task === "first task" && s.status === "Couldn't start: the disk is full", JSON.stringify(s));
+    else check("the first failed: it is back, with why", s.task === "first task" && s.status === "Couldn’t start: the disk is full", JSON.stringify(s));
     if (how === "fails") {
       first = await held(re);
       await re.keyboard.press("Enter");

@@ -21,7 +21,7 @@ describe("a turn in words", () => {
 
   test("an earlier turn's second line: what came of it, however it ended", () => {
     expect(cameOf(turn(user("a"), says("**Done**, all of it.\n\nMore."), done()))).toContain("all of it");
-    expect(cameOf(turn(user("a"), says("Half"), { kind: "error", message: "No display.\nMore" }))).toBe("Didn’t finish: No display");
+    expect(cameOf(turn(user("a"), says("Half"), { kind: "error", message: "No display.\nMore" }))).toBe("Didn’t finish: no display");
     expect(cameOf(turn(user("a"), says("Half"), { kind: "stopped" }))).toBe("You stopped it");
     expect(cameOf(turn(user("a"), ...call("Read", {}), done()))).toBe(NO_WORDS);
   });

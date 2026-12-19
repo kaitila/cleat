@@ -24,7 +24,7 @@ export function toolWords(tool) {
  * what it gives (`about`, D0091), else "Built in", and "" for the person's own (D0065).
  */
 export function pluginLine(p) {
-  if (p.error) return `Can't be loaded: ${p.error}`;
+  if (p.error) return `Can’t be loaded: ${p.error}`;
   if (p.enabled && p.google?.length) return p.signedIn === false ? "Needs a Google account: link one under Accounts" : "Reads your linked Google accounts";
   if (p.enabled && p.login && p.signedIn === false) return "Not connected: connect it under Accounts";
   if (p.about) return p.about;
@@ -101,7 +101,7 @@ export function pluginSettings(doc, list, { filter = null, mac, taken, say, onPl
       set(answer.plugins);
       say("Saved", "saved");
     } catch {
-      say("Not saved: Cleat isn't answering", "error");
+      say("Not saved: Cleat isn’t answering", "error");
     }
   }
 
@@ -318,7 +318,7 @@ export function pluginSettings(doc, list, { filter = null, mac, taken, say, onPl
       set((await res.json()).plugins);
       say("Reloaded", "saved");
     } catch {
-      say("Not reloaded: Cleat isn't answering", "error");
+      say("Not reloaded: Cleat isn’t answering", "error");
     }
   }
 

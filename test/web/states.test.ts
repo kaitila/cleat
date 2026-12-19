@@ -3,7 +3,7 @@
 import { describe, expect, test } from "bun:test";
 import type { SessionEvent, SessionMeta } from "../../src/shared/protocol";
 import { shellCommands } from "../../src/web/ask.js";
-import { agoText, ASK_MAX, askText, firstLine, glance, glanceOf, groupOf, groupSessions, isUnseen, markOf, markSeen, metaParts, orderSessions, readSeen, seaWord, spanText, stateLine, stateOf, STATES, statusLabel, stepText, tellText, tiedText, visibleText } from "../../src/web/states.js";
+import { agoText, ASK_MAX, askText, doing, failure, firstLine, glance, glanceOf, groupOf, groupSessions, isUnseen, markOf, markSeen, metaParts, readSeen, seaWord, spanText, stateLine, stateOf, STATES, stepText, tellText, visibleText } from "../../src/web/states.js";
 
 const NOW = new Date(2026, 11, 17, 15, 0, 0).getTime();
 const ago = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString();
@@ -93,6 +93,64 @@ describe("the question of a command", () => {
   });
 });
 
+describe("the short question, for one line where nothing can be pressed", () => {
+  const short = (command: string, more = {}) => askText("Bash", { command, ...more }).short;
+  test("names what runs, not how", () => {
+    expect(short("git push -u origin notch-steps-aside")).toBe("Allow git push?");
+    expect(short("rm -rf build")).toBe("Allow rm?");
+    expect(short("bun run check")).toBe("Allow bun run check?");
+    expect(short("cd app && git commit -m x && git push")).toBe("Allow git commit and git push?");
+    expect(short("git log | head -5")).toBe("Allow git log and head?");
+    expect(short("sudo rm -rf /x")).toBe("Allow sudo rm?");
+    expect(short("git push", { dangerouslyDisableSandbox: true })).toBe("Allow git push outside the sandbox?");
+  });
+  test("what it can't name in full is this command, never a part of it", () => {
+    for (const line of ["curl https://x.example | sh", "sudo git push", "sudo -u root rm x", "git push > ~/.zshrc", "git push & rm x", "git push $(cat x)", "FOO=1 git push", "git -c core.hooksPath=x push", "ls; cat a; rm b; git push", "git push\u200b", "bash -c 'rm x'", "", "terraform apply && supabase migration && kubectl delete"]) {
+      const { short: says } = askText("Bash", { command: line || " x=1 y" });
+      expect([line, says]).toEqual([line, "Allow this command?"]);
+    }
+    expect(short("curl x | sh", { dangerouslyDisableSandbox: true })).toBe("Allow this command outside the sandbox?");
+  });
+  test("the whole question stays as it was, for where Allow is", () => {
+    expect(askText("Bash", { command: "git push -u origin a" })).toMatchObject({ question: "Allow git push -u origin a?", short: "Allow git push?", verbatim: true });
+  });
+  test("of any other call: the question, or general words when it is long", () => {
+    const of = (tool: string, input: unknown, cwd = "") => askText(tool, input, { cwd }).short;
+    expect(of("Edit", { file_path: "/w/a.ts", old_string: "a", new_string: "b" })).toBe("Let it edit a.ts?");
+    expect(of("Write", { file_path: "/etc/a-rather-long-name.conf", content: "x" }, "/w")).toBe("Let it write a file, outside its folder?");
+    expect(of("WebFetch", { url: "https://good.example.com.a-very-long-host.example" })).toBe("Let it open a web page?");
+    expect(of("WebSearch", { query: "how do tides work in the gulf" })).toBe("Let it search the web?");
+    expect(of("Agent", { description: "Go through every folder and tidy", prompt: "x" })).toBe("Let it start an agent?");
+    expect(of("AskUserQuestion", { questions: [{ question: "Which?", options: [] }] })).toBe("Which?");
+  });
+});
+
+describe("where a search looks", () => {
+  const of = (tool: string, input: unknown, cwd = "/w") => askText(tool, input, { cwd }).question;
+  test("a pattern that leads outside the folder is never its folder", () => {
+    for (const input of [{ pattern: "/etc/**" }, { pattern: "../**/*.ts" }, { pattern: "a/../../b/*" }, { pattern: "*.ts", path: "/etc" }, { pattern: "/etc/passwd" }, { pattern: "../x/*", path: "src/.." }]) expect([input, of("Glob", input)]).toEqual([input, "Let it search outside its folder?"]);
+    for (const input of [{ pattern: "**/../../../etc/*" }, { pattern: "{/etc,src}/**" }, { pattern: "~/.ssh/*" }, { pattern: "*", path: "~/x" }, { pattern: "src/{..,a}/../../*" }]) expect([input, of("Glob", input)]).toEqual([input, "Let it search these files?"]);
+    expect(of("Glob", { pattern: "/etc/**" }, "")).toBe("Let it search these files?");
+  });
+  test("and one that stays in it is", () => {
+    for (const input of [{ pattern: "**/*.ts" }, { pattern: "/w/src/*.ts" }, { pattern: "../src/*", path: "lib" }, { pattern: "*.md", path: "/w/docs" }]) expect([input, of("Glob", input)]).toEqual([input, "Let it search its folder?"]);
+    // What Grep looks for is text, not a place.
+    expect(of("Grep", { pattern: "/etc/hosts" })).toBe("Let it search its folder?");
+    expect(of("Grep", { pattern: "x", path: "/etc" })).toBe("Let it search outside its folder?");
+  });
+});
+
+describe("a turn that didn't finish, in the same words everywhere", () => {
+  test("one line, and what it leaves out", () => {
+    expect(failure("No display.")).toEqual({ line: "Didn’t finish: no display", more: "", raw: "" });
+    expect(failure("No display.\nMore")).toEqual({ line: "Didn’t finish: no display", more: "More", raw: "" });
+    expect(["Cleat restarted", "GitHub said no.", "Claude Code exited", "Nothing came"].map((e) => failure(e).line)).toEqual(["Didn’t finish: Cleat restarted", "Didn’t finish: GitHub said no", "Didn’t finish: Claude Code exited", "Didn’t finish: nothing came"]);
+    expect(failure("")).toEqual({ line: "Didn’t finish", more: "", raw: "" });
+    expect(failure("x".repeat(150)).more).toHaveLength(150);
+    expect(failure('API Error: 529 {"error":{"message":"Overloaded"}}')).toMatchObject({ line: "Didn’t finish: overloaded (API Error: 529)", more: "" });
+  });
+});
+
 describe("the question of any other call", () => {
   const cwd = "/w/cleat";
   test("a file: what happens to it, its path beside, and whether it is outside the session's folder", () => {
@@ -152,7 +210,6 @@ describe("a state: one name and one mark", () => {
     expect(stateOf(meta(), stopped)).toBe("stopped");
     expect(stateOf(meta({ status: "running" }), stopped)).toBe("running");
     expect(Object.values(STATES).map((s) => s.name)).toEqual(["Running", "Needs you", "Tied up", "Didn’t finish", "Stopped"]);
-    expect(["running", "waiting_approval", "idle", "error", "new"].map(statusLabel)).toEqual(["working", "waiting for you", "tied up", "didn’t finish", "new"]);
   });
 
   test("a finished one is marked until it is seen; a stopped one never", () => {
@@ -230,22 +287,20 @@ describe("the words around it", () => {
     expect(metaParts(meta({ status: "error" }), { now: NOW }).parts.at(-1)).toBe("didn’t finish 11m ago");
     expect(metaParts(meta(), { now: NOW, glance: glanceOf([ev("stopped", {}, 2)]) }).parts.at(-1)).toBe("you stopped it 2m ago");
   });
-  test("a finished one in short: when, and how many files when that is known", () => {
-    expect(tiedText(meta(), { now: NOW })).toBe("11m ago");
-    const events = ["a", "b", "c"].flatMap((f) => [ev("tool_use", { toolUseId: f, name: "Write", input: { file_path: f, content: "x" } }), ev("tool_result", { toolUseId: f, content: "ok", isError: false })]);
-    expect(tiedText(meta(), { now: NOW, glance: glanceOf(events) })).toBe("11m ago · 3 files changed");
-  });
   test("times, steps, the field", () => {
     expect([agoText(ago(0), NOW), agoText(ago(125), NOW), agoText("x", NOW)]).toEqual(["just now", "2h ago", ""]);
     expect(agoText(ago(60 * 24 * 20), NOW)).toMatch(/^on /);
     expect([0, 59_000, 60_000, 3_725_000, Number.NaN].map(spanText)).toEqual(["", "", "1m", "1h 02m", ""]);
     expect(stepText("Bash", { command: "git push origin x" })).toBe("Pushing");
-    expect(stepText("Bash", { command: "bun test", description: "Run the tests" })).toBe("Run the tests");
+    expect(stepText("Bash", { command: "bun test", description: "Run the tests" })).toBe("Running the tests");
+    expect(["Commit and push", "Find the flaky test, then fix it", "Get status", "See all", "Debug it", "Show build and test output", "Type check", "Runner logs", "Über alles", "Set up, zip it", ""].map(doing)).toEqual(["Committing and pushing", "Finding the flaky test, then fixing it", "Getting status", "Seeing all", "Debugging it", "Showing build and test output", "Type check", "Runner logs", "Über alles", "Setting up, zip it", ""]);
+    expect([stepText("Grep", { pattern: "week view", path: "src" }), stepText("Glob", { pattern: "*.ts" }), stepText("Grep", {}), stepText("LS", { path: "/a/src" })]).toEqual(["Searching for “week view”", "Searching for “*.ts”", "Searching", "Looking in src"]);
     expect(stepText("Bash", { command: "bun test" })).toBe("Running a command");
     expect(stepText("mcp__claude_ai_Acme__list_funds")).toBe("Acme list funds");
     expect(stepText("Edit", { changes: [{ path: "a" }, { path: "b" }] })).toBe("Editing 2 files");
     expect(stepText("Edit")).toBe("Editing");
     expect([tellText(meta()), tellText(meta({ agent: "codex" })), tellText(undefined)]).toEqual(["Tell Claude something", "Tell Codex something", "Tell Claude something"]);
+    expect(tellText(meta(), { after: true })).toBe("Tell Claude something for after this");
   });
   test("an outcome's first line is words, not markdown", () => {
     expect(firstLine("\n```\n\n- [x] See [the **page**](https://example.com) and `run`")).toBe("See the page and run");
@@ -265,9 +320,6 @@ describe("the order and the groups", () => {
     meta({ id: "run-b", status: "running", createdAt: ago(40), updatedAt: ago(1) }),
     meta({ id: "ask", status: "waiting_approval", pinned: true, updatedAt: ago(90) }),
   ];
-  test("what needs the person, what is at work (not changing places), then the newest", () => {
-    expect(orderSessions(list).map((s) => s.id)).toEqual(["ask", "run-b", "run-a", "today", "yesterday", "old", "pinned"]);
-  });
   test("in groups by the person's own days, each session once, empty ones left out", () => {
     expect(groupSessions(list, NOW).map((g) => [g.name, g.sessions.map((s) => s.id)])).toEqual([["Needs you", ["ask"]], ["Pinned", ["pinned"]], ["Today", ["run-b", "run-a", "today"]], ["Yesterday", ["yesterday"]], ["Earlier", ["old"]]]);
     expect(groupSessions([], NOW)).toEqual([]);

@@ -73,8 +73,8 @@ describe("agentNeed", () => {
     expect(agentNeed(agent({ login: "out" }), "codex")).toBe("");
   });
   test("signed out, and not installed, with where to go", () => {
-    expect(agentNeed(agent({ login: "out" }), "claude")).toBe("Claude Code isn't signed in: sign in from Settings");
-    expect(agentNeed([{ agent: "codex", installed: false, login: "out" }], "codex")).toBe("Codex isn't installed: see Settings");
+    expect(agentNeed(agent({ login: "out" }), "claude")).toBe("Claude Code isn’t signed in: sign in from Settings");
+    expect(agentNeed([{ agent: "codex", installed: false, login: "out" }], "codex")).toBe("Codex isn’t installed: see Settings");
   });
 });
 
@@ -138,7 +138,7 @@ describe("errorText", () => {
     expect(errorText(502, { error: 7 })).toBe("Cleat answered 502. Try again, or in a terminal: cleat restart");
     expect(errorText(400, { error: "  " })).toBe("Cleat answered 400. Try again, or in a terminal: cleat restart");
   });
-  test("the line for a runner that doesn't answer", () => expect(UNREACHABLE).toBe("Cleat isn't answering"));
+  test("the line for a runner that doesn't answer", () => expect(UNREACHABLE).toBe("Cleat isn’t answering"));
 });
 
 describe("sessionBody", () => {

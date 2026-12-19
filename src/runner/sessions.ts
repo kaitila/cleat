@@ -257,7 +257,7 @@ export class Sessions {
         callSignal?.addEventListener("abort", onAbort, { once: true });
         const { toolUseId, toolName, input, reason } = ask;
         this.record(id, { kind: "approval_request", approvalId, ...(toolUseId ? { toolUseId } : {}), toolName, input, ...(reason ? { reason } : {}) }, "waiting_approval");
-        this.notify(id, "needs_approval", approvalBody(toolName, input));
+        this.notify(id, "needs_approval", approvalBody(toolName, input, this.store.get(id)?.cwd));
       });
     };
     /** The turn's last event. An approval still open then is denied first: its call will never run. */

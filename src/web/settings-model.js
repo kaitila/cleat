@@ -173,14 +173,14 @@ export function setupLines(platform, reachable, shell = null) {
   const connected = known && platform.shell?.connected === true;
   const report = connected ? (platform.shell.report ?? null) : null;
   if (!known) lines.push({ key: "shell", name: "App", tone: "unknown", value: "Unknown", detail: "Shown once Cleat answers." });
-  else if (connected) lines.push({ key: "shell", name: "App", tone: "ok", value: "Running", detail: report ? `On ${OS_NAMES[report.os] ?? report.os}: the notch, the keys and the menu bar or tray.` : "It hasn't said yet." });
+  else if (connected) lines.push({ key: "shell", name: "App", tone: "ok", value: "Running", detail: report ? `On ${OS_NAMES[report.os] ?? report.os}: the notch, the keys and the menu bar or tray.` : "It hasn’t said yet." });
   else lines.push({ key: "shell", name: "App", tone: "bad", value: "Not running", detail: `${where}: cleat up` });
 
-  const notYet = connected ? "It hasn't said yet." : "Shown while the app runs.";
+  const notYet = connected ? "It hasn’t said yet." : "Shown while the app runs.";
   if (!report) lines.push({ key: "startOnLogin", name: "Start when you log in", tone: "unknown", value: "Unknown", detail: notYet });
   else if (report.startOnLogin === true) lines.push({ key: "startOnLogin", name: "Start when you log in", tone: "ok", value: "On", detail: "Cleat starts when you log in." });
   else if (report.startOnLogin === false) lines.push({ key: "startOnLogin", name: "Start when you log in", tone: "off", value: "Off", detail: "Until you start it, nothing runs after you log in. Turn on Start when you log in, under General, or: cleat shell login on" });
-  else lines.push({ key: "startOnLogin", name: "Start when you log in", tone: "bad", value: "Can't be read", detail: `The app couldn't read it. ${where}: cleat shell login status says why.` });
+  else lines.push({ key: "startOnLogin", name: "Start when you log in", tone: "bad", value: "Can’t be read", detail: `The app couldn’t read it. ${where}: cleat shell login status says why.` });
 
   if (report) {
     // A shell from before the chat's hotkey reports two (D0046).
@@ -232,7 +232,7 @@ export function agentLines(response, reachable, used = ["claude"]) {
     // The login couldn't be checked (D0073): not the same as logged out, so amber, with why; signing in again may fix it.
     if (status.installed === true && status.login === "unknown") {
       const reason = typeof status.reason === "string" && status.reason ? `: ${status.reason}` : "";
-      return { key: agent, name, tone: "off", value: "Couldn't check", detail: `${needs} Couldn't check the sign-in${reason}. ${status.fix || "Try: cleat restart"}`, line: `Couldn't check the sign-in${reason}`, action: "login", actionLabel: "Sign in" };
+      return { key: agent, name, tone: "off", value: "Couldn’t check", detail: `${needs} Couldn’t check the sign-in${reason}. ${status.fix || "Try: cleat restart"}`, line: `Couldn’t check the sign-in${reason}`, action: "login", actionLabel: "Sign in" };
     }
     const tone = used.includes(agent) ? "bad" : "off";
     const value = status.installed ? "Not signed in" : "Not installed";

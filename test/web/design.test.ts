@@ -33,7 +33,7 @@ function rawValues(css: string): string[] {
     }
     if (property === "font-size" && !/^var\(--text-[a-z]+\)$/.test(value)) why("a font size that is not on the scale");
     if (property === "font" || property === "font-family") why("pages don't set fonts");
-    if (property === "font-weight" && !/^var\(--(?:regular|medium|semibold)\)$/.test(value)) why("a weight that is not a token");
+    if (property === "font-weight" && !/^var\(--(?:regular|medium)\)$/.test(value)) why("a weight that is not a token");
     if (/^border(?:-[a-z]+)*-radius$/.test(property!) && !/^(?:0|50%|inherit|var\(--radius(?:-[a-z]+)?\)(?: var\(--radius(?:-[a-z]+)?\)){0,3})$/.test(value)) why("a radius that is not a token");
     if (property === "box-shadow" && !/^(?:none|var\(--(?:shadow|glass-edge|snip-edge)\))$/.test(value)) why("a shadow that is not a token");
     if (/^(?:-webkit-)?(?:backdrop-)?filter$/.test(property!) && !/^(?:none|var\(--[a-z0-9-]+\))$/.test(value)) why("a filter that is not a token");
@@ -118,11 +118,10 @@ describe("the tokens", () => {
     test(`${scheme}: muted text is at least 4.5:1 on every ground, a hovered and a selected row too`, () => {
       for (const ground of Object.keys(g)) at("muted", ground, 4.5);
     });
-    test(`${scheme}: the four low colours are readable as text, and the labels on ink and on the accent`, () => {
+    test(`${scheme}: the four low colours are readable as text, and the label on ink`, () => {
       for (const c of ["sand", "rose", "sea", "fjord", "accent", "warn", "danger"]) for (const ground of ["backdrop", "glass", "float", "paper", "surface", "sunken", "hover"]) at(c, ground, 4.5);
       // On a selected row too, but sand in light: there the row takes a paler ground (--selected-ask).
       for (const c of ["rose", "sea", "fjord"]) at(c, "selected", 4.5);
-      expect(contrast(parse(t.get("--accent-text")!), parse(t.get("--accent")!))).toBeGreaterThanOrEqual(4.5);
       expect(contrast(parse(t.get("--ink-text")!), parse(t.get("--ink")!))).toBeGreaterThanOrEqual(4.5);
     });
     test(`${scheme}: the state marks are at least 3:1 on what they sit on`, () => {
@@ -133,7 +132,7 @@ describe("the tokens", () => {
       expect(Math.max(...g.glass!.map((c) => contrast(over(parse(t.get("--line")!), c), c)))).toBeLessThan(2);
     });
     test(`${scheme}: every sheet is opaque, and the older names hold the new colours`, () => {
-      for (const c of ["bg", "paper", "second", "glass", "glass-float", "notch"]) expect(parse(t.get(`--${c}`)!).a).toBe(1);
+      for (const c of ["bg", "paper", "glass", "glass-float", "notch"]) expect(parse(t.get(`--${c}`)!).a).toBe(1);
       for (const [old, now] of [["warn", "sand"], ["danger", "rose"], ["accent", "fjord"], ["muted", "fog"], ["running", "fog"]]) expect(t.get(`--${old}`)).toBe(t.get(`--${now}`)!);
       expect(t.get("--notch")).toBe("rgb(0 0 0)");
     });

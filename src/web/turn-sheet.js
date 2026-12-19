@@ -4,13 +4,13 @@
 // two-line row that opens in place. chat.js keeps the turns; turns.js works them out of the events.
 // Every text is the person's, the agent's or a tool's: it is set as textContent, never as markup.
 import { askText } from "./ask.js";
-import { cutResult, errorParts, inputText, relativeTime, resultLine, toolLabel, toolSummary, unknownNote } from "./chat-format.js";
+import { cutResult, inputText, relativeTime, resultLine, toolLabel, toolSummary, unknownNote } from "./chat-format.js";
 import { renderMarkdown } from "./markdown.js";
 import { messagePictures } from "./pictures.js";
 import { shortPath } from "./changes.js";
 import { changedList, stateMark, trail } from "./pieces.js";
 import { answersList, questionDecidedLabel, questionsOf } from "./questions.js";
-import { firstLine, STATES } from "./states.js";
+import { failure, firstLine } from "./states.js";
 import { iconByKey, toolIcon } from "./tool-icons.js";
 import { lastCalls, stepsText } from "./turns.js";
 import { workingIndicator } from "./working.js";
@@ -53,10 +53,7 @@ export function askedRest(text, title) {
 
 /** An earlier turn's second line: what came of it, in a few words. */
 export function cameOf(turn) {
-  if (turn.state === "failed") {
-    const why = firstLine(errorParts(turn.error).plain, 100).replace(/\.$/, "");
-    return why ? `${STATES.failed.name}: ${why}` : STATES.failed.name;
-  }
+  if (turn.state === "failed") return failure(turn.error).line;
   if (turn.state === "stopped") return "You stopped it";
   return firstLine(turn.outcome?.text) || NO_WORDS;
 }
@@ -289,17 +286,16 @@ export function turnSheet(doc, { session, resized = () => {}, atEnd = () => true
     b.note.hidden = key === "";
     b.note.dataset.state = turn.state;
     if (turn.state === "failed") {
-      const { plain, raw } = errorParts(turn.error);
-      const { text, cut } = cutResult(plain, ERROR_MAX, ERROR_LINES);
-      // The head says it didn't finish: here it is why.
-      b.note.append(stateMark(doc, "fail", { arrive: now.live }));
-      if (!text) b.note.append(h("span", "turn-why", STATES.failed.name));
-      else {
-        const why = h("p", "turn-why", text);
-        b.note.append(why);
-        if (cut) b.note.append(showAll(why, plain));
-        if (raw) b.note.append(rawError(raw));
+      // The same line as everywhere; under it what the line leaves out.
+      const { line, more, raw } = failure(turn.error);
+      b.note.append(stateMark(doc, "fail", { arrive: now.live }), h("p", "turn-why", line));
+      if (more) {
+        const { text, cut } = cutResult(more, ERROR_MAX, ERROR_LINES);
+        const whole = h("p", "turn-more", text);
+        b.note.append(whole);
+        if (cut) b.note.append(showAll(whole, more));
       }
+      if (raw) b.note.append(rawError(raw));
     } else if (key) b.note.append(h("span", "", turn.state === "stopped" ? "You stopped it here." : `${NO_WORDS}.`));
     if (now.live && key) arrive(b.note);
   }
@@ -597,7 +593,7 @@ export function turnSheet(doc, { session, resized = () => {}, atEnd = () => true
       case "result":
         return note(resultLine(e));
       case "error":
-        return note(`${STATES.failed.name}: ${e.message}`);
+        return note(((f) => [f.line, f.more].filter(Boolean).join("\n"))(failure(e.message)));
       case "stopped":
         return note("You stopped it here.");
       default:

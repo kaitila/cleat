@@ -36,7 +36,7 @@ function check(ok: unknown, what: string): void {
 // ---------- the page: the gallery's own layout, and what it shows ----------
 
 const CSS = `
-body { height: auto; background: var(--second); }
+body { height: auto; background: var(--paper); }
 .board { display: grid; gap: 32px; padding: 48px; width: max-content; }
 .board > h2 { font-size: 12px; font-weight: 400; color: var(--muted); }
 .win { display: grid; grid-template-columns: 304px 536px; width: 840px; height: 546px; border-radius: var(--radius); overflow: hidden; background: var(--bg); box-shadow: var(--shadow); }

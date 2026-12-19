@@ -1,15 +1,16 @@
 // The one place to answer what an agent asks (D0093, slides 12 and 13): above the answer field, one
 // request at a time. It is the shown session's oldest, else one line for another session that waits.
 // A wrong Allow can't be taken back, so the place holds still: what a person is pointing at (or has
-// the keyboard in) is never swapped for another request, and a request that has just come in takes no
-// press for a moment. Each request keeps its own buttons, tied to its own session and id when made.
+// the keyboard in) is never swapped for another request, and its buttons take no press until they have
+// stood still for a moment (dock-press.js, the same guard as the notch's). Each request keeps its own buttons, tied to its own session and id when made.
 // Every text is set as textContent: what is asked may be written by a model or a web page.
 import { askText } from "./ask.js";
+import { pressGuard } from "./dock-press.js";
 import { askFrame, askRest, askRow } from "./pieces.js";
 import { questionForm, questionsOf } from "./questions.js";
 import { readableText } from "./visible.js";
 
-/** A request that has just taken the place takes no press for this long (ms): the one before it got that press. */
+/** Its buttons take no press until they have stood still for this long (ms): the one before got what was under them. */
 export const ARM_MS = 600;
 /** Another session's title in its line is at most this long. */
 const FROM_MAX = 60;
@@ -46,9 +47,12 @@ export function nextAsk({ current, wanted, stillOpen, pointed, busy, answered })
  * from (another session's title, "" for the shown one's), more (how many wait behind it) };
  * isOpen(sessionId, approvalId) says whether one still waits: true, null (not known yet), or that it
  * doesn't: false (it was answered) or a key of OVER_TEXT.
+ * `panel`: what the place lies in, a positioned element; `shown()`: whether it is in front of the
+ * person. look(): call it after anything that may have moved the place in it.
  * `live`: an unseen line for a screen reader, put beside `el`: it says each request once, as it comes.
  */
-export function askPlace(doc, { answer, open = () => {}, resized = () => {} }) {
+export function askPlace(doc, { answer, panel, shown = () => true, open = () => {}, resized = () => {} }) {
+  const guard = pressGuard(panel, { wait: ARM_MS, shown });
   const h = (tag, className, text) => {
     const el = doc.createElement(tag);
     if (className) el.className = className;
@@ -70,7 +74,6 @@ export function askPlace(doc, { answer, open = () => {}, resized = () => {} }) {
   let pointed = false;
   /** The page has moved on to another session: what the place holds is kept for nobody. */
   let released = false;
-  let armedAt = 0;
 
   const keyOf = (r) => (r ? `${r.sessionId} ${r.approvalId}${r.from ? " from" : ""}` : null);
 
@@ -82,9 +85,10 @@ export function askPlace(doc, { answer, open = () => {}, resized = () => {} }) {
     error.setAttribute("role", "status");
     error.hidden = true;
     const item = { request, answered: false, buttons: [], setDisabled: () => {}, el: null, error, over: null };
+    /** Not the press that was meant for what lay there before. Enter in a form's field is no click: it has the same wait. */
+    const counts = (e = { detail: 0 }) => current === item && guard.takes(item.el, e);
     const send = async (decision, answers) => {
-      // Not the press that was meant for the one before, and not twice.
-      if (performance.now() < armedAt || item.answered || current !== item) return;
+      if (item.answered || current !== item) return;
       item.answered = true;
       item.setDisabled(true);
       error.hidden = true;
@@ -107,21 +111,22 @@ export function askPlace(doc, { answer, open = () => {}, resized = () => {} }) {
       say.append(words);
       const go = h("button", "", questions ? "Answer" : "Read it");
       go.type = "button";
-      go.addEventListener("click", () => performance.now() >= armedAt && open(sessionId));
+      go.addEventListener("click", (e) => counts(e) && open(sessionId));
       item.el = askFrame(doc, { say, actions: [go] }).el;
       item.setDisabled = (flag) => (go.disabled = flag);
     } else if (questions) {
       const allow = h("button", "primary", "Answer");
       const deny = h("button", "ask-deny quiet", "Skip");
       allow.type = deny.type = "button";
-      const submit = () => {
+      const submit = (e) => {
+        if (!counts(e)) return;
         const answers = form.answers();
         if (answers) void send("allow", answers);
       };
-      const form = questionForm(questions, { onChange: () => (allow.disabled = !form.answers()), onSubmit: submit });
+      const form = questionForm(questions, { onChange: () => (allow.disabled = !form.answers()), onSubmit: () => submit() });
       allow.disabled = true;
       allow.addEventListener("click", submit);
-      deny.addEventListener("click", () => void send("deny"));
+      deny.addEventListener("click", (e) => counts(e) && void send("deny"));
       item.el = askFrame(doc, { body: [form.el, askRest(doc, ask.rest)].filter(Boolean), actions: [allow, deny] }).el;
       item.el.classList.add("ask-questions");
       item.setDisabled = (flag) => {
@@ -133,8 +138,8 @@ export function askPlace(doc, { answer, open = () => {}, resized = () => {} }) {
       const row = askRow(doc, ask, { reason: request.reason ?? "", from: from ? fromText(from) : "" });
       item.el = row.el;
       item.setDisabled = row.setDisabled;
-      row.allow.addEventListener("click", () => void send("allow"));
-      row.deny.addEventListener("click", () => void send("deny"));
+      row.allow.addEventListener("click", (e) => counts(e) && void send("allow"));
+      row.deny.addEventListener("click", (e) => counts(e) && void send("deny"));
       row.el.addEventListener("toggle", resized, true);
     }
     if (!item.el.hasAttribute("role")) {
@@ -203,16 +208,15 @@ export function askPlace(doc, { answer, open = () => {}, resized = () => {} }) {
       if (!built.has(wantedKey)) built.set(wantedKey, make(wanted));
       current = built.get(wantedKey);
       setOver(current, null);
-      armedAt = performance.now() + ARM_MS;
-      const { el: arming } = current;
-      arming.setAttribute("data-arming", "");
-      setTimeout(() => arming.removeAttribute("data-arming"), ARM_MS);
     }
     el.replaceChildren(...(current ? [current.el] : []));
     el.hidden = current === null;
+    // Put there just now: it waits, even where it lay before.
+    if (current) guard.watch(current.el, current.el.querySelector(".ask-actions > button"), true);
     if (current) announce(current);
     else live.replaceChildren();
     resized(hadFocus);
+    guard.look();
   }
 
   el.addEventListener("pointerenter", () => (pointed = true));
@@ -237,6 +241,7 @@ export function askPlace(doc, { answer, open = () => {}, resized = () => {} }) {
       released = true;
       if (el.contains(doc.activeElement)) doc.activeElement.blur();
     },
+    look: guard.look,
     /** What is asked in the place now, or null. */
     get current() {
       return current?.request ?? null;

@@ -1491,7 +1491,7 @@ async function send(force = false) {
 els.text.addEventListener("keydown", (e) => {
   if (e.key !== "Enter" || e.shiftKey || e.isComposing) return;
   e.preventDefault();
-  void send();
+  if (!e.repeat) void send();
 });
 els.text.addEventListener("input", () => {
   grow();

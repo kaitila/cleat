@@ -250,7 +250,7 @@ describe("Settings in the island", () => {
     expect(loginRow(login("running"), base)).toMatchObject({ line: "Starting…", tone: "muted", action: "cancel", actionLabel: "Cancel" });
     expect(loginRow(login("running", { url: "https://example.com/", open: true }), base).line).toBe("Finish on the page in your browser.");
     expect(loginRow(login("running", { code: true, url: "https://example.com/" }), base).line).toBe("Sign in on the page in your browser, then paste the code it shows.");
-    expect(loginRow(login("failed", { result: "denied" }), base)).toMatchObject({ line: "Didn't connect: denied", tone: "bad", action: "retry", actionLabel: "Try again" });
+    expect(loginRow(login("failed", { result: "denied" }), base)).toMatchObject({ line: "Didn’t connect: denied", tone: "bad", action: "retry", actionLabel: "Try again" });
     expect(loginRow(login("done", { result: "Connected." }), base)).toMatchObject({ line: "Connected.", tone: "ok", action: null });
     expect(pluginAccountLine({ signedIn: true })).toEqual({ line: "Connected", tone: "ok", action: "connect", actionLabel: "Reconnect" });
     expect(pluginAccountLine({ signedIn: false }).actionLabel).toBe("Connect");
@@ -346,8 +346,8 @@ describe("the Agents section", () => {
     const reason = "claude auth status timed out after 10 s";
     const unknown: AgentStatus = { agent: "claude", installed: true, version: "2.1.0", loggedIn: false, login: "unknown", reason, detail: `2.1.0, couldn't check the sign-in: ${reason}`, fix: "Try: cleat restart" };
     const [claude] = agentLines(answer(unknown, status("codex", true, true)), true, ["claude"]);
-    expect([claude!.tone, claude!.value]).toEqual(["off", "Couldn't check"]);
-    expect(claude!.detail).toBe(`Needs Claude Code installed and signed in. Couldn't check the sign-in: ${reason}. Try: cleat restart`);
+    expect([claude!.tone, claude!.value]).toEqual(["off", "Couldn’t check"]);
+    expect(claude!.detail).toBe(`Needs Claude Code installed and signed in. Couldn’t check the sign-in: ${reason}. Try: cleat restart`);
     // A definite logout stays red.
     expect(agentLines(answer(status("claude", true, false, "", "Press Sign in (or, in a terminal: cleat login).")), true, ["claude"])[0]!.value).toBe("Not signed in");
   });

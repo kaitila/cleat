@@ -1,7 +1,7 @@
 // The chat view (D0093): the sessions in their groups, and the one shown as a sheet, what came of it
 // first, with one place to answer. The contract is docs/protocol.md. Text from the model, from tools
 // and from the person is untrusted: it reaches the page only as text nodes (textContent), never as markup.
-import { backoffMs, errorParts, isOpenInTerminal, OPEN_IN_TERMINAL_HINT, pagesChanged, pickSession, relativeTime, replyState, resumeCommand, startedInTerminal, TERMINAL_MARK_TITLE } from "./chat-format.js";
+import { backoffMs, isOpenInTerminal, OPEN_IN_TERMINAL_HINT, pagesChanged, pickSession, relativeTime, replyState, resumeCommand, startedInTerminal, TERMINAL_MARK_TITLE } from "./chat-format.js";
 import { archivedLine, canStop, deleteConfirm, manage, menuItems, renameInline, sessionMenu, UNDO_MS, visible, workspacesOf } from "./chat-manage.js";
 import { agentMark, agentName, agentOf } from "./agent.js";
 import { askPlace } from "./ask-place.js";
@@ -10,7 +10,7 @@ import { setMove, stillLedges } from "./ledge.js";
 import { entry, fillMeta, setMark } from "./pieces.js";
 import { keepReplies } from "./kept-replies.js";
 import { replyBox } from "./reply-box.js";
-import { glanceOf, groupSessions, isUnseen, markOf, markSeen, readSeen, SEEN_KEY, seaWord, stateLine, stateOf, STATES, stepText, tellText } from "./states.js";
+import { failure, glanceOf, groupSessions, isUnseen, markOf, markSeen, readSeen, SEEN_KEY, seaWord, stateLine, stateOf, STATES, stepText, tellText } from "./states.js";
 import { turnSheet } from "./turn-sheet.js";
 import { turnsOf } from "./turns.js";
 import { commandK, MAC } from "./keys.js";
@@ -257,7 +257,7 @@ function drawTurns(live = false) {
   const session = sessions.get(selected);
   const last = turns.length - 1;
   earlier.hidden = from === 0;
-  earlier.textContent = from === 1 ? "1 earlier" : `${from} earlier`;
+  earlier.textContent = `${from} earlier ${from === 1 ? "turn" : "turns"}`;
   if (earlier.parentNode !== els.stream) els.stream.prepend(earlier);
   for (let i = from; i <= last; i++) {
     let sheet = sheets.get(i);
@@ -313,7 +313,7 @@ function tell() {
   Object.assign(told, { id: selected, key, step: step || (key === told.key ? told.step : "") });
   if (first) return setText(els.said, "");
   if (!active) return;
-  const ended = { failed: () => `${STATES.failed.name}: ${errorParts(turn.error).plain}`, stopped: () => STATES.stopped.name, done: () => sheets.get(i)?.outcomeText() || STATES.tied.name };
+  const ended = { failed: () => failure(turn.error).line, stopped: () => STATES.stopped.name, done: () => sheets.get(i)?.outcomeText() || STATES.tied.name };
   setText(els.said, state === "waiting" ? STATES.needs.name : state === "running" ? step || STATES.running.name : ended[state]());
 }
 
@@ -435,6 +435,8 @@ function asksStill(sessionId, approvalId) {
 /** The person answered with the focus in the place: it goes on to the field. */
 let answered = false;
 const asks = askPlace(document, {
+  panel: document.querySelector(".main"),
+  shown: () => active && sheetShown(),
   async answer(sessionId, approvalId, body) {
     let res;
     // Its buttons are off from now on, and the focus falls from them to the page.
@@ -461,6 +463,9 @@ const asks = askPlace(document, {
   },
 });
 els.asks.replaceWith(asks.el, asks.live);
+/** A queued reply gone, a longer draft, another window size: whatever changes size around the place may move it. */
+const moved = new ResizeObserver(() => asks.look());
+for (const el of [els.scroller, ...els.reply.children]) moved.observe(el);
 
 function renderAsks() {
   const here = openHere();
@@ -912,7 +917,7 @@ function renderHint() {
   else if (state.queues && els.text.value.trim()) text = "Enter queues it for when this turn ends";
   else if (more > 0) text = more === 1 ? "One more question after this" : `${more} more questions after this`;
   // Nothing typed: what there is to do next, when the sheet alone doesn't say it.
-  else if (!els.text.value && state.hint && (session.status === "error" || openHere().length)) text = state.hint;
+  else if (!els.text.value && state.hint && session.status === "error") text = state.hint;
   else if (session?.status === "running" && session.terminalTurn === true) text = state.hint;
   if (els.hint.textContent !== text) els.hint.textContent = text;
 }
@@ -925,8 +930,12 @@ function renderReply() {
   const enabled = (state.enabled || state.queues === true) && !sending;
   if (!enabled && document.activeElement === els.text) wantFocus = true;
   els.text.disabled = !enabled;
-  const words = tellText(session);
-  if (els.text.placeholder !== words) els.text.placeholder = words;
+  // Mid-turn it is for when the turn ends, also while the turn waits for an answer.
+  const words = tellText(session, { after: state.queues === true });
+  if (els.text.placeholder !== words) {
+    els.text.placeholder = words;
+    els.text.setAttribute("aria-label", words);
+  }
   renderHint();
   // Back to the box once, at the start and after a turn, unless the person has moved on to something
   // else. Inside the dock, only while it shows the page: else the focus waits for it.
@@ -992,7 +1001,8 @@ async function send(force = false) {
 els.text.addEventListener("keydown", (e) => {
   if (e.key !== "Enter" || e.shiftKey || e.isComposing) return;
   e.preventDefault();
-  void send();
+  // Held since before it came here (on Allow, say): its repeats send nothing.
+  if (!e.repeat) void send();
 });
 els.text.addEventListener("input", () => {
   grow();
@@ -1008,6 +1018,7 @@ const slim = matchMedia("(max-width: 700px)");
 const sheetShown = () => !slim.matches || els.app.dataset.pane === "sheet";
 function showPane(pane) {
   els.app.dataset.pane = pane;
+  asks.look();
   if (pane === "sheet") look();
 }
 els.back.addEventListener("click", () => {
@@ -1205,7 +1216,7 @@ tooltips(document, document.body);
 function renderTips() {
   const keys = { mac: MAC, shell: shellKeys };
   document.querySelector(".sidebar .new-task").title = tip("New task", "hotkey", keys);
-  els.search.title = tip("Search sessions", "chat.find", keys);
+  els.search.title = tip("Find a session", "chat.find", keys);
   if (EMBED) collapse.title = `${tip("Back to the notch", "chat.down", keys)}. ${tip("Close the chat", "chatHotkey", keys)}`;
 }
 renderTips();
@@ -1254,10 +1265,12 @@ if (EMBED) {
       follow();
       wantFocus = true;
       renderReply();
+      asks.look();
       look();
     },
     hide() {
       active = false;
+      asks.look();
       wantFocus = false;
       stillLedges(document, true);
       menu.close();

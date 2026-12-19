@@ -17,9 +17,9 @@ import { slashList } from "./slash.js";
 export { sessionBody };
 
 /** How the line begins when the workspaces could not be read. */
-const UNREAD = "Couldn't read the workspaces";
+const UNREAD = "Couldn’t read the workspaces";
 
-export const UNREACHABLE = "Cleat isn't answering";
+export const UNREACHABLE = "Cleat isn’t answering";
 
 /**
  * The workspace selected when the page opens: the last one used if its folder is there,
@@ -57,8 +57,8 @@ export function noWorkspaceText(workspaces) {
 export function agentNeed(agents, kind) {
   const status = agents?.find((a) => a.agent === kind);
   if (!status) return "";
-  if (!status.installed) return `${agentName(kind)} isn't installed: see Settings`;
-  return status.login === "out" ? `${agentName(kind)} isn't signed in: sign in from Settings` : "";
+  if (!status.installed) return `${agentName(kind)} isn’t installed: see Settings`;
+  return status.login === "out" ? `${agentName(kind)} isn’t signed in: sign in from Settings` : "";
 }
 
 /** The next workspace whose folder exists, `step` from the current one, going round; the current one when there is no other. */
@@ -394,7 +394,7 @@ function start() {
       else started(session);
     } catch (e) {
       const newer = back();
-      say(`Couldn't start: ${e.message}${newer ? ". That task is back, above the new one" : ""}`, "error");
+      say(`Couldn’t start: ${e.message}${newer ? ". That task is back, above the new one" : ""}`, "error");
     } finally {
       clearTimeout(slow);
       busy = false;
@@ -440,7 +440,7 @@ function start() {
     if (e.key === "Enter" && !e.shiftKey && !e.isComposing && !(e.target instanceof HTMLAnchorElement) && e.target !== word && e.target !== agentButton) {
       e.preventDefault();
       if (list.contains(e.target)) closeList();
-      else void submit();
+      else if (!e.repeat) void submit();
       return;
     }
     if (isAgentKey(e)) {

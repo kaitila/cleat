@@ -287,6 +287,11 @@ button.asked:hover { background: transparent; color: var(--text); }
 /* The ask scrolls inside itself and counts what is out of sight (base.css). */
 .ask-slot { display: flex; flex-direction: column; min-width: 0; max-height: calc(var(--control) * 10); margin-inline: calc(var(--space-3) * -1) calc(var(--space-2) * -1); }
 .ask-slot > .ask { flex: 0 1 auto; min-height: 0; }
+/* A form is read and answered whole: it takes the free height, and the sheet gives way before it does. */
+.ask-slot:has(> .ask-questions) { flex: 0 1 auto; min-height: 0; max-height: none; }
+.session-foot:has(.ask-questions) { flex: 0 1 auto; min-height: 0; }
+.session-foot:has(.ask-questions) > :not(.ask-slot) { flex: none; }
+.session:has(.ask-questions) > .scroller { flex-shrink: 1000; }
 button.others { align-self: flex-start; display: inline-flex; gap: var(--mark-gap); max-width: 100%; min-width: 0; margin-left: calc(var(--space-2) * -1); padding-inline: var(--space-2); color: var(--sand); font-weight: var(--regular); }
 .others-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* The panel's foot: what was refused or copied, for a moment, or that the runner is away. */

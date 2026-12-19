@@ -336,7 +336,7 @@ try {
   await page.keyboard.press("Enter");
   await page.waitForFunction(() => document.querySelector<HTMLElement>("#status")!.dataset.kind === "error", undefined, { timeout: 3000 }).catch(() => {});
   s = await page.evaluate(state);
-  check("an unreachable runner shows in the box, the text is kept and nothing closes", s.status === "Couldn't start: Cleat isn't answering" && s.task.startsWith("What is in this area?") && seen.closes === 0, JSON.stringify({ status: s.status, closes: seen.closes }));
+  check("an unreachable runner shows in the box, the text is kept and nothing closes", s.status === "Couldn’t start: Cleat isn’t answering" && s.task.startsWith("What is in this area?") && seen.closes === 0, JSON.stringify({ status: s.status, closes: seen.closes }));
   await shot(page, "light-error");
   await page.unroute("**/api/sessions");
 
@@ -453,7 +453,7 @@ try {
   await rp.keyboard.press("Enter");
   await rp.waitForFunction(() => document.querySelector<HTMLElement>("#status")!.dataset.kind === "error", undefined, { timeout: 3000 }).catch(() => {});
   r = await rp.evaluate(reply);
-  check("a 409 while a turn runs says so in the runner's words, the task kept, nothing closed", r.status === "Couldn't send: a turn is running: wait for it to finish" && !r.anyway && r.task === "This button is misaligned" && answer.seen.closes === 0, JSON.stringify(r));
+  check("a 409 while a turn runs says so in the runner's words, the task kept, nothing closed", r.status === "Couldn’t send: a turn is running: wait for it to finish" && !r.anyway && r.task === "This button is misaligned" && answer.seen.closes === 0, JSON.stringify(r));
   await rp.evaluate(() => {
     document.querySelector<HTMLElement>("#status")!.dataset.kind = "";
   });
@@ -595,7 +595,7 @@ try {
     await on.page.keyboard.type(" task");
     const now = await on.page.evaluate(() => ({ task: document.querySelector<HTMLTextAreaElement>("#task")!.value, status: document.querySelector("#status")!.textContent }));
     check("only the first was sent, and the box stays", sent.length === 1 && sent[0]!.prompt === "first task" && on.seen.closes === 0, JSON.stringify(sent));
-    if (fails) check("failed, the first is back above the second", now.task === "first task\n\nsecond task" && now.status === "Couldn't start: the disk is full. That task is back, above the new one", JSON.stringify(now));
+    if (fails) check("failed, the first is back above the second", now.task === "first task\n\nsecond task" && now.status === "Couldn’t start: the disk is full. That task is back, above the new one", JSON.stringify(now));
     else {
       check("started, the second is there to send", now.task === "second task" && now.status === "Started. Enter sends this one, with the same snip", JSON.stringify(now));
       await shot(on.page, "light-typed-on");

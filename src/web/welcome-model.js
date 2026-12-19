@@ -77,7 +77,7 @@ export function agentState(agents, agent) {
   if (!status) return { state: "asking", name, line: "Checking…" };
   if (!status.installed) return { state: "missing", name, line: `Not installed. ${status.fix ?? ""}`.trim() };
   if (status.loggedIn) return { state: "in", name, line: `Signed in${status.plan ? ` · ${status.plan}` : ""}` };
-  if (status.login === "unknown") return { state: "unknown", name, line: `Couldn't check the sign-in${status.reason ? `: ${status.reason}` : ""}` };
+  if (status.login === "unknown") return { state: "unknown", name, line: `Couldn’t check the sign-in${status.reason ? `: ${status.reason}` : ""}` };
   return { state: "out", name, line: "Not signed in" };
 }
 
@@ -178,7 +178,7 @@ export function signInAgents(agents, agent, again = false) {
 
 /** Sign in's one sentence: what the sign-in is for, and that one is enough when two are offered. */
 export function signInLine(shown, again = false) {
-  if (again) return `${agentName(shown[0])} is signed out, and tasks can't run until it's back.`;
+  if (again) return `${agentName(shown[0])} is signed out, and tasks can’t run until it’s back.`;
   if (shown.length > 1) return "Cleat runs your tasks on one of these, with your own account. One is enough.";
   return `Cleat runs your tasks on ${agentName(shown[0])}, with your own account.`;
 }
@@ -202,7 +202,7 @@ export function accountState(login, w) {
  */
 export function modeLine(agent, mode) {
   if (agent === "codex") return mode === "auto" ? "Codex edits files in your folders without asking." : "Codex only reads, and changes nothing.";
-  return mode === "auto" ? "It edits files and runs commands by itself, and asks when it isn't sure." : "Every step that needs permission waits for you.";
+  return mode === "auto" ? "It edits files and runs commands by itself, and asks when it isn’t sure." : "Every step that needs permission waits for you.";
 }
 
 /**
@@ -212,7 +212,7 @@ export function modeLine(agent, mode) {
 export function taskNeeds(agents, agent, workspaces, keysTaken = false) {
   const { state, name, line } = agentState(agents, agent);
   return [
-    ...(state === "out" || state === "missing" ? [{ key: "signin", name: `${name} isn't signed in`, line: "Tasks run on it.", button: "Sign in", stops: true }] : []),
+    ...(state === "out" || state === "missing" ? [{ key: "signin", name: `${name} isn’t signed in`, line: "Tasks run on it.", button: "Sign in", stops: true }] : []),
     ...(state === "unknown" ? [{ key: "check", name, line, button: "Check again", stops: false }] : []),
     ...(workspaces.length ? [] : [{ key: "workspaces", name: "No folder yet", line: "A task works in one.", button: "Choose a folder", stops: true }]),
     ...(keysTaken ? [{ key: "keys", name: "Another program has these keys", line: "Choose others, or use the button here.", button: "Change keys", stops: false }] : []),
@@ -234,11 +234,11 @@ export function doneWords(agents, agent, plugins, google = [], workspaces = [{}]
   const needOwn = ownLogins(plugins).filter((p) => p.signedIn === false);
   const waiting = [...new Set([...needGoogle, ...needOwn].map((p) => p.title))];
   if (waiting.length) later.push(`${waiting.join(" and ")} ${waiting.length > 1 ? "wait" : "waits"} for an account: Settings\u00a0→\u00a0Accounts.`);
-  return { title: later.length ? "Almost set" : "You're set", line: later.length ? later.join(" ") : "Cleat waits up here, and your tasks show here.", later: later.length > 0 };
+  return { title: later.length ? "Almost set" : "You’re set", line: later.length ? later.join(" ") : "Cleat waits up here, and your tasks show here.", later: later.length > 0 };
 }
 
 /** Why the runner refused a change, as a sentence: home written ~, a capital first, no stop at its end. */
 export function refusedWords(error, home) {
   const text = String(error ?? "").split(home && home !== "/" ? `${home}/` : "\0").join("~/").replace(/\.$/, "");
-  return text ? text[0].toUpperCase() + text.slice(1) : "That didn't save";
+  return text ? text[0].toUpperCase() + text.slice(1) : "That didn’t save";
 }

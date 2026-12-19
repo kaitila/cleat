@@ -53,14 +53,15 @@ describe("the notification log", () => {
     expect(bodyOf("")).toBe("");
   });
 
-  test("an approval's body is the question the pages ask, with what it is about", () => {
-    expect(approvalBody("Bash", { command: "git push origin" })).toBe("Allow git push origin?");
-    expect(approvalBody("Bash", { command: "git  push\n origin" })).toBe("Allow git push and origin? git push origin");
-    expect(approvalBody("Write", { file_path: "/w/a.txt", content: "long" })).toBe("Let it write a.txt? /w/a.txt");
-    expect(approvalBody("NotebookEdit", { notebook_path: "/w/n.ipynb" })).toBe("Let it edit n.ipynb? /w/n.ipynb");
-    expect(approvalBody("WebFetch", { url: "https://example.com" })).toBe("Let it open example.com? https://example.com");
+  test("an approval's body is the pages' short question: nothing can be allowed from it", () => {
+    expect(approvalBody("Bash", { command: "git push origin" })).toBe("Allow git push?");
+    expect(approvalBody("Bash", { command: "git  push\n origin" })).toBe("Allow git push and origin?");
+    expect(approvalBody("Write", { file_path: "/w/a.txt", content: "long" })).toBe("Let it write a.txt?");
+    expect(approvalBody("Write", { file_path: "/w/a.txt", content: "long" }, "/else")).toBe("Let it write a.txt, outside its folder?");
+    expect(approvalBody("NotebookEdit", { notebook_path: "/w/n.ipynb" })).toBe("Let it edit n.ipynb?");
+    expect(approvalBody("WebFetch", { url: "https://example.com" })).toBe("Let it open example.com?");
     expect(approvalBody("Odd", undefined)).toBe("Allow Odd?");
-    expect(approvalBody("Bash", { command: "y".repeat(400) })).toHaveLength(140);
+    expect(approvalBody("Bash", { command: "y".repeat(400) })).toBe("Allow this command?");
     expect(toolSummary("Other", "plain  text")).toBe("plain text");
   });
 });
@@ -96,7 +97,7 @@ describe("what the runner records", () => {
     const open = await notes(runner, "?after=1");
     expect(open.latest).toBe(2);
     expect(open.notifications).toEqual([
-      { seq: 2, ts: expect.any(String), kind: "needs_approval", sessionId: session.id, title: "this needs approval", body: `Let it write fake.txt? ${runner.dir}/work/fake.txt`.slice(0, 140) },
+      { seq: 2, ts: expect.any(String), kind: "needs_approval", sessionId: session.id, title: "this needs approval", body: "Let it write fake.txt?" },
     ]);
     await runner.post(`/api/sessions/${session.id}/approvals/${ask.event.approvalId}`, { decision: "allow" });
     await settled(socket, session.id);
@@ -237,7 +238,7 @@ describe("turns that end in other ways", () => {
   test("an approval the turn ended on: one needs_approval, then finished", async () => {
     const { added } = await run("unanswered");
     expect(added.map((n) => [n.kind, n.body])).toEqual([
-      ["needs_approval", "Allow rm -rf build?"],
+      ["needs_approval", "Allow rm?"],
       ["finished", "gave up waiting"],
     ]);
   });

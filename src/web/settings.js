@@ -19,7 +19,7 @@ import { googleAccounts, loginRow, pluginAccounts } from "./settings-accounts.js
 import { pluginSettings, sideOptions } from "./settings-plugins.js";
 import { modeLine } from "./welcome-model.js";
 
-const UNREACHABLE = "Cleat isn't answering";
+const UNREACHABLE = "Cleat isn’t answering";
 
 async function api(path, init) {
   let res;
@@ -129,7 +129,7 @@ export function settingsPanel(doc, layer, { mac = false, resized = () => {}, clo
   /** Shows a 400's error at the most precise element its field names, on its section; in the head when none matches. */
   function showFieldError(field, error) {
     clearErrors();
-    const text = typeof error === "string" && error ? error : "This value can't be saved.";
+    const text = typeof error === "string" && error ? error : "This value can’t be saved.";
     for (const key of fieldKeys(field, sentRows)) {
       const target = layer.querySelector(`[data-field="${CSS.escape(key)}"]`);
       const slot = layer.querySelector(`[data-error-for="${CSS.escape(key)}"]`) ?? target?.closest(".workspace")?.querySelector(".field-error");
@@ -256,7 +256,7 @@ export function settingsPanel(doc, layer, { mac = false, resized = () => {}, clo
       error.hidden = true;
       showStatus("Opened System Settings", "saved");
     } else {
-      error.textContent = `Couldn't open System Settings: ${res.body?.error ?? `Cleat answered ${res.status}`}.`;
+      error.textContent = `Couldn’t open System Settings: ${res.body?.error ?? `Cleat answered ${res.status}`}.`;
       error.hidden = false;
     }
   });
@@ -297,7 +297,7 @@ export function settingsPanel(doc, layer, { mac = false, resized = () => {}, clo
   async function press(row, action) {
     if (action === "cancel") return row.inline.cancel();
     const started = await row.inline.start(row.target);
-    if (started.error) showStatus(`Didn't start the sign-in: ${started.error}`, "error");
+    if (started.error) showStatus(`Didn’t start the sign-in: ${started.error}`, "error");
   }
 
   function drawLogins() {
@@ -435,7 +435,7 @@ export function settingsPanel(doc, layer, { mac = false, resized = () => {}, clo
     $("show-dock").textContent = doc.querySelector(".island[data-notch]") ? "Show Cleat in the notch" : "Show Cleat at the top of the screen";
     const missing = $("shell-missing");
     missing.hidden = Boolean(shell);
-    missing.replaceChildren("The app isn't running, so its keys, the notch and starting at login can't be changed. In a terminal: ", Object.assign(doc.createElement("span"), { className: "mono", textContent: "cleat up" }));
+    missing.replaceChildren("The app isn’t running, so its keys, the notch and starting at login can’t be changed. In a terminal: ", Object.assign(doc.createElement("span"), { className: "mono", textContent: "cleat up" }));
   }
 
   /** What each side of the notch opens. The options follow the plugins; the select's own button stays (its shown choice). */
@@ -693,7 +693,7 @@ export function settingsPanel(doc, layer, { mac = false, resized = () => {}, clo
     const res = await api("/api/settings");
     const failed = $("load-error");
     if (!res.ok || !res.body) {
-      failed.textContent = `Couldn't load your settings: ${res.body?.error ?? `Cleat answered ${res.status}`}. It tries again by itself.`;
+      failed.textContent = `Couldn’t load your settings: ${res.body?.error ?? `Cleat answered ${res.status}`}. It tries again by itself.`;
       failed.hidden = false;
       return;
     }

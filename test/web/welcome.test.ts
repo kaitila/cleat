@@ -58,7 +58,7 @@ describe("an agent's sign-in", () => {
     expect(agentState(out, "claude")).toEqual({ state: "out", name: "Claude Code", line: "Not signed in" });
     expect(agentState(claudeIn, "claude")).toEqual({ state: "in", name: "Claude Code", line: "Signed in · Claude Max" });
     expect(agentState(answer(IN), "claude").line).toBe("Signed in");
-    expect(agentState(unsure, "claude")).toMatchObject({ state: "unknown", line: "Couldn't check the sign-in: claude auth status timed out after 10 s" });
+    expect(agentState(unsure, "claude")).toMatchObject({ state: "unknown", line: "Couldn’t check the sign-in: claude auth status timed out after 10 s" });
     expect(agentState(answer({ installed: false, fix: "cleat update installs it again." }), "claude")).toMatchObject({ state: "missing", line: "Not installed. cleat update installs it again." });
     expect(agentState(null, "codex")).toEqual({ state: "asking", name: "Codex", line: "Checking…" });
     expect(agentName("codex")).toBe("Codex");
@@ -83,11 +83,11 @@ describe("an agent's sign-in", () => {
     expect(signInRow(out, "claude", { status: "running", url: "https://a.example", code: true }).line).toContain("paste the code");
     expect(signInRow(out, "claude", { status: "running", url: "https://a.example", lines: ["Code given: checking it…"] }).line).toBe("Checking the code…");
     const agent = { target: { agent: "claude" } };
-    expect(signInRow(out, "claude", { ...agent, status: "failed", result: "Claude Code's sign-in ended without signing in: OAuth error: Invalid code" })).toMatchObject({ line: "Didn't sign in: OAuth error: Invalid code", button: "Try again", tone: "bad" });
-    expect(signInRow(out, "claude", { ...agent, status: "failed", result: "Codex's login ended without logging in (exit 1)" }).line).toBe("Didn't sign in");
+    expect(signInRow(out, "claude", { ...agent, status: "failed", result: "Claude Code's sign-in ended without signing in: OAuth error: Invalid code" })).toMatchObject({ line: "Didn’t sign in: OAuth error: Invalid code", button: "Try again", tone: "bad" });
+    expect(signInRow(out, "claude", { ...agent, status: "failed", result: "Codex's login ended without logging in (exit 1)" }).line).toBe("Didn’t sign in");
     // Cancelled by the person it is as before; given up on by the runner, it says so.
     expect(signInRow(out, "claude", { ...agent, status: "cancelled", result: "Cancelled." })).toMatchObject({ line: "Not signed in", button: "Sign in" });
-    expect(signInRow(out, "claude", { ...agent, status: "cancelled", result: "It waited too long: start it again." })).toMatchObject({ line: "Didn't sign in: it took too long", button: "Try again" });
+    expect(signInRow(out, "claude", { ...agent, status: "cancelled", result: "It waited too long: start it again." })).toMatchObject({ line: "Didn’t sign in: it took too long", button: "Try again" });
     expect(signInRow(claudeIn, "claude", { status: "done" })).toMatchObject({ line: "Signed in · Claude Max", button: null, done: true });
   });
 
@@ -141,7 +141,7 @@ describe("the first run's steps (D0085, D0093)", () => {
     const w = { idle: "Calendar reads it", verb: "Link", ready: false, done: "me@example.com" };
     expect(accountState(null, w)).toMatchObject({ line: "Calendar reads it", button: "Link" });
     expect(accountState({ status: "running" }, w)).toMatchObject({ button: "Cancel" });
-    expect(accountState({ status: "failed", result: "access denied", target: { google: true } }, w)).toMatchObject({ line: "Didn't link: access denied", button: "Try again", tone: "bad" });
+    expect(accountState({ status: "failed", result: "access denied", target: { google: true } }, w)).toMatchObject({ line: "Didn’t link: access denied", button: "Try again", tone: "bad" });
     expect(accountState(null, { ...w, ready: true })).toMatchObject({ line: "me@example.com", button: null, done: true });
   });
 
@@ -157,13 +157,13 @@ describe("the first run's steps (D0085, D0093)", () => {
   test("what stops a first task, each with the way to it", () => {
     expect(taskNeeds(claudeIn, "claude", [{}])).toEqual([]);
     expect(taskNeeds(out, "codex", []).map((n) => [n.key, n.button, n.stops])).toEqual([["signin", "Sign in", true], ["workspaces", "Choose a folder", true]]);
-    expect(taskNeeds(out, "codex", [{}])[0]!.name).toBe("Codex isn't signed in");
+    expect(taskNeeds(out, "codex", [{}])[0]!.name).toBe("Codex isn’t signed in");
     // Not known, and keys another program has, stop nothing.
     expect(taskNeeds(unsure, "claude", [{}], true).map((n) => [n.key, n.stops])).toEqual([["check", false], ["keys", false]]);
   });
 
   test("the last word says what was left for later, with no full stop after its title", () => {
-    expect(doneWords(claudeIn, "claude", [])).toMatchObject({ title: "You're set", later: false });
+    expect(doneWords(claudeIn, "claude", [])).toMatchObject({ title: "You’re set", later: false });
     expect(doneWords(out, "claude", [])).toMatchObject({ title: "Almost set", line: "Tasks need Claude Code signed in: Settings\u00a0→\u00a0Accounts.", later: true });
     expect(doneWords(claudeIn, "claude", [], [], []).line).toBe("Tasks need a folder: Settings\u00a0→\u00a0Workspaces.");
     expect(doneWords(claudeIn, "claude", [calendar], []).line).toBe("Calendar waits for an account: Settings\u00a0→\u00a0Accounts.");
@@ -188,7 +188,7 @@ describe("the first run's steps (D0085, D0093)", () => {
   });
 
   test("what tasks may do by themselves is true of the agent they run on", () => {
-    expect(modeLine("claude", "auto")).toContain("asks when it isn't sure");
+    expect(modeLine("claude", "auto")).toContain("asks when it isn’t sure");
     expect(modeLine("claude", "default")).toContain("waits for you");
     expect(modeLine("codex", "auto")).toContain("without asking");
     expect(modeLine("codex", "default")).toContain("only reads");
@@ -197,7 +197,7 @@ describe("the first run's steps (D0085, D0093)", () => {
   test("a refusal is a sentence, with home written short", () => {
     expect(refusedWords("no folder at /home/me/nowhere", "/home/me")).toBe("No folder at ~/nowhere");
     expect(refusedWords("no folder at /srv/x.", "/")).toBe("No folder at /srv/x");
-    expect(refusedWords(null, "/h")).toBe("That didn't save");
+    expect(refusedWords(null, "/h")).toBe("That didn’t save");
   });
 });
 

@@ -447,7 +447,7 @@ try {
   await page.click('[data-shortcut="snipHotkey"]');
   await page.keyboard.press("Control+Shift+K");
   await until("a 400 for the snip shortcut shows under it", async () => ((await visibleError(page, '[data-error-for="shell.snipHotkey"]')) ?? "").includes("already"), () => "");
-  check("the field is marked invalid, and the status says it wasn't saved", await page.evaluate(() => document.querySelector('[data-shortcut="snipHotkey"]')!.getAttribute("aria-invalid") === "true" && document.querySelector("#status")!.textContent === "Not saved"));
+  check("the field is marked invalid, and the status says it wasn’t saved", await page.evaluate(() => document.querySelector('[data-shortcut="snipHotkey"]')!.getAttribute("aria-invalid") === "true" && document.querySelector("#status")!.textContent === "Not saved"));
   check("nothing was stored", stored.shell?.snipHotkey === "Alt+F9");
   await tab(page, "workspaces");
   await page.fill(".workspace:nth-child(2) .path", "relative/folder");
@@ -619,7 +619,7 @@ try {
     await p.fill("#plugin-filter input", "nothing like it");
     check("plugins: no match says so", ((await p.evaluate(() => document.querySelector(".plugins-none")?.textContent)) ?? "").startsWith("No plugin matches"));
     await p.fill("#plugin-filter input", "");
-    check("plugins: the broken one says why, without a row to open", await p.evaluate(() => !document.querySelector('[data-plugin="docs"] .plugin-toggle') && (document.querySelector('[data-plugin="docs"] .switch') as HTMLInputElement).disabled && (document.querySelector<HTMLElement>('[data-plugin="docs"] .plugin-error')?.offsetHeight ?? 0) > 0 && document.querySelector('[data-plugin="docs"] .plugin-error')!.textContent === "Can't be loaded: no default export"));
+    check("plugins: the broken one says why, without a row to open", await p.evaluate(() => !document.querySelector('[data-plugin="docs"] .plugin-toggle') && (document.querySelector('[data-plugin="docs"] .switch') as HTMLInputElement).disabled && (document.querySelector<HTMLElement>('[data-plugin="docs"] .plugin-error')?.offsetHeight ?? 0) > 0 && document.querySelector('[data-plugin="docs"] .plugin-error')!.textContent === "Can’t be loaded: no default export"));
 
     // The notch's sides as a picture: a select on each side of the notch.
     await tab(p, "notch");

@@ -44,6 +44,12 @@ Supersedes [D0033](D0033-sidebar-workspace-groups.md): the sessions are grouped 
 - **An API error** says its message first; the JSON it came in is behind "The full error".
 - **Fading text is done with a colour** (`--faint`), never with opacity, which design.test.ts refuses. In forced colours the marks keep their shapes in the system's colours.
 - Left out of the slide: "Open PR #117" beside the steps. The link is in the outcome, and a page that guessed at actions could guess wrong. Added to it: what was asked, how long it took and what it cost, as the old view showed them.
+- **A question has a short form** (`short` of `askText`) for a list line, a notification, the pill and a peek: what runs, not how ("Allow git push?"). Every program is named, or it says "this command" (pipes into a shell, redirects, `sudo git`, more than three). It is never beside an Allow: there the whole command stands.
+- **One guard for every Allow, Deny and Answer** (`dock-press.js`, used by the chat too): a press counts once the buttons have stood still for 600 ms. The old wait began only when a request came, so a double click on a queued reply took the row away and its second click landed on Allow. A held key's repeats send nothing, as the focus goes on from Allow to the answer field.
+- **A failure has one line everywhere** (`failure` in `states.js`): "Didn’t finish: no display", and under it, on the sheet, what the line leaves out.
+- **A form of questions takes the height it needs** and the sheet gives way first. What is out of sight is counted in questions, "1 more question". Any other ask keeps its limit of half the window and its count of lines.
+- **"Tying up" is not a working word any more** (it was the sixth): "tied up" means finished, and the two were read as one.
+- A step is said as what is being done, the agent's own words too: "Run the type check" is "Running the type check" when its first word is a verb the page knows, else it is left as it is.
 
 ### The notch
 - **It opens on the list**, since one look at it answers "does anything need me?", and what waits is first. The old dock opened on one session, so the one that waited could be behind a switcher. With exactly one waiting, its whole question is in its row with Allow and Deny: hover, read, press. With several, each row has its question and the buttons are one step in, so that no two Allows sit under each other.
@@ -54,7 +60,7 @@ Supersedes [D0033](D0033-sidebar-workspace-groups.md): the sessions are grouped 
 - The find and the workspace filter are out of sight until asked for ("…", ⌘K); a filter that is on stays in sight.
 - A press on Allow or Deny counts only once the buttons have stood still in view for 600 ms (`dock-press.js`). The wait starts again each time they come into view or move: opening, stepping in, a new order, a layout that shifts, a scroll. It holds for a key as for a click, a held Enter and the second click of a double click never count, and the buttons go to the other side when they would lie where the row was pressed. One wait per request, as before, left a double click on a row able to allow a command.
 - There is one element per request, kept over a reconnect until its session's events say it is over, with what was picked and typed in it. When a second session starts to wait the buttons leave the list, unless the pointer or the keyboard is on them: then nothing there moves until it has left.
-- The wings are as wide as their words, up to 134 pixels: about 332 in all for a short sea word instead of always 448, so the menu bar keeps its room. The page tells the shell the width, which takes the mouse on no more. A peek is 460 by 48 (was 380 by 40).
+- The wings are as wide as their words, up to 134 pixels: about 362 in all for a short sea word instead of always 448, so the menu bar keeps its room. The page tells the shell the width, which takes the mouse on no more. A peek is 460 by 48 (was 380 by 40).
 - A task started elsewhere takes an open sheet only while nobody is in the answer field and nothing is written in it.
 - The sheet has the chat's order, the answer before the steps, at work too: nothing jumps up as a turn ends. The chat fades in while the dock's words fade out, so the shape is never empty between them.
 - A spring back into a Mac's notch is never drawn smaller than the notch, which would show the real one under it.
@@ -71,7 +77,7 @@ Supersedes [D0033](D0033-sidebar-workspace-groups.md): the sessions are grouped 
 - Asking the runner for a line per session: a change to the contract for what a session's last events already say. `glances.js` reads the newest 60 of the rows on show.
 
 ## Consequences
-- Where a colour failed its contrast the ground moved: a selected row with a sand line in it has a paler ground in light (`--selected-ask`). Coloured text is not put on `--second`.
+- Where a colour failed its contrast the ground moved: a selected row with a sand line in it has a paler ground in light (`--selected-ask`).
 - The deck draws a running session as a sea dot and a stopped one as a fog ring (slide 5). The app has a fog dot and no mark, as slides 10 and 12 do: sea is then only for a result you have not seen.
 - "Seen" is kept by each browser, not by the runner: a session opened in the notch is seen there, and in another browser it is not.
 - `bun test/web/gallery-ui.ts` draws every shared piece in light, dark and on the notch, under a content policy stricter than any page's.
