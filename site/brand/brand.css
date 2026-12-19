@@ -49,12 +49,8 @@ body { margin: 0; font-family: "Geist Variable", system-ui, sans-serif; -webkit-
 @media (max-width: 600px), (max-width: 900px) and (orientation: portrait) {
   .rail { position: absolute; top: 28px; right: 24px; width: 24px; }
   .rail .line { display: none; }
-  .page { display: block; height: auto; }
-}
-/* A large touch screen scrolls itself and stops on whole slides. */
-@media ((hover: none) or (pointer: coarse)) and (min-width: 601px) and (orientation: landscape), (pointer: coarse) and (min-width: 901px) {
-  html { scroll-snap-type: y mandatory; }
-  .page { scroll-snap-align: start; }
+  /* At least the window, so a slide at rest is alone in it. */
+  .page { place-content: stretch; height: auto; min-height: 100svh; }
 }
 @media (prefers-reduced-motion: no-preference) {
   /* From the landing page to the deck's cover is the same picture: the words change and it stays. */

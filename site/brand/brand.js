@@ -7,12 +7,12 @@ const calm = matchMedia("(prefers-reduced-motion: reduce)");
 const touch = matchMedia("(hover: none), (pointer: coarse)");
 const pages = /** @type {HTMLElement[]} */ ([...document.querySelectorAll(".page")]);
 const rail = /** @type {HTMLElement} */ (document.querySelector(".rail"));
-/** The browser scrolls, not us. */
-const native = () => phone.matches || calm.matches || touch.matches;
+/** The browser scrolls, not us: reduced motion, and a phone's layout under a mouse, whose slides are taller than the window. */
+const native = () => calm.matches || (phone.matches && !touch.matches);
 
 /** A slide starts as it lands (on a phone, once a third of it or of the window shows) and holds still once gone. */
 function show({ at, goal, moving }) {
-  const nears = native() ? 0.33 : 0.88;
+  const nears = phone.matches || native() ? 0.33 : 0.88;
   for (const [i, p] of pages.entries()) {
     const box = p.getBoundingClientRect();
     const seen = Math.min(innerHeight, box.bottom) - Math.max(0, box.top);

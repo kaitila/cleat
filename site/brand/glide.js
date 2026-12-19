@@ -1,4 +1,4 @@
-// How the brand page moves (D0092): pure functions of a state, no DOM, so they can be tested and tuned.
+// How the brand page moves (D0092, D0112): pure functions of a state, no DOM, so they can be tested and tuned.
 // The page is a heavy body on a critically damped spring. A push of the wheel doesn't move it: it moves
 // what the body hangs from, one slide on, and the body follows: slow to start, carrying, then landing on
 // the slide with no bounce. Positions are in slides (0 is the first), times in milliseconds.
@@ -31,6 +31,15 @@ export const FEEL = {
   RISE: 1.8,
   /** ...if the one before began at least this long ago: an uneven push is not two. */
   APART: 200,
+
+  /** A finger's throw is judged by where its speed would take the page in this many seconds... */
+  THROW: 0.4,
+  /** ...but this fast, in pages a second, is a flick: on to the next page, however far it was dragged. */
+  FLICK: 0.35,
+  /** On a page taller than the window, a throw that goes past its end by less than this stops at that end. */
+  PAST: 0.35,
+  /** The most of a throw's speed it keeps: 1 is all it can have without going past the page it lands on. Less is heavier. */
+  KEEP: 0.7,
 };
 
 const FRAME = 16;
@@ -118,4 +127,61 @@ export function step(s, dt, at, feel = FEEL) {
   // Under half a pixel off and all but stopped: it is there.
   if (!lean && Math.abs(goal - x) < 0.0003 && Math.abs(v) < 0.004) [x, v, hook] = [goal, 0, goal];
   return { ...s, x, v, hook, goal, lean, push };
+}
+
+// ---------- a finger ----------
+// On a phone a page can be taller than the window. So a page is given as where it may rest, [from, to]: from
+// its top in the window's to its end in the window's, one and the same place for a page that fits.
+
+/** The page that place `x` is on, or has last left. */
+export function on(x, stops) {
+  let at = 0;
+  for (const [i, [from]] of stops.entries()) if (x >= from - 1e-6) at = i;
+  return at;
+}
+
+/** Where `x` is in whole pages with a fraction: a tall page counts as one place from its top to its end. */
+export function along(x, stops) {
+  const i = on(x, stops);
+  const next = stops[i + 1];
+  if (!next || x <= stops[i][1]) return i;
+  return i + Math.min(1, (x - stops[i][1]) / (next[0] - stops[i][1]));
+}
+
+/** Where the page comes to rest when it is let go at `x` with speed `v` (pages a second, 0 for none). */
+export function land(x, v, stops, feel = FEEL) {
+  const i = on(x, stops);
+  const [from, to] = stops[i];
+  const before = stops[i - 1]?.[1] ?? from;
+  const next = stops[i + 1]?.[0] ?? to;
+  const thrown = x + v * feel.THROW;
+  const flick = Math.abs(v) >= feel.FLICK;
+  if (x <= to + 1e-6) {
+    // On a page. One that fits has nothing more to show; a tall one is moved about in, up to its ends.
+    const past = flick && to - from < 0.1 ? 0 : feel.PAST;
+    if (thrown < from) return from - thrown >= past ? before : from;
+    if (thrown > to) return thrown - to >= past ? next : to;
+    return thrown;
+  }
+  // Between two.
+  if (flick) return v > 0 ? next : to;
+  return thrown - to < next - thrown ? to : next;
+}
+
+/** A finger has the page at `x`: it goes nowhere by itself. */
+export const hold = (s, x) => ({ ...s, x, v: 0, hook: x, goal: x, lean: 0, push: null });
+
+/**
+ * The finger lets go of it. It carries on at the finger's speed, with no jolt, and the spring brings it in.
+ * `bound` is where it was going when the finger caught it: a second flick that way is one page further.
+ */
+export function release(s, v, stops, feel = FEEL, bound = s.x) {
+  const again = Math.abs(v) >= feel.FLICK && v * (bound - s.x) > 0;
+  const goal = land(again ? bound : s.x, v, stops, feel);
+  const left = goal - s.x;
+  const pace = Math.sqrt(feel.PULL / feel.MASS);
+  const speed = v * left > 0 ? Math.sign(v) * Math.min(Math.abs(v), feel.KEEP * pace * Math.abs(left)) : 0;
+  // Hung this far ahead, the pull is just what the drag takes: it neither speeds up nor slows down yet.
+  const ahead = (2 * feel.DAMPING * speed) / pace;
+  return { ...s, v: speed, hook: s.x + Math.sign(left) * Math.min(Math.abs(ahead), Math.abs(left)), goal, lean: 0, push: null };
 }

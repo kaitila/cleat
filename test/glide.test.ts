@@ -2,7 +2,7 @@
 // page's gallery (site/gallery.js) and its lean toward the pointer (site/lean.js), as plain sums, with no browser.
 import { describe, expect, test } from "bun:test";
 // @ts-ignore: a page's plain module
-import { aim, FEEL, pixels, rest, step, still, wheel } from "../site/brand/glide.js";
+import { aim, along, FEEL, hold, land, on, pixels, release, rest, step, still, wheel } from "../site/brand/glide.js";
 // @ts-ignore: a page's plain module
 import { FEEL as WALK, light } from "../site/gallery.js";
 // @ts-ignore: a page's plain module
@@ -86,6 +86,78 @@ describe("the brand page's heavy scroll", () => {
     // Half a second to most of the way, and at rest within a second and a half.
     expect(path.findIndex((x) => x > 5.9) / 60).toBeLessThan(0.9);
     expect(path.length / 60).toBeLessThan(1.8);
+  });
+});
+
+describe("a finger on the page (D0112)", () => {
+  const even: [number, number][] = Array.from({ length: 6 }, (_, i) => [i, i]);
+  /** As on a phone: the first and the fourth are taller than the window. */
+  const uneven: [number, number][] = [[0, 0.3], [1.3, 1.3], [2.3, 2.3], [3.3, 4.1], [5.1, 5.1]];
+  function letGo(x: number, v: number, { stops = even, feel = FEEL, bound }: { stops?: [number, number][]; feel?: typeof FEEL; bound?: number } = {}) {
+    let s = release(hold(rest(stops.length), x), v, stops, feel, bound);
+    const path = [x];
+    const speeds = [s.v];
+    for (let at = 0; !still(s) && at < 6000; at += 1000 / 60) {
+      s = step(s, 1000 / 60, at, feel);
+      path.push(s.x);
+      speeds.push(s.v);
+    }
+    expect(still(s)).toBe(true);
+    return { x: s.x, path, speeds };
+  }
+
+  test("a flick is one page, however short the drag or hard the flick; let go of slowly, it goes to the nearer one", () => {
+    for (const v of [FEEL.FLICK, 1, 3, 12]) {
+      expect(letGo(2.05, v).x).toBe(3);
+      expect(letGo(1.95, -v).x).toBe(1);
+    }
+    expect(letGo(2.3, 0).x).toBe(2);
+    expect(letGo(2.6, 0).x).toBe(3);
+    // Dragged on and flicked back: back.
+    expect(letGo(2.4, -1).x).toBe(2);
+  });
+  test("it leaves at the finger's speed, only ever nears the page it lands on, and never goes past it", () => {
+    for (const feel of [FEEL, WALK]) {
+      for (const [x, v] of [[2.1, 0.5], [2.1, 1.5], [2.3, 3], [2.3, 12], [2.9, 8]] as const) {
+        const { path, speeds } = letGo(x, v, { feel });
+        expect(Math.max(...path)).toBeLessThanOrEqual(3);
+        for (let i = 1; i < path.length; i++) expect(path[i]!).toBeGreaterThanOrEqual(path[i - 1]! - 1e-9);
+        if (v <= 1.5) expect(speeds[0]).toBeCloseTo(v);
+        // No jolt: the speed changes by little from one frame to the next.
+        for (let i = 1; i < speeds.length; i++) expect(Math.abs(speeds[i]! - speeds[i - 1]!)).toBeLessThan(0.35);
+      }
+    }
+  });
+  test("the landing page's rooms come in slower than the brand page's slides, and both come to rest", () => {
+    const [room, slide] = [letGo(2.2, 1.5, { feel: WALK }), letGo(2.2, 1.5)];
+    expect(room.path.length).toBeGreaterThan(slide.path.length);
+    expect(room.path.length / 60).toBeLessThan(2.5);
+  });
+  test("a second flick while the page still glides is one page further; a touch just stops it", () => {
+    expect(letGo(2.5, 2, { bound: 3 }).x).toBe(4);
+    expect(letGo(2.98, 2, { bound: 3 }).x).toBe(4);
+    // The other way: back to the one it left.
+    expect(letGo(2.5, -2, { bound: 3 }).x).toBe(2);
+    expect(letGo(2.8, 0, { bound: 3 }).x).toBe(3);
+    expect(letGo(5, 3, { bound: 5 }).x).toBe(5);
+  });
+  test("a page taller than the window is moved about in, stops at its end, and a harder throw goes on", () => {
+    expect(land(3.5, 0, uneven)).toBe(3.5);
+    expect(land(3.4, 1, uneven)).toBeCloseTo(3.4 + FEEL.THROW);
+    expect(land(3.9, 1, uneven)).toBe(4.1);
+    expect(land(3.9, 3, uneven)).toBe(5.1);
+    expect(land(3.5, -0.8, uneven)).toBe(3.3);
+    // Back into it from below: its end, not its top.
+    expect(land(5, -1, uneven)).toBe(4.1);
+    expect(land(0, -3, uneven)).toBe(0);
+  });
+  test("where it is, in pages: a tall one is one place from its top to its end", () => {
+    expect([0, 0.2, 0.3].map((x) => along(x, uneven))).toEqual([0, 0, 0]);
+    expect(along(0.8, uneven)).toBeCloseTo(0.5);
+    expect(along(3.7, uneven)).toBe(3);
+    expect(along(5.1, uneven)).toBe(4);
+    expect([0, 1.3, 1.29, 3.9, 9].map((x) => on(x, uneven))).toEqual([0, 1, 0, 3, 4]);
+    for (let x = 0; x <= 5; x += 0.25) expect(along(x, even)).toBeCloseTo(x);
   });
 });
 
