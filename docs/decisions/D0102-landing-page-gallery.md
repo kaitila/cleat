@@ -11,7 +11,7 @@ The owner likes the landing page, and asked to "use all of the rendered objects 
 - **The brand page's scroll, heavier.** Its controller is now `site/brand/scroll.js`, used by both pages; the landing page gives it more mass. A push is a room, and it always lands on a whole one. The pictures stand still and only fade, grow a little and drift; the words move at about half the page's speed.
 - **The line on the right** is the brand page's: a lead sinks along it, and pointing at it names the rooms.
 - **The first room says there is more** (the owner: "they might not actually realize that they can even scroll further"): "Scroll" at its foot, a link to the next room, beside a short line whose lead sinks once as the page opens, and again every 14 seconds until someone has gone on.
-- **A touch screen scrolls itself** and snaps to rooms, with the same light. A window too short for the words scrolls by itself too. Held upright, the words are above and a square cut of the picture is below.
+- **A touch screen scrolled itself** and snapped to rooms, with the same light, until [D0112](D0112-a-finger-has-the-weight-too.md) gave a finger the same weight. A window too short for the words scrolls by itself. Held upright, the words are above and a square cut of the picture is below.
 - **Without a script, and under reduced motion**, the rooms are plain pictures one after another: nothing is fixed, faded or hidden.
 
 ## Alternatives

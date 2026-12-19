@@ -76,10 +76,16 @@ html { background: var(--night); --slip: 0%; }
 .lit :is(.words, .label, .foot) { opacity: var(--words-in, 1); }
 /* With our own scrolling the words are heavy too: they go slower than the page. */
 .heavy :is(.words, .label, .foot) { transform: translateY(calc(var(--d, 0) * -55svh + var(--slip))); }
+/* They reach out of their room on the way: its edge would cut a line in two. Unseen over another room, they take no click there. */
+.heavy .room { overflow: visible; }
+.heavy .away { pointer-events: none; }
+/* Under a finger a phone's bars stay as they are, so a work fills what is between them. */
+.touched .work { height: 100dvh; }
 
 /* Where you are: the brand page's line, with the lead that sinks along it. Drawn as a difference, it reads on every wall. */
 .rail { display: none; }
 .heavy .rail { display: block; position: fixed; z-index: 3; top: 50%; right: calc(var(--margin) * 0.32); width: calc(var(--u) * 1.7); translate: 0 -50%; color: var(--ice); mix-blend-mode: difference; }
+.touched .rail { display: none; }
 .rail ol { position: relative; height: calc(var(--u) * 11); margin: 0; padding: 0; list-style: none; }
 .rail ol::before { content: ""; position: absolute; left: 50%; top: 0; bottom: 0; width: var(--hairline); background: var(--ice); opacity: 0.4; }
 .rail ol::after { content: ""; position: absolute; left: 50%; top: calc(var(--depth, 0) * 100%); width: calc(var(--u) * 0.6); aspect-ratio: 1; border-radius: 50%; background: var(--ice); translate: -50% -50%; }
@@ -94,6 +100,10 @@ html { background: var(--night); --slip: 0%; }
   #rings .art { object-position: 50% 100%; transform: none; }
   /* On a small phone this room is taller than the screen: its picture goes with the words, so they never run over the rings. */
   .lit #rings .work { position: absolute; height: auto; }
+  .heavy #rings { overflow: hidden; }
+  .heavy #rings :is(.words, .label) { transform: none; }
+  /* Its foot is let into the wall, so no edge comes by as it leaves. */
+  .lit #rings .art { mask-image: linear-gradient(var(--ink) 80%, transparent); }
   /* A square cut of the picture at the foot of the wall, its top edge let into it. */
   .room:not(#rings) .art { top: auto; height: var(--square); mask-image: linear-gradient(transparent, var(--ink) 30%); }
   #porcelain .art { object-position: 88% 50%; }
@@ -109,10 +119,6 @@ html { background: var(--night); --slip: 0%; }
   .copy { position: absolute; top: 0; right: 0; line-height: var(--leading); }
   .foot { column-gap: var(--text-code); }
 }
-
-/* A finger scrolls by itself, and comes to rest on whole rooms. */
-.snaps { scroll-snap-type: y mandatory; }
-.snaps .room { scroll-snap-align: start; scroll-snap-stop: always; }
 
 @media (prefers-reduced-motion: reduce) { .next::after { animation: none; } }
 @media (prefers-reduced-motion: no-preference) {

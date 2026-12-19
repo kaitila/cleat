@@ -244,6 +244,16 @@ describe("the gallery (D0102)", () => {
     expect(js).toContain('classList.toggle("lit", !calm.matches)');
   });
 
+  test("a room's words may reach over the next room on the way, so only the room in view takes a click (D0112)", () => {
+    expect(css).toContain(".heavy .room { overflow: visible; }");
+    expect(css).toContain(".heavy .away { pointer-events: none; }");
+    expect(js).toContain('classList.toggle("away", i !== where)');
+  });
+
+  test("neither page snaps in CSS: iOS brakes every flick hard on a page that does (D0112)", () => {
+    for (const file of files.filter((f) => f.endsWith(".css"))) expect({ file, snaps: /scroll-snap/.test(noComments(read(file))) && file !== "base.css" }).toEqual({ file, snaps: false });
+  });
+
   test("no title ends in a full stop", () => {
     const titles = [...html.matchAll(/<h[12][^>]*>([^<]+)<\/h[12]>/g)].map((m) => m[1]!);
     expect(titles.length).toBe(ids.length);

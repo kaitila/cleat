@@ -23,10 +23,11 @@ let walked = false;
 
 function modes() {
   const tall = short();
-  native = calm.matches || touch.matches || tall;
+  // A finger takes a tall room to its end before the next (scroll.js); a wheel there is the browser's.
+  native = calm.matches || (tall && !touch.matches);
   root.classList.toggle("lit", !calm.matches);
   root.classList.toggle("heavy", !native);
-  root.classList.toggle("snaps", touch.matches && !calm.matches);
+  root.classList.toggle("touched", !native && touch.matches);
 }
 modes();
 for (const m of [calm, upright, touch]) m.addEventListener("change", modes);
@@ -47,6 +48,7 @@ const { to } = heavy({
     for (const [i, room] of rooms.entries()) {
       const l = light(i, now.at, rooms.length);
       for (const [name, value] of [["--d", l.d], ["--wall-in", l.wall], ["--work-in", l.work], ["--words-in", l.words]]) room.style.setProperty(String(name), Number(value).toFixed(4));
+      room.classList.toggle("away", i !== where);
       // The neighbours stay ready; the rest cost nothing.
       room.querySelector(".work")?.classList.toggle("far", Math.abs(i - now.at) > 1.5);
     }
