@@ -32,6 +32,15 @@ export function workspacesOf(sessions) {
   return [...new Set([...sessions].map((s) => s.workspace).filter((w) => typeof w === "string" && w))].sort((a, b) => a.localeCompare(b));
 }
 
+/**
+ * True when a list's rows name their workspace (D0105): no workspace is chosen in the filter and the
+ * sessions in this view (archived or not) are in more than one. With one, the name says nothing.
+ */
+export function namesWorkspace(sessions, { archived = false, workspace = "" } = {}) {
+  if (workspace) return false;
+  return workspacesOf(visible(sessions, { archived })).length > 1;
+}
+
 /** A turn the runner runs (not one arriving from a terminal): the person may stop it. */
 export function canStop(session) {
   return (session?.status === "running" || session?.status === "waiting_approval") && session.terminalTurn !== true;

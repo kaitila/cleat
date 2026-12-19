@@ -3,12 +3,20 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { archivedLine, canDelete, canFork, canStop, deleteConfirm, menuItems, ordered, visible, workspacesOf } from "../../src/web/chat-manage.js";
+import { archivedLine, canDelete, canFork, canStop, deleteConfirm, menuItems, namesWorkspace, ordered, visible, workspacesOf } from "../../src/web/chat-manage.js";
 
 const at = (minutes: number) => new Date(Date.UTC(2026, 10, 15, 12, minutes)).toISOString();
 const s = (id: string, extra: Record<string, unknown> = {}) => ({ id, status: "idle", updatedAt: at(0), title: id, workspace: "work", source: "cleat", claudeSessionId: `c-${id}`, ...extra });
 
 describe("the list", () => {
+  test("rows name their workspace only when the list spans more than one and none is chosen", () => {
+    const list = [s("a", { workspace: "web" }), s("b", { workspace: "api" }), s("c", { workspace: "web", archived: true })];
+    expect(namesWorkspace(list)).toBe(true);
+    expect(namesWorkspace(list, { workspace: "web" })).toBe(false);
+    expect(namesWorkspace(list, { archived: true })).toBe(false);
+    expect(namesWorkspace([s("a"), s("b")])).toBe(false);
+  });
+
   test("pinned first, then the newest activity first", () => {
     const list = [s("old", { updatedAt: at(1) }), s("new", { updatedAt: at(9) }), s("pinned-old", { updatedAt: at(0), pinned: true }), s("pinned-new", { updatedAt: at(5), pinned: true })];
     expect(ordered(list).map((x) => x.id)).toEqual(["pinned-new", "pinned-old", "new", "old"]);
