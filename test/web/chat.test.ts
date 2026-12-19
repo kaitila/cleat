@@ -90,8 +90,8 @@ describe("pages reload when the runner serves new ones (D0054)", () => {
 });
 
 describe("the working line (D0051, D0053, D0093)", () => {
-  test("its word is one of five sea words, none of them the word for finished, ending in an ellipsis", () => {
-    expect(WORKING_WORDS).toEqual(["Reading the tides", "Casting off", "Charting the reef", "Sounding the depths", "Trimming the sails"]);
+  test("its word is one of six sea words, ending in an ellipsis", () => {
+    expect(WORKING_WORDS).toEqual(["Reading the tides", "Casting off", "Charting the reef", "Sounding the depths", "Trimming the sails", "Tying up"]);
     expect(new Set(WORKING_WORDS).size).toBe(WORKING_WORDS.length);
     expect(workingWord(0)).toBe(`${WORKING_WORDS[0]}…`);
     expect(workingWord(0.9999)).toBe(`${WORKING_WORDS.at(-1)}…`);

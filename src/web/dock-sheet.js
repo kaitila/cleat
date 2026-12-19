@@ -7,7 +7,7 @@ import { decidedLabel, resultLine, toolLabel, toolSummary, unknownNote } from ".
 import { askText } from "./ask.js";
 import { shortPath } from "./changes.js";
 import { lastCalls, stepsText, turnsOf } from "./turns.js";
-import { changedList, stateMark, trail } from "./pieces.js";
+import { changedList, pullLink, stateMark, trail } from "./pieces.js";
 import { renderMarkdown } from "./markdown.js";
 import { messagePictures } from "./pictures.js";
 import { answersList, questionDecidedLabel, questionsOf } from "./questions.js";
@@ -282,9 +282,11 @@ export function sheetView(doc, el, { onChat }) {
       const steps = turn && turn.steps.length && (!live || turn.count > 3) ? stepsText(turn.count) : "";
       const before = turns.slice(0, -1).filter((t) => t.user).length;
       const earlier = before ? (whole ? `${before} earlier ${before === 1 ? "turn" : "turns"}` : "Earlier turns") : "";
-      part("links", steps || earlier ? `${steps}|${earlier}` : null, () => {
+      const pull = live ? null : pullLink(doc, turn);
+      part("links", steps || earlier || pull ? `${steps}|${earlier}|${pull?.href ?? ""}` : null, () => {
         const links = h("div", "fold-links");
         if (steps) links.append(link("steps", steps));
+        if (pull) links.append(pull);
         if (earlier) links.append(link("earlier", earlier));
         return [links];
       });

@@ -1062,20 +1062,20 @@ try {
   await k.settle("open");
   check((await k.page.locator(".session-item", { hasText: darkPrompt }).locator(".state-mark").getAttribute("data-mark")) === "none", "and, seen, its row has no sea dot");
   await k.shot("open-list");
-  // The notch and its strip are black in every theme; the sheet below takes the theme (D0095).
+  // The notch is black in every theme; open, all of it is the theme's sheet, its top too (D0099).
   const ground = (p: Any) => p.evaluate(() => {
     const of = (s: string, pseudo?: string) => getComputedStyle(document.querySelector(s)!, pseudo);
     return { notch: of(".surface").backgroundColor, strip: of(".panel-head").color, pill: of("#pill").color, sheet: of(".surface", "::before").backgroundColor, text: of("#list").color };
   }) as Promise<Record<string, string>>;
-  const DARK = { notch: "rgb(0, 0, 0)", strip: "rgb(217, 222, 224)", pill: "rgb(217, 222, 224)", sheet: "rgb(0, 0, 0)", text: "rgb(217, 222, 224)" };
-  const LIGHT = { ...DARK, sheet: "rgb(250, 249, 247)", text: "rgb(18, 21, 23)" };
+  const DARK = { notch: "rgb(0, 0, 0)", strip: "rgb(217, 222, 224)", pill: "rgb(217, 222, 224)", sheet: "rgb(21, 24, 26)", text: "rgb(217, 222, 224)" };
+  const LIGHT = { ...DARK, strip: "rgb(18, 21, 23)", sheet: "rgb(250, 249, 247)", text: "rgb(18, 21, 23)" };
   const isGround = async (want: object, what: string) => {
     const got = await ground(k.page);
     check(JSON.stringify(got) === JSON.stringify(want), `${what} (${JSON.stringify(got)})`);
   };
-  await isGround(DARK, "dark: the sheet is the notch's own black");
+  await isGround(DARK, "dark: the sheet is the dark one");
   await k.page.emulateMedia({ colorScheme: "light" });
-  await isGround(LIGHT, "a light desktop: the notch stays black, the sheet is light");
+  await isGround(LIGHT, "a light desktop: the notch stays black, the sheet and its top line are light");
   for (const [forced, want] of [["dark", DARK], ["light", LIGHT], ["system", LIGHT]] as const) {
     await k.page.evaluate((t: string) => (window as Any).cleatTheme.apply(t), forced);
     await isGround(want, `the theme set to ${forced}`);
