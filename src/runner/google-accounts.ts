@@ -2,7 +2,7 @@
 // Accounts and shared by every plugin that declares Google scopes (Calendar, Codes' Gmail). This file owns
 // the grants (the OAuth client each was made with and its refresh token, in <data>/google-accounts.json,
 // readable by the person only), the sign-in that links one (an installed app's OAuth: PKCE and a loopback
-// redirect on 127.0.0.1, with Cleat's own client or the person's, D0059, D0078), the access tokens made
+// redirect on 127.0.0.1, with the person's own client: Cleat ships none, D0114), the access tokens made
 // from them, removing one (revoked at Google, then forgotten), and importing the grants Calendar and Codes
 // kept in their own folders before. A refresh token or a client secret never leaves this file: not over
 // the API, not to a plugin, not into a log line.
@@ -37,26 +37,6 @@ export interface Client {
   clientId: string;
   clientSecret: string;
 }
-
-/**
- * Cleat's own Google OAuth client (D0078): a Desktop app in the owner's Google Cloud project "Cleat",
- * with calendar.readonly and gmail.readonly. A Desktop client's secret is not a secret by Google's own
- * rules (it ships inside every copy of an installed app), so it is here in the open; PKCE and the
- * loopback redirect are what keep a sign-in the person's own.
- */
-export const CLEAT_CLIENT: Client = {
-  clientId: "483840449664-q9gombb4sjpa3u00uu2lm5omkki8qv69.apps.googleusercontent.com",
-  clientSecret: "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",
-};
-
-/** Whether a client is the person's own, not Cleat's. */
-export const isOwnClient = (c: Client | null | undefined): c is Client => Boolean(c && c.clientId && c.clientId !== CLEAT_CLIENT.clientId);
-
-/** The link's choice between Cleat's client and the person's own. */
-export const CLIENT_CHOICES = [
-  { value: "cleat", label: "Sign in with Google (just pick your account)" },
-  { value: "own", label: "Use my own Google OAuth client (advanced)" },
-];
 
 export interface Fetch {
   (input: string | URL, init?: RequestInit): Promise<Response>;
@@ -150,7 +130,7 @@ export function writeAccounts(dataDir: string, accounts: StoredAccount[]): strin
 
 /** The account as the pages and plugins see it: no token, no secret. */
 export function publicOf(a: StoredAccount): GoogleAccount {
-  return { email: a.email, scopes: unique(a.grants.flatMap((g) => g.scopes)).sort(), ownClient: a.grants.some(isOwnClient), linkedAt: a.linkedAt };
+  return { email: a.email, scopes: unique(a.grants.flatMap((g) => g.scopes)).sort(), linkedAt: a.linkedAt };
 }
 
 /** The accounts with this grant in: an account's grants of the same client (or the same token) are replaced by it. */
@@ -474,29 +454,23 @@ export class GoogleAccounts {
   // ---------- linking and removing ----------
 
   /**
-   * Links a Google account (Settings' Link a Google account, or a plugin's Connect): Cleat's client or
-   * the person's own, Google's consent page for `scopes` and the wanted ones (and the address, so the
+   * Links a Google account (Settings' Link a Google account, or a plugin's Connect): the person's own
+   * client (the one linked with before is offered), Google's consent page for `scopes` and the wanted ones (and the address, so the
    * account is known), the code taken on 127.0.0.1 and turned into a refresh token, kept in the store.
    * `email`: the account to add scopes to, whose client is used again without asking.
    */
   async link(io: LinkIo, o: { scopes?: string[]; email?: string } = {}): Promise<GoogleAccount> {
     await this.ready();
     const asked = unique([...(o.scopes ?? []), ...this.wanted()].filter((s) => SCOPE.test(s)));
-    if (!asked.length) throw new Error("no plugin that is on uses Google: turn on Calendar or Codes first");
+    if (!asked.length) throw new Error("no plugin that is on uses Google");
     const accounts = readAccounts(this.options.dataDir);
     const target = o.email ? accounts.find((a) => a.email === o.email!.trim().toLowerCase()) : undefined;
-    const ownBefore = accounts.flatMap((a) => a.grants).filter(isOwnClient).at(-1) ?? null;
+    const ownBefore = accounts.flatMap((a) => a.grants).at(-1) ?? null;
     let client: Client;
-    if (ownInOptions(io.options)) client = await ownClient(io, ownBefore);
-    else if (target) {
+    if (target && !ownInOptions(io.options)) {
       const last = target.grants.at(-1)!;
       client = { clientId: last.clientId, clientSecret: last.clientSecret };
-    } else {
-      // An empty answer takes the one offered: the own client linked with before, else Cleat's.
-      const offered = ownBefore ? "own" : "cleat";
-      const how = (await io.input("How should Cleat sign in to Google?", { initial: offered, choices: CLIENT_CHOICES })).trim().toLowerCase() || offered;
-      client = how === "own" ? await ownClient(io, ownBefore) : CLEAT_CLIENT;
-    }
+    } else client = await ownClient(io, ownBefore);
     const { verifier, challenge } = await pkce();
     const state = crypto.randomUUID();
     const back = loopback(state, AbortSignal.any([io.signal, AbortSignal.timeout(LINK_WAIT_MS)]));

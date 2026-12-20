@@ -44,6 +44,14 @@ const dir = mkdtempSync(join(tmpdir(), "cleat-first-ui-"));
 const shots = join(dir, "shots");
 mkdirSync(shots);
 
+/** Two that read Google, as a person may have: the app ships none (D0114). */
+function googlePlugins(dir: string): void {
+  for (const [id, title, scope] of [["calendar", "Calendar", "calendar.readonly"], ["codes", "Codes", "gmail.readonly"]]) {
+    mkdirSync(join(dir, "plugins", id!), { recursive: true });
+    writeFileSync(join(dir, "plugins", id!, "plugin.ts"), `export default { title: "${title}", about: "What ${title} shows", google: ["https://www.googleapis.com/auth/${scope}"], view: async () => ({ sections: [] }) };`);
+  }
+}
+
 /** The plugin of the test's own: its login asks a choice, then a secret. */
 function ownPlugin(dir: string): void {
   mkdirSync(join(dir, "plugins", "mail"), { recursive: true });
@@ -106,6 +114,7 @@ async function open(o: Options = {}) {
   }
   const env = { CLEAT_CONFIG: join(own, "config.json"), CLEAT_DATA_DIR: join(own, "data"), CLEAT_PORT: "0", CLEAT_FAKE_AGENT: "1" };
   const mark = join(env.CLEAT_DATA_DIR, FIRST_RUN_FILE);
+  googlePlugins(own);
   if (o.plugins) ownPlugin(own);
   loadConfig(env);
   if (o.mark === false) rmSync(mark);

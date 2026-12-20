@@ -86,34 +86,12 @@ const HELLO = `export default {
 `;
 
 describe("loading", () => {
-  test("lists the built-in plugins, Calendar and Codes, off until turned on", async () => {
+  test("no plugin ships with the app (D0114)", async () => {
     const r = await runner();
     const res = await r.get("/api/plugins");
     expect(res.status).toBe(200);
-    const { plugins } = (await res.json()) as { plugins: PluginInfo[] };
-    const calendar = plugins.find((p) => p.id === "calendar");
-    expect(plugins.map((p) => p.id)).toEqual(["calendar", "codes"]);
-    expect(plugins.find((p) => p.id === "codes")).toMatchObject({ title: "Codes", icon: "mail", builtIn: true, enabled: false, hotkey: "CommandOrControl+Alt+O", view: true, tools: [], google: ["https://www.googleapis.com/auth/gmail.readonly"], error: null });
-    expect(calendar).toEqual({
-      id: "calendar",
-      title: "Calendar",
-      about: "Today's meetings, from your Google Calendar",
-      icon: "calendar",
-      builtIn: true,
-      enabled: false,
-      hotkey: "CommandOrControl+Alt+C",
-      view: true,
-      search: false,
-      details: false,
-      pictures: false,
-      placeholder: null,
-      live: false,
-      tools: [],
-      google: ["https://www.googleapis.com/auth/calendar.readonly"],
-      login: true,
-      signedIn: false,
-      error: null,
-    });
+    expect(await res.json()).toEqual({ plugins: [] });
+    expect(existsSync(BUILT_IN_DIR)).toBe(false);
   });
 
   test("a new plugin is one plugin.ts beside the config file: on by default, listed after the built-in ones", async () => {
@@ -562,11 +540,12 @@ describe("cleanDetails", () => {
 });
 
 describe("PUT /api/plugins/:id", () => {
-  test("turns a built-in plugin on, keeps the rest of the config file and the plugin's options, and sends 'plugins'", async () => {
+  test("turns a plugin on, keeps the rest of the config file and the plugin's options, and sends 'plugins'", async () => {
     const r = await runner();
     const path = r.env.CLEAT_CONFIG!;
     const raw = JSON.parse(readFileSync(path, "utf8"));
     writeFileSync(path, JSON.stringify({ ...raw, mine: { keep: true }, plugins: { calendar: { options: { calendarId: "team@cleat.example" } }, other: { enabled: false } } }));
+    await withPlugin(r, "calendar", HELLO);
     const socket = await connect(r);
     const res = await put(r, "calendar", { enabled: true });
     expect(res.status).toBe(200);
@@ -596,6 +575,7 @@ describe("PUT /api/plugins/:id", () => {
 
   test("refuses bad types and an unknown plugin", async () => {
     const r = await runner();
+    await withPlugin(r, "calendar", HELLO);
     expect((await put(r, "calendar", { enabled: "yes" })).status).toBe(400);
     expect((await put(r, "calendar", { hotkey: 3 })).status).toBe(400);
     expect((await put(r, "calendar", { hotkey: "   " })).status).toBe(400);
@@ -957,28 +937,6 @@ describe("definitionOf", () => {
   }
 });
 
-// ---------- The built-in plugins through Plugins, with a scripted connector ----------
-
-// The Calendar plugin's own tests (the Google API, its sign-in): calendar.test.ts.
-describe("Calendar (built in)", () => {
-  test("off until turned on: no view", async () => {
-    const h = harness({ builtInDir: BUILT_IN_DIR });
-    await h.plugins.load();
-    expect(h.plugins.view("calendar")).toBeNull();
-    expect(h.tools).toHaveLength(0);
-  });
-
-  test("turned on but not signed in: the tab says how to sign in, and no Claude Code call is made", async () => {
-    const h = harness({ builtInDir: BUILT_IN_DIR, settings: { calendar: { enabled: true } } });
-    await h.plugins.load();
-    const v = await settle(h, "calendar");
-    expect(v?.error).toBeNull();
-    expect(v!.view!.note).toContain("link one in Settings → Accounts");
-    expect(h.tools).toHaveLength(0);
-    expect(h.asks).toHaveLength(0);
-  });
-});
-
 // ---------- cleat plugin new ----------
 
 describe("cleat plugin login", () => {
@@ -1006,7 +964,8 @@ describe("cleat plugin login", () => {
     );
     writeFileSync(join(dir, "config.json"), JSON.stringify({ workspaces: [], plugins: { calendar: { options: { who: "me" } } } }));
     expect(pluginFile("calendar", join(dir, "plugins"))).toBe(join(own, "plugin.ts"));
-    expect(pluginFile("calendar", join(dir, "none"))).toBe(join(BUILT_IN_DIR, "calendar", "plugin.ts"));
+    expect(pluginFile("calendar", join(dir, "none"), join(dir, "plugins"))).toBe(join(own, "plugin.ts"));
+    expect(pluginFile("calendar", join(dir, "none"))).toBeNull();
     const result = await loginPlugin("calendar", io, env);
     expect(result).toEqual({ done: `logged in calendar me ${join(dir, "data", "plugins", "calendar")}` });
     expect(existsSync(join(dir, "data", "plugins", "calendar"))).toBe(true);

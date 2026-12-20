@@ -404,10 +404,9 @@ export const NO_CODE = "the sign-in is not waiting for a code";
 /**
  * A Google account linked to the runner (D0081), as the pages see it: never its refresh token or
  * client secret. `scopes`: the Google scopes it has given Cleat, full URLs
- * (https://www.googleapis.com/auth/calendar.readonly). `ownClient`: linked with the person's own OAuth
- * client rather than Cleat's (D0078). `linkedAt`: when it was last linked (ISO 8601).
+ * (https://www.googleapis.com/auth/calendar.readonly). `linkedAt`: when it was last linked (ISO 8601).
  */
-export interface GoogleAccount { email: string; scopes: string[]; ownClient: boolean; linkedAt: string }
+export interface GoogleAccount { email: string; scopes: string[]; linkedAt: string }
 /**
  * GET /api/accounts/google: the linked accounts, and the scopes Link a Google account asks for (the
  * ones the plugins that are on declare, or every built-in plugin's when none is on). Linking itself is

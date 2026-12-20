@@ -35,11 +35,6 @@ export function scopeWords(scopes) {
   return words.length ? words.join(", ") : "Nothing yet";
 }
 
-/** The line under an account's address: what it gives, and "own client" when linked with the person's. */
-export function accountLine(account) {
-  return `${scopeWords(account.scopes)}${account.ownClient ? " · own OAuth client" : ""}`;
-}
-
 /** The note beside Link a Google account: what a link asks Google for. */
 export function linkNote(scopes) {
   return Array.isArray(scopes) && scopes.length ? `Asks for ${scopeWords(scopes)} in one go.` : "";
@@ -48,10 +43,12 @@ export function linkNote(scopes) {
 /**
  * The section: `list` is the <ul> the accounts go in, `link` the Link a Google account button, `note`
  * the line beside it (optional), `say(text, tone)` the status line, `onLink()` its press (the sign-in in
- * Google's row), `onRender()` is told after each drawing. Gives back load(), set(accounts) and render().
+ * Google's row), `onRender()` is told after each drawing. `box` is hidden while nothing uses Google. Gives back load(), set(accounts), use(plugins) and render().
  */
-export function googleAccounts(doc, list, { link, note = null, help = null, say = () => {}, onLink = () => {}, onRender = () => {} }) {
+export function googleAccounts(doc, list, { link, box = null, note = null, help = null, say = () => {}, onLink = () => {}, onRender = () => {} }) {
   let accounts = [];
+  /** Whether a plugin that is on reads Google accounts. */
+  let wanted = false;
   const h = (tag, className, text) => {
     const el = doc.createElement(tag);
     if (className) el.className = className;
@@ -82,7 +79,7 @@ export function googleAccounts(doc, list, { link, note = null, help = null, say 
     const item = h("li", "setting account");
     item.dataset.email = a.email;
     const text = h("span", "setting-text");
-    text.append(h("span", "strong account-email", a.email), h("span", "muted small account-scopes", accountLine(a)));
+    text.append(h("span", "strong account-email", a.email), h("span", "muted small account-scopes", scopeWords(a.scopes)));
     const button = h("button", "quiet small account-remove", "Remove");
     button.type = "button";
     button.setAttribute("aria-label", `Remove ${a.email}`);
@@ -107,8 +104,10 @@ export function googleAccounts(doc, list, { link, note = null, help = null, say 
 
   function render() {
     list.replaceChildren(...accounts.map(row));
+    // Nothing reads a Google account and none is linked: Accounts says nothing of Google (D0114).
+    if (box) box.hidden = !wanted && accounts.length === 0;
     // Google's own row says what linking is for, then turns into the list's head (D0082).
-    if (help) help.textContent = accounts.length ? "Calendar and Codes read these accounts." : "Not linked. Calendar and Codes read the accounts linked here.";
+    if (help) help.textContent = accounts.length ? "Your plugins read these accounts." : "Not linked. Your plugins read the accounts linked here.";
     link.textContent = accounts.length ? "Link another" : "Link account";
     link.classList.toggle("quiet", accounts.length > 0);
     onRender();
@@ -116,6 +115,12 @@ export function googleAccounts(doc, list, { link, note = null, help = null, say 
 
   function set(next) {
     accounts = Array.isArray(next) ? next : [];
+    render();
+  }
+
+  /** The plugins as they are now: the row is there when one that is on uses Google. */
+  function use(plugins) {
+    wanted = (Array.isArray(plugins) ? plugins : []).some((p) => p.enabled && !p.error && p.google?.length > 0);
     render();
   }
 
@@ -133,7 +138,7 @@ export function googleAccounts(doc, list, { link, note = null, help = null, say 
 
   link.addEventListener("click", () => onLink());
   render();
-  return { load, set, render };
+  return { load, set, use, render };
 }
 
 /** The plugins that are on and sign in to something of their own (not the linked Google accounts, D0082). */

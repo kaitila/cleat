@@ -312,7 +312,6 @@ describe("setup", () => {
       "Alt+Shift+S", // refused: the same as snip
       "Alt+Shift+J",
       false, // start at login
-      ["codes"],
     ]);
     const r = await run({}, ask, { f });
     expect(r.code).toBe(0);
@@ -327,7 +326,7 @@ describe("setup", () => {
       shell: { hotkey: "Control+K", snipHotkey: "Alt+Shift+S", chatHotkey: "Alt+Shift+J", startOnLogin: false },
     });
     expect(r.calls).toEqual(["link default", "installShell", "startRunner", "startShell prompt", "login off"]);
-    expect(config(f.env).plugins).toEqual({ codes: { enabled: true } });
+    expect(config(f.env).plugins).toBeUndefined();
   });
 
   test("asked, with the defaults kept: three questions, the rest shown and kept in one, and the pop-up opens", async () => {
@@ -369,10 +368,10 @@ describe("setup", () => {
   });
 
   test("Esc or Ctrl+C at any question cancels: nothing written, nothing done, exit 130", async () => {
-    // Each question in turn: the workspaces, permissions, keep these, then Change's: the default, the keys, start at login, plugins.
-    for (let at = 0; at <= 8; at++) {
+    // Each question in turn: the workspaces, permissions, keep these, then Change's: the default, the keys, start at login.
+    for (let at = 0; at <= 7; at++) {
       const f = folders();
-      const answers = [[join(f.home, "alpha"), join(f.home, "notes")], "auto", false, "alpha", "Control+K", "Control+L", "Control+M", true].slice(0, at);
+      const answers = [[join(f.home, "alpha"), join(f.home, "notes")], "auto", false, "alpha", "Control+K", "Control+L", "Control+M"].slice(0, at);
       const r = await run({}, scripted([...answers, CANCEL]), { f });
       expect(`${at}: ${r.code}`).toBe(`${at}: ${CANCELLED}`);
       expect(r.calls).toEqual([]);
@@ -746,30 +745,22 @@ describe("setup's Plugins step (D0091)", () => {
     expect(parsePluginsFlag(" calendar , calendar ")).toEqual({ ok: true, ids: ["calendar"] });
   });
 
-  test("the built-in plugins are offered with their line, off by default", async () => {
-    const offers = await pluginOffers({});
-    expect(offers.map((o) => o.id)).toEqual(["calendar", "codes"]);
-    expect(offers.every((o) => !o.on && o.google && o.about.length > 0)).toBe(true);
-    expect((await pluginOffers({ codes: { enabled: true } })).find((o) => o.id === "codes")?.on).toBe(true);
-    expect(await pluginOffers({}, join(tmpdir(), "no-such-plugins-dir"))).toEqual([]);
+  test("the plugins in a folder are offered with their line, off by default; none ships (D0114)", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "cleat-offers-"));
+    mkdirSync(join(dir, "clock"));
+    writeFileSync(join(dir, "clock", "plugin.ts"), `export default { title: "Clock", about: "The time", view: async () => ({ sections: [] }) };`);
+    expect(await pluginOffers({}, dir)).toEqual([{ id: "clock", title: "Clock", about: "The time", google: false, login: false, on: false }]);
+    expect((await pluginOffers({ clock: { enabled: true } }, dir))[0]!.on).toBe(true);
+    expect(await pluginOffers({})).toEqual([]);
   });
 
-  test("asked on a terminal: the picked ones are written on, and the outro says where to link their account", async () => {
-    const f = folders();
-    const ask = scripted([]);
-    const spy: Ask = { ...ask, select: async (o) => (o.message === "Keep these?" ? (false as never) : o.initial), multiselect: async (o) => (o.message.startsWith("Which plugins") ? (["calendar"] as never) : o.initial) };
-    const r = await run({}, spy, { f });
-    expect(r.code).toBe(0);
-    const config = JSON.parse(readFileSync(f.env.CLEAT_CONFIG, "utf8"));
-    expect(config.plugins).toEqual({ calendar: { enabled: true } });
-    expect(r.text).toContain("Calendar needs an account: link it in Settings → Accounts");
-  });
-
-  test("--yes changes nothing (the first run in the island offers them); --plugins sets them for a script", async () => {
-    const yes = await run({ yes: true }, DEFAULTS);
-    expect(JSON.parse(readFileSync(yes.env.CLEAT_CONFIG, "utf8")).plugins).toBeUndefined();
-    const flagged = await run({ yes: true, plugins: ["codes", "nope"] }, DEFAULTS);
-    expect(JSON.parse(readFileSync(flagged.env.CLEAT_CONFIG, "utf8")).plugins).toEqual({ codes: { enabled: true } });
+  test("with none to offer nothing is asked or written; --plugins says a name it doesn't know", async () => {
+    const asked: string[] = [];
+    const spy: Ask = { ...DEFAULTS, multiselect: async (o) => (asked.push(o.message), o.initial) };
+    await run({}, spy, { f: folders() });
+    expect(asked.some((m) => m.startsWith("Which plugins"))).toBe(false);
+    const flagged = await run({ yes: true, plugins: ["nope"] }, DEFAULTS);
+    expect(JSON.parse(readFileSync(flagged.env.CLEAT_CONFIG, "utf8")).plugins).toBeUndefined();
     expect(flagged.text).toContain("No built-in plugin is called nope");
   });
 

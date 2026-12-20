@@ -305,9 +305,6 @@ export default {
     expect((await r.get("/api/logins/00000000-0000-0000-0000-000000000000")).status).toBe(404);
     expect((await postJson(r, "/api/logins/00000000-0000-0000-0000-000000000000/cancel", {})).status).toBe(404);
     expect((await postJson(r, `/api/logins/${id}/answer`, { question: 1 })).status).toBe(400);
-    // The built-in Calendar has a login, and is listed so, not signed in.
-    const calendar = ((await (await r.get("/api/plugins")).json()) as { plugins: PluginInfo[] }).plugins.find((p) => p.id === "calendar");
-    expect(calendar).toMatchObject({ login: true, signedIn: false });
   });
 
   test("a request from another site is refused, as every route's is", async () => {

@@ -607,6 +607,7 @@ export function settingsPanel(doc, layer, { mac = false, resized = () => {}, clo
 
   // The plugins (D0057): a switch and a hotkey each, saved on their own route (PUT /api/plugins/:id).
   // A plugin that reads the linked Google accounts chooses them in its own row (D0081).
+  let google = null;
   const plugins = pluginSettings(doc, $("plugins"), {
     filter: $("plugin-filter"),
     mac,
@@ -623,6 +624,7 @@ export function settingsPanel(doc, layer, { mac = false, resized = () => {}, clo
       sidePlugins = next;
       renderSides();
       renderPluginAccounts(next);
+      google?.use(next);
       resized();
     },
   });
@@ -648,12 +650,12 @@ export function settingsPanel(doc, layer, { mac = false, resized = () => {}, clo
   $("reload-plugins").addEventListener("click", () => void plugins.reload());
 
   // The Google accounts (D0081): linked in Google's row, removed on their own route.
-  let google = null;
   /** Whether Google's row shows a link's state now, rather than its own. */
   let googleLogin = false;
   const googleRow = rowLogin("google", $("google-slot"), { google: true }, () => google.load());
   google = googleAccounts(doc, $("google-accounts"), {
     link: $("link-google"),
+    box: $("google-row"),
     help: $("google-help"),
     say: (text, tone) => showStatus(text, tone),
     onLink: () => void press(googleRow, googleRow.login?.status === "running" ? "cancel" : "start"),
