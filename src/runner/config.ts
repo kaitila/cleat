@@ -1,5 +1,5 @@
 // The config file and the folders the runner uses. Read configuration only through this file.
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { z } from "zod";
@@ -218,6 +218,12 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
   }
   const dataDir = dataDirOf(env);
   mkdirSync(dataDir, { recursive: true });
+  // Tasks, replies and pictures are in it: for the person only, also in a folder made before this was so.
+  try {
+    chmodSync(dataDir, 0o700);
+  } catch (e) {
+    warnOnce(`${dataDir}: other users of this computer may be able to read it: ${(e as Error).message}`);
+  }
   const plugins = { data: pluginSettingsOf((raw as { plugins?: unknown }).plugins, (why) => warnOnce(`${path}: plugins: ${why}`)) };
   const { port, ...settings } = parsed.data;
   const config: Config = {

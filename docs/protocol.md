@@ -274,6 +274,7 @@ The runner binds `127.0.0.1` only. A web page in any browser can still send requ
 - `Host` must be `127.0.0.1:<port>` or `localhost:<port>`.
 - A request with an `Origin` header must have the runner's own origin. The WebSocket upgrade is checked the same way.
 - `POST` and `PUT` bodies must be `content-type: application/json`.
+- Pages and assets are answered with `content-security-policy: frame-ancestors 'self'` and `x-frame-options: SAMEORIGIN`, so another site can't show the chat in a frame and steer a click onto Allow.
 
 ## Test hooks
 - `CLEAT_CONFIG`: path of the config file. `CLEAT_DATA_DIR`: the data folder. `CLEAT_PORT`: the port (0 picks a free one).

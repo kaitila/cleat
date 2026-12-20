@@ -5,3 +5,5 @@ node_modules/
 .foreman/
 .claude/worktrees/
 dist-site/
+.wrangler/
+.DS_Store

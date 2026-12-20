@@ -16,7 +16,7 @@
     <a class="home" href="./"><svg class="mark" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="16.5" cy="10" r="4.5"/><rect x="2" y="16.5" width="20" height="4" rx="2"/></svg>Cleat</a>
 
     <h1>Privacy policy</h1>
-    <p class="dated small muted">Last updated 19 December 2026</p>
+    <p class="dated small muted">Last updated 20 December 2026</p>
 
     <div class="short">
       <p><strong>The short version.</strong> Cleat is an app that runs on your own computer. It has no accounts, no server of its own, no analytics and no telemetry. The people who make it receive none of your data. What you type into a task goes to the agent you chose (Anthropic's Claude Code or OpenAI's Codex), under your own account with them, just as it would from a terminal.</p>
@@ -31,14 +31,14 @@
       <li><strong>Settings</strong>: your configuration, including the workspace folders you listed, in <code>~/.config/cleat/</code>.</li>
       <li><strong>Sessions</strong>: each task, the agent's replies and its steps, in Cleat's data folder, <code>~/.local/share/cleat/</code>. The agents keep their own transcripts too, as they do in a terminal.</li>
       <li><strong>Attachments</strong>: text and pictures you paste into a task, and snips of your screen you choose to take, become part of that session. On Windows a pasted picture is saved for a moment in a temporary folder so the agent can read it.</li>
-      <li><strong>Plugin sign-ins</strong>: if you connect a plugin to an account (for example Google Calendar), its sign-in token is kept in that plugin's own folder inside Cleat's data folder.</li>
+      <li><strong>Plugin sign-ins</strong>: if you connect a plugin to an account (for example Google Calendar), its sign-in token is kept in Cleat's data folder, in a file only your user account can read.</li>
     </ul>
     <p>The app's runner listens only on <code>127.0.0.1</code>, so no other computer on your network can reach it. To remove everything, run <code>cleat uninstall --purge</code>, which deletes the app's setup, settings and sessions.</p>
 
     <h2>What leaves your computer, and where it goes</h2>
     <p>Cleat sends nothing to us. It talks to other services only to do what you asked, directly from your computer and under your own accounts with them:</p>
     <ul>
-      <li><strong>Anthropic</strong>, when a session runs on Claude Code: your task, anything you attached, and the files and command output the agent reads while it works. Anthropic's terms and privacy policy apply.</li>
+      <li><strong>Anthropic</strong>, when a session runs on Claude Code: your task, anything you attached, and the files and command output the agent reads while it works. Claude also gives each session its short name, including sessions that run on Codex: for that, Cleat sends Anthropic the start of the task and of the reply. Anthropic's terms and privacy policy apply.</li>
       <li><strong>OpenAI</strong>, when a session runs on Codex: the same, under OpenAI's terms and privacy policy.</li>
       <li><strong>Google</strong>, only if you connect the Calendar or Codes plugin to a Google account (below).</li>
       <li><strong>Your mail provider</strong>, only if you add an IMAP inbox to the Codes plugin: Cleat signs in with the app password you gave it and reads recent messages, as Codes does for Gmail (below).</li>
@@ -53,11 +53,11 @@
       <li><strong>Calendar</strong> (<code>calendar.readonly</code>) reads your calendar's events for the days it shows: their titles, times, places, descriptions, attendees and video links. It shows them in Cleat's dock. The last view it showed is kept on disk in the plugin's folder so the tab appears at once after a restart. If you choose an event to start a task from, the event's title and time go into that task, and so to the agent you chose, like anything else you type into a task.</li>
       <li><strong>Codes</strong> (<code>gmail.readonly</code>) reads the messages of the last few minutes to find sign-in codes and sign-in links, so a click can copy one. The codes are found by fixed rules on your computer: no AI model reads your mail. What it finds is kept in memory only, never written to disk, and forgotten after a while.</li>
     </ul>
-    <p>Google data is read on your computer and goes nowhere else: not to us, not to advertisers, not into the training of any AI model. It is never sold. The sign-in token is kept on your computer only. To stop access, turn the plugin off in Cleat's settings and remove Cleat from your Google account's third-party connections at <a href="https://myaccount.google.com/connections">myaccount.google.com/connections</a>; <code>cleat uninstall --purge</code> deletes the token from your computer.</p>
+    <p>Google data is read on your computer and goes nowhere else: not to us, not to advertisers, not into the training of any AI model. It is never sold. The sign-in token is kept on your computer only. To stop access, remove the account in Cleat's Settings → Accounts, which also revokes the token at Google, or remove Cleat from your Google account's third-party connections at <a href="https://myaccount.google.com/connections">myaccount.google.com/connections</a>; <code>cleat uninstall --purge</code> deletes the token from your computer.</p>
     <p>Cleat's use and transfer to any other app of information received from Google APIs will adhere to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements.</p>
 
     <h2>This website</h2>
-    <p>This site is a few static files hosted on GitHub Pages. It sets no cookies, runs no analytics, and loads nothing from any other site. The Copy button writes the install line to your clipboard in your browser and sends nothing. GitHub, as the host, may log your IP address and browser when you visit, as described in GitHub's privacy statement.</p>
+    <p>This site is a few static files hosted on Cloudflare, with a copy on GitHub Pages. It sets no cookies, runs no analytics, and loads nothing from any other site. The Copy button writes the install line to your clipboard in your browser and sends nothing. The host may log your IP address and browser when you visit, as described in Cloudflare's and GitHub's own privacy policies.</p>
 
     <h2>Children</h2>
     <p>Cleat is a tool for developers and is not meant for children under 13 (or the age of digital consent where you live). We collect no data from anyone, children included.</p>
