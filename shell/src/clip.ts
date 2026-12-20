@@ -43,9 +43,10 @@ export function clipsToPrune(names: string[], keep = KEEP_CLIPS): string[] {
 
 /** Saves a PNG as a new clip (or snip) in `dir`, deletes the clips and snips beyond the newest KEEP_CLIPS, and returns the new path. */
 export function saveClip(dir: string, png: Uint8Array, at = new Date(), kind: CaptureKind = "clip"): string {
-  mkdirSync(dir, { recursive: true });
+  // Linux's temp folder is everyone's: a picture of the screen is for the person only.
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
   const file = join(dir, clipFileName(at, kind));
-  writeFileSync(file, png);
+  writeFileSync(file, png, { mode: 0o600 });
   for (const old of clipsToPrune(readdirSync(dir))) rmSync(join(dir, old), { force: true });
   return file;
 }

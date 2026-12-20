@@ -227,7 +227,7 @@ export function pluginSettings(doc, list, { filter = null, mac, taken, say, onPl
       shut();
     });
     body.append(h("p", "muted small plugin-uses", pluginUses(p)), ...hotkeyRow(p));
-    // A plugin that reads the linked Google accounts: which of them, and anything else it reads (Codes' IMAP).
+    // A plugin that reads the linked Google accounts: which of them, and anything else it reads.
     if (p.login && p.google?.length) {
       const manage = h("div", "setting");
       const what = h("span", "setting-text");
@@ -272,7 +272,7 @@ export function pluginSettings(doc, list, { filter = null, mac, taken, say, onPl
     list.replaceChildren();
     if (filter) filter.hidden = plugins.length < FILTER_FROM;
     if (plugins.length === 0) {
-      list.append(h("p", "empty muted small", "No plugins found."));
+      list.append(h("p", "empty muted small", "No plugins yet. In a terminal, cleat plugin new <name> starts one."));
       if (counter) counter.textContent = "";
       return;
     }

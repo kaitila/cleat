@@ -1,4 +1,4 @@
-// `cleat setup`'s Plugins step (D0091): the built-in plugins (Calendar, Codes, ...) offered as a multiselect,
+// `cleat setup`'s Plugins step (D0091): the built-in plugins offered as a multiselect (none ships now, D0114: the step is left out),
 // each with its one line (`about`), off unless the config already turns it on. Only the switches are set
 // here: a plugin's account is linked in the app (Settings → Accounts, one Google consent for every plugin
 // that is on), or with `cleat plugin login <id>`, and the outro says so. Under --yes nothing is asked and
@@ -52,7 +52,7 @@ export function parsePluginsFlag(value: string): { ok: true; ids: string[] } | {
     .map((w) => w.trim())
     .filter(Boolean);
   const bad = ids.find((id) => !PLUGIN_ID.test(id));
-  return bad ? { ok: false, error: `--plugins ${value}: "${bad}" is not a plugin's name (calendar, codes, ...)` } : { ok: true, ids: [...new Set(ids)] };
+  return bad ? { ok: false, error: `--plugins ${value}: "${bad}" is not a plugin's name (lowercase letters, digits and dashes)` } : { ok: true, ids: [...new Set(ids)] };
 }
 
 /** The ids given that aren't offered: said, and left alone. */

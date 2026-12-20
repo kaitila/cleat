@@ -7,8 +7,6 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSyn
 import { tmpdir } from "node:os";
 import { dirname, join, normalize } from "node:path";
 import { buildSite, placeholders, SITE, WEB } from "../scripts/build-site";
-import { SCOPE as CALENDAR_SCOPE } from "../plugins/calendar/google";
-import { GMAIL_SCOPE } from "../plugins/codes/gmail";
 
 const out = mkdtempSync(join(tmpdir(), "cleat-site-test-"));
 const files = buildSite(out);
@@ -32,8 +30,6 @@ const INSTALL_SCRIPT = "https://cleat.kaitila.dev/install.sh";
 const SVG_NS = "http://www.w3.org/2000/svg";
 /** The pages of text beside the landing page: the privacy policy and the terms. */
 const LEGAL = ["privacy.html", "terms.html"];
-/** Pages the privacy policy links to (links, not loads): Google's policy it adheres to, and where a grant is revoked. */
-const GOOGLE_LINKS = ["https://developers.google.com/terms/api-services-user-data-policy", "https://myaccount.google.com/connections"];
 const pages = ["index.html", "brand/index.html", ...LEGAL, "error/index.html"];
 
 describe("the build", () => {
@@ -94,18 +90,18 @@ describe("it loads nothing from outside its own folder", () => {
     for (const [file, text] of texts) {
       const urls = [...text.matchAll(/(?:https?:)?\/\/[a-z0-9.-]+\.[a-z]{2,}[^\s"'()<>]*/gi)].map((m) => m[0]);
       // bun's installer is text in the install line, to copy, not something the page loads.
-      const foreign = urls.filter((u) => !u.startsWith(REPO) && u !== SVG_NS && !u.startsWith(`${SVG_NS}`) && u !== INSTALL_SCRIPT && !(file === "privacy.html" && GOOGLE_LINKS.includes(u)));
+      const foreign = urls.filter((u) => !u.startsWith(REPO) && u !== SVG_NS && !u.startsWith(`${SVG_NS}`) && u !== INSTALL_SCRIPT);
       expect({ file, foreign }).toEqual({ file, foreign: [] });
     }
   });
 
-  test("the only absolute URLs are <a href> links (to the repository, and Google's two from the privacy policy), never a src, srcset or stylesheet", () => {
+  test("the only absolute URLs are <a href> links (to the repository), never a src, srcset or stylesheet", () => {
     for (const page of pages) {
       const refs = [...read(page).matchAll(/<([a-z]+)[^>]*\s(href|src|srcset)="([^"]*)"/g)].map((m) => ({ page, tag: m[1]!, attr: m[2]!, url: m[3]! }));
       expect(refs.length).toBeGreaterThanOrEqual(5);
       for (const { tag, attr, url } of refs) {
         if (/^[a-z]+:|^\/\//i.test(url)) {
-          const allowed = url.startsWith(REPO) || (page === "privacy.html" && GOOGLE_LINKS.includes(url));
+          const allowed = url.startsWith(REPO);
           expect({ page, attr, url, ok: tag === "a" && attr === "href" && allowed }).toEqual({ page, attr, url, ok: true });
         }
       }
@@ -455,12 +451,7 @@ describe("the privacy policy and the terms", () => {
     expect(read("terms.html")).toContain('<a href="privacy.html">Privacy</a>');
   });
 
-  test("the privacy policy says what Google's verification asks: the scopes, and Limited Use in Google's words", () => {
-    const privacy = read("privacy.html");
-    // The scopes the plugins ask for, by their short names: a new scope needs the policy to say so.
-    for (const scope of [CALENDAR_SCOPE, GMAIL_SCOPE]) expect(privacy).toContain(`<code>${scope.split("/").pop()}</code>`);
-    expect(privacy.replace(/<[^>]+>/g, "").replace(/\s+/g, " ")).toContain(
-      "use and transfer to any other app of information received from Google APIs will adhere to the Google API Services User Data Policy, including the Limited Use requirements.",
-    );
+  test("no page speaks of plugins or a Google sign-in the app doesn't ship (D0114)", () => {
+    for (const name of ["index.html", "privacy.html", "terms.html"]) expect(read(name)).not.toMatch(/built-in plugin|Codes plugin|Calendar plugin|gmail\.readonly|calendar\.readonly/);
   });
 });

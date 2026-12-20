@@ -134,4 +134,4 @@ export function staticGoogle(accounts: GoogleAccount[], fail: Record<string, str
   };
 }
 
-export const account = (email: string, scopes: string[] = [CALENDAR_SCOPE, GMAIL_SCOPE]): GoogleAccount => ({ email, scopes, ownClient: false, linkedAt: "2026-12-16T00:00:00.000Z" });
+export const account = (email: string, scopes: string[] = [CALENDAR_SCOPE, GMAIL_SCOPE]): GoogleAccount => ({ email, scopes, linkedAt: "2026-12-16T00:00:00.000Z" });

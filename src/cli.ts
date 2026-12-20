@@ -70,7 +70,7 @@ ${rows([
 ${h("PLUGINS")}  tabs in the dock (docs/plugins.md)
 ${rows([
   ["plugin new <name>", "write a plugin to start from"],
-  ["plugin login <name>", "sign a plugin in, such as calendar to Google"],
+  ["plugin login <name>", "sign a plugin in"],
 ])}
 
 ${h("MORE")}
@@ -87,7 +87,7 @@ ${rows([
   ["--workspace [name=]<folder>", "a workspace, repeatable; the first is default"],
   ["--hotkey <keys>", "keys for a new task, such as Control+Alt+Space"],
   ["--snip-hotkey <keys>", "the keys for the snip"],
-  ["--plugins <names>", "plugins to turn on: calendar,codes"],
+  ["--plugins <names>", "built-in plugins to turn on"],
   ["--chat-hotkey <keys>", "the keys for the chat (optional)"],
   ["--permission-mode auto|default", "default asks for everything"],
   ["--no-login", "start at login off (else on)"],
@@ -344,7 +344,7 @@ const commands: Record<string, (rest: string[]) => Promise<number | void> | numb
     ui.line(`  edit it, then Settings → Plugins → Reload plugins. How: docs/plugins.md`);
   },
   "plugin login": async (rest) => {
-    if (rest.length !== 1) usageError("plugin login takes a plugin's name, such as calendar");
+    if (rest.length !== 1) usageError("plugin login takes a plugin's name");
     const output = promptOutput(term);
     const p = await import("@clack/prompts");
     const result = await loginPlugin(rest[0]!, {

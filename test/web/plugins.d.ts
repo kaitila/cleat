@@ -71,7 +71,6 @@ declare module "*/web/login-dialog.js" {
 
 declare module "*/web/settings-accounts.js" {
   export function scopeWords(scopes: unknown): string;
-  export function accountLine(account: { scopes: string[]; ownClient: boolean }): string;
   export function linkNote(scopes: unknown): string;
   export function ownLogins<T extends { enabled: boolean; error: string | null; login?: boolean; google?: string[] }>(plugins: T[] | null | undefined): T[];
   interface RowView { line: string; tone: string; action?: string | null; actionLabel?: string | null }

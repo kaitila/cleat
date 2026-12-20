@@ -100,9 +100,21 @@ export function refusal(req: Request, port: number): string | null {
   return null;
 }
 
+/**
+ * On every page and asset. A GET to show a page in a frame carries no Origin, so refusal() can't stop another
+ * site from framing the chat and steering a click onto Allow: these tell the browser not to draw it there. The
+ * dock's own chat frame is the same origin.
+ */
+const PAGE_HEADERS = {
+  "cache-control": "no-store",
+  "content-security-policy": "frame-ancestors 'self'",
+  "x-frame-options": "SAMEORIGIN",
+  "x-content-type-options": "nosniff",
+};
+
 async function page(file: string): Promise<Response> {
   const f = Bun.file(join(WEB_DIR, file));
-  return (await f.exists()) ? new Response(f, { headers: { "cache-control": "no-store" } }) : fail(404, "not found");
+  return (await f.exists()) ? new Response(f, { headers: PAGE_HEADERS }) : fail(404, "not found");
 }
 
 interface App {

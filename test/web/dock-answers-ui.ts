@@ -4,7 +4,7 @@
 // their words. This machine only, as dock-ui.ts: skipped where there is no global playwright and in CI.
 // The runner is real, on a free port with temp folders, with a driver of its own that asks what the
 // script says. It goes on after a check that fails, and lists them all at the end.
-import { existsSync, mkdtempSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AgentDriver } from "../../src/runner/agent";
@@ -405,7 +405,11 @@ try {
   await part("Esc on a plugin's tab", async () => {
     const d = await dock();
     const tabs = async () => d.page.locator("#panel [role=tab]").count();
-    for (const id of ["calendar", "codes"]) await fetch(`${api.url}/api/plugins/${id}`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ enabled: true }) });
+    for (const id of ["calendar", "codes"]) {
+      mkdirSync(join(api.config.pluginsDir, id), { recursive: true });
+      writeFileSync(join(api.config.pluginsDir, id, "plugin.ts"), `export default { title: "${id}", view: async () => ({ sections: [] }) };`);
+    }
+    await api.post("/api/plugins/reload", {});
     await d.page.waitForTimeout(400);
     await d.hover();
     await d.press(calm);

@@ -1,8 +1,7 @@
 // `cleat plugin new <name>`: a working plugin to start from, in plugins/<name>/plugin.ts beside the
 // config file (D0057, docs/plugins.md). It searches Hacker News as the person types (a plain fetch,
 // no connector), and shows in comments how a view calls a connector's tool.
-// `cleat plugin login <id>`: runs a plugin's login() in the terminal (D0059), such as Calendar's
-// account picking. Settings' Connect runs the same login() in the runner (D0077, src/runner/logins.ts).
+// `cleat plugin login <id>`: runs a plugin's login() in the terminal (D0059). Settings' Connect runs the same login() in the runner (D0077, src/runner/logins.ts).
 // A Google account it links goes to the runner's store, as Settings → Accounts links one (D0081).
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";

@@ -4,7 +4,7 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { accountLine, linkNote, loginRow, ownLogins, pluginAccountLine, scopeWords } from "../../src/web/settings-accounts.js";
+import { linkNote, loginRow, ownLogins, pluginAccountLine, scopeWords } from "../../src/web/settings-accounts.js";
 import { SETTINGS_SECTIONS, settingsSection } from "../../src/web/dock-state.js";
 import { agentLines, fieldKeys, isDraft, keycaps, keyOf, move, putBody, recordKey, setupLines, usedAgents } from "../../src/web/settings-model.js";
 import type { AgentsResponse, AgentStatus, LoginState, PlatformResponse, ShellReport } from "../../src/shared/protocol";
@@ -285,11 +285,12 @@ describe("Settings in the island", () => {
     }
   });
 
-  test("Accounts → Google (D0081): each account's scopes in words, an own client said; Link a Google account starts a google sign-in", () => {
+  test("Accounts → Google (D0081): each account's scopes in words; Link a Google account starts a google sign-in", () => {
     const g = "https://www.googleapis.com/auth/";
     expect(scopeWords([`${g}calendar.readonly`, `${g}gmail.readonly`, `${g}drive.readonly`])).toBe("Calendar, Gmail, drive.readonly");
     expect(scopeWords([])).toBe("Nothing yet");
-    expect(accountLine({ scopes: [`${g}gmail.readonly`], ownClient: true })).toBe("Gmail · own OAuth client");
+    // Out of sight until a plugin that is on uses Google (D0114).
+    expect(html).toContain('id="google-row" class="google-row" hidden');
     expect(linkNote([`${g}calendar.readonly`, `${g}gmail.readonly`])).toBe("Asks for Calendar, Gmail in one go.");
     expect(linkNote([])).toBe("");
     expect(html).toContain('id="google-accounts"');
