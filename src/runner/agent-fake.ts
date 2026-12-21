@@ -22,6 +22,9 @@
 //      After step 3 the answer is instead `The tool call was allowed.` or `The tool call was denied.`
 //   4b. A prompt containing "count slowly" instead streams "1" to "200", one line every 10 steps
 //      (10 seconds at 5 ms), so a test can stop it; the full count is stored only if nobody did.
+//   4b2. A prompt containing "write at length" instead streams a long markdown answer (FAKE_LONG:
+//      paragraphs, lists, code, a table, many times over) a few characters every 2 steps, as a long
+//      Claude reply arrives, then stores it whole. For looking at how the chat view keeps up.
 //   4c. As it starts, each turn reports its folder's slash commands, FAKE_COMMANDS; a prompt containing
 //      "learn a command" reports them again with FAKE_LEARNED added, as Claude Code's commands_changed
 //      does. Asked without a turn (commands) it answers FAKE_COMMANDS. On Codex there are none.
@@ -53,6 +56,17 @@ export const NEEDS_APPROVAL = "needs approval";
 export const NO_AUTO_MODE = "no auto mode";
 export const AUTO_DENY = "auto deny";
 export const COUNT_SLOWLY = "count slowly";
+export const WRITE_AT_LENGTH = "write at length";
+
+/** The long answer "write at length" streams: varied markdown, long enough to be slow to redraw whole. */
+export const FAKE_LONG = Array.from({ length: 12 }, (_, n) => [
+  `## Part ${n + 1}`,
+  "The runner keeps each session's events and streams them to every page that watches. A long answer arrives as many small pieces, **a few words at a time**, with `code` and *emphasis* in among them, and the page draws each piece as it comes.",
+  "- the first point, which is short\n- a second one that runs on a little longer, past the end of a line on a narrow window\n  - and one under it\n- the last",
+  "```ts\nexport function soon(draw: () => void) {\n  let queued = false;\n  return () => {\n    if (queued) return;\n    queued = true;\n    requestAnimationFrame(() => ((queued = false), draw()));\n  };\n}\n```",
+  "| Part | What | Size |\n| --- | --- | ---: |\n| runner | the daemon | 4777 |\n| pages | the views | 12 |",
+  "> A quote, for the look of it, that says something calm about water.",
+].join("\n\n")).join("\n\n");
 export const FAKE_CLASSIFIER = "the fake classifier blocks deletions";
 export const FAKE_REASON = "the fake agent asks before it writes";
 
@@ -210,6 +224,23 @@ export function fakeDriver(stepMs = 5): AgentDriver {
         text = lines.join("\n");
         yield { type: "event", event: { kind: "assistant_text", text } };
         yield { type: "event", event: { kind: "result", ok: true, text, costUsd: 0, durationMs: Date.now() - started } };
+        return;
+      }
+      if (input.prompt.includes(WRITE_AT_LENGTH)) {
+        for (const step of steps.splice(0)) {
+          await Bun.sleep(stepMs);
+          if (cut()) return;
+          yield* takeQueued();
+          yield step;
+        }
+        for (let i = 0; i < FAKE_LONG.length; i += 6) {
+          await Bun.sleep(stepMs * 2);
+          if (cut()) return;
+          yield* takeQueued();
+          yield { type: "delta", text: FAKE_LONG.slice(i, i + 6) };
+        }
+        yield { type: "event", event: { kind: "assistant_text", text: FAKE_LONG } };
+        yield { type: "event", event: { kind: "result", ok: true, text: FAKE_LONG, costUsd: 0, durationMs: Date.now() - started } };
         return;
       }
       const size = Math.ceil(text.length / 3);

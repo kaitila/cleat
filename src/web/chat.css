@@ -26,7 +26,7 @@
 .finder-mark { flex: none; width: var(--text-s); height: var(--text-s); fill: none; stroke-width: 1.5; stroke-linecap: round; color: var(--muted); }
 .finder > .search { flex: 1; min-width: 0; height: auto; min-height: 0; padding: 0; border: 0; background: transparent; outline: none; font-size: var(--text-s); }
 .finder > .search::placeholder { color: var(--muted); }
-.sessions { flex: 1; min-height: 0; overflow: hidden auto; padding: 0 var(--space-3) var(--space-3); }
+.sessions { flex: 1; min-height: 0; overflow: hidden auto; scrollbar-gutter: stable; padding: 0 var(--space-3) var(--space-3); }
 .group-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--hairline); margin: 0; padding: 0; list-style: none; }
 .sessions-empty { padding: var(--space-3) calc(var(--space-4) + var(--space-1)); }
 .session-item { position: relative; min-width: 0; }
@@ -87,7 +87,7 @@ button.menu-item.danger, button.menu-item.danger:hover { color: var(--danger); }
 .head > .more { min-width: var(--target); padding: 0; margin-right: calc(var(--space-1) * -1); }
 .head > .back { display: none; width: var(--target); padding: 0; margin-left: calc(var(--space-2) * -1); }
 /* Whatever waits at the foot, a readable part of the sheet stays. */
-.scroller { flex: 1; min-height: max(calc(var(--control) * 3), 25%); overflow-y: auto; }
+.scroller { flex: 1; min-height: max(calc(var(--control) * 3), 25%); overflow-y: auto; scrollbar-gutter: stable; }
 /* A form is read and answered whole: it takes the room it needs, and the sheet gives way. */
 .main:has(.ask-questions) > .scroller { min-height: var(--control); }
 .stream { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; padding-block: var(--space-2) var(--space-5); }

@@ -262,7 +262,7 @@ export function turnSheet(doc, { session, resized = () => {}, atEnd = () => true
       }
       if (now.live && key !== null) arrive(b.outcome);
     }
-    if (text !== b.shownText || streaming !== (b.shown === "now")) b.outcome.replaceChildren(renderMarkdown(text, doc, { streaming }));
+    if (text !== b.shownText || streaming !== (b.shown === "now")) patch(b.outcome, renderMarkdown(text, doc, { streaming }));
     b.shown = key;
     b.shownText = text;
     b.outcome.hidden = key === null;
@@ -270,6 +270,20 @@ export function turnSheet(doc, { session, resized = () => {}, atEnd = () => true
     const passed = turn.state === "running" && !streaming && turn.outcome !== null && turn.events.findLast((e) => e.kind === "tool_use")?.seq > turn.outcome.seq;
     b.outcome.toggleAttribute("data-passed", passed);
     if (atEnd() || turn.state !== "running") releaseHeld(b);
+  }
+
+  /**
+   * Puts `fragment`'s blocks in `into`, keeping each block already there that is the same: a long
+   * reply that streams changes only at its end, so only that is laid out again, not all of it.
+   */
+  function patch(into, fragment) {
+    const next = [...fragment.childNodes];
+    for (let i = 0; i < next.length; i++) {
+      const was = into.childNodes[i];
+      if (!was) into.append(next[i]);
+      else if (!was.isEqualNode(next[i])) was.replaceWith(next[i]);
+    }
+    while (into.childNodes.length > next.length) into.lastChild.remove();
   }
 
   function releaseHeld(b) {
@@ -354,9 +368,13 @@ export function turnSheet(doc, { session, resized = () => {}, atEnd = () => true
     const queued = session()?.queued ?? [];
     const agentsKey = JSON.stringify([agents, queued]);
     if (agentsKey !== b.agentsKey) {
+      const was = b.agentsKey ? JSON.stringify(JSON.parse(b.agentsKey)[1]) : "[]";
       b.agentsKey = agentsKey;
       for (const old of b.work.querySelectorAll(".agents")) old.remove();
-      const lists = [agentList(doc, agents), queuedList(doc, queued)].filter(Boolean);
+      const waiting = queuedList(doc, queued);
+      // A reply just queued comes in softly, as everything that arrives does.
+      if (waiting && now.live && JSON.stringify(queued) !== was) waiting.classList.add("arrive");
+      const lists = [agentList(doc, agents), waiting].filter(Boolean);
       if (lists.length) b.working.el.after(...lists);
     }
     const before = lastCalls(turn, TRAIL + 1, { agents: agents.length > 0 }).filter((e) => e !== current).slice(0, TRAIL);
@@ -619,7 +637,7 @@ export function turnSheet(doc, { session, resized = () => {}, atEnd = () => true
     // The turn just finished stays as it is when the next one begins: nobody loses their place.
     if (became) {
       open = true;
-      built.body.style.minHeight = "";
+      hold(built, 0);
     }
     el.toggleAttribute("data-past", now.past === true);
     el.toggleAttribute("data-open", !now.past || open);
@@ -634,7 +652,7 @@ export function turnSheet(doc, { session, resized = () => {}, atEnd = () => true
       }
     } else row.remove();
     // Tied up while somebody watches, the turn keeps the height it had: nothing above it moves.
-    const tall = now.live && built?.working && turn.state !== "running" ? built.body.offsetHeight : 0;
+    const tall = now.live && !now.past && built?.working && turn.state !== "running" ? built.body.offsetHeight : 0;
     built ??= build();
     if (built.body.parentNode !== el) el.append(built.body);
     drawAsked(built);
@@ -642,7 +660,28 @@ export function turnSheet(doc, { session, resized = () => {}, atEnd = () => true
     drawNote(built);
     drawWork(built);
     drawFold(built);
-    if (tall || turn.state === "running") built.body.style.minHeight = tall ? `${tall}px` : "";
+    if (now.past || turn.state === "running") hold(built, 0);
+    else if (tall) hold(built, tall);
+  }
+
+  /**
+   * The body keeps `px` of height while what was at work fades, then gives it back gently: whatever
+   * is under it rises in its own time, and nothing is left empty. 0: holds nothing, at once.
+   */
+  function hold(b, px) {
+    clearTimeout(b.letGo);
+    b.body.style.transition = "";
+    if (!px) return void (b.body.style.minHeight = "");
+    b.body.style.minHeight = `${px}px`;
+    b.letGo = setTimeout(() => {
+      if (!b.body.style.minHeight) return;
+      b.body.style.transition = "min-height var(--dur-soft) var(--ease)";
+      b.body.style.minHeight = "0px";
+      b.body.addEventListener("transitionend", () => {
+        b.body.style.transition = "";
+        if (b.body.style.minHeight === "0px") b.body.style.minHeight = "";
+      }, { once: true });
+    }, 450);
   }
 
   function stop() {

@@ -216,11 +216,46 @@ let scrolled = { top: 0, of: 0 };
 /** True while the person is at the end of the sheet: what happens there keeps it there. */
 let stick = true;
 const atEnd = () => els.scroller.scrollHeight - els.scroller.scrollTop - els.scroller.clientHeight < 48;
-const followSoon = soon(() => {
-  if (stick) els.scroller.scrollTop = els.scroller.scrollHeight;
+/**
+ * Keeps the person at the end as the sheet grows: it glides there rather than jumping, a little of
+ * the way each frame, so a new turn or a paragraph that came at once rises into view. The person's
+ * own wheel, touch or key stops it.
+ */
+let gliding = 0;
+let glideAt = 0;
+function glideToEnd(t) {
+  const sc = els.scroller;
+  const end = sc.scrollHeight - sc.clientHeight;
+  const gap = end - sc.scrollTop;
+  if (!stick || gap <= 1 || reducedMotion.matches) {
+    if (stick) sc.scrollTop = end;
+    gliding = 0;
+    edges();
+    return;
+  }
+  const dt = glideAt ? Math.min(t - glideAt, 50) : 16;
+  glideAt = t;
+  // About a sixth of the way at each frame: calm for a whole turn, unseen for a line.
+  sc.scrollTop += Math.max(1, gap * (1 - Math.exp(-dt / 90)));
   edges();
-});
-const follow = () => followSoon();
+  gliding = requestAnimationFrame(glideToEnd);
+}
+/** `now`: straight there, as when a session is opened at its end. */
+function follow(now = false) {
+  if (now && stick) {
+    letGo();
+    els.scroller.scrollTop = els.scroller.scrollHeight;
+    return edges();
+  }
+  if (gliding || !stick) return void (!stick && edges());
+  glideAt = 0;
+  gliding = requestAnimationFrame(glideToEnd);
+}
+function letGo() {
+  cancelAnimationFrame(gliding);
+  gliding = 0;
+}
+for (const type of ["wheel", "touchstart", "keydown", "pointerdown"]) els.scroller.addEventListener(type, letGo, { passive: true });
 /** A hairline where the sheet goes on behind the head or the answer field, and where the list does behind its foot. */
 function edges() {
   scrolled = { top: els.scroller.scrollTop, of: els.scroller.scrollHeight - els.scroller.clientHeight };
@@ -230,6 +265,8 @@ function edges() {
 }
 els.sessions.addEventListener("scroll", edges, { passive: true });
 els.scroller.addEventListener("scroll", () => {
+  // The glide's own steps: it is at the end in all but name.
+  if (gliding) return edges();
   const was = stick;
   const { scrollTop: top, scrollHeight, clientHeight } = els.scroller;
   const of = scrollHeight - clientHeight;
@@ -394,7 +431,7 @@ async function catchUp() {
       if (first) {
         // At work, its end is what there is to see; finished, what came of it, from its first line.
         stick = busyNow();
-        if (stick) follow();
+        if (stick) follow(true);
         else {
           els.scroller.scrollTop = 0;
           stick = atEnd();
@@ -1250,10 +1287,9 @@ function onMessage(message) {
       if (session.id === selected) {
         headSoon();
         renderReply();
-        if (before !== session.status) {
-          arriving = true;
-          drawSoon();
-        }
+        if (before !== session.status) arriving = true;
+        // A reply queued or taken up, a background agent come or gone: under the turn's mark at once, not at its next event.
+        drawSoon();
         look();
       }
       break;
@@ -1443,7 +1479,7 @@ if (EMBED) {
       if (!pick) showPane("list");
       // At work, the sheet at its end; and the keyboard in the answer field.
       if (busyNow()) stick = true;
-      follow();
+      follow(true);
       wantFocus = true;
       renderReply();
       asks.look();
