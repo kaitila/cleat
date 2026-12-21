@@ -75,6 +75,8 @@ const box = replyBox({
 const EMBED = new URLSearchParams(location.search).get("embed") === "dock";
 /** False while the dock does not show the page: it puts the keyboard nowhere. Always true on its own. */
 let active = !EMBED;
+/** The runner isn't answering: the head says so at any width, and Stop waits for it. */
+let offline = false;
 /** Tells the dock to step back down to its small open view. */
 function stepDown() {
   try {
@@ -1001,8 +1003,9 @@ function renderHead() {
   const mark = els.meta.querySelector(".ledge");
   if (mark && headState === `${session.id} running`) setMove(mark, "surface");
   headState = `${session.id} ${state}`;
+  if (offline) els.meta.append(h("span", "lead-dot", "·"), h("span", "", "Reconnecting"));
   els.stop.hidden = !canStop(session);
-  els.stop.disabled = stopping === session.id;
+  els.stop.disabled = stopping === session.id || offline;
   setText(els.stop, stopping === session.id ? "Stopping" : "Stop");
 }
 const headSoon = soon(renderHead);
@@ -1203,6 +1206,9 @@ function select(id, push = false) {
   // Inside the dock there is no address bar: its history stays as it is.
   if (push && !EMBED) history.pushState(null, "", id ? `/?session=${encodeURIComponent(id)}` : "/");
   if (push) showPane("sheet");
+  // Nothing to show: a slim window goes to the list, as calm water alone there has no way back to it
+  // (the session shown was deleted, or a link named one that is gone).
+  if (!id && slim.matches) showPane("list");
   if (id === selected) return;
   if (selected) {
     if (els.text.value) typed.set(selected, els.text.value);
@@ -1252,6 +1258,9 @@ function onMessage(message) {
       build ??= message.build ?? null;
       attempt = 0;
       els.connection.hidden = true;
+      offline = false;
+      // What streamed while away is the runner's to say now: its stored events follow (catchUp).
+      streamed.clear();
       sessions.clear();
       for (const session of message.sessions ?? []) sessions.set(session.id, session);
       // It answers again: the last reply's "isn't answering" is over, and its text is still in the field.
@@ -1359,9 +1368,9 @@ function connect() {
     onMessage(message);
   });
   ws.addEventListener("close", () => {
-    // Deltas aren't stored, so a half-streamed text can't be completed: the stored text follows.
-    streamed.clear();
-    drawSoon();
+    // The text being read stays until the runner answers again (hello), and the head says why it stopped.
+    offline = true;
+    renderHead();
     els.connection.textContent = "Reconnecting";
     els.connection.hidden = false;
     setTimeout(connect, backoffMs(attempt));

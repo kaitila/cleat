@@ -213,7 +213,9 @@ describe("a driver that misbehaves", () => {
     const session = await runner.startSession("hi");
     await settled(socket, session.id);
     const events = eventsOf(socket.messages, session.id);
-    expect(events.at(-1)).toMatchObject({ kind: "error", message: "boom", seq: 2 });
+    // What streamed before it threw is kept, then the error.
+    expect(events.at(-2)).toMatchObject({ kind: "assistant_text", text: "a", seq: 2 });
+    expect(events.at(-1)).toMatchObject({ kind: "error", message: "boom", seq: 3 });
     socket.close();
     await runner.stop();
   });

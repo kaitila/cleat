@@ -48,6 +48,9 @@ describe("pictures in what was asked", () => {
     expect(linkLabel("https://github.com/kaitila/cleat/pull/161")).toBe("github.com/kaitila…");
     expect(linkLabel("https://example.com/page")).toBe("example.com/page");
     expect(linkLabel("https://")).toBeNull();
+    // A broken %-escape is shown as written: decoding it threw, and took the whole session down with it.
+    expect(linkLabel("https://example.com/%E0%A4%A")).toBe("example.com/%E0%A4%A");
+    expect(linkLabel("https://example.com/caf%C3%A9")).toBe("example.com/café");
   });
 
   test("plain text stays text, and the same text again is left alone", () => {
