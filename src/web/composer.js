@@ -1,11 +1,13 @@
 // The pop-up's task box (D0056): a plain-text editable area that takes what is pasted or dropped in,
 // at the caret. Text goes in as plain text (undo keeps working); a long paste becomes a chip, "Pasted
-// text · 42 lines", that a click opens back into the text; a picture becomes a chip with its thumbnail,
+// text · 42 lines", that a click opens back into the text; a link alone becomes a chip with its site's
+// icon and short name ("x.com/MaximLevoshin…"), sent as the link, that a click opens back too; a picture becomes a chip with its thumbnail,
 // numbered "Image 1", "Image 2" in reading order, uploaded to the runner (POST /api/images) as a PNG
 // while the person goes on typing. A chip goes with one Backspace, or its × under the pointer. What it
 // holds is sent as one prompt, each picture as "[Image #n]" in its place, and the pictures' paths.
 // The pure part is exported for the tests; composer() is the page's.
 import { iconByKey } from "./tool-icons.js";
+import { linkLabel } from "./pictures.js";
 
 /** A paste longer than this many lines, or characters, becomes a chip rather than text. */
 export const LONG_PASTE_LINES = 8;
@@ -21,6 +23,12 @@ export function cleanPaste(text) {
 /** Whether a paste becomes a chip: more than LONG_PASTE_LINES lines, or LONG_PASTE_CHARS characters. */
 export function isLongPaste(text) {
   return text.split("\n").length > LONG_PASTE_LINES || text.length > LONG_PASTE_CHARS;
+}
+
+/** The link a paste is, when it is one link and nothing else (an http or https address), else null. */
+export function pastedLink(text) {
+  const t = String(text ?? "").trim();
+  return /^https?:\/\/\S+$/i.test(t) && linkLabel(t) ? t : null;
 }
 
 /** A pasted text's chip: "Pasted text · 42 lines", or its characters for a long single line. */
@@ -162,20 +170,47 @@ export function composer(box, { changed = () => {}, upload }) {
     chip.setAttribute("role", "button");
     chip.setAttribute("aria-label", pastedLabel(text));
     // A click opens it back into the text, where it stood.
-    chip.addEventListener("click", () => {
-      const range = doc.createRange();
-      range.setStartBefore(chip);
-      range.collapse(true);
-      chip.remove();
-      const sel = doc.getSelection();
-      sel.removeAllRanges();
-      sel.addRange(range);
-      box.focus();
-      doc.execCommand("insertText", false, text);
-      tidy();
-    });
+    chip.addEventListener("click", () => openIntoText(chip, text));
     chips.set(chip, { kind: "paste", text });
     return chip;
+  }
+
+  /** A pasted link: the site's icon and its short name; a click opens it back into the text, to edit. */
+  function linkChip(url) {
+    const chip = doc.createElement("span");
+    chip.className = "chip";
+    chip.contentEditable = "false";
+    chip.dataset.kind = "link";
+    const icon = doc.createElement("img");
+    icon.className = "chip-favicon";
+    icon.alt = "";
+    icon.referrerPolicy = "no-referrer";
+    icon.addEventListener("error", () => icon.replaceWith(iconByKey(doc, "globe")), { once: true });
+    icon.src = `${new URL(url).origin}/favicon.ico`;
+    const label = doc.createElement("span");
+    label.className = "chip-label";
+    label.textContent = linkLabel(url);
+    chip.append(icon, label, removeButton(chip, "the link"));
+    chip.title = url;
+    chip.setAttribute("role", "button");
+    chip.setAttribute("aria-label", `Link: ${url}`);
+    chip.addEventListener("click", () => openIntoText(chip, url));
+    chips.set(chip, { kind: "paste", text: url });
+    return chip;
+  }
+
+  /** Takes a chip out and puts `text` where it stood, as typing would. */
+  function openIntoText(chip, text) {
+    const range = doc.createRange();
+    range.setStartBefore(chip);
+    range.collapse(true);
+    chip.remove();
+    const sel = doc.getSelection();
+    sel.removeAllRanges();
+    sel.addRange(range);
+    box.focus();
+    doc.execCommand("insertText", false, text);
+    tidy();
   }
 
   function imageChip(blob) {
@@ -244,7 +279,9 @@ export function composer(box, { changed = () => {}, upload }) {
     }
     const text = cleanPaste(data.getData("text/plain"));
     if (!text) return;
-    if (isLongPaste(text)) place(pasteChip(text));
+    const link = pastedLink(text);
+    if (link) place(linkChip(link));
+    else if (isLongPaste(text)) place(pasteChip(text));
     else doc.execCommand("insertText", false, text);
   });
 
