@@ -1320,14 +1320,14 @@ let stick = false;
 /** The scroller as it was last seen: a change of its size is the page's, a move without one the person's. */
 let scrolled = { top: 0, of: 0 };
 const sheetAtEnd = () => els.scroller.scrollHeight - els.scroller.scrollTop - els.scroller.clientHeight < 24;
-function seen() {
+function noteScroll() {
   scrolled = { top: els.scroller.scrollTop, of: els.scroller.scrollHeight - els.scroller.clientHeight };
 }
 /** To the end now, when the sheet keeps to it. */
 function keepToEnd() {
   if (els.scroller.scrollHeight <= els.scroller.clientHeight + 1) stick = true;
   if (stick) els.scroller.scrollTop = els.scroller.scrollHeight;
-  seen();
+  noteScroll();
 }
 els.scroller.addEventListener("scroll", () => {
   const { scrollTop: top, scrollHeight, clientHeight } = els.scroller;
@@ -1335,7 +1335,7 @@ els.scroller.addEventListener("scroll", () => {
   if (sheetAtEnd()) stick = true;
   // Moved up while the sheet kept its size, or above where the sheet's own change could put it: the person.
   else if (of === scrolled.of || top < Math.min(scrolled.top, of) - 1) stick = false;
-  seen();
+  noteScroll();
 }, { passive: true });
 // What arrives (a step, a line of the answer, the answer field growing) and the island's own size.
 new ResizeObserver(keepToEnd).observe(els.scroller);
@@ -1717,7 +1717,7 @@ function select(id) {
   drawSheet.show();
   els.scroller.scrollTop = 0;
   stick = false;
-  seen();
+  noteScroll();
   replyError = "";
   openElsewhere = null;
   wantFocus = false;
