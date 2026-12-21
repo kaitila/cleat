@@ -7,10 +7,11 @@ import { testRunner } from "../runner/helpers";
 const WEB = join(import.meta.dir, "..", "..", "src", "web");
 // A plain JavaScript module with no types: imported by a computed path, so tsc leaves it alone.
 const modulePath = join(WEB, "prompt.js");
-const { cleanPaste, isLongPaste, pastedLabel, serializeParts, LONG_PASTE_LINES, LONG_PASTE_CHARS } = (await import(join(WEB, "composer.js"))) as {
+const { cleanPaste, isLongPaste, pastedLabel, pastedLink, serializeParts, LONG_PASTE_LINES, LONG_PASTE_CHARS } = (await import(join(WEB, "composer.js"))) as {
   cleanPaste(text: unknown): string;
   isLongPaste(text: string): boolean;
   pastedLabel(text: string): string;
+  pastedLink(text: string): string | null;
   serializeParts(parts: ({ kind: "text" | "paste"; text: string } | { kind: "image"; path: string })[]): { prompt: string; images: string[] };
   LONG_PASTE_LINES: number;
   LONG_PASTE_CHARS: number;
@@ -155,6 +156,16 @@ describe("the task box (composer.js, D0056)", () => {
     expect(cleanPaste("a\r\nb\rc\n")).toBe("a\nb\nc");
     expect(cleanPaste("one\n\n")).toBe("one\n");
     expect(cleanPaste(undefined)).toBe("");
+  });
+
+  test("a paste that is one link, and nothing else, becomes a link chip", () => {
+    expect(pastedLink("https://x.com/MaximLevoshin/status/2134111191274328459")).toBe("https://x.com/MaximLevoshin/status/2134111191274328459");
+    expect(pastedLink("  http://example.com/a \n")).toBe("http://example.com/a");
+    expect(pastedLink("see https://x.com/a")).toBeNull();
+    expect(pastedLink("https://a.com https://b.com")).toBeNull();
+    expect(pastedLink("ftp://example.com")).toBeNull();
+    // Sent as the link itself.
+    expect(serializeParts([{ kind: "text", text: "look " }, { kind: "paste", text: "https://x.com/a" }]).prompt).toBe("look https://x.com/a");
   });
 
   test("a paste of more than 8 lines, or 1200 characters, becomes a chip", () => {
