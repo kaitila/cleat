@@ -1197,16 +1197,19 @@ kbd {
    source. Each has one small move, made once when its step begins (playIcon, data-play), then it is still. */
 .tool-icon { flex: none; width: var(--text-m); height: var(--text-m); overflow: visible; }
 .tool-icon :is([class^="i-"]) { transform-box: view-box; transform-origin: 50% 50%; }
-.tool-icon[data-play] .i-turn { animation: icon-turn var(--dur-icon); }
-.tool-icon[data-play] .i-look { animation: icon-look var(--dur-icon); }
+.tool-icon[data-play] .i-turn { animation: icon-turn var(--dur-icon), icon-turn-swell var(--dur-icon); }
+.tool-icon[data-play] .i-look { animation: icon-look var(--dur-icon), icon-look-y var(--dur-icon); }
 .tool-icon[data-play] .i-spin { animation: icon-spin var(--dur-icon); }
 .tool-icon[data-play] .i-write { animation: icon-write var(--dur-icon); }
 .tool-icon[data-play] .i-push { animation: icon-push var(--dur-icon); }
 .tool-icon[data-play] .i-blink { animation: icon-blink var(--dur-icon) steps(1); }
 .tool-icon[data-play] .i-show { animation: icon-show var(--dur-icon); }
 .tool-icon[data-play] .i-show2 { animation: icon-show2 var(--dur-icon); }
-@keyframes icon-turn { 0% { transform: none; animation-timing-function: cubic-bezier(0.45, 0, 0.25, 1); } 45% { transform: rotate(45deg) scale(1.14); animation-timing-function: cubic-bezier(0.45, 0, 0.25, 1); } 100% { transform: rotate(90deg); } }
-@keyframes icon-look { 0%, 100% { transform: none; animation-timing-function: ease-in-out; } 25% { transform: translate(-1px, -0.5px); } 50% { transform: translate(0, -1.1px); } 75% { transform: translate(1px, -0.5px); animation-timing-function: ease-in-out; } }
+/* The spark turns a quarter in one sweep, swelling as it goes; the glass looks round in one smooth circle, its sideways and its up-and-down each still only at their own turning points. */
+@keyframes icon-turn { 0% { transform: none; animation-timing-function: cubic-bezier(0.45, 0, 0.35, 1); } 100% { transform: rotate(90deg); } }
+@keyframes icon-turn-swell { 0%, 100% { scale: 1; animation-timing-function: cubic-bezier(0.45, 0, 0.55, 1); } 45% { scale: 1.14; animation-timing-function: cubic-bezier(0.45, 0, 0.55, 1); } }
+@keyframes icon-look { 0%, 100% { translate: 0 0; animation-timing-function: cubic-bezier(0.45, 0, 0.55, 1); } 25% { translate: -1px 0; animation-timing-function: cubic-bezier(0.45, 0, 0.55, 1); } 75% { translate: 1px 0; animation-timing-function: cubic-bezier(0.45, 0, 0.55, 1); } }
+@keyframes icon-look-y { 0%, 100% { transform: none; animation-timing-function: cubic-bezier(0.45, 0, 0.55, 1); } 50% { transform: translateY(-1.1px); animation-timing-function: cubic-bezier(0.45, 0, 0.55, 1); } }
 @keyframes icon-spin { 0%, 100% { transform: none; animation-timing-function: ease-in-out; } 48% { transform: scaleX(0.3); animation-timing-function: ease-in-out; } }
 @keyframes icon-write { 0%, 100% { transform: none; animation-timing-function: cubic-bezier(0.45, 0, 0.3, 1); } 43% { transform: translate(-1px, 1px); animation-timing-function: cubic-bezier(0.45, 0, 0.3, 1); } }
 @keyframes icon-push { 0%, 100% { transform: none; animation-timing-function: cubic-bezier(0.5, 0, 0.75, 0); } 30% { transform: translateY(-1.5px); } 48% { transform: translateY(-1.5px); animation-timing-function: cubic-bezier(0.3, 0, 0.3, 1); } }
