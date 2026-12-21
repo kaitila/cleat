@@ -78,6 +78,7 @@ export function pullRequest(turn) {
 }
 
 /** The last few calls of a turn at work, the newest first, for the lines that fade down under the mark. */
-export function lastCalls(turn, max = 3) {
-  return turn.events.filter((e) => e.kind === "tool_use").slice(-max).reverse();
+export function lastCalls(turn, max = 3, { agents = false } = {}) {
+  // While the turn's background agents are listed on their own, the calls that started them aren't steps too.
+  return turn.events.filter((e) => e.kind === "tool_use" && !(agents && (e.name === "Agent" || e.name === "Task"))).slice(-max).reverse();
 }

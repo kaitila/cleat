@@ -99,15 +99,15 @@ export function trail(doc, calls, cwd = "") {
 }
 
 /**
- * The background agents a turn waits on (SessionMeta.agents), under its working line: each one's
- * kind and what it was asked to do. Null when there are none.
+ * The background agents a turn waits on (SessionMeta.agents), under its working line, which already
+ * says "Waiting on 3 agents": each one is only what it was asked to do. Null when there are none.
  */
 export function agentList(doc, agents) {
   if (!agents?.length) return null;
   const el = h(doc, "ul", "agents");
   for (const agent of agents) {
     const row = h(doc, "li", "agent-row");
-    row.append(h(doc, "span", "agent-name", agent.type === "workflow" ? "Workflow" : "Agent"), h(doc, "span", "agent-line", agent.description));
+    row.append(h(doc, "span", "agent-line", agent.type === "workflow" ? `Workflow · ${agent.description}` : agent.description));
     el.append(row);
   }
   return el;

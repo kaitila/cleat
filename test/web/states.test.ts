@@ -448,3 +448,13 @@ describe("seen", () => {
     expect(kept.at(-1)).toBe("s449");
   });
 });
+
+describe("the trail while background agents are listed (D0116)", () => {
+  test("leaves out the calls that started them", async () => {
+    const { lastCalls } = await import("../../src/web/turns.js");
+    const call = (name: string, seq: number) => ({ seq, ts: "", kind: "tool_use", toolUseId: `t${seq}`, name, input: {} }) as SessionEvent;
+    const turn = { events: [call("Read", 1), call("Agent", 2), call("Task", 3), call("Bash", 4)] } as never;
+    expect(lastCalls(turn, 3).map((e) => (e as { name: string }).name)).toEqual(["Bash", "Task", "Agent"]);
+    expect(lastCalls(turn, 3, { agents: true }).map((e) => (e as { name: string }).name)).toEqual(["Bash", "Read"]);
+  });
+});

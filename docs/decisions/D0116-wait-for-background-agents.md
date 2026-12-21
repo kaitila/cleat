@@ -10,7 +10,7 @@ A session that started background agents (the Agent tool with `run_in_background
 - A successful `result` while any of them works is held, not sent: the turn goes on and the session stays `running`. When they are done Claude Code takes up what came of them in a new model turn, and the first `result` with none at work ends the turn. A failed result ends it at once (`followTurn()` in `src/runner/agent-claude.ts`).
 - Should no new message come within two minutes of the last agent being done, the result held ends the turn.
 - The runner sends them as `SessionMeta.agents` (id, description, kind). The turn's end drops them.
-- The pages show them under the working line, in the chat and the dock: each one's kind and what it was asked to do. With no step under way the line, and a list row, say "Waiting on 3 agents".
+- The pages show them under the working line, in the chat and the dock: what each was asked to do, and nothing more, since the line already says "Waiting on 3 agents" (and a list row too, with no step under way). The calls that started them are left out of the steps under the line meanwhile.
 
 ## Consequences
 - The agents finish, and the session is tied up only once their results are in the answer.

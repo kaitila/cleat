@@ -995,7 +995,6 @@ function renderHint() {
   let text = "";
   if (replyError) text = `Couldn’t send it: ${replyError}`;
   else if (sending) text = "Sending…";
-  else if (state.queues && els.text.value.trim()) text = session?.agent === "codex" ? "Enter queues it for when this turn ends" : "Enter sends it: it goes in after the step under way";
   else if (more > 0) text = more === 1 ? "One more question after this" : `${more} more questions after this`;
   else if (session?.status === "running" && session.terminalTurn === true) text = state.hint;
   if (els.hint.textContent !== text) els.hint.textContent = text;
