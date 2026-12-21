@@ -5,7 +5,7 @@ import type { ApprovalAsk } from "../../src/runner/agent";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { DENIED, MAX_AGENT_DESCRIPTION, MAX_DENIED_INPUT, MAX_TOOL_RESULT, backgroundAgents, chromeByDefault, followTurn, claudeOptions, mcpSettled, reduce, turnPrompt } from "../../src/runner/agent-claude";
+import { DENIED, HAND_OFF, MAX_AGENT_DESCRIPTION, MAX_DENIED_INPUT, MAX_TOOL_RESULT, backgroundAgents, chromeByDefault, followTurn, claudeOptions, mcpSettled, reduce, turnPrompt } from "../../src/runner/agent-claude";
 
 const input = { agent: "claude" as const, prompt: "hi", cwd: "/tmp/work", resume: null, permissionMode: "auto" as const, signal: new AbortController().signal, approve: async () => "deny" as const };
 /** Only the fields reduce() reads: the SDK's message types carry many more. */
@@ -444,4 +444,10 @@ test("a session's agents are kept while its turn runs and dropped when it ends",
   expect(store.update("s", { agents: [] }).agents).toBeUndefined();
   store.update("s", { agents });
   expect(store.update("s", { status: "idle" }).agents).toBeUndefined();
+});
+
+test("Claude Code's own system prompt, with the hand-off asked through AskUserQuestion (D0120)", () => {
+  expect(claudeOptions(input, new AbortController(), () => {}, false).systemPrompt).toEqual({ type: "preset", preset: "claude_code", append: HAND_OFF });
+  expect(HAND_OFF).toContain("AskUserQuestion");
+  expect(HAND_OFF).toContain('"Done"');
 });
