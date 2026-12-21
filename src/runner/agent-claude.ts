@@ -1,6 +1,7 @@
 // The real agent: Claude Code through the Claude Agent SDK's query().
 // The SDK changes often: read node_modules/@anthropic-ai/claude-agent-sdk/sdk.d.ts before changing this.
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import type { CanUseTool, McpServerStatus, Options, SDKMessage, SDKUserMessage, SlashCommand as SdkCommand } from "@anthropic-ai/claude-agent-sdk";
@@ -84,6 +85,22 @@ export function claudeEnv(env: Record<string, string | undefined> = process.env)
   return { ...env, CLAUDE_CODE_ENTRYPOINT: ENTRYPOINT };
 }
 
+/**
+ * Whether Claude in Chrome is on for this person's sessions: Claude Code's own "Enabled by default"
+ * setting (claudeInChromeDefaultEnabled in its global config, ~/.claude.json or $CLAUDE_CONFIG_DIR's).
+ * Claude Code applies that setting by itself only in the terminal; a session started through the SDK
+ * gets the Chrome tools only when its host passes --chrome, so the runner passes it when this is true
+ * (D0115). Claude Code still checks the account and the extension itself.
+ */
+export function chromeByDefault(env: Record<string, string | undefined> = process.env, home: string = homedir()): boolean {
+  try {
+    const file = join(env.CLAUDE_CONFIG_DIR || home, ".claude.json");
+    return (JSON.parse(readFileSync(file, "utf8")) as { claudeInChromeDefaultEnabled?: unknown }).claudeInChromeDefaultEnabled === true;
+  } catch {
+    return false;
+  }
+}
+
 /** An auto_denied event's input summary is cut to this many characters. */
 export const MAX_DENIED_INPUT = 200;
 
@@ -93,9 +110,10 @@ export const MAX_DENIED_INPUT = 200;
  * project and local) load, as in the CLI. In auto mode the SDK's classifier allows or denies a call
  * itself and asks through canUseTool only when it can't decide; a call that reaches canUseTool waits
  * for the person, in either mode. The runner itself never approves anything. env names the runner
- * as the entrypoint (ENTRYPOINT), and a new conversation gets the session's title.
+ * as the entrypoint (ENTRYPOINT), and a new conversation gets the session's title. Claude in Chrome
+ * is connected when the person turned it on by default in Claude Code (chromeByDefault).
  */
-export function claudeOptions(input: TurnInput, abortController: AbortController, stderr: (data: string) => void): Options {
+export function claudeOptions(input: TurnInput, abortController: AbortController, stderr: (data: string) => void, chrome: boolean = chromeByDefault()): Options {
   return {
     cwd: input.cwd,
     permissionMode: input.permissionMode,
@@ -104,6 +122,7 @@ export function claudeOptions(input: TurnInput, abortController: AbortController
     abortController,
     stderr,
     env: claudeEnv(),
+    ...(chrome ? { extraArgs: { chrome: null } } : {}),
     // A resumed conversation keeps the title it has; a new one gets the session's.
     ...(input.resume ? { resume: input.resume } : input.title ? { title: input.title } : {}),
   };
