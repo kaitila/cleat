@@ -67,6 +67,15 @@ addEventListener("load", () => {
 
 // ---------- the mark ----------
 const mark = document.getElementById("mark");
+/** The liquid edge cut to about one device pixel at the size the mark is drawn, as ledge.js does in the app: steeper stair-steps, softer blurs. */
+function sharpen() {
+  const cut = mark?.querySelector("feColorMatrix");
+  if (!cut) return;
+  const slope = Math.min(30, Math.max(2, mark.getBoundingClientRect().width * devicePixelRatio * 0.0836));
+  cut.setAttribute("values", `1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 ${slope.toFixed(2)} ${(0.5 - 0.483 * slope).toFixed(3)}`);
+}
+sharpen();
+addEventListener("resize", sharpen);
 /** One dive from the start, unless one is under way. Reduced motion has no animations, so nothing moves. */
 function dive() {
   if (diving()) return;

@@ -74,7 +74,8 @@ export function lean(mark, art, diving) {
     const drift = at && wide.matches ? [(-FEEL.DRIFT[0] * at.x) / innerWidth, FEEL.DRIFT[1] * (0.5 - at.y / innerHeight)] : [0, 0];
     rx = spring(rx, drift[0], dt, FEEL.RINGS);
     ry = spring(ry, drift[1], dt, FEEL.RINGS);
-    dot.style.translate = `${x[0]}px ${y[0]}px`;
+    // The dive moves the dot by its translate and scale; the lean is its transform, which the dive leaves free.
+    dot.style.transform = `translate(${x[0]}px, ${y[0]}px)`;
     ledge.style.translate = `0 ${-Math.max(0, up[0])}px`;
     art.style.translate = `${Math.min(0, rx[0])}px ${ry[0]}px`;
     const moving = busy || stir || [[x, to.x], [y, to.y], [up, 0], [rx, drift[0]], [ry, drift[1]]].some(([s, goal]) => s[0] !== goal || s[1]);
