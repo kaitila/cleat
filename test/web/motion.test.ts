@@ -4,7 +4,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { position, REST, SAMPLES, settleTime, springCurve, SPRINGS, springTokens } from "../../src/web/motion.js";
+import { easeAt, linearStops, position, REST, SAMPLES, setOff, settleTime, springCurve, SPRINGS, springOf, springTokens } from "../../src/web/motion.js";
 
 const WEB = join(import.meta.dir, "..", "..", "src", "web");
 const read = (file: string) => readFileSync(join(WEB, file), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
@@ -82,6 +82,62 @@ describe("its curve", () => {
 
   test("a softer spring settles later", () => {
     expect(settleTime({ stiffness: 200, damping: 12 })).toBeGreaterThan(settleTime({ stiffness: 200, damping: 28 }));
+  });
+});
+
+describe("a move cut short (gone.js) goes on at its speed", () => {
+  const slope = (spring: { stiffness: number; damping: number }, v0: number) => position(spring, 1e-6, v0) / 1e-6;
+
+  test("a spring set off at a speed starts at 0 at that speed and still ends at 1", () => {
+    for (const spring of [...Object.values(SPRINGS), { stiffness: 400, damping: 40 }, { stiffness: 400, damping: 80 }]) {
+      for (const v0 of [-12, -1, 0, 3, 20]) {
+        expect(position(spring, 0, v0)).toBeCloseTo(0, 10);
+        expect(slope(spring, v0)).toBeCloseTo(v0, 2);
+        expect(position(spring, 5, v0)).toBeCloseTo(1, 6);
+      }
+    }
+  });
+
+  test("at rest it is the spring of the tokens, to the last digit", () => {
+    for (const spring of Object.values(SPRINGS)) {
+      for (let t = 0; t < 0.6; t += 0.01) expect(position(spring, t, 0)).toBe(position(spring, t));
+      expect(springCurve(spring, SAMPLES, 0)).toEqual(springCurve(spring));
+    }
+    expect(setOff("soft", 0)).toBeNull();
+    expect(setOff("soft", 0.1)).toBeNull();
+    expect(setOff("nothing", 3)).toBeNull();
+  });
+
+  test("set off at a speed it is a linear() curve that leaves 0 at that speed, made once and kept", () => {
+    const off = setOff("soft", 6)!;
+    expect(off).toBe(setOff("soft", 6.05)!);
+    expect(off.duration % 10).toBe(0);
+    const stops = linearStops(off.easing)!;
+    expect(stops[0]).toEqual([0, 0]);
+    expect(stops.at(-1)).toEqual([1, 1]);
+    // Its first step goes at about the speed asked for (its whole way per second); the spring still pulls.
+    const first = easeAt(off.easing, 0.001)!.slope / (off.duration / 1000);
+    expect(first).toBeGreaterThan(5);
+    expect(first).toBeLessThan(7);
+    // Going the other way, it goes back past its start first, and turns.
+    const back = setOff("drop", -8)!;
+    expect(Math.min(...linearStops(back.easing)!.map(([, y]) => y))).toBeLessThan(-0.05);
+  });
+
+  test("reads a linear() easing as written and as the browser gives it back", () => {
+    const soft = springCurve(SPRINGS.soft);
+    const served = `linear(${soft.points.map((y, i) => `${y} ${(i / SAMPLES) * 100}%`).join(", ")})`;
+    expect(linearStops(soft.css)).toEqual(linearStops(served)!.map(([x, y]) => [expect.closeTo(x, 9), y]) as never);
+    expect(easeAt(served, 0.5)!.value).toBeCloseTo(soft.points[SAMPLES / 2]!, 9);
+    expect(easeAt("linear(0, 0.5 20% 30%, 1)", 0.25)).toEqual({ value: 0.5, slope: 0 });
+    expect(easeAt("linear(0, 1)", 0.3)).toEqual({ value: 0.3, slope: 1 });
+    expect(easeAt("cubic-bezier(0.2, 0, 0, 1)", 0.3)).toBeNull();
+  });
+
+  test("knows each spring by its curve, and nothing else for one", () => {
+    for (const [name, spring] of Object.entries(SPRINGS)) expect(springOf(springCurve(spring).css)).toBe(name);
+    // Under reduced motion the tokens are plain linear: nothing is set off.
+    for (const easing of ["linear", "ease", "cubic-bezier(0.2, 0, 0, 1)", setOff("soft", 3)!.easing]) expect(springOf(easing)).toBeNull();
   });
 });
 
