@@ -362,6 +362,37 @@ describe("background agents (D0116)", () => {
     expect(sent.size).toBe(0);
   });
 
+  const state = (to: string) => msg({ type: "system", subtype: "session_state_changed", state: to });
+  const echo = (uuid: string, text: string) => msg({ type: "user", isReplay: true, uuid, message: { role: "user", content: text } });
+
+  test("with Claude Code's state, the turn ends when it is idle, not at a result in between (D0118)", async () => {
+    // As the stress test saw: the agents hand back one by one, each a model turn with a result, then idle.
+    const out = await all(
+      followTurn(
+        script([state("running"), echo("p1", "go"), tasks([research]), said("Waiting."), result("Waiting."), tasks([]), said("Waiting."), result("Waiting."), said("APPLE, BANANA, CHERRY"), result("APPLE, BANANA, CHERRY"), state("idle"), said("never")]),
+        { sent: new Set(["p1"]) },
+      ),
+    );
+    expect(out.filter((o) => (o as { type: string }).type === "event").map((o) => (o as { event: { kind: string; text?: string } }).event)).toEqual([
+      { kind: "assistant_text", text: "Waiting." },
+      { kind: "assistant_text", text: "Waiting." },
+      { kind: "assistant_text", text: "APPLE, BANANA, CHERRY" },
+      { kind: "result", ok: true, text: "APPLE, BANANA, CHERRY", costUsd: 1, durationMs: 10 },
+    ]);
+  });
+
+  test("idle before the person's prompt is taken up doesn't end it: Claude Code's own notice came first (D0118)", async () => {
+    const sent = new Set(["p1"]);
+    const out = await all(followTurn(script([state("running"), result(""), state("idle"), echo("p1", "was it done?"), state("running"), said("It was stopped."), result("It was stopped."), state("idle")]), { sent }));
+    expect(out.at(-1)).toEqual({ type: "event", event: { kind: "result", ok: true, text: "It was stopped.", costUsd: 1, durationMs: 10 } });
+  });
+
+  test("a failed result ends it at once, idle or not", async () => {
+    const failed = msg({ type: "result", subtype: "error_during_execution", is_error: true, errors: ["boom"], total_cost_usd: 1, duration_ms: 1 });
+    const out = await all(followTurn(script([state("running"), failed, said("never")])));
+    expect((out.at(-1) as { event: { ok: boolean } }).event.ok).toBe(false);
+  });
+
   test("when nothing comes after the last one is done, the result held ends it", async () => {
     let open = () => {};
     const gate = new Promise<void>((r) => (open = r));

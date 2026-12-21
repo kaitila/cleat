@@ -82,7 +82,8 @@ export const ENTRYPOINT = "cleat";
 
 /** The environment Claude Code runs in: the runner's, with ENTRYPOINT. */
 export function claudeEnv(env: Record<string, string | undefined> = process.env): Record<string, string | undefined> {
-  return { ...env, CLAUDE_CODE_ENTRYPOINT: ENTRYPOINT };
+  // Claude Code says when it is idle (followTurn): its queue drained, and no background agent left at work.
+  return { ...env, CLAUDE_CODE_ENTRYPOINT: ENTRYPOINT, CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS: "1" };
 }
 
 /**
@@ -245,8 +246,14 @@ export const AGENTS_SETTLE_MS = 120_000;
  * a result while a prompt sent to it (`sent`, turnPrompt) is still not taken up (D0117): a queued reply
  * runs right after, and a resumed conversation may first run a turn of Claude Code's own (a notice of
  * agents cut off before) with a result of its own, before the person's prompt. Each prompt taken up is
- * echoed with its id: then it leaves `sent`, and is `taken`. Should nothing come within `settleMs` of a
- * held result with no agent at work, it ends the turn.
+ * echoed with its id: then it leaves `sent`, and is `taken`.
+ *
+ * Claude Code that says its state (system/session_state_changed, CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS)
+ * is followed by that instead: it is idle only once its queue is drained and no background agent works,
+ * where results alone can't tell (several hand-backs and notices, each a model turn with a result, D0118).
+ * A successful result is held until it is idle with every prompt sent taken up. Without that signal, a
+ * result is held while agents work or a prompt is still out. Either way, should nothing come within
+ * `settleMs` of the moment it would end but for a prompt never echoed, the result held ends the turn.
  */
 export async function* followTurn(
   messages: AsyncIterable<SDKMessage>,
@@ -256,12 +263,15 @@ export async function* followTurn(
   let sessionId: string | null = null;
   let agents: BackgroundAgent[] = [];
   let held: AgentOutput[] | null = null;
+  /** Claude Code says its state; and whether it said idle last. */
+  let stateful = false;
+  let idle = false;
   const it = messages[Symbol.asyncIterator]();
   try {
     while (true) {
       let timer: ReturnType<typeof setTimeout> | undefined;
-      const waiting = held !== null && agents.length === 0;
-      const next = waiting
+      const waiting: boolean = held !== null && (stateful ? idle : agents.length === 0);
+      const next: IteratorResult<SDKMessage> | "settled" = waiting
         ? await Promise.race([it.next(), new Promise<"settled">((r) => (timer = setTimeout(() => r("settled"), settleMs)))])
         : await it.next();
       clearTimeout(timer);
@@ -269,7 +279,7 @@ export async function* followTurn(
         if (held) yield* held;
         return;
       }
-      const message = next.value;
+      const message: SDKMessage = next.value;
       onMessage?.(message);
       const id = (message as { session_id?: unknown }).session_id;
       if (typeof id === "string" && id && id !== sessionId) {
@@ -283,10 +293,19 @@ export async function* followTurn(
         agents = list;
         yield { type: "agents", agents };
       }
+      if (message.type === "system" && message.subtype === "session_state_changed") {
+        stateful = true;
+        idle = (message as { state?: unknown }).state === "idle";
+        if (idle && held && sent.size === 0) {
+          yield* held;
+          return;
+        }
+        continue;
+      }
       const outputs = reduce(message, inputs);
       if (message.type === "result") {
         const ok = message.subtype === "success" && !message.is_error;
-        if (ok && (agents.length || sent.size)) {
+        if (ok && (stateful || agents.length || sent.size)) {
           held = outputs;
           continue;
         }
@@ -515,8 +534,11 @@ export function claudeDriver(): AgentDriver {
         });
         // The prompt waits for the MCP servers still connecting (D0050); `q` is set before the generator runs.
         const ready = Promise.resolve().then(() => mcpSettled(() => q.mcpServerStatus(), { signal: abortController.signal }));
-        const sent = new Set<string>();
-        const q = query({ prompt: turnPrompt(input.prompt, ready, ended, { queue: input.queue, sent }), options });
+        // The person's prompt counts as sent from the start: while it waits for the MCP servers, Claude Code
+        // may already run a turn of its own (a notice of agents cut off before), whose result is not the answer.
+        const id = crypto.randomUUID();
+        const sent = new Set<string>([id]);
+        const q = query({ prompt: turnPrompt(input.prompt, ready, ended, { id, queue: input.queue, sent }), options });
         // Stop: the SDK's interrupt ends the turn as Claude Code's Esc does; one that doesn't end soon is aborted.
         onStop = () => {
           void q.interrupt().catch(() => abortController.abort());

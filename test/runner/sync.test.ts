@@ -152,7 +152,7 @@ describe("claudeOptions for the sync", () => {
     expect(ENTRYPOINT.startsWith("sdk")).toBe(false);
     expect(ENTRYPOINT).not.toBe("cli");
     // The rest of the runner's environment goes along, and a value already set is replaced.
-    expect(claudeEnv({ PATH: "/bin", CLAUDE_CODE_ENTRYPOINT: "sdk-ts" })).toEqual({ PATH: "/bin", CLAUDE_CODE_ENTRYPOINT: ENTRYPOINT });
+    expect(claudeEnv({ PATH: "/bin", CLAUDE_CODE_ENTRYPOINT: "sdk-ts" })).toEqual({ PATH: "/bin", CLAUDE_CODE_ENTRYPOINT: ENTRYPOINT, CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS: "1" });
   });
 
   test("a new conversation gets the session's title; a resumed one keeps its own", () => {
