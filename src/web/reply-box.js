@@ -326,6 +326,59 @@ export function replyBox({ form, text, session, changed = () => {}, sent = () =>
     renumber();
   }
 
+  // ---------- pills in the text ----------
+  // A textarea holds plain text only, so each "[Image #n]" is drawn as a pill by a copy of the text laid
+  // over it (pointer-events: none): the same words in the same place, the token's letters see-through on
+  // a pill that says "Image n". The textarea's own letters are see-through while there is a pill; its
+  // caret and selection still show. The text sent is the textarea's, unchanged.
+  const overlay = h("div", "reply-pills");
+  overlay.setAttribute("aria-hidden", "true");
+  overlay.hidden = true;
+  text.before(overlay);
+  text.parentElement.classList.add("reply-pills-host");
+
+  function drawPills() {
+    const value = text.value;
+    const has = imageNumbers(value).size > 0;
+    text.classList.toggle("pill-text", has);
+    overlay.hidden = !has;
+    if (!has) return;
+    const cs = doc.defaultView.getComputedStyle(text);
+    for (const key of ["font", "letterSpacing", "lineHeight", "paddingTop", "paddingRight", "paddingBottom", "paddingLeft", "textIndent", "tabSize"]) overlay.style[key] = cs[key];
+    overlay.style.left = `${text.offsetLeft + text.clientLeft}px`;
+    overlay.style.top = `${text.offsetTop + text.clientTop}px`;
+    overlay.style.width = `${text.clientWidth}px`;
+    overlay.style.height = `${text.clientHeight}px`;
+    const parts = [];
+    let at = 0;
+    for (const m of value.matchAll(TOKEN)) {
+      if (m.index > at) parts.push(doc.createTextNode(value.slice(at, m.index)));
+      const pill = h("span", "reply-pill", m[0]);
+      pill.dataset.label = `Image ${m[1]}`;
+      parts.push(pill);
+      at = m.index + m[0].length;
+    }
+    // A last new line takes a line of its own in the textarea; here too.
+    parts.push(doc.createTextNode(`${value.slice(at)}​`));
+    overlay.replaceChildren(...parts);
+    overlay.scrollTop = text.scrollTop;
+  }
+  // The pages also set the text by hand (a send empties it, a session switch fills it): drawn then too.
+  const native = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(text), "value");
+  if (native?.get && native.set) {
+    Object.defineProperty(text, "value", {
+      configurable: true,
+      get: () => native.get.call(text),
+      set: (v) => {
+        native.set.call(text, v);
+        drawPills();
+      },
+    });
+  }
+  text.addEventListener("input", drawPills);
+  text.addEventListener("scroll", () => (overlay.scrollTop = text.scrollTop));
+  if (doc.defaultView.ResizeObserver) new doc.defaultView.ResizeObserver(drawPills).observe(text);
+
   // ---------- the queue ----------
 
   /** sessionId -> { items: [{ key, prompt, images }], paused: "" | "stopped" | "failed" | words, busy } */
