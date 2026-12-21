@@ -65,7 +65,16 @@ export function linkLabel(url) {
   const steps = u.pathname.split("/").filter(Boolean);
   if (steps.length === 0) return host;
   const more = steps.length > 1 || u.search || u.hash ? "…" : "";
-  return `${host}/${decodeURIComponent(steps[0]).slice(0, 40)}${more}`;
+  return `${host}/${decoded(steps[0]).slice(0, 40)}${more}`;
+}
+
+/** A path step %-decoded; as it is written when its escapes are broken ("%E0%A4%A"), which would throw. */
+function decoded(step) {
+  try {
+    return decodeURIComponent(step);
+  } catch {
+    return step;
+  }
 }
 
 /** A link as a pill: the site's own icon (a globe when it has none) and its short name; the whole link on hover. */

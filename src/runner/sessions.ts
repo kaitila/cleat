@@ -313,6 +313,16 @@ export class Sessions {
     let ended = false;
     /** The turn's newest assistant text: the body of its notification when the result carries none. */
     let lastText = "";
+    /**
+     * The text streamed since the last stored message: the deltas of one not stored yet. A turn stopped
+     * or failed before that message is stored keeps it as an assistant_text, so what the person was
+     * reading stays on the page instead of going with the deltas.
+     */
+    let streaming = "";
+    const keepStreamed = () => {
+      if (streaming.trim()) this.record(id, { kind: "assistant_text", text: streaming });
+      streaming = "";
+    };
     const approve = (ask: ApprovalAsk, callSignal?: AbortSignal): Promise<ApprovalDecision> => {
       // Nobody can be asked any more: the call is denied, never allowed.
       if (ended || signal.aborted || interrupt.aborted || callSignal?.aborted) return Promise.resolve("deny");
@@ -355,6 +365,7 @@ export class Sessions {
         queue.closed = true;
         rest = queue.items.splice(0);
       }
+      if (!ok) keepStreamed();
       this.record(id, ok ? event : event.kind === "error" ? { ...event, ...unsent() } : event, status);
       // More is on its way: the next turn's end says so.
       if (ok && rest.length) return;
@@ -365,6 +376,7 @@ export class Sessions {
     const stopped = () => {
       ended = true;
       for (const approvalId of [...mine]) this.close(approvalId, "deny");
+      keepStreamed();
       this.record(id, { kind: "stopped", ...unsent() }, "idle");
     };
     try {
@@ -374,6 +386,7 @@ export class Sessions {
         // Stopped: only the conversation's id is still worth keeping; the rest (an aborted result) is not stored.
         if (interrupt.aborted && out.type !== "session_id") continue;
         if (out.type === "delta") {
+          streaming += out.text;
           this.send({ type: "delta", sessionId: id, text: out.text });
         } else if (out.type === "taken") {
           // The reply is the conversation's from here: stored where it went in.
@@ -396,6 +409,8 @@ export class Sessions {
           return [];
         } else {
           if (out.event.kind === "assistant_text") lastText = out.event.text;
+          // A message stored whole: what streamed before it is in it.
+          streaming = "";
           this.record(id, out.event);
         }
       }

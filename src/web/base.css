@@ -953,6 +953,8 @@ button.go-on[hidden] { display: none; }
 .reply-pills[hidden] { display: none; }
 textarea.pill-text { color: transparent; }
 .reply-pill { position: relative; color: transparent; border-radius: var(--radius-pill); background: var(--selected); box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+.reply-pill[data-split] { color: var(--text); background: none; }
+.reply-pill[data-split]::after { content: none; }
 .reply-pill::after { content: attr(data-label); position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--text); font-size: var(--text-xs); white-space: nowrap; }
 /* A link in what was asked: the site's icon and its short name, the whole link on hover. */
 .said-link { display: inline-flex; align-items: center; gap: var(--space-1); max-width: calc(var(--control) * 8); padding-left: var(--space-1); vertical-align: bottom; text-decoration: none; }

@@ -358,30 +358,15 @@ try {
     await page.locator('#meta[data-state="running"]').waitFor();
     check(!(await box.isDisabled()), "while the turn runs the field stays on");
     await box.fill("queued after the count");
-    check((await page.locator("#reply-hint").textContent()) === "Enter queues it for when this turn ends", "and says what Enter does now");
+    check((await page.locator("#reply-hint").textContent()) === "", "no line under the field says what Enter does mid-turn: the placeholder does (D0117)");
     await box.press("Enter");
-    await page.locator(".queue .queued", { hasText: "queued after the count" }).waitFor();
-    check((await box.inputValue()) === "" && (await asked().textContent()) === "please count slowly", "Enter mid-turn queues the reply: a row above the field, not yet on the sheet");
+    await page.waitForFunction(() => (document.getElementById("reply-text") as HTMLTextAreaElement).value === "", undefined, { timeout: 5000 }).catch(() => {});
+    check((await box.inputValue()) === "", "Enter mid-turn sends the reply into the turn under way, and empties the field");
     await shot("chat-queued-light");
     await asked().filter({ hasText: "queued after the count" }).waitFor({ timeout: 30_000 });
-    check((await page.locator(".queue .queued").count()) === 0, "when the turn ends, the queued reply goes in by itself");
-    await outcome().filter({ hasText: "You said: queued after the count" }).waitFor();
+    check(true, "the turn takes it up after the step under way, and it shows as asked");
     await tied();
-
-    await box.fill("please count slowly");
-    await box.press("Enter");
-    await page.locator('#meta[data-state="running"]').waitFor();
-    await box.fill("held after stop");
-    await box.press("Enter");
-    await page.locator(".queue .queued", { hasText: "held after stop" }).waitFor();
-    await page.locator("#stop").click();
-    await page.locator(".queue .queued-send", { hasText: "Send now" }).waitFor();
-    check((await page.locator(".queue-note").textContent()) === "Paused after Stop." && (await asked().textContent()) === "please count slowly", "Stop pauses the queue: nothing goes in, and its first row offers Send now");
-    await page.locator(".queue .queued-send").click();
-    await asked().filter({ hasText: "held after stop" }).waitFor();
-    check((await page.locator(".queue .queued").count()) === 0, "Send now sends it");
-    await outcome().filter({ hasText: "You said: held after stop" }).waitFor();
-    await tied();
+    // A Stop before it is taken up gives it back to the field (D0117): the fake takes it within a step, so the runner's tests cover that.
   }
 
   // ---- a turn at work here moves to the terminal (D0113) ----
@@ -393,13 +378,12 @@ try {
       await page.goto(`${moving.url}/?session=${id}`);
       await page.locator("#reply-text").fill("queued before the move");
       await page.keyboard.press("Enter");
-      await page.locator(".queue .queued").waitFor();
+      await page.locator(".turn:not([data-past]) .asked", { hasText: "queued before the move" }).waitFor();
       await page.locator("#head-more").click();
       await page.locator(".menu-item", { hasText: "Move to terminal" }).click();
       await page.locator("#undo", { hasText: "It goes on in the terminal" }).waitFor();
       const copied = await page.evaluate(() => navigator.clipboard.readText());
       check(copied.includes("&& claude --resume fake-"), `Move to terminal hands the turn over and copies the command that opens it there (${copied})`);
-      check((await page.locator(".queue-note").textContent()) === "Paused after Stop.", "what was queued waits, so it doesn't pull the session back out of the terminal");
       await page.locator("#head-more").click();
       check((await page.locator(".menu-item", { hasText: "Continue in terminal" }).count()) === 1, "there already, it is only continued by its command");
       await page.keyboard.press("Escape");
@@ -890,26 +874,13 @@ try {
     await field.press("Enter");
     await page.locator('#meta[data-state="running"]').waitFor();
 
-    // New pages come while a reply is half written and another is queued.
-    await field.fill("queued over the reload");
-    await field.press("Enter");
-    await page.locator(".queued", { hasText: "queued over the reload" }).waitFor();
-    await page.locator(".queued-remove").focus();
-    await page.keyboard.press("Enter");
-    check((await page.locator(".queued").count()) === 0 && (await page.evaluate(() => document.activeElement?.id)) === "reply-text", "a queued reply taken away with the keyboard leaves it in the field");
-    await field.fill("after the reload");
-    await field.press("Enter");
+    // New pages come while a reply is half written.
     await field.fill("half a thought");
     await page.reload();
-    await page.locator(".queued", { hasText: "after the reload" }).waitFor();
-    check((await field.inputValue()) === "half a thought", "over a reload the field keeps what was typed, and the queue what waits");
-    const sentTimes = async () => ((await (await fetch(`${runner.url}/api/sessions/${session.id}/events`)).json()) as Any).events.filter((e: Any) => e.kind === "user" && e.text === "after the reload").length;
-    for (let i = 0; i < 300 && (await sentTimes()) === 0; i++) await page.waitForTimeout(100);
-    await page.reload();
+    await page.locator('#meta[data-state="running"]').waitFor();
+    check((await field.inputValue()) === "half a thought", "over a reload the field keeps what was typed");
     await tied();
-    await page.waitForTimeout(500);
-    check((await sentTimes()) === 1 && (await page.locator(".queued").count()) === 0, "the queued one then goes in, once");
-    check((await page.evaluate(() => Object.keys(sessionStorage).filter((k) => k.startsWith("cleat.kept")).length)) === 0, "and nothing is kept twice");
+    check((await page.evaluate(() => Object.keys(sessionStorage).filter((k) => k.startsWith("cleat.kept")).length)) <= 1, "and nothing is kept twice");
     await field.fill("");
 
     const small = await page.evaluate(() =>

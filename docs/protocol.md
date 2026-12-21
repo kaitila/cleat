@@ -75,7 +75,7 @@ Every `/api/sessions/:id/...` route answers 404 for an unknown session. Rename, 
 - `session` whenever a session's metadata changes (status, title, lastSeq, archived, pinned). `hello` and `session` carry archived sessions too, with `archived: true`: the pages leave them out of their lists themselves.
 - `removed` when a session was deleted: its record and events are gone.
 - `event` for every stored event, for all sessions. A client that reconnects fetches what it missed with `GET /api/sessions/:id/events?after=<seq>`.
-- `delta` for assistant text as it streams. Deltas aren't stored; the complete text follows as an `assistant_text` event, and the client replaces the streamed text with it.
+- `delta` for assistant text as it streams. Deltas aren't stored; the complete text follows as an `assistant_text` event, and the client replaces the streamed text with it. A turn stopped or failed before that text is stored records what had streamed as an `assistant_text` just before its `stopped` or `error` event, so the text the person was reading stays.
 - `settings` with the whole `Settings` after every change (`PUT /api/settings`). Not sent on connect: a client reads `GET /api/settings` when it loads.
 - `update` (`{ update: UpdateInfo }`) whenever it changes: a check, its answer, an update starting or failing. Not sent on connect: the dock reads `GET /api/update` on each `hello`.
 - `platform` with the whole `PlatformResponse` whenever the shell's side changes: a report, a shell socket opening, the last one closing.

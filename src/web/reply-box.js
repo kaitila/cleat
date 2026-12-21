@@ -337,12 +337,26 @@ export function replyBox({ form, text, session, changed = () => {}, sent = () =>
   text.before(overlay);
   text.parentElement.classList.add("reply-pills-host");
 
+  /** Each "[Image #n]" in the text that has its picture: where it starts and ends. One typed by hand, or left by an undo, is text. */
+  function pillRanges(value = text.value) {
+    const out = [];
+    for (const m of value.matchAll(TOKEN)) {
+      const n = Number(m[1]);
+      if (n >= 1 && n <= chips.length) out.push({ start: m.index, end: m.index + m[0].length, n });
+    }
+    return out;
+  }
+
   function drawPills() {
     const value = text.value;
-    const has = imageNumbers(value).size > 0;
+    const ranges = pillRanges(value);
+    const has = ranges.length > 0;
     text.classList.toggle("pill-text", has);
     overlay.hidden = !has;
-    if (!has) return;
+    if (!has) {
+      overlay.replaceChildren();
+      return;
+    }
     const cs = doc.defaultView.getComputedStyle(text);
     for (const key of ["font", "letterSpacing", "lineHeight", "paddingTop", "paddingRight", "paddingBottom", "paddingLeft", "textIndent", "tabSize"]) overlay.style[key] = cs[key];
     overlay.style.left = `${text.offsetLeft + text.clientLeft}px`;
@@ -351,18 +365,58 @@ export function replyBox({ form, text, session, changed = () => {}, sent = () =>
     overlay.style.height = `${text.clientHeight}px`;
     const parts = [];
     let at = 0;
-    for (const m of value.matchAll(TOKEN)) {
-      if (m.index > at) parts.push(doc.createTextNode(value.slice(at, m.index)));
-      const pill = h("span", "reply-pill", m[0]);
-      pill.dataset.label = `Image ${m[1]}`;
+    const pills = [];
+    for (const r of ranges) {
+      if (r.start > at) parts.push(doc.createTextNode(value.slice(at, r.start)));
+      const pill = h("span", "reply-pill", value.slice(r.start, r.end));
+      pill.dataset.label = `Image ${r.n}`;
       parts.push(pill);
-      at = m.index + m[0].length;
+      pills.push(pill);
+      at = r.end;
     }
     // A last new line takes a line of its own in the textarea; here too.
     parts.push(doc.createTextNode(`${value.slice(at)}​`));
     overlay.replaceChildren(...parts);
     overlay.scrollTop = text.scrollTop;
+    // The textarea broke a token over two lines: there it is shown as its words, not as two halves of a pill.
+    for (const pill of pills) if (pill.getClientRects().length > 1) pill.dataset.split = "";
   }
+
+  // A pill is one thing to the keys: Backspace and Delete take all of it (as an edit, so undo brings
+  // it back), and the arrows step over it instead of through its letters under the pill.
+  text.addEventListener("keydown", (e) => {
+    if (e.defaultPrevented || e.isComposing || e.metaKey || e.ctrlKey || e.altKey) return;
+    const { selectionStart: from, selectionEnd: to } = text;
+    if (from !== to && e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+    const ranges = pillRanges();
+    if (ranges.length === 0) return;
+    if (e.key === "Backspace" || e.key === "Delete") {
+      const r = ranges.find((x) => (e.key === "Backspace" ? from > x.start && from <= x.end : from >= x.start && from < x.end));
+      if (!r) return;
+      e.preventDefault();
+      text.setSelectionRange(r.start, r.end);
+      if (!doc.execCommand?.("delete")) {
+        text.setRangeText("", r.start, r.end, "end");
+        text.dispatchEvent(new Event("input", { bubbles: true }));
+      }
+      return;
+    }
+    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+    const left = e.key === "ArrowLeft";
+    const caret = e.shiftKey ? (text.selectionDirection === "backward" ? from : to) : left ? from : to;
+    // Without Shift, a selection collapses to its side first, as the textarea does.
+    if (!e.shiftKey && from !== to) return;
+    const r = ranges.find((x) => (left ? caret > x.start && caret <= x.end : caret >= x.start && caret < x.end));
+    if (!r) return;
+    e.preventDefault();
+    const next = left ? r.start : r.end;
+    if (!e.shiftKey) text.setSelectionRange(next, next);
+    else {
+      const anchor = text.selectionDirection === "backward" ? to : from;
+      if (next < anchor) text.setSelectionRange(next, anchor, "backward");
+      else text.setSelectionRange(anchor, next, "forward");
+    }
+  });
   // The pages also set the text by hand (a send empties it, a session switch fills it): drawn then too.
   const native = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(text), "value");
   if (native?.get && native.set) {

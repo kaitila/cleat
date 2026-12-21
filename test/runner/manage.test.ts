@@ -133,7 +133,10 @@ describe("stop", () => {
     expect(res.status).toBe(200);
     expect((await sessionOf(res)).status).toBe("idle");
     const events = await eventsOf(r, session.id);
-    expect(kinds(events)).toEqual(["user", "stopped"]);
+    // What had streamed is kept, so the text the person was reading doesn't vanish with the deltas.
+    expect(kinds(events)).toEqual(["user", "assistant_text", "stopped"]);
+    const kept = events.find((e) => e.kind === "assistant_text");
+    expect(kept?.kind === "assistant_text" && kept.text.startsWith("1")).toBe(true);
     await s.waitFor((m) => m.type === "event" && m.sessionId === session.id && m.event.kind === "stopped");
     const from = s.messages.length;
     const reply = await r.post(`/api/sessions/${session.id}/messages`, { prompt: "what did I say first" });
