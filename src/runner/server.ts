@@ -61,6 +61,7 @@ import { layoutOrNull, parseReport, ShellState } from "./platform";
 import { BUSY, NO_APPROVAL, Sessions, busy } from "./sessions";
 import { settingsOf, validateSettings, writePluginSetting, writeSettings } from "./settings";
 import { Store } from "./store";
+import { TurnProcesses } from "./turn-processes";
 import { Sync, noThreads, noTranscripts, type SyncOptions } from "./sync";
 import { Updates, VERSION, type UpdatesOptions } from "./updates";
 import { clearFirstRun, isFirstRun, suggestWorkspaces, welcomeOf } from "./welcome";
@@ -235,6 +236,12 @@ async function reply(req: Request, app: App, id: string): Promise<Response> {
     const queued = app.sessions.queue(id, b.prompt, imagePath, images);
     if (queued) return json({ session: queued } satisfies SessionResponse, 202);
   }
+  // A turn adopted from the runner before this one still runs in its own process (D0126): a reply would
+  // start a second Claude Code on the same conversation. With force, that process is ended first.
+  if (app.sync.adopted?.stillRunning(id)) {
+    if (b.force !== true) return fail(409, STILL_AT_WORK);
+    await app.sync.endAdopted(id, "replaced");
+  }
   // The history (of an imported session) and what a terminal wrote since the last round are stored
   // first, so the reply follows them. A session another process wrote to lately waits for force.
   const { openElsewhere } = await app.sync.beforeReply(id);
@@ -292,6 +299,8 @@ async function manageSession(req: Request, app: App, id: string, action: string)
       if (typeof b.pinned !== "boolean") return fail(400, "pinned must be true or false");
       return answer(app.manage.pin(id, b.pinned));
     case "stop": {
+      // A turn adopted from the runner before this one (D0126): its process is ended.
+      if (await app.sync.endAdopted(id, "stopped")) return answer(app.store.get(id)!);
       const session = await app.sessions.interrupt(id);
       return session ? answer(session) : fail(409, NOT_RUNNING);
     }
@@ -706,7 +715,9 @@ export function startServer(
   naming: { agent?: Pick<PluginAgent, "ask"> } = {},
   holders: Holders = config.fakeAgent ? noHolders() : claudeHolders(),
 ): Runner {
-  const store = new Store(config.dataDir);
+  // A turn whose Claude Code still runs after the runner before this one stopped is adopted (D0126).
+  const processes = new TurnProcesses(config.dataDir);
+  const store = new Store(config.dataDir, (id) => processes.stillRunning(id));
   const send = (message: ServerMessage) => void server.publish(TOPIC, JSON.stringify(message));
   const sendShell = (message: ServerMessage) => void server.publish(SHELL_TOPIC, JSON.stringify(message));
   const shell = new ShellState(layoutOrNull(), VERSION);
@@ -717,6 +728,8 @@ export function startServer(
     ...(config.fakeAgent ? { transcripts: noTranscripts(), codex: noThreads() } : {}),
     ...sync,
   });
+  sessions.processes = processes;
+  transcriptSync.adopted = processes;
   const manage = new Manage(store, sessions, transcriptSync, ops, send);
   const namer = naming.agent ?? (config.fakeAgent ? null : claudePluginAgent());
   const names = namer && new Naming({ dataDir: config.dataDir, store, sessions, agent: namer, send, task: (id) => transcriptSync.taskOf(id), write: (session) => manage.retitle(session) });
@@ -727,6 +740,7 @@ export function startServer(
       void names?.look();
     },
     turnEnded: (id) => transcriptSync.turnEnded(id),
+    turnWrote: (id, key) => transcriptSync.turnWrote(id, key),
   };
   // An account linked, removed or imported: the pages hear it, and the plugins that use Google look again.
   const googleSet: GoogleAccounts = new GoogleAccounts({

@@ -348,7 +348,7 @@ describe("background agents (D0116)", () => {
 
   test("a result while they work doesn't end the turn: the one after they are done does", async () => {
     const out = await all(followTurn(script([said("Waiting on the agent."), tasks([research]), result("Waiting on the agent."), tasks([]), said("The agent found three."), result("The agent found three.")])));
-    expect(out.filter((o) => (o as { type: string }).type !== "session_id")).toEqual([
+    expect(out.filter((o) => !["session_id", "written"].includes((o as { type: string }).type))).toEqual([
       { type: "event", event: { kind: "assistant_text", text: "Waiting on the agent." } },
       { type: "agents", agents: [{ id: "t1", description: "Research market leaders", type: "general-purpose" }] },
       { type: "agents", agents: [] },
@@ -370,7 +370,7 @@ describe("background agents (D0116)", () => {
     const sent = new Set(["p1", "q1"]);
     // A resumed conversation first runs Claude Code's own notice, then the prompt; a reply queued meanwhile runs after.
     const out = await all(followTurn(script([result(""), echo("p1", "status?"), said("All three were cut off."), result("All three were cut off."), echo("q1", "and now?"), said("Starting them again."), result("Starting them again.")]), { sent }));
-    expect(out.filter((o) => (o as { type: string }).type !== "session_id")).toEqual([
+    expect(out.filter((o) => !["session_id", "written"].includes((o as { type: string }).type))).toEqual([
       { type: "taken", id: "p1" },
       { type: "event", event: { kind: "assistant_text", text: "All three were cut off." } },
       { type: "taken", id: "q1" },
@@ -398,7 +398,7 @@ describe("background agents (D0116)", () => {
     }
     const out = await all(followTurn(claude(), { sent }));
     done();
-    expect(out.filter((o) => (o as { type: string }).type !== "session_id")).toEqual([
+    expect(out.filter((o) => !["session_id", "written"].includes((o as { type: string }).type))).toEqual([
       { type: "taken", id: "p1" },
       { type: "event", event: { kind: "assistant_text", text: "In a background shell." } },
       { type: "event", event: { kind: "result", ok: true, text: "In a background shell.", costUsd: 1, durationMs: 10 } },

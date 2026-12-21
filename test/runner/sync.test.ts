@@ -2,15 +2,17 @@
 // imported, their history read on first request, growth streamed as events, the runner's own turns
 // never taken for another process's, and the reply guard for a session open in a terminal.
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { spawn, type ChildProcess } from "node:child_process";
+import { mkdirSync, chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { SDKSessionInfo, SessionMessage } from "@anthropic-ai/claude-agent-sdk";
-import { OPEN_IN_TERMINAL, type EventsResponse, type SessionEvent, type SessionMeta, type NotificationsResponse, type SessionsResponse } from "../../src/shared/protocol";
+import { OPEN_IN_TERMINAL, STILL_AT_WORK, type EventsResponse, type SessionEvent, type SessionMeta, type NotificationsResponse, type SessionsResponse } from "../../src/shared/protocol";
 import type { AgentDriver } from "../../src/runner/agent";
 import type { Handover } from "../../src/runner/held";
 import { claudeEnv, claudeOptions, ENTRYPOINT } from "../../src/runner/agent-claude";
 import { BUSY } from "../../src/runner/sessions";
-import { MAX_AGE_MS, MAX_PER_WORKSPACE, OPEN_MS, UNTITLED, eventsOf, isMainCheckout, titleFrom, type Transcripts } from "../../src/runner/sync";
+import { MAX_AGE_MS, MAX_PER_WORKSPACE, OPEN_MS, UNTITLED, eventsOf, isMainCheckout, taskEndOf, titleFrom, type Transcripts } from "../../src/runner/sync";
 import { connect, settled, testRunner, type Socket, type TestRunner } from "./helpers";
 
 /** Transcripts in memory. Every write moves the transcript's lastModified to now, as a file's mtime. */
@@ -592,5 +594,157 @@ describe("a turn moved to the terminal (D0113)", () => {
 
   test("a message the turn was stopped before hearing goes along", async () => {
     expect((await move(false)).got[0]!.unheard).toBe("build it");
+  });
+});
+
+describe("task notifications in a transcript (D0126)", () => {
+  const note = (fields: string) => `<task-notification>\n${fields}\n</task-notification>`;
+
+  test("are the task_ended event a turn gives: agent, shell and workflow, each status", () => {
+    expect(taskEndOf(note('<task-id>b1</task-id>\n<tool-use-id>toolu_1</tool-use-id>\n<status>failed</status>\n<summary>Background command "Sleep 12s,  print" failed with exit code 4</summary>'))).toEqual({
+      kind: "task_ended",
+      taskId: "b1",
+      toolUseId: "toolu_1",
+      description: "Sleep 12s, print",
+      type: "shell",
+      status: "failed",
+    });
+    expect(taskEndOf(note('<task-id>a1</task-id>\n<status>completed</status>\n<summary>Agent "Reply purple heron" finished</summary>\n<result>...</result>'))).toEqual({
+      kind: "task_ended",
+      taskId: "a1",
+      description: "Reply purple heron",
+      status: "completed",
+    });
+    expect(taskEndOf(note("<task-id>a2</task-id><status>killed</status><summary>Agent stopped</summary>"))).toMatchObject({ description: "An agent", status: "stopped" });
+    expect(taskEndOf(note('<task-id>w1</task-id><status>stopped</status><summary>Workflow "review" stopped</summary>'))).toMatchObject({ type: "workflow", status: "stopped" });
+  });
+
+  test("a watcher's note, an unknown status and any other text are not", () => {
+    expect(taskEndOf(note('<task-id>m1</task-id><status>completed</status><summary>Monitor "log" fired</summary>'))).toBeNull();
+    expect(taskEndOf(note('<task-id>a1</task-id><status>paused</status><summary>Agent "x" paused</summary>'))).toBeNull();
+    expect(taskEndOf("Agent finished")).toBeNull();
+  });
+
+  test("a subagent's hand-back, as Claude Code keeps it, is no message from the person", () => {
+    expect(eventsOf(user('Another Claude session sent a message:\n<agent-message from="a1">\n[Subagent hand-back] The report follows:\n  purple heron\n</agent-message>'))).toEqual([]);
+  });
+
+  test("eventsOf gives it, and still nothing of the note's text", () => {
+    const m = user(note('<task-id>b1</task-id><status>completed</status><summary>Background command "npm test" completed</summary>'));
+    expect(eventsOf(m)).toEqual([{ kind: "task_ended", taskId: "b1", description: "npm test", type: "shell", status: "completed" }]);
+  });
+});
+
+describe("a turn whose Claude Code outlives the runner (D0126)", () => {
+  const children: ChildProcess[] = [];
+  afterEach(() => {
+    for (const c of children.splice(0)) c.kill("SIGKILL");
+  });
+
+  /**
+   * A driver whose turn runs in a real process named claude (a link to sleep) and writes to the
+   * transcript as it goes, reporting each message written. Stopping the runner leaves the process be,
+   * as the runner going away without a word does.
+   */
+  function outliving(t: FakeTranscripts, bin: string, said: { key: string }): AgentDriver {
+    return {
+      async *run(input) {
+        const child = spawn(bin, ["60"], { stdio: "ignore" });
+        children.push(child);
+        input.process?.(child.pid!);
+        yield { type: "session_id", id: "claude-orphan" };
+        const asked = user(input.prompt);
+        const call = toolUse("t1");
+        t.write("claude-orphan", input.cwd, [asked, call]);
+        yield { type: "written", key: asked.uuid };
+        yield { type: "event", event: { kind: "tool_use", toolUseId: "t1", name: "Bash", input: { command: "ls" } } };
+        yield { type: "written", key: call.uuid };
+        yield { type: "agents", agents: [{ id: "a1", description: "Research" }, { id: "b1", description: "npm test", type: "shell" }] };
+        said.key = call.uuid;
+        await new Promise((r) => input.signal.addEventListener("abort", r, { once: true }));
+      },
+    };
+  }
+
+  /** A script named claude that sleeps (a link to sleep won't do: a multicall coreutils picks its tool by that name). */
+  function fakeClaude(path: string): void {
+    writeFileSync(path, '#!/bin/sh\nsleep "$1"\n');
+    chmodSync(path, 0o755);
+  }
+
+  async function adopted() {
+    const t = new FakeTranscripts();
+    const dir = mkdtempSync(join(tmpdir(), "cleat-orphan-"));
+    mkdirSync(join(dir, "bin"));
+    fakeClaude(join(dir, "bin", "claude"));
+    const said = { key: "" };
+    const first = testRunner({ dir, sync: { transcripts: t, ...SYNC }, driver: outliving(t, join(dir, "bin", "claude"), said) });
+    const { id } = await first.startSession("build it");
+    await until("the call", async () => (said.key ? true : undefined));
+    await until("the agents", async () => ((await sessionsOf(first)).find((s) => s.id === id)?.agents?.length ? true : undefined));
+    await first.stop();
+    // Claude Code goes on without the runner: the call's result, a shell's end, and more work.
+    t.write("claude-orphan", workPath(first), [
+      toolResult("t1"),
+      user(`<task-notification>\n<task-id>b1</task-id>\n<status>completed</status>\n<summary>Background command "npm test" completed</summary>\n</task-notification>`),
+      assistant("Tests pass; the agent still researches."),
+    ]);
+    const r = runner(t, { dir });
+    const now = async () => (await sessionsOf(r)).find((s) => s.id === id)!;
+    return { t, r, id, now, child: children.at(-1)! };
+  }
+
+  test("goes on running, stores only what came after, and ends when its process does", async () => {
+    const { r, id, now, child } = await adopted();
+    expect(await now()).toMatchObject({ status: "running" });
+    await until("what it wrote since", async () => ((await eventsFrom(r, id)).some((e) => e.kind === "task_ended") ? true : undefined));
+    // Quiet for longer than a terminal's turn may be: it is still at work while its process runs.
+    await Bun.sleep(SYNC.idleMs * 3);
+    const running = await now();
+    expect(running.status).toBe("running");
+    expect(running.terminalTurn).toBeUndefined();
+    expect(running.agents).toEqual([{ id: "a1", description: "Research" }]);
+    // The model's stop isn't the turn's end while its agent works: no result yet.
+    expect((await eventsFrom(r, id)).map((e) => e.kind)).toEqual(["user", "tool_use", "tool_result", "task_ended", "assistant_text"]);
+    expect((await eventsFrom(r, id)).some((e) => e.kind === "error")).toBe(false);
+    child.kill("SIGKILL");
+    await until("the end", async () => ((await now()).status === "idle" ? true : undefined));
+    const events = await eventsFrom(r, id);
+    expect(events.at(-2)).toMatchObject({ kind: "task_ended", taskId: "a1", status: "cut_off" });
+    expect(events.at(-1)).toMatchObject({ kind: "result", ok: true, text: "Tests pass; the agent still researches." });
+    expect((await now()).agents).toBeUndefined();
+  });
+
+  test("a reply waits for force, which ends the process first; Stop ends it too", async () => {
+    const { r, id, now, child } = await adopted();
+    const refused = await r.post(`/api/sessions/${id}/messages`, { prompt: "and now?" });
+    expect(refused.status).toBe(409);
+    expect(((await refused.json()) as { error: string }).error).toBe(STILL_AT_WORK);
+    const stop = await r.post(`/api/sessions/${id}/stop`, {});
+    expect(stop.status).toBe(200);
+    expect(child.signalCode ?? (await new Promise<NodeJS.Signals | null>((res) => child.once("exit", (_c, s) => res(s))))).toBe("SIGTERM");
+    expect(await now()).toMatchObject({ status: "idle" });
+    expect((await eventsFrom(r, id)).at(-1)!.kind).toBe("stopped");
+  });
+
+  test("a process that ended with the runner is not adopted: the turn failed, as before", async () => {
+    const t = new FakeTranscripts();
+    const dir = mkdtempSync(join(tmpdir(), "cleat-orphan-"));
+    mkdirSync(join(dir, "bin"));
+    fakeClaude(join(dir, "bin", "claude"));
+    const said = { key: "" };
+    const first = testRunner({ dir, sync: { transcripts: t, ...SYNC }, driver: outliving(t, join(dir, "bin", "claude"), said) });
+    const { id } = await first.startSession("build it");
+    await until("the call", async () => (said.key ? true : undefined));
+    await first.stop();
+    children.at(-1)!.kill("SIGKILL");
+    await new Promise((res) => children.at(-1)!.once("exit", res));
+    const r = runner(t, { dir });
+    const s = (await sessionsOf(r)).find((x) => x.id === id)!;
+    expect(s.status).toBe("error");
+    const events = await eventsFrom(r, id);
+    // Never the turn again from the transcript's start.
+    expect(events.filter((e) => e.kind === "user")).toHaveLength(1);
+    expect(events.filter((e) => e.kind === "tool_use")).toHaveLength(1);
   });
 });

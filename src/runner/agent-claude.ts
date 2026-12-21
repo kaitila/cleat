@@ -1,10 +1,11 @@
 // The real agent: Claude Code through the Claude Agent SDK's query().
 // The SDK changes often: read node_modules/@anthropic-ai/claude-agent-sdk/sdk.d.ts before changing this.
+import { spawn } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
-import type { CanUseTool, McpServerStatus, Options, SDKMessage, SDKUserMessage, SlashCommand as SdkCommand } from "@anthropic-ai/claude-agent-sdk";
+import type { CanUseTool, McpServerStatus, Options, SDKMessage, SDKUserMessage, SlashCommand as SdkCommand, SpawnedProcess, SpawnOptions } from "@anthropic-ai/claude-agent-sdk";
 import { ASK_USER_QUESTION, type BackgroundAgent, type CommandSource, type QuestionAnswers, type SlashCommand, type TaskEnd } from "../shared/protocol";
 import type { AgentDriver, AgentOutput, CommandsInput, NewEvent, TurnInput, TurnQueue } from "./agent";
 import { toolSummary } from "./notifications";
@@ -134,12 +135,27 @@ export function claudeOptions(input: TurnInput, abortController: AbortController
     canUseTool: canUseToolFor(input),
     abortController,
     stderr,
+    ...(input.process ? { spawnClaudeCodeProcess: spawnTold(input.process, stderr) } : {}),
     env: claudeEnv(),
     systemPrompt: { type: "preset", preset: "claude_code", append: HAND_OFF },
     // Claude Code echoes each prompt as it takes it up (D0117): a turn ends only once it has taken all of them.
     extraArgs: { "replay-user-messages": null, ...(chrome ? { chrome: null } : {}) },
     // A resumed conversation keeps the title it has; a new one gets the session's.
     ...(input.resume ? { resume: input.resume } : input.title ? { title: input.title } : {}),
+  };
+}
+
+/**
+ * Starts Claude Code as the SDK's own local spawn does (the same stdio, abort signal, environment and
+ * hidden window), and tells `told` its pid (D0126). The SDK reads no stderr from a process it didn't
+ * start itself, so stderr goes to `stderr` here.
+ */
+export function spawnTold(told: (pid: number) => void, stderr: (data: string) => void, start: typeof spawn = spawn): (options: SpawnOptions) => SpawnedProcess {
+  return ({ command, args, cwd, env, signal }) => {
+    const child = start(command, args, { cwd, env, signal, stdio: ["pipe", "pipe", "pipe"], windowsHide: true });
+    child.stderr?.on("data", (data: Buffer | string) => stderr(String(data)));
+    if (child.pid !== undefined) told(child.pid);
+    return child as unknown as SpawnedProcess;
   };
 }
 
@@ -439,7 +455,10 @@ export async function* followTurn(
         yield { type: "session_id", id };
       }
       const echo = message.type === "user" && (message as { isReplay?: unknown }).isReplay === true ? message.uuid : undefined;
-      if (echo && sent.delete(echo)) yield { type: "taken", id: echo };
+      if (echo && sent.delete(echo)) {
+        yield { type: "taken", id: echo };
+        yield { type: "written", key: echo };
+      }
       const ends = watch.take(message);
       if (message.type === "user" && message.parent_tool_use_id === null && Array.isArray(message.message.content)) {
         for (const block of message.message.content) if (block.type === "tool_result") watch.resulted(block.tool_use_id);
@@ -471,6 +490,10 @@ export async function* followTurn(
         return;
       }
       yield* outputs;
+      // What the runner stores of the turn now reaches this message of the transcript (D0126).
+      if (outputs.some((o) => o.type === "event") && (message.type === "assistant" || message.type === "user") && message.parent_tool_use_id === null && message.uuid) {
+        yield { type: "written", key: message.uuid };
+      }
     }
   } finally {
     void it.return?.();

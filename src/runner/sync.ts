@@ -201,7 +201,7 @@ const NO_RESPONSE = "No response requested.";
  * message). The tag may carry attributes: `<agent-message from="…">`, `<system-reminder id="…">`.
  */
 function hidden(text: string): boolean {
-  return /^\s*<(local-command-caveat|local-command-stdout|local-command-stderr|system-reminder|task-notification|agent-message|cross-session-message)[\s>]/.test(text);
+  return /^\s*(Another Claude session sent a message:\s*)?<(local-command-caveat|local-command-stdout|local-command-stderr|system-reminder|task-notification|agent-message|cross-session-message)[\s>]/.test(text);
 }
 
 /** A slash command as Claude Code keeps it (`<command-name>/compact</command-name>…<command-args>…`): as the person typed it. */
@@ -225,6 +225,10 @@ export function eventsOf(message: SessionMessage): NewEvent[] {
     typeof m.content === "string" ? [{ type: "text", text: m.content }] : Array.isArray(m.content) ? m.content : [];
   const out: NewEvent[] = [];
   if (message.type === "user") {
+    for (const b of blocks) {
+      const ended = b.type === "text" && typeof b.text === "string" ? taskEndOf(b.text) : null;
+      if (ended) out.push(ended);
+    }
     const text = blocks
       .flatMap((b) => (b.type === "text" && typeof b.text === "string" && b.text.trim() && !hidden(b.text) ? [typedCommand(b.text)] : []))
       .join("\n");
@@ -248,6 +252,29 @@ export function eventsOf(message: SessionMessage): NewEvent[] {
     if (m.stop_reason === "end_turn") out.push({ kind: "result", ok: true, ...(last ? { text: last } : {}) });
   }
   return out;
+}
+
+/**
+ * Claude Code's note that a background agent or shell ended, as its transcript keeps it
+ * (`<task-notification>` with the task's id, the call that started it, its status and a summary such as
+ * `Agent "Research" finished` or `Background command "npm test" failed with exit code 1`), as the
+ * task_ended event a turn of the runner's gives (D0122, D0126). Null for any other text, and for the
+ * notes of other kinds of task (a watcher's).
+ */
+export function taskEndOf(text: string): NewEvent | null {
+  const note = /^\s*<task-notification>([\s\S]*?)<\/task-notification>/.exec(text)?.[1];
+  if (note === undefined) return null;
+  const tag = (name: string) => new RegExp(`<${name}>([\\s\\S]*?)</${name}>`).exec(note)?.[1]?.trim() ?? "";
+  const taskId = tag("task-id");
+  const summary = tag("summary");
+  const kind = /^Background command\b/.test(summary) ? "shell" : /^Agent\b/.test(summary) ? "agent" : /^Workflow\b/i.test(summary) ? "workflow" : null;
+  if (!taskId || !kind) return null;
+  const said = tag("status");
+  const status = said === "completed" ? "completed" : said === "failed" ? "failed" : said === "stopped" || said === "killed" ? "stopped" : null;
+  if (!status) return null;
+  const toolUseId = tag("tool-use-id");
+  const description = (/"([^"]*)"/.exec(summary)?.[1] ?? "").replace(/\s+/g, " ").trim() || (kind === "shell" ? "A command" : "An agent");
+  return { kind: "task_ended", taskId, ...(toolUseId ? { toolUseId } : {}), description, ...(kind === "agent" ? {} : { type: kind }), status };
 }
 
 /** The time a transcript message was written, when it says. */
@@ -306,6 +333,15 @@ function agentOf(session: Pick<SessionMeta, "agent">): AgentKind {
   return session.agent ?? "claude";
 }
 
+/** The turns from before this runner whose Claude Code process still runs (turn-processes.ts, D0126). */
+export interface Adopted {
+  adoptedIds(): string[];
+  /** Whether the session's adopted turn still runs: false once its process has ended (or for a session with none). */
+  stillRunning(id: string): boolean;
+  /** Ends the adopted turn's process. */
+  end(id: string): Promise<void>;
+}
+
 export class Sync implements TurnWatcher {
   private readonly path: string;
   private readonly file: SyncFile;
@@ -323,6 +359,8 @@ export class Sync implements TurnWatcher {
   private readonly tasks = new Map<string, string>();
   /** Set by the server: told after each round, when a session may want a name (naming.ts). */
   naming: { look(): unknown } | null = null;
+  /** Set by the server: the turns it adopted from the runner before it. */
+  adopted: Adopted | null = null;
   private timer: ReturnType<typeof setInterval> | null = null;
   private polling: Promise<void> | null = null;
   private stopped = false;
@@ -408,9 +446,15 @@ export class Sync implements TurnWatcher {
             }
           }
         }
+        for (const id of this.adopted?.adoptedIds() ?? []) {
+          if (this.stopped) return;
+          if (!this.adopted!.stillRunning(id)) await this.lock(id, () => this.finishAdopted(id));
+        }
         const now = this.options.now();
         for (const [id, l] of [...this.live]) {
           if (this.sessions.isRunning(id)) this.live.delete(id);
+          // An adopted turn runs as long as its process does: quiet while its agents work.
+          else if (this.adopted?.stillRunning(id)) continue;
           else if (now - l.at >= STALE_MS || (l.assistant && now - l.at >= this.options.idleMs)) {
             this.settle(id);
             if (l.end) this.sessions.notify(id, l.end.kind, l.end.body);
@@ -515,8 +559,19 @@ export class Sync implements TurnWatcher {
       delete tracked.tail;
     }
     if (live && fresh.length) this.grew(id, fresh);
+    const done = new Set<string>();
+    // An adopted turn stops for a model turn and goes on with its agents: its one result comes when its process ends (D0126).
+    const adopted = this.adopted?.stillRunning(id) ?? false;
     for (const entry of fresh) {
-      for (const event of entry.events) this.sessions.record(id, event, undefined, entry.time);
+      for (const event of entry.events) {
+        if (adopted && event.kind === "result") continue;
+        this.sessions.record(id, event, undefined, entry.time);
+        if (event.kind === "task_ended") done.add(event.taskId);
+      }
+    }
+    const listed = this.store.get(id)?.agents;
+    if (done.size && listed?.some((a) => done.has(a.id))) {
+      this.send({ type: "session", session: this.store.update(id, { agents: listed.filter((a) => !done.has(a.id)) }) });
     }
     if (entries.length) tracked.cursor = entries.at(-1)!.key;
     tracked.loaded = true;
@@ -560,6 +615,8 @@ export class Sync implements TurnWatcher {
     const news = !last.time || now - Date.parse(last.time) < NEWS_MS;
     this.live.set(id, { at: now, assistant: last.idle, end: news ? endOf(fresh) : null });
     const session = this.store.get(id)!;
+    // An adopted turn is the runner's own from before it restarted: running, not a terminal's (D0126).
+    if (this.adopted?.stillRunning(id)) return;
     if (session.status !== "running" || !session.terminalTurn) {
       this.send({ type: "session", session: this.store.update(id, { status: "running", terminalTurn: true }) });
     }
@@ -732,6 +789,70 @@ export class Sync implements TurnWatcher {
     if (tracked) tracked.ownWrite = this.options.now();
     else this.file.sessions[id] = { cursor: null, loaded: true, mtime: 0, ownWrite: this.options.now() };
     this.save();
+  }
+
+  /**
+   * The runner's turn stored what it gave of this transcript message: the cursor moves to it, so a runner
+   * started again after this one stopped mid-turn reads only what came after (D0126). Saved at once: the
+   * runner can be ended any moment, with no chance to save later.
+   */
+  turnWrote(id: string, key: string): void {
+    const tracked = this.file.sessions[id];
+    if (!tracked) return;
+    tracked.cursor = key;
+    this.save();
+  }
+
+  /**
+   * An adopted turn's process ended (D0126): what it wrote last is stored, anything still listed at work
+   * ended with it, and the session is idle (with a `stopped` event when the person stopped it here). A
+   * reply sent meanwhile goes in now, as the next turn.
+   */
+  private async finishAdopted(id: string, how: "ended" | "stopped" | "replaced" = "ended"): Promise<void> {
+    const stopped = how === "stopped";
+    const session = this.store.get(id);
+    if (!session || (session.status !== "running" && session.status !== "waiting_approval") || this.sessions.isRunning(id)) return;
+    const tracked = this.file.sessions[id];
+    let fresh: Entry[] = [];
+    if (tracked && session.claudeSessionId) {
+      try {
+        fresh = (await this.readNew(id, tracked)) ?? [];
+        const info = await this.threadsOf(session).info(session.claudeSessionId, session.cwd);
+        if (info) tracked.mtime = Math.max(tracked.mtime, info.lastModified);
+        tracked.ownWrite = this.options.now();
+        this.save();
+      } catch (e) {
+        this.log(`sync: reading ${session.claudeSessionId} after its process ended failed: ${(e as Error).message}`);
+      }
+    }
+    const live = this.live.get(id);
+    this.live.delete(id);
+    for (const a of this.store.get(id)?.agents ?? []) {
+      if (!a.foreground) this.sessions.record(id, { kind: "task_ended", taskId: a.id, description: a.description, ...(a.type ? { type: a.type } : {}), status: "cut_off" });
+    }
+    const queued = this.store.get(id)?.queued ?? [];
+    // Its results were held while it ran: the last words end it.
+    const said = this.store.events(id).findLast((e) => e.kind === "assistant_text" || e.kind === "user");
+    if (!stopped && this.store.events(id).at(-1)?.kind !== "result") this.sessions.record(id, { kind: "result", ok: true, ...(said?.kind === "assistant_text" ? { text: said.text } : {}) });
+    if (stopped) this.sessions.record(id, { kind: "stopped" }, "idle");
+    else this.send({ type: "session", session: this.store.update(id, { status: "idle" }) });
+    const end = fresh.length ? endOf(fresh) : (live?.end ?? null);
+    if (!stopped && end) this.sessions.notify(id, end.kind, end.body);
+    // Pictures of a reply sent to the runner before are not kept: its words go in.
+    if (how === "ended" && queued.length && this.store.get(id)) {
+      this.sessions.reply(id, queued.map((q) => q.text).join("\n\n"));
+    }
+  }
+
+  /**
+   * The person stops an adopted turn, or replies to it with force (`replaced`: the reply is the next turn,
+   * and replies sent to the runner before are dropped): its process is ended and the turn finished. False when it has none.
+   */
+  async endAdopted(id: string, how: "stopped" | "replaced"): Promise<boolean> {
+    if (!this.adopted?.stillRunning(id)) return false;
+    await this.adopted.end(id);
+    await this.lock(id, () => this.finishAdopted(id, how));
+    return true;
   }
 
   /**
