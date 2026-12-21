@@ -209,7 +209,7 @@ try {
       }
       const form = d.page.locator(".ask-questions");
       await d.page.waitForTimeout(700);
-      check((await form.locator(".ask-rest").count()) === 1 && (await form.innerText()).includes("unshown field"), `${where}: the form lists the fields it doesn't show`);
+      check((await form.locator(".ask-rest").count()) === 0 && !(await form.innerText()).includes("unshown field"), `${where}: no raw fields are listed (D0101)`);
       check((await form.locator(".question:visible").count()) === 1 && (await form.locator(".question-at:visible").textContent()) === "1 of 4", `${where}: one question of four is shown`);
       const fits = await d.page.evaluate(() => {
         const a = [...document.querySelectorAll(".ask-questions button.primary, .ask-questions .ask-deny, .ask-questions .ask-more")].filter((e) => (e as HTMLElement).offsetParent !== null).map((e) => e.getBoundingClientRect().bottom);
@@ -525,7 +525,8 @@ try {
     await d.press(busy);
     await field.fill("and after that");
     await d.page.keyboard.press("Enter");
-    await d.page.locator(".queued").waitFor();
+    // Sent to the runner at once (D0117): it waits there, shown as Queued under the working line.
+    await d.page.locator(".queued-replies", { hasText: "and after that" }).waitFor();
     await field.fill("half a tho");
     await d.page.keyboard.press("Escape");
     await d.press(calm);
@@ -537,7 +538,8 @@ try {
     await d.hover();
     if ((await d.view()) === "session") await d.page.keyboard.press("Escape");
     await d.press(busy);
-    check((await field.inputValue()) === "half a tho" && (await d.page.locator(".queued-text").allTextContents()).join() === "and after that", `the sheet has its draft and its queued reply (${await field.inputValue()}; ${await d.page.locator(".queued").allTextContents()})`);
+    await d.page.locator(".queued-replies", { hasText: "and after that" }).waitFor();
+    check((await field.inputValue()) === "half a tho", `the sheet has its draft, and its queued reply under the working line (${await field.inputValue()})`);
     await d.page.waitForTimeout(700);
     await d.shot("kept");
     await d.page.keyboard.press("Escape");
