@@ -972,6 +972,7 @@ button.fold-link { height: auto; min-height: 0; padding: 0; border: 0; backgroun
 .trail-step:nth-child(n + 3), .trail-step:nth-child(n + 3) > .agents { display: grid; gap: var(--space-2); min-width: 0; margin: 0; padding: 0; list-style: none; font-size: var(--text-s); }
 .agent-row { display: flex; gap: var(--space-2); min-width: 0; }
 .agent-name { flex: none; }
+.queued-replies .agent-name, .queued-replies .agent-line { color: var(--faint); }
 .agent-line { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
 .trail-line { color: var(--faint); }
 .trail-line { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }

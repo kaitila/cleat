@@ -62,6 +62,12 @@ export interface SessionMeta {
    * Absent when there are none, and always once the turn has ended.
    */
   agents?: BackgroundAgent[];
+  /**
+   * Replies sent while the turn runs that its agent hasn't taken up yet, oldest first (D0117). Claude
+   * Code takes each after the step under way, as its own prompt does; then it is a `user` event and
+   * leaves this list. Absent when there are none, and always once the turn has ended.
+   */
+  queued?: QueuedReply[];
   createdAt: string;
   updatedAt: string;
   /** seq of the session's newest stored event. */
@@ -87,6 +93,14 @@ export interface BackgroundAgent {
   type?: string;
 }
 
+/** A reply waiting for the running turn to take it up (SessionMeta.queued). */
+export interface QueuedReply {
+  id: string;
+  text: string;
+  /** How many pictures go with it. Absent for none. */
+  pictures?: number;
+}
+
 interface EventBase {
   /** Per session, starts at 1, no gaps. */
   seq: number;
@@ -109,9 +123,10 @@ export type SessionEvent = EventBase &
     | { kind: "auto_denied"; toolUseId: string; toolName: string; input?: string; reason?: string }
     /** Once per session: it asked for `requested` but Claude Code runs it in `mode`, so calls come to the person. */
     | { kind: "permission_mode"; requested: PermissionMode; mode: string }
-    | { kind: "error"; message: string }
-    /** The person stopped the turn (POST .../stop): it was interrupted, and the session is idle. */
-    | { kind: "stopped" }
+    /** `unsent`: replies queued for the turn that it never took up, given back to the person (D0117). */
+    | { kind: "error"; message: string; unsent?: string[] }
+    /** The person stopped the turn (POST .../stop): it was interrupted, and the session is idle. `unsent` as on error. */
+    | { kind: "stopped"; unsent?: string[] }
   );
 
 export type SessionEventKind = SessionEvent["kind"];

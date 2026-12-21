@@ -52,6 +52,26 @@ export interface TurnInput {
    * they change while it runs. The whole list each time. Set by commands.ts, which keeps them.
    */
   commands?(list: SlashCommand[]): void;
+  /**
+   * The replies the person sends while the turn runs (D0117). A driver that can give them to its agent
+   * mid-turn takes them (TurnQueue.take) and says when the agent took each up (the `taken` output).
+   * What a turn leaves untaken, the runner runs as the next turn.
+   */
+  queue?: TurnQueue;
+}
+
+/** A reply for the running turn: `prompt` is what the agent gets (the text with its pictures' paths). */
+export interface QueuedPrompt {
+  id: string;
+  prompt: string;
+}
+
+/** The running turn's replies, as the driver sees them (TurnInput.queue). */
+export interface TurnQueue {
+  /** The replies not handed to the driver yet, now handed to it. */
+  take(): QueuedPrompt[];
+  /** Resolves when a reply comes. */
+  wait(): Promise<void>;
 }
 
 /** Whose slash commands are asked for (AgentDriver.commands). */
@@ -72,6 +92,8 @@ export type AgentOutput =
   | { type: "permission_mode"; mode: string }
   /** The background agents at work, the whole list each time it changes (SessionMeta.agents). The turn goes on until they are done. */
   | { type: "agents"; agents: BackgroundAgent[] }
+  /** The agent took up a queued reply (TurnInput.queue): it is part of the conversation from here on. */
+  | { type: "taken"; id: string }
   | { type: "event"; event: NewEvent };
 
 export interface AgentDriver {

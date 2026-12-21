@@ -8,7 +8,7 @@ import { cutResult, inputText, relativeTime, resultLine, toolLabel, toolSummary,
 import { renderMarkdown } from "./markdown.js";
 import { messagePictures } from "./pictures.js";
 import { shortPath } from "./changes.js";
-import { agentList, pullLink, stateMark, trail } from "./pieces.js";
+import { agentList, pullLink, queuedList, stateMark, trail } from "./pieces.js";
 import { answersList, questionDecidedLabel, questionsOf } from "./questions.js";
 import { failure, firstLine } from "./states.js";
 import { iconByKey, toolIcon } from "./tool-icons.js";
@@ -350,13 +350,14 @@ export function turnSheet(doc, { session, resized = () => {}, atEnd = () => true
     const current = turn.events.findLast((e) => e.kind === "tool_use" && !results.has(e.toolUseId)) ?? null;
     const agents = session()?.agents ?? [];
     b.working.update({ step: current?.name ?? null, input: current?.input, since: turn.startedAt, waiting: now.waiting, word: now.word, agents: agents.length });
-    // The background agents, under the line, before the steps.
-    const agentsKey = JSON.stringify(agents);
+    // The background agents and the replies waiting to go in, under the line, before the steps.
+    const queued = session()?.queued ?? [];
+    const agentsKey = JSON.stringify([agents, queued]);
     if (agentsKey !== b.agentsKey) {
       b.agentsKey = agentsKey;
-      b.work.querySelector(".agents")?.remove();
-      const list = agentList(doc, agents);
-      if (list) b.working.el.after(list);
+      for (const old of b.work.querySelectorAll(".agents")) old.remove();
+      const lists = [agentList(doc, agents), queuedList(doc, queued)].filter(Boolean);
+      if (lists.length) b.working.el.after(...lists);
     }
     const before = lastCalls(turn, TRAIL + 1).filter((e) => e !== current).slice(0, TRAIL);
     const key = before.map((e) => e.seq).join();

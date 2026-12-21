@@ -7,7 +7,7 @@ import { decidedLabel, resultLine, toolLabel, toolSummary, unknownNote } from ".
 import { askText } from "./ask.js";
 import { shortPath } from "./changes.js";
 import { lastCalls, stepsText, turnsOf } from "./turns.js";
-import { agentList, pullLink, stateMark, trail } from "./pieces.js";
+import { agentList, pullLink, queuedList, stateMark, trail } from "./pieces.js";
 import { renderMarkdown } from "./markdown.js";
 import { messagePictures } from "./pictures.js";
 import { answersList, questionDecidedLabel, questionsOf } from "./questions.js";
@@ -264,11 +264,12 @@ export function sheetView(doc, el, { onChat }) {
         // The call that waits is asked under the sheet, whole: not said twice.
         const before = calls.filter((c) => (waiting ? done.has(c.toolUseId) : c !== step)).slice(0, 3);
         // The background agents come under the line, before the steps.
-        const key = `${before.map((c) => c.toolUseId).join()} ${JSON.stringify(agents)}`;
+        const queued = session.queued ?? [];
+        const key = `${before.map((c) => c.toolUseId).join()} ${JSON.stringify([agents, queued])}`;
         if (drawn.work !== key) {
           drawn.work = key;
-          const list = agentList(doc, agents);
-          parts.work.replaceChildren(...(working ? [working.el] : []), ...(list ? [list] : []), ...(before.length ? [trail(doc, before, cwd)] : []));
+          const lists = [agentList(doc, agents), queuedList(doc, queued)].filter(Boolean);
+          parts.work.replaceChildren(...(working ? [working.el] : []), ...lists, ...(before.length ? [trail(doc, before, cwd)] : []));
           parts.work.hidden = parts.work.childElementCount === 0;
         }
       } else {

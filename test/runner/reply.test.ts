@@ -128,13 +128,20 @@ describe("POST /api/sessions/:id/messages", () => {
     expect(await stored(runner, session.id)).toMatchObject({ status: "idle", lastSeq: 3 });
   });
 
-  test("of two replies sent at once, one starts a turn and the other answers 409", async () => {
+  test("of two replies sent at once, one starts a turn and the other is queued for it (D0117)", async () => {
     const socket = await connect(runner);
     const session = await finished(runner, socket, "zeta");
     const answers = await Promise.all(["one", "two"].map((prompt) => runner.post(`/api/sessions/${session.id}/messages`, { prompt })));
-    expect(answers.map((r) => r.status).sort()).toEqual([202, 409]);
-    const last = await settledAfter(socket, session.id, 4);
-    expect(last.lastSeq).toBe(6);
+    expect(answers.map((r) => r.status)).toEqual([202, 202]);
+    // "two" is taken up mid-turn, or runs as the turn after: either way both are answered, in order.
+    let events: SessionEvent[] = [];
+    for (let i = 0; i < 200; i++) {
+      events = await eventsOf(runner, session.id, session.lastSeq);
+      if (events.at(-1)?.kind === "result" && events.filter((e) => e.kind === "user").length === 2 && (await stored(runner, session.id)).status === "idle") break;
+      await Bun.sleep(10);
+    }
+    expect(events.filter((e) => e.kind === "user").map((e) => (e as { text: string }).text)).toEqual(["one", "two"]);
+    expect((await stored(runner, session.id)).queued).toBeUndefined();
     socket.close();
   });
 
@@ -163,17 +170,19 @@ describe("busy", () => {
     expect(busy(meta("waiting_approval"))).toBe(APPROVAL_OPEN);
   });
 
-  test("a reply answers 409 while a turn is running, and stores nothing", async () => {
+  test("a reply while a turn runs is queued for that turn: no new turn, and no event until it is taken up", async () => {
     const inputs: TurnInput[] = [];
     const runner = testRunner({ driver: stuckDriver(inputs) });
     const socket = await connect(runner);
     const session = await runner.startSession("never ends");
     await socket.waitFor((m) => m.type === "event" && m.event.kind === "assistant_text");
-    const res = await runner.post(`/api/sessions/${session.id}/messages`, { prompt: "hello?" });
-    expect(res.status).toBe(409);
-    expect(((await res.json()) as { error: string }).error).toBe(BUSY);
-    expect(await stored(runner, session.id)).toMatchObject({ status: "running", lastSeq: 2 });
+    const res = await runner.post(`/api/sessions/${session.id}/messages`, { prompt: "hello?", images: [] });
+    expect(res.status).toBe(202);
+    expect(await stored(runner, session.id)).toMatchObject({ status: "running", lastSeq: 2, queued: [{ text: "hello?" }] });
     expect(inputs).toHaveLength(1);
+    // The driver gets it once, as the agent's prompt.
+    expect(inputs[0]!.queue!.take()).toEqual([{ id: expect.any(String), prompt: "hello?" }]);
+    expect(inputs[0]!.queue!.take()).toEqual([]);
     socket.close();
     await runner.stop();
   });
@@ -273,5 +282,54 @@ describe("after a restart", () => {
     expect(inputs.map((i) => [i.prompt, i.resume])).toEqual([["carry on", "claude-1"]]);
     socket2.close();
     await second.stop();
+  });
+});
+
+describe("replies queued while a turn runs (D0117)", () => {
+  const runner = testRunner();
+  afterAll(() => runner.stop());
+  const startOn = async (agent: "claude" | "codex", prompt: string) => {
+    const res = await runner.post("/api/sessions", { workspace: "work", prompt, agent });
+    return ((await res.json()) as { session: SessionMeta }).session;
+  };
+  const users = (events: SessionEvent[]) => events.filter((e) => e.kind === "user").map((e) => (e as { text: string }).text);
+
+  test("Claude takes one up mid-turn: it is stored where it went in, and the turn ends once", async () => {
+    const socket = await connect(runner);
+    const session = await startOn("claude", "count slowly");
+    await socket.waitFor((m) => m.type === "delta" && m.sessionId === session.id);
+    expect((await runner.post(`/api/sessions/${session.id}/messages`, { prompt: "and then?" })).status).toBe(202);
+    await socket.waitFor((m) => m.type === "event" && m.sessionId === session.id && m.event.kind === "user" && m.event.text === "and then?");
+    expect((await stored(runner, session.id)).queued).toBeUndefined();
+    await runner.post(`/api/sessions/${session.id}/stop`, {});
+    const events = await eventsOf(runner, session.id);
+    expect(users(events)).toEqual(["count slowly", "and then?"]);
+    expect(events.at(-1)).toEqual(expect.objectContaining({ kind: "stopped" }));
+    expect(events.at(-1)).not.toHaveProperty("unsent");
+    socket.close();
+  });
+
+  test("an agent that doesn't take it up (Codex) runs it as the next turn", async () => {
+    const socket = await connect(runner);
+    const session = await startOn("codex", "alpha");
+    expect((await runner.post(`/api/sessions/${session.id}/messages`, { prompt: "beta" })).status).toBe(202);
+    await socket.waitFor((m) => m.type === "event" && m.sessionId === session.id && m.event.kind === "assistant_text" && m.event.text === fakeReply("beta"));
+    await settled(socket, session.id);
+    const events = await eventsOf(runner, session.id);
+    expect(users(events)).toEqual(["alpha", "beta"]);
+    expect(events.filter((e) => e.kind === "result")).toHaveLength(2);
+    socket.close();
+  });
+
+  test("Stop gives back what wasn't taken up", async () => {
+    const socket = await connect(runner);
+    const session = await startOn("codex", "count slowly");
+    await socket.waitFor((m) => m.type === "delta" && m.sessionId === session.id);
+    await runner.post(`/api/sessions/${session.id}/messages`, { prompt: "never mind" });
+    const stopped = ((await (await runner.post(`/api/sessions/${session.id}/stop`, {})).json()) as { session: SessionMeta }).session;
+    expect(stopped.status).toBe("idle");
+    expect(stopped.queued).toBeUndefined();
+    expect((await eventsOf(runner, session.id)).at(-1)).toMatchObject({ kind: "stopped", unsent: ["never mind"] });
+    socket.close();
   });
 });

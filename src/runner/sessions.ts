@@ -1,7 +1,7 @@
 // Starts sessions, continues them with replies, and runs their turns in the background: every
 // output of the agent driver is stored (events) or passed on (deltas), and sent to the WebSocket clients.
-import type { AgentKind, ApprovalDecision, Notification, QuestionAnswers, PermissionMode, ServerMessage, SessionMeta, SessionStatus, Workspace } from "../shared/protocol";
-import type { AgentDriver, ApprovalAsk, NewEvent } from "./agent";
+import type { AgentKind, ApprovalDecision, Notification, QuestionAnswers, PermissionMode, QueuedReply, ServerMessage, SessionMeta, SessionStatus, Workspace } from "../shared/protocol";
+import type { AgentDriver, ApprovalAsk, NewEvent, QueuedPrompt, TurnQueue } from "./agent";
 import { approvalBody, bodyOf, failureBody, NO_TEXT, type Notifications } from "./notifications";
 import { answersRefusal, cleanAnswers, questionTexts } from "./questions";
 import { DEFAULT_AGENT, DEFAULT_PERMISSION_MODE } from "./config";
@@ -54,6 +54,56 @@ export function promptWithImage(prompt: string, imagePath?: string, images: stri
   return out;
 }
 
+/** A reply sent while a turn runs (D0117): as the person sent it, and as the agent gets it. */
+interface Queued extends QueuedPrompt {
+  text: string;
+  imagePath?: string;
+  images?: string[];
+}
+
+/**
+ * A running turn's queued replies (D0117): those not taken up yet, oldest first. The driver takes them
+ * as they come (TurnInput.queue); what it never takes up stays here for the runner when the turn ends.
+ */
+class ReplyQueue implements TurnQueue {
+  readonly items: Queued[] = [];
+  /** No more replies go in: the turn is ending. */
+  closed = false;
+  private readonly handed = new Set<string>();
+  private wake: (() => void) | null = null;
+
+  push(item: Queued): void {
+    this.items.push(item);
+    this.wake?.();
+  }
+  take(): QueuedPrompt[] {
+    const fresh = this.items.filter((i) => !this.handed.has(i.id));
+    for (const i of fresh) this.handed.add(i.id);
+    return fresh.map(({ id, prompt }) => ({ id, prompt }));
+  }
+  wait(): Promise<void> {
+    return new Promise((resolve) => {
+      const before = this.wake;
+      this.wake = () => {
+        this.wake = null;
+        before?.();
+        resolve();
+      };
+    });
+  }
+  /** Takes the reply out once the agent took it up. */
+  remove(id: string): Queued | null {
+    const at = this.items.findIndex((i) => i.id === id);
+    return at < 0 ? null : this.items.splice(at, 1)[0]!;
+  }
+  /** As SessionMeta.queued has them. */
+  shown(): QueuedReply[] {
+    return this.items.map((i) => ({ id: i.id, text: i.text, ...(pictures(i) ? { pictures: pictures(i) } : {}) }));
+  }
+}
+
+const pictures = (i: { imagePath?: string; images?: string[] }) => (i.imagePath ? 1 : 0) + (i.images?.length ?? 0);
+
 /** Told when a runner turn starts and ends, while the turn is still counted as running (the transcript sync, sync.ts). */
 export interface TurnWatcher {
   turnStarted(id: string): void;
@@ -63,7 +113,7 @@ export interface TurnWatcher {
 export class Sessions {
   /** Set by the server once the sync exists. */
   watcher: TurnWatcher | null = null;
-  private readonly turns = new Map<string, { abort: AbortController; interrupt: AbortController; done: Promise<void> }>();
+  private readonly turns = new Map<string, { abort: AbortController; interrupt: AbortController; queue: ReplyQueue; done: Promise<void> }>();
   /** The open approvals, by approvalId: the call asked about, and `settle`, which gives it its answer. */
   private readonly approvals = new Map<string, { sessionId: string; toolName: string; input: unknown; settle: (decision: ApprovalDecision, answers?: QuestionAnswers) => void }>();
 
@@ -123,22 +173,49 @@ export class Sessions {
    * Stores the prompt as a user event, with the session running, and starts its turn. The event
    * keeps the text and the images' paths apart; the agent gets them as one prompt.
    */
-  private begin(id: string, text: string, imagePath?: string, images?: string[]): void {
+  private begin(id: string, text: string, imagePath?: string, images?: string[], queued: Queued[] = []): void {
     this.record(id, { kind: "user", text, ...(imagePath ? { imagePath } : {}), ...(images?.length ? { images } : {}) }, "running");
     const prompt = promptWithImage(text, imagePath, images);
     const abort = new AbortController();
     const interrupt = new AbortController();
+    const queue = new ReplyQueue();
     const entry = {
       abort,
       interrupt,
+      queue,
       // A turn's last event sets the status before this runs, so a quick reply may already have
       // put the next turn in the map: only the turn's own entry is removed.
-      done: this.turn(id, prompt, abort.signal, interrupt.signal).finally(() => {
+      done: this.turn(id, prompt, abort.signal, interrupt.signal, queue).then((rest) => {
         if (this.turns.get(id) === entry) this.turns.delete(id);
+        // What the turn never took up goes on (D0117): into a turn begun meanwhile, else as the next one.
+        if (!rest.length || abort.signal.aborted || !this.store.get(id)) return;
+        const now = this.turns.get(id);
+        if (now && !now.queue.closed) for (const item of rest) this.enqueue(id, now.queue, item);
+        else if (!now) this.begin(id, rest[0]!.text, rest[0]!.imagePath, rest[0]!.images, rest.slice(1));
       }),
     };
     this.turns.set(id, entry);
     this.watcher?.turnStarted(id);
+    for (const item of queued) this.enqueue(id, queue, item);
+  }
+
+  /**
+   * A reply while the runner runs the session's turn (D0117): queued for the turn, which gives it to
+   * the agent mid-turn, and the session's `queued` shows it until the agent takes it up. Null when no
+   * turn takes it: none runs, or it is being stopped or is ending.
+   */
+  queue(id: string, text: string, imagePath?: string, images?: string[]): SessionMeta | null {
+    const entry = this.turns.get(id);
+    if (!entry || entry.queue.closed || entry.interrupt.signal.aborted || entry.abort.signal.aborted) return null;
+    const item: Queued = { id: crypto.randomUUID(), text, prompt: promptWithImage(text, imagePath, images), ...(imagePath ? { imagePath } : {}), ...(images?.length ? { images } : {}) };
+    return this.enqueue(id, entry.queue, item);
+  }
+
+  private enqueue(id: string, queue: ReplyQueue, item: Queued): SessionMeta {
+    queue.push(item);
+    const session = this.store.update(id, { queued: queue.shown() });
+    this.send({ type: "session", session });
+    return session;
   }
 
   /**
@@ -227,7 +304,8 @@ export class Sessions {
     }
   }
 
-  private async turn(id: string, prompt: string, signal: AbortSignal, interrupt: AbortSignal): Promise<void> {
+  /** Runs one turn. Resolves with the queued replies it never took up that should run next: none when it failed or was stopped (those are given back, `unsent`). */
+  private async turn(id: string, prompt: string, signal: AbortSignal, interrupt: AbortSignal, queue: ReplyQueue): Promise<Queued[]> {
     const session = this.store.get(id)!;
     const permissionMode = this.modeFor(session.workspace);
     /** This turn's open approvals. */
@@ -260,28 +338,50 @@ export class Sessions {
         this.notify(id, "needs_approval", approvalBody(toolName, input, this.store.get(id)?.cwd));
       });
     };
+    /** Replies the turn never took up, given back on a failed or stopped turn's last event. */
+    const unsent = () => {
+      queue.closed = true;
+      const texts = queue.items.splice(0).map((i) => i.text);
+      return texts.length ? { unsent: texts } : {};
+    };
+    /** Replies the turn never took up, to run next. */
+    let rest: Queued[] = [];
     /** The turn's last event. An approval still open then is denied first: its call will never run. */
     const end = (event: NewEvent, status: SessionStatus) => {
       ended = true;
       for (const approvalId of [...mine]) this.close(approvalId, "deny");
-      this.record(id, event, status);
-      if (event.kind === "result" && event.ok) this.notify(id, "finished", bodyOf(event.text || lastText) || NO_TEXT);
+      const ok = event.kind === "result" && event.ok;
+      if (ok) {
+        queue.closed = true;
+        rest = queue.items.splice(0);
+      }
+      this.record(id, ok ? event : event.kind === "error" ? { ...event, ...unsent() } : event, status);
+      // More is on its way: the next turn's end says so.
+      if (ok && rest.length) return;
+      if (ok) this.notify(id, "finished", bodyOf((event.kind === "result" && event.text) || lastText) || NO_TEXT);
       else this.notify(id, "error", failureBody(event.kind === "error" ? event.message : (event.kind === "result" && event.text) || lastText));
     };
     /** The end of a turn the person stopped: whatever the driver said last, the session is idle. No notification: they know. */
     const stopped = () => {
       ended = true;
       for (const approvalId of [...mine]) this.close(approvalId, "deny");
-      this.record(id, { kind: "stopped" }, "idle");
+      this.record(id, { kind: "stopped", ...unsent() }, "idle");
     };
     try {
-      for await (const out of this.driver.run({ agent: session.agent ?? DEFAULT_AGENT, prompt, cwd: session.cwd, resume: session.claudeSessionId, title: session.title, permissionMode, signal, interrupt, approve })) {
+      for await (const out of this.driver.run({ agent: session.agent ?? DEFAULT_AGENT, prompt, cwd: session.cwd, resume: session.claudeSessionId, title: session.title, permissionMode, signal, interrupt, approve, queue })) {
         // A turn cut off by the runner stopping stays "running" on disk, and the next start records it as failed.
-        if (signal.aborted) return;
+        if (signal.aborted) return [];
         // Stopped: only the conversation's id is still worth keeping; the rest (an aborted result) is not stored.
         if (interrupt.aborted && out.type !== "session_id") continue;
         if (out.type === "delta") {
           this.send({ type: "delta", sessionId: id, text: out.text });
+        } else if (out.type === "taken") {
+          // The reply is the conversation's from here: stored where it went in.
+          const item = queue.remove(out.id);
+          if (item) {
+            this.store.update(id, { queued: queue.shown() });
+            this.record(id, { kind: "user", text: item.text, ...(item.imagePath ? { imagePath: item.imagePath } : {}), ...(item.images?.length ? { images: item.images } : {}) });
+          }
         } else if (out.type === "agents") {
           this.send({ type: "session", session: this.store.update(id, { agents: out.agents }) });
         } else if (out.type === "permission_mode") {
@@ -290,22 +390,24 @@ export class Sessions {
           if (session.claudeSessionId !== out.id) this.send({ type: "session", session: this.store.update(id, { claudeSessionId: out.id }) });
         } else if (out.event.kind === "result") {
           end(out.event, out.event.ok ? "idle" : "error");
-          return;
+          return rest;
         } else if (out.event.kind === "error") {
           end(out.event, "error");
-          return;
+          return [];
         } else {
           if (out.event.kind === "assistant_text") lastText = out.event.text;
           this.record(id, out.event);
         }
       }
-      if (signal.aborted) return;
+      if (signal.aborted) return [];
       if (interrupt.aborted) stopped();
       else end({ kind: "error", message: NO_RESULT }, "error");
+      return [];
     } catch (e) {
-      if (signal.aborted) return;
+      if (signal.aborted) return [];
       if (interrupt.aborted) stopped();
       else end({ kind: "error", message: (e as Error).message || String(e) }, "error");
+      return [];
     } finally {
       ended = true;
       // Still in `turns` here, so the sync can't take the turn's own transcript entries for another process's.

@@ -6,7 +6,7 @@ import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import type { CanUseTool, McpServerStatus, Options, SDKMessage, SDKUserMessage, SlashCommand as SdkCommand } from "@anthropic-ai/claude-agent-sdk";
 import { ASK_USER_QUESTION, type BackgroundAgent, type CommandSource, type QuestionAnswers, type SlashCommand } from "../shared/protocol";
-import type { AgentDriver, AgentOutput, CommandsInput, NewEvent, TurnInput } from "./agent";
+import type { AgentDriver, AgentOutput, CommandsInput, NewEvent, TurnInput, TurnQueue } from "./agent";
 import { toolSummary } from "./notifications";
 
 /**
@@ -122,7 +122,8 @@ export function claudeOptions(input: TurnInput, abortController: AbortController
     abortController,
     stderr,
     env: claudeEnv(),
-    ...(chrome ? { extraArgs: { chrome: null } } : {}),
+    // Claude Code echoes each prompt as it takes it up (D0117): a turn ends only once it has taken all of them.
+    extraArgs: { "replay-user-messages": null, ...(chrome ? { chrome: null } : {}) },
     // A resumed conversation keeps the title it has; a new one gets the session's.
     ...(input.resume ? { resume: input.resume } : input.title ? { title: input.title } : {}),
   };
@@ -240,10 +241,17 @@ export const AGENTS_SETTLE_MS = 120_000;
 /**
  * One turn's messages as what the runner keeps. A result while background agents still work doesn't
  * end the turn (D0116): Claude Code takes up their results when they are done, in a new model turn
- * with a result of its own, and the turn ends at the first result with no agent left at work. Should
- * none come within `settleMs` of the last agent being done, the result held ends it.
+ * with a result of its own, and the turn ends at the first result with no agent left at work. Nor does
+ * a result while a prompt sent to it (`sent`, turnPrompt) is still not taken up (D0117): a queued reply
+ * runs right after, and a resumed conversation may first run a turn of Claude Code's own (a notice of
+ * agents cut off before) with a result of its own, before the person's prompt. Each prompt taken up is
+ * echoed with its id: then it leaves `sent`, and is `taken`. Should nothing come within `settleMs` of a
+ * held result with no agent at work, it ends the turn.
  */
-export async function* followTurn(messages: AsyncIterable<SDKMessage>, { settleMs = AGENTS_SETTLE_MS, onMessage }: { settleMs?: number; onMessage?: (message: SDKMessage) => void } = {}): AsyncGenerator<AgentOutput> {
+export async function* followTurn(
+  messages: AsyncIterable<SDKMessage>,
+  { settleMs = AGENTS_SETTLE_MS, onMessage, sent = new Set<string>() }: { settleMs?: number; onMessage?: (message: SDKMessage) => void; sent?: Set<string> } = {},
+): AsyncGenerator<AgentOutput> {
   const inputs = new Map<string, unknown>();
   let sessionId: string | null = null;
   let agents: BackgroundAgent[] = [];
@@ -268,6 +276,8 @@ export async function* followTurn(messages: AsyncIterable<SDKMessage>, { settleM
         sessionId = id;
         yield { type: "session_id", id };
       }
+      const echo = message.type === "user" && (message as { isReplay?: unknown }).isReplay === true ? message.uuid : undefined;
+      if (echo && sent.delete(echo)) yield { type: "taken", id: echo };
       const list = backgroundAgents(message);
       if (list && JSON.stringify(list) !== JSON.stringify(agents)) {
         agents = list;
@@ -276,7 +286,7 @@ export async function* followTurn(messages: AsyncIterable<SDKMessage>, { settleM
       const outputs = reduce(message, inputs);
       if (message.type === "result") {
         const ok = message.subtype === "success" && !message.is_error;
-        if (ok && agents.length) {
+        if (ok && (agents.length || sent.size)) {
           held = outputs;
           continue;
         }
@@ -444,13 +454,32 @@ export async function mcpSettled(
 }
 
 /**
- * The turn's prompt as streaming input: the person's text once `ready` resolves, then the input stays
- * open until `done` (the turn has ended), so approvals and Stop keep their channel to Claude Code.
+ * The turn's prompt as streaming input: the person's text once `ready` resolves, then the replies
+ * queued while it runs (D0117), each as it comes, as Claude Code's own prompt sends what is typed
+ * meanwhile: Claude Code takes each up after the step under way, or as a turn of its own right after
+ * the one under way. The input stays open until `done` (the turn has ended), so approvals and Stop keep
+ * their channel to Claude Code. Each message carries an id, added to `sent` as it goes, which Claude
+ * Code echoes once it took the message up (followTurn).
  */
-export async function* turnPrompt(prompt: string, ready: Promise<void>, done: Promise<void>): AsyncGenerator<SDKUserMessage> {
+export async function* turnPrompt(
+  prompt: string,
+  ready: Promise<void>,
+  done: Promise<void>,
+  { id = crypto.randomUUID(), queue, sent = new Set<string>() }: { id?: string; queue?: TurnQueue; sent?: Set<string> } = {},
+): AsyncGenerator<SDKUserMessage> {
   await ready;
-  yield { type: "user", message: { role: "user", content: prompt }, parent_tool_use_id: null };
-  await done;
+  const message = (uuid: string, content: string): SDKUserMessage => ({ type: "user", message: { role: "user", content }, parent_tool_use_id: null, uuid: uuid as SDKUserMessage["uuid"] });
+  sent.add(id);
+  yield message(id, prompt);
+  let over = false;
+  void done.then(() => (over = true));
+  while (!over) {
+    for (const reply of queue?.take() ?? []) {
+      sent.add(reply.id);
+      yield message(reply.id, reply.prompt);
+    }
+    await Promise.race([queue ? queue.wait() : done, done]);
+  }
 }
 
 /**
@@ -486,7 +515,8 @@ export function claudeDriver(): AgentDriver {
         });
         // The prompt waits for the MCP servers still connecting (D0050); `q` is set before the generator runs.
         const ready = Promise.resolve().then(() => mcpSettled(() => q.mcpServerStatus(), { signal: abortController.signal }));
-        const q = query({ prompt: turnPrompt(input.prompt, ready, ended), options });
+        const sent = new Set<string>();
+        const q = query({ prompt: turnPrompt(input.prompt, ready, ended, { queue: input.queue, sent }), options });
         // Stop: the SDK's interrupt ends the turn as Claude Code's Esc does; one that doesn't end soon is aborted.
         onStop = () => {
           void q.interrupt().catch(() => abortController.abort());
@@ -495,7 +525,7 @@ export function claudeDriver(): AgentDriver {
         if (input.interrupt?.aborted) onStop();
         else input.interrupt?.addEventListener("abort", onStop, { once: true });
         const watchCommands = commandsWatch(() => q.supportedCommands(), (list) => input.commands?.(list));
-        for await (const out of followTurn(q, { onMessage: watchCommands })) {
+        for await (const out of followTurn(q, { onMessage: watchCommands, sent })) {
           if (input.signal.aborted) return;
           yield out;
         }
