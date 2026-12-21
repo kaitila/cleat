@@ -76,6 +76,7 @@ import { updates } from "./update.js";
 import { pluginDeck, POLL_MS, SESSIONS } from "./dock-plugins.js";
 import { dressLedges, ledge, setMove } from "./ledge.js";
 import { crossText, fadeAway, fadeIn, glideFrom, inSight, places, settle, spring } from "./gone.js";
+import { follower } from "./follow.js";
 
 // The mark beside the name in the first run (<span data-ledge>).
 dressLedges(document);
@@ -1467,13 +1468,18 @@ const sheetAtEnd = () => els.scroller.scrollHeight - els.scroller.scrollTop - el
 function noteScroll() {
   scrolled = { top: els.scroller.scrollTop, of: els.scroller.scrollHeight - els.scroller.clientHeight };
 }
-/** To the end now, when the sheet keeps to it. */
-function keepToEnd() {
+/** Keeps to the end with weight: a step of the stream is one glide, not a jump (follow.js). */
+const following = follower(els.scroller, { onStep: noteScroll });
+/** To the end, when the sheet keeps to it: gliding there, or at once (`now`), as after a send. */
+function keepToEnd(now = false) {
   if (sheetDrawn && els.scroller.scrollHeight <= els.scroller.clientHeight + 1) stick = true;
-  if (stick) els.scroller.scrollTop = els.scroller.scrollHeight;
+  if (stick && now === true) following.jump();
+  else if (stick) following.go();
   noteScroll();
 }
 els.scroller.addEventListener("scroll", () => {
+  // Its own glide: at the end in all but name.
+  if (following.moving()) return noteScroll();
   const { scrollTop: top, scrollHeight, clientHeight } = els.scroller;
   const of = scrollHeight - clientHeight;
   if (sheetAtEnd()) stick = true;
@@ -1778,7 +1784,7 @@ async function send(force = false) {
       grow();
       // What was sent and what comes of it arrive at the end: the sheet goes there and stays.
       stick = true;
-      keepToEnd();
+      keepToEnd(true);
     }
   } catch (e) {
     if (selected === id) replyError = unreachable(e);
@@ -1861,6 +1867,7 @@ function select(id) {
   generation += 1;
   lastSeq = 0;
   drawSheet.show();
+  following.stop();
   els.scroller.scrollTop = 0;
   stick = false;
   sheetDrawn = false;

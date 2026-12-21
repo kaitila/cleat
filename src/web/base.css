@@ -193,6 +193,12 @@
   --dur-fade-in: 220ms;
   --dur-fade-out: 160ms;
   --ease-fade: cubic-bezier(0.35, 0, 0.25, 1);
+  /* Words being written (ink.js): a new word comes in from the page's colour to its own over
+     --dur-ink, and what has come is let out over about --dur-ink-lag, so a burst reads as a flow. */
+  --dur-ink: 240ms;
+  --dur-ink-lag: 220ms;
+  /* Keeping to the end of a sheet that grows (follow.js): a critically damped glide that settles a step in this long. */
+  --dur-follow: 380ms;
   /* A task handed over (D0093): the pop-up's sheet, or the snip's box, draws together to this much of
      its size and is gone towards the notch. It starts slowly and leaves fast: nothing waits for it. */
   --dur-let-go: 320ms;
@@ -449,6 +455,7 @@
     --dur-snappy: var(--dur-fade);
     --dur-drop: var(--dur-fade);
     --dur-let-go: var(--dur-fade);
+    --dur-ink: var(--dur-fade);
   }
 }
 
@@ -993,6 +1000,16 @@ a.said-link:hover { background: var(--line); }
 .outcome.md { gap: var(--space-3); }
 .outcome.md :is(h1, h2, h3, h4, h5, h6) { font-size: var(--text-l); font-weight: var(--medium); }
 .outcome.md :is(pre, table) { font-size: var(--text-s); line-height: var(--leading); }
+/* Words being written (ink.js): the steps from the page's colour to the word's own, eased out. A
+   colour, never an opacity, and on no node of its own: nothing is laid out again for it. */
+::highlight(ink-0) { color: transparent; }
+::highlight(ink-1) { color: color-mix(in srgb, currentColor 23%, transparent); }
+::highlight(ink-2) { color: color-mix(in srgb, currentColor 44%, transparent); }
+::highlight(ink-3) { color: color-mix(in srgb, currentColor 61%, transparent); }
+::highlight(ink-4) { color: color-mix(in srgb, currentColor 75%, transparent); }
+::highlight(ink-5) { color: color-mix(in srgb, currentColor 86%, transparent); }
+::highlight(ink-6) { color: color-mix(in srgb, currentColor 94%, transparent); }
+::highlight(ink-7) { color: color-mix(in srgb, currentColor 98%, transparent); }
 /* What is kept but not shown: <details class="fold"><summary>The 14 steps</summary>…</details>.
    .fold-links holds several such quiet links side by side. */
 .fold { min-width: 0; }
