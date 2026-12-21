@@ -984,13 +984,14 @@ button.fold-link { height: auto; min-height: 0; padding: 0; border: 0; backgroun
 .fold > summary:hover, .fold-link:hover { color: var(--text); text-decoration-thickness: var(--hairline); }
 .fold[open] > summary { margin-bottom: var(--space-2); }
 .fold-links { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-4); }
-/* While it works: the last few steps, the newest first, fading down (trail, lastCalls). */
-.trail { display: grid; gap: var(--space-2); min-width: 0; margin: 0; padding: 0; list-style: none; font-size: var(--text-s); }
-.trail-step { display: flex; gap: var(--space-2); min-width: 0; }
-.trail-name { flex: none; }
-.trail-step:nth-child(2) { color: var(--muted); }
-.trail-step:nth-child(n + 3), .trail-step:nth-child(n + 3) > .trail-line { color: var(--faint); }
-.trail-line { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+/* While it works: the two steps before the one under way, under the working line's icon, each its
+   icon and one line, the newest first, in the faint tone under the working line's muted one (trail,
+   lastCalls). The working line is what to look at; these only say where it has been. They fade by
+   motion, not by tone (no text under 4.5:1): a step comes in on top, the oldest fades where it was. */
+.trail { position: relative; display: grid; gap: var(--space-1); min-width: 0; margin: 0; padding: 0 0 0 calc(var(--ledge) + var(--space-2) + var(--space-1) / 2); list-style: none; font-size: var(--text-s); color: var(--faint); }
+.trail-step { display: flex; align-items: center; gap: calc(var(--space-2) + var(--space-1) / 2); min-width: 0; }
+.trail-icon { flex: none; }
+.trail-line { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* While it waits on them: the background agents, then the replies queued for the turn (agentList, queuedList). */
 .agents { display: grid; gap: var(--space-2); min-width: 0; margin: 0; padding: 0; list-style: none; font-size: var(--text-s); }
 .agent-row { display: flex; gap: var(--space-2); min-width: 0; }

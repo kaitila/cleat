@@ -23,7 +23,7 @@ This file has the rules; the decisions have the reasons. The values are in `src/
 | `--paper` | `#f3f2ee` | `#0b0d0e` | What a sheet lies on |
 | `--text` | `#121517` | `#d9dee0` | Text |
 | `--muted` | `#5e676b` | `#868e92` | Everything said quietly: times, meta lines, hints. `--fog` is the same, as a mark's colour |
-| `--faint` | `#6b7478` | `#7a8286` | The oldest steps of a trail |
+| `--faint` | `#6b7478` | `#7a8286` | A trail's steps |
 | `--ink`, `--ink-text` | `#121517`, `#f3f2ee` | `#d9dee0`, `#0b0d0e` | The one filled ground (the primary button, a switch that is on, a tooltip) and the words on it |
 | `--sand` | `#9a6229` | `#c8a27f` | Needs you |
 | `--rose` | `#94524d` | `#bf938f` | Didn't finish |
@@ -137,7 +137,7 @@ The styles are in base.css, with the markup in a comment over each. The scripts 
 - **What to say next** (`.next`, `next-steps.js`): what the agent offers, as the person's reply, a line each over an empty answer field. A press fills the field and never sends.
 - **Continue** (`.go-on`, `go-on.js`): the one button of a session that was cut off, in the same place. It sends at once ([D0109](decisions/D0109-continue-what-was-cut-off.md)).
 - **Sheet**: from the top, `.lead` (title and one meta line), `.asked` (what was asked, quiet), `.outcome` (what came of it, in reading size), `.fold` ("The 14 steps", with "Open PR #117" beside it when the outcome links to exactly one), and one place to answer. The class `.sheet` is something else: the overlay with the keys.
-- **Trail** (`.trail`): the last few steps while it works, the newest first, each quieter than the one above.
+- **Trail** (`.trail`): while it works, the two steps before the one under way, under the working line's icon: each its tool's icon and one faint line, the newest first. The working line is what to look at. They fade by motion, not by tone: a step comes in on top and the oldest fades out where it was.
 - **Approval** (`.ask`): the sand ring, the question, why, Deny and Allow, and under them all of what is being allowed. That part scrolls inside its limit, what is out of sight is counted ("61 lines, 45 below"), and the buttons stay in view. An agent's own questions take the same place, one at a time ([D0096](decisions/D0096-questions-one-at-a-time.md)): a click on an option goes on to the next, and only the last one has Answer. Options with previews have one block under them for the one pointed at ([D0105](decisions/D0105-previews-of-options.md)).
 - **Tool call** (`.tool`): one quiet line until opened.
 - **Well** (`.well`): code and output. **Markdown** (`.md`, `markdown.js`): compact, its headings hardly larger than the text; code and tables scroll inside themselves and never widen the page.

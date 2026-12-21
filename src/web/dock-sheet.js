@@ -263,7 +263,7 @@ export function sheetView(doc, el, { onChat }) {
         const agents = session.agents ?? [];
         working?.update({ step: step ? String(step.name ?? "Tool") : null, input: step?.input, since: turn.startedAt, waiting: false, agents });
         // The call that waits is asked under the sheet, whole: not said twice.
-        const before = calls.filter((c) => (waiting ? done.has(c.toolUseId) : c !== step)).slice(0, 3);
+        const before = calls.filter((c) => (waiting ? done.has(c.toolUseId) : c !== step)).slice(0, 2);
         // The background agents come under the line, before the steps.
         const queued = session.queued ?? [];
         const key = `${before.map((c) => c.toolUseId).join()} ${JSON.stringify([agents, queued])}`;
