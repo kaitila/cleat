@@ -198,16 +198,19 @@ button.queued-text { flex: 1; justify-content: flex-start; min-width: 0; height:
 /* ---------- motion: things come to rest ---------- */
 .arrive { animation: rise var(--dur-soft) var(--ease-soft) backwards, fade-in var(--dur-fade) var(--ease) backwards; }
 .entering { animation: fade-in var(--dur-gentle) var(--ease); }
-/* A step done: it comes in on top, and the ones before it settle a line down. */
+/* A step done: it comes in on top, the ones before it settle a line down, and the oldest fades out
+   where it was, under the one that takes its place (turn-sheet.js). */
 .trail.stepped > .trail-step { animation: step-down var(--dur-soft) var(--ease-soft); }
 .trail.stepped > .trail-step:first-child { animation: fade-in var(--dur-soft) var(--ease-soft); }
-@keyframes step-down { from { transform: translateY(calc((var(--text-s) * var(--leading) + var(--space-2)) * -1)); } }
+.trail.stepped > .trail-step.trail-gone { position: absolute; right: 0; pointer-events: none; animation: fade-out var(--dur-soft) var(--ease-soft) forwards; }
+@keyframes step-down { from { transform: translateY(calc((var(--text-s) * var(--leading) + var(--space-1)) * -1)); } }
 @keyframes rise { from { transform: translateY(var(--rise)); } }
 @keyframes fade-in { from { opacity: 0; } }
 @keyframes fade-out { to { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) {
   .arrive, .entering, .ask-place > .ask:not([data-over]), .trail.stepped > .trail-step { animation: fade-in var(--dur-fade) var(--ease) !important; }
   .turn-ghost { animation: fade-out var(--dur-out) var(--ease) forwards !important; }
+  .trail.stepped > .trail-step.trail-gone { animation: fade-out var(--dur-fade) var(--ease) forwards !important; }
 }
 
 /* ---------- inside the dock, grown into the sheet (/?embed=dock, D0042) ---------- */

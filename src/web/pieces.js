@@ -6,6 +6,7 @@ import { toolLabel, toolSummary } from "./chat-format.js";
 import { ledge } from "./ledge.js";
 import { renderMarkdown } from "./markdown.js";
 import { metaParts, STATES } from "./states.js";
+import { toolIcon } from "./tool-icons.js";
 import { pullRequest } from "./turns.js";
 import { moreQuestion, moreText, readableText, saysAll, sizeText, textParts } from "./visible.js";
 
@@ -92,7 +93,11 @@ export function trail(doc, calls, cwd = "") {
   for (const call of calls) {
     const { source, action } = toolLabel(call.name);
     const row = h(doc, "li", "trail-step");
-    row.append(h(doc, "span", "trail-name", action ? `${source} ${action}` : source), h(doc, "span", "trail-line", shortPath(toolSummary(call.name, call.input), cwd)));
+    // The icon says what kind of step it was; its name is there for who hovers or hears it.
+    row.title = action ? `${source} ${action}` : source;
+    const icon = toolIcon(doc, call.name);
+    icon.classList.add("trail-icon");
+    row.append(icon, h(doc, "span", "trail-line", shortPath(toolSummary(call.name, call.input), cwd) || row.title));
     el.append(row);
   }
   return el;

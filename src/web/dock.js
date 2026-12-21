@@ -1311,6 +1311,36 @@ function edgesSoon() {
 }
 els.scroller.addEventListener("scroll", edgesSoon, { passive: true });
 
+/**
+ * True while the sheet keeps to its end: after the person sends, and whenever they are at the end
+ * (or it all fits). What arrives then keeps it there, so a reply's latest lines never wait below the
+ * fold. Scrolling up lets go; back at the end, it holds again.
+ */
+let stick = false;
+/** The scroller as it was last seen: a change of its size is the page's, a move without one the person's. */
+let scrolled = { top: 0, of: 0 };
+const sheetAtEnd = () => els.scroller.scrollHeight - els.scroller.scrollTop - els.scroller.clientHeight < 24;
+function seen() {
+  scrolled = { top: els.scroller.scrollTop, of: els.scroller.scrollHeight - els.scroller.clientHeight };
+}
+/** To the end now, when the sheet keeps to it. */
+function keepToEnd() {
+  if (els.scroller.scrollHeight <= els.scroller.clientHeight + 1) stick = true;
+  if (stick) els.scroller.scrollTop = els.scroller.scrollHeight;
+  seen();
+}
+els.scroller.addEventListener("scroll", () => {
+  const { scrollTop: top, scrollHeight, clientHeight } = els.scroller;
+  const of = scrollHeight - clientHeight;
+  if (sheetAtEnd()) stick = true;
+  // Moved up while the sheet kept its size, or above where the sheet's own change could put it: the person.
+  else if (of === scrolled.of || top < Math.min(scrolled.top, of) - 1) stick = false;
+  seen();
+}, { passive: true });
+// What arrives (a step, a line of the answer, the answer field growing) and the island's own size.
+new ResizeObserver(keepToEnd).observe(els.scroller);
+new ResizeObserver(keepToEnd).observe(els.stream);
+
 // ---------- open: one session's sheet ----------
 
 const drawSheet = sheetView(document, els.stream, { onChat: () => goChat(selected) });
@@ -1600,7 +1630,9 @@ async function send(force = false) {
       els.text.value = "";
       box.clear();
       grow();
-      els.scroller.scrollTop = 0;
+      // What was sent and what comes of it arrive at the end: the sheet goes there and stays.
+      stick = true;
+      keepToEnd();
     }
   } catch (e) {
     if (selected === id) replyError = unreachable(e);
@@ -1684,6 +1716,8 @@ function select(id) {
   lastSeq = 0;
   drawSheet.show();
   els.scroller.scrollTop = 0;
+  stick = false;
+  seen();
   replyError = "";
   openElsewhere = null;
   wantFocus = false;

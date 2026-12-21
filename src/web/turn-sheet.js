@@ -18,7 +18,7 @@ import { workingIndicator } from "./working.js";
 /** What was asked is one line until opened when it is longer than this, or has more lines. */
 export const ASKED_MAX = 96;
 /** How many of the last steps fade down under the mark. */
-const TRAIL = 3;
+const TRAIL = 2;
 /** An error longer than this is cut until the person asks for all of it. */
 const ERROR_MAX = 600;
 const ERROR_LINES = 8;
@@ -383,9 +383,22 @@ export function turnSheet(doc, { session, resized = () => {}, atEnd = () => true
     const list = trail(doc, before, session()?.cwd ?? "");
     const grew = now.live && b.trailKey !== "" && before[0]?.seq > Number(b.trailKey.split(",")[0]);
     b.trailKey = key;
-    b.work.querySelector(".trail")?.remove();
+    const old = b.work.querySelector(".trail");
+    // The oldest step goes: it fades where it was while the one before it settles into its place.
+    const gone = grew && old?.childElementCount === TRAIL && before.length === TRAIL ? old.lastElementChild : null;
+    old?.remove();
     if (before.length) b.work.append(list);
-    if (grew) list.classList.add("stepped");
+    if (!grew) return;
+    list.classList.add("stepped");
+    if (!gone) return;
+    gone.classList.add("trail-gone");
+    gone.inert = true;
+    gone.removeAttribute("title");
+    gone.style.top = `${list.lastElementChild.offsetTop}px`;
+    list.append(gone);
+    const drop = () => gone.remove();
+    gone.addEventListener("animationend", drop, { once: true });
+    setTimeout(drop, 800);
   }
 
   function drawFold(b) {
