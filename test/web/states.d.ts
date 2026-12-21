@@ -92,6 +92,21 @@ declare module "*/web/ledge.js" {
   export function setMove(el: SVGElement, move: Move, again?: boolean): void;
   export function stillLedges(doc: Document, still: boolean): void;
   export function dressLedges(root: Document | Element): void;
+  export const DIVE: { length: number; leaves: number; under: [number, number]; rests: number };
+  export const SURFACE_RISES: number;
+  export function edge(size: number): string;
+}
+declare module "*/web/ledge-motion.js" {
+  export type Key = { t: number; v: number[]; s?: number | number[] | "hit" };
+  export type Track = { name: string; prop: "translate" | "scale" | "opacity"; dur: number; keys: Key[] };
+  export const DURATIONS: { dives: number; drop: number; buoy: number; surface: number; rise: number };
+  export const JOINTS: { dives: { leaves: number; under: [number, number]; rests: number }; drop: { rests: number }; surface: { rises: number; rests: number } };
+  export function speeds(track: Track): { in: number[]; out: number[] }[];
+  export function timing(track: Track, i: number, sp?: { in: number[]; out: number[] }[]): [number, number, number, number] | null;
+  export function keyframes(track: Track, name?: string): string;
+  export function moves(): Record<"dives" | "surface" | "drop" | "buoy" | "rise", Track[]>;
+  export function ledgeCss(): string;
+  export function lqCss(): string;
 }
 declare module "*/web/pieces.js" {
   type Mark = import("*/web/states.js").Mark;
