@@ -2,11 +2,40 @@
 import { describe, expect, test } from "bun:test";
 import type { SDKMessage } from "@anthropic-ai/claude-agent-sdk";
 import type { ApprovalAsk } from "../../src/runner/agent";
-import { DENIED, MAX_DENIED_INPUT, MAX_TOOL_RESULT, claudeOptions, mcpSettled, reduce, turnPrompt } from "../../src/runner/agent-claude";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { DENIED, MAX_DENIED_INPUT, MAX_TOOL_RESULT, chromeByDefault, claudeOptions, mcpSettled, reduce, turnPrompt } from "../../src/runner/agent-claude";
 
 const input = { agent: "claude" as const, prompt: "hi", cwd: "/tmp/work", resume: null, permissionMode: "auto" as const, signal: new AbortController().signal, approve: async () => "deny" as const };
 /** Only the fields reduce() reads: the SDK's message types carry many more. */
 const msg = (m: Record<string, unknown>) => ({ parent_tool_use_id: null, session_id: "s1", ...m }) as unknown as SDKMessage;
+
+describe("Claude in Chrome", () => {
+  const home = (config?: unknown) => {
+    const dir = mkdtempSync(join(tmpdir(), "cleat-chrome-"));
+    if (config !== undefined) writeFileSync(join(dir, ".claude.json"), typeof config === "string" ? config : JSON.stringify(config));
+    return dir;
+  };
+
+  test("is on only when Claude Code's own Enabled by default setting is", () => {
+    expect(chromeByDefault({}, home({ claudeInChromeDefaultEnabled: true }))).toBe(true);
+    expect(chromeByDefault({}, home({ claudeInChromeDefaultEnabled: false }))).toBe(false);
+    expect(chromeByDefault({}, home({}))).toBe(false);
+    expect(chromeByDefault({}, home())).toBe(false);
+    expect(chromeByDefault({}, home("not json"))).toBe(false);
+  });
+
+  test("reads CLAUDE_CONFIG_DIR's config when it is set", () => {
+    const dir = home({ claudeInChromeDefaultEnabled: true });
+    expect(chromeByDefault({ CLAUDE_CONFIG_DIR: dir }, home())).toBe(true);
+  });
+
+  test("passes --chrome to Claude Code when on, and nothing when off", () => {
+    expect(claudeOptions(input, new AbortController(), () => {}, true).extraArgs).toEqual({ chrome: null });
+    expect("extraArgs" in claudeOptions(input, new AbortController(), () => {}, false)).toBe(false);
+  });
+});
 
 describe("claudeOptions", () => {
   test("passes the session's permission mode, auto or default, and nothing that skips the person", () => {
