@@ -77,9 +77,13 @@ export function pullRequest(turn) {
   return found.size === 1 ? [...found.values()][0] : null;
 }
 
+/** Claude Code's calls on a background agent or shell it started: wait for its output, stop it. */
+const CHECKS = new Set(["TaskOutput", "TaskStop", "BashOutput", "KillShell"]);
+
 /** The last few calls of a turn at work, the newest first, for the lines that fade down under the mark. */
 export function lastCalls(turn, max = 3, { agents = false } = {}) {
   // While the turn's background agents and shells are listed on their own, the calls that started them aren't steps too.
-  const started = (e) => e.name === "Agent" || e.name === "Task" || (e.name === "Bash" && e.input?.run_in_background === true);
+  // Nor are the calls that only check on them or stop them: their input is a task's id.
+  const started = (e) => e.name === "Agent" || e.name === "Task" || CHECKS.has(e.name) || (e.name === "Bash" && e.input?.run_in_background === true);
   return turn.events.filter((e) => e.kind === "tool_use" && !(agents && started(e))).slice(-max).reverse();
 }

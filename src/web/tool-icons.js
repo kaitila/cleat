@@ -57,6 +57,8 @@ const BUILT_IN = {
   ToolSearch: "plug",
   Agent: "agent",
   Task: "agent",
+  TaskOutput: "agent",
+  TaskStop: "agent",
   TodoWrite: "list",
   TaskCreate: "list",
   TaskUpdate: "list",
