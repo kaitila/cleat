@@ -120,7 +120,8 @@ function inkHighlights(win) {
 const WHOLE = new Set(["PRE", "HR", "LI", "TR", "TABLE", "BLOCKQUOTE", "CODE", "DIV", "UL", "OL"]);
 
 /**
- * The view of one answer in `box`. `around(change)` runs each change to the box (default: as it is).
+ * The view of one answer in `box`. `around(change, done)` runs each change to the box (default: as it
+ * is); `done` when the change writes the last of it, so the page can end what it does in the same frame.
  * set(text, { streaming, animate }): what is to be shown; `streaming` while more is to come; `animate`
  * while the turn happens before the person's eyes: new words are paced and inked. Text that doesn't
  * go on from what is shown is drawn anew (at once, or written out from its start when `animate`).
@@ -214,10 +215,11 @@ export function inkView(doc, box, { around = (change) => change() } = {}) {
     shown = cut;
     drawnStreaming = open;
     const next = renderMarkdown(source.slice(0, cut), doc, { streaming: open });
+    // `done` (the second argument): this change writes the last of it and gives back the room under it.
     around(() => {
       patch(box, next);
       runway(open);
-    });
+    }, !open);
   }
 
   /**
@@ -342,6 +344,10 @@ export function inkView(doc, box, { around = (change) => change() } = {}) {
       }
     },
     stop: finish,
+    /** True while more is to come or what came is still being written out: the room under it is kept. */
+    get writing() {
+      return streaming || shown < source.length;
+    },
     /** The text written so far: what the box shows. */
     get text() {
       return source.slice(0, shown);

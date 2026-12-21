@@ -291,7 +291,9 @@ function drawTurns(live = false) {
       sheet = turnSheet(document, { session: () => sessions.get(selected), resized: () => {
           stick = atEnd();
           edges();
-        }, atEnd: () => stick });
+        }, atEnd: () => stick,
+        // At its end the sheet comes down at once to the end it will have when the turn's room goes (follow.js).
+        giveBack: (room, release) => (stick && !document.hidden ? following.settle(room, release) : release()) });
       sheets.set(i, sheet);
       const next = [...sheets.keys()].filter((k) => k > i).sort((a, b) => a - b)[0];
       els.stream.insertBefore(sheet.el, next === undefined ? null : sheets.get(next).el);

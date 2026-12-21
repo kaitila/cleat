@@ -96,8 +96,10 @@ const DECIDED = { allow: "Allowed", deny: "Denied" };
  * closed, so the page knows whether the person is still at its end. `atEnd()`: whether they are.
  * draw(turn, { text, past, live, title, waiting, step }): `text` is what streams now; `past`: not the
  * newest; `live`: it is happening, so what arrives moves; `title`: the sheet's, not said twice.
+ * `giveBack(room, release)`: at a turn's end, `room()` px under it are to go; the page glides to the
+ * end there will be and then calls `release()` (follow.js, settle). Default: released at once.
  */
-export function turnSheet(doc, { session, resized = () => {}, atEnd = () => true }) {
+export function turnSheet(doc, { session, resized = () => {}, atEnd = () => true, giveBack = (_room, release) => release() }) {
   const h = (tag, className, text) => {
     const el = doc.createElement(tag);
     if (className) el.className = className;
@@ -200,7 +202,13 @@ export function turnSheet(doc, { session, resized = () => {}, atEnd = () => true
     fold.after(failed);
     const b = { ink: null, failed, body, asked: body.firstElementChild, askedOpen: false, pictures, held, outcome, shown: null, shownText: null, note, noteKey: "", work, working: null, trailKey: "", agentsKey: "", links, fold, took, pull: null, steps, rows: new Map() };
     // What came of it is written into one box (ink.js): what is under it glides down as it grows.
-    b.ink = inkView(doc, outcome, { around: (change) => flip(() => [note, work, links, steps], change) });
+    // Its last words written, a turn that has ended ends on the screen in the same frame (endTurn).
+    b.ink = inkView(doc, outcome, {
+      around: (change, done) => {
+        if (done && b.working && !workGoesOn() && now.live && b.body.isConnected) return endTurn(b, change);
+        flip(() => [note, work, links, steps], change);
+      },
+    });
     fold.addEventListener("click", () => {
       steps.hidden = !steps.hidden;
       fold.setAttribute("aria-expanded", String(!steps.hidden));
@@ -311,8 +319,13 @@ export function turnSheet(doc, { session, resized = () => {}, atEnd = () => true
     return fold;
   }
 
+  /** It is at work, or its last words are still being written out: the working line stays under them till then. */
+  const workGoesOn = () => turn.state === "running" && now.busy === true;
+
   function drawWork(b) {
-    const running = turn.state === "running" && now.busy === true;
+    // Only a turn that finished, and only while it catches up with what came: one stopped or failed ends at once.
+    const catching = b.working !== null && turn.state === "done" && now.live === true && !now.past && !(typeof now.text === "string" && now.text !== "") && b.ink.writing;
+    const running = workGoesOn() || catching;
     if (!running) {
       if (!b.working) return;
       b.working.stop();
@@ -334,8 +347,8 @@ export function turnSheet(doc, { session, resized = () => {}, atEnd = () => true
           ghost.remove();
           arrive(b.links);
         };
-        setTimeout(gone, 400);
         ghost.addEventListener("animationend", (e) => e.target === ghost && gone());
+        setTimeout(gone, 400);
       }
       b.work.hidden = true;
       return;
@@ -662,13 +675,14 @@ export function turnSheet(doc, { session, resized = () => {}, atEnd = () => true
         return;
       }
     } else row.remove();
-    // Tied up while somebody watches, the turn keeps the height it had: nothing above it moves.
-    const tall = now.live && !now.past && built?.working && turn.state !== "running" ? built.body.offsetHeight : 0;
+    // Tied up while somebody watches, the turn keeps the height it had until the sheet has come down to its new end.
+    const tall = now.live && !now.past && built?.working && !workGoesOn() ? built.body.offsetHeight : 0;
     built ??= build();
     if (built.body.parentNode !== el) el.append(built.body);
     // What a change moves (the working line going, the links coming) glides from where it was (follow.js).
     const b = built;
     const parts = () => (now.live ? [...b.body.children] : []);
+    if (tall) b.body.style.minHeight = `${tall}px`;
     flip(parts, () => {
       drawAsked(b);
       drawOutcome(b);
@@ -676,23 +690,51 @@ export function turnSheet(doc, { session, resized = () => {}, atEnd = () => true
       drawWork(b);
       drawFold(b);
       if (now.past || turn.state === "running") hold(b, 0);
-      else if (tall) hold(b, tall);
+      else if (tall && !b.working) hold(b, tall);
+      else if (tall) b.body.style.minHeight = "";
+    });
+  }
+
+  /** The last words are written into a turn that has ended: the room under them and the working line go together. */
+  function endTurn(b, change) {
+    const tall = b.body.offsetHeight;
+    // Kept from the start: nothing in between is laid out shorter (a clamp of the scroll would jump).
+    b.body.style.minHeight = `${tall}px`;
+    flip(() => [...b.body.children], () => {
+      change();
+      drawWork(b);
+      drawFold(b);
+      hold(b, tall);
     });
   }
 
   /**
-   * The body keeps `px` of height while what was at work fades, then gives it back gently: whatever
-   * is under it rises in its own time, and nothing is left empty. 0: holds nothing, at once.
+   * The body keeps `px` of height, the room what was at work took, while the sheet comes down to the
+   * end it will have without it: at once and in one glide (the page's follower, giveBack), so nothing
+   * is left empty and nothing waits. Then the room goes, and nothing moves. A sheet shorter than its
+   * window, or one the person has scrolled up, has nothing to come down to: the room goes at once.
+   * 0: holds nothing, at once.
    */
   function hold(b, px) {
-    clearTimeout(b.letGo);
+    const mine = (b.holding = (b.holding ?? 0) + 1);
     if (!px) return void (b.body.style.minHeight = "");
     b.body.style.minHeight = `${px}px`;
-    // Given back at once, and drawn from where it was: a sheet at its end comes down to it in one glide (a FLIP, not a height).
-    b.letGo = setTimeout(() => {
-      if (!b.body.style.minHeight) return;
+    const room = () => (b.holding === mine && b.body.style.minHeight ? Math.max(0, px - natural(b)) : 0);
+    giveBack(room, () => {
+      if (b.holding !== mine || !b.body.style.minHeight) return;
+      // Whatever is left over (the person scrolled on the way) is drawn from where it was: a glide, not a jump.
       flip(() => [el.parentElement], () => (b.body.style.minHeight = ""));
-    }, 450);
+    });
+  }
+
+  /** The body's height without what it holds: down to the end of the last part in the flow. */
+  function natural(b) {
+    let end = 0;
+    for (const part of b.body.children) {
+      if (part.hidden || part.classList.contains("turn-ghost")) continue;
+      end = Math.max(end, part.offsetTop + part.offsetHeight);
+    }
+    return end + (parseFloat(doc.defaultView.getComputedStyle(b.body).paddingBottom) || 0);
   }
 
   function stop() {
