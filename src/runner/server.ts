@@ -230,6 +230,11 @@ async function reply(req: Request, app: App, id: string): Promise<Response> {
   if (images === null) return fail(400, BAD_IMAGES);
   if (app.manage.moving.has(id)) return fail(409, BUSY);
   if (b.force !== undefined && typeof b.force !== "boolean") return fail(400, "force must be true or false");
+  // The runner's own turn runs: the reply is queued for it, and its agent takes it up mid-turn (D0117).
+  if (!app.manage.deleting.has(id)) {
+    const queued = app.sessions.queue(id, b.prompt, imagePath, images);
+    if (queued) return json({ session: queued } satisfies SessionResponse, 202);
+  }
   // The history (of an imported session) and what a terminal wrote since the last round are stored
   // first, so the reply follows them. A session another process wrote to lately waits for force.
   const { openElsewhere } = await app.sync.beforeReply(id);

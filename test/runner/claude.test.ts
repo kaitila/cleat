@@ -32,8 +32,8 @@ describe("Claude in Chrome", () => {
   });
 
   test("passes --chrome to Claude Code when on, and nothing when off", () => {
-    expect(claudeOptions(input, new AbortController(), () => {}, true).extraArgs).toEqual({ chrome: null });
-    expect("extraArgs" in claudeOptions(input, new AbortController(), () => {}, false)).toBe(false);
+    expect(claudeOptions(input, new AbortController(), () => {}, true).extraArgs).toEqual({ "replay-user-messages": null, chrome: null });
+    expect(claudeOptions(input, new AbortController(), () => {}, false).extraArgs).toEqual({ "replay-user-messages": null });
   });
 });
 
@@ -253,14 +253,16 @@ describe("turnPrompt", () => {
   test("sends the text once ready, then keeps the input open until the turn is done", async () => {
     let ready = () => {};
     let done = () => {};
-    const gen = turnPrompt("hello", new Promise((r) => (ready = r)), new Promise((r) => (done = r)));
+    const sent = new Set<string>();
+    const gen = turnPrompt("hello", new Promise((r) => (ready = r)), new Promise((r) => (done = r)), { id: "p1", sent });
     let first: unknown = null;
     const next = gen.next().then((r) => (first = r));
     await Bun.sleep(5);
     expect(first).toBeNull();
     ready();
     await next;
-    expect(first).toEqual({ done: false, value: { type: "user", message: { role: "user", content: "hello" }, parent_tool_use_id: null } });
+    expect(first).toEqual({ done: false, value: { type: "user", message: { role: "user", content: "hello" }, parent_tool_use_id: null, uuid: "p1" } });
+    expect([...sent]).toEqual(["p1"]);
     let finished = false;
     const last = gen.next().then((r) => (finished = r.done === true));
     await Bun.sleep(5);
@@ -268,6 +270,25 @@ describe("turnPrompt", () => {
     done();
     await last;
     expect(finished).toBe(true);
+  });
+
+  test("sends each queued reply as it comes, with its id (D0117)", async () => {
+    let done = () => {};
+    const items: { id: string; prompt: string }[] = [];
+    let wake = () => {};
+    const queue = { take: () => items.splice(0), wait: () => new Promise<void>((r) => (wake = r)) };
+    const sent = new Set<string>();
+    const gen = turnPrompt("hello", Promise.resolve(), new Promise((r) => (done = r)), { id: "p1", queue, sent });
+    await gen.next();
+    const second = gen.next();
+    await Bun.sleep(5);
+    items.push({ id: "q1", prompt: "and this" });
+    wake();
+    expect((await second).value).toMatchObject({ message: { content: "and this" }, uuid: "q1" });
+    expect([...sent]).toEqual(["p1", "q1"]);
+    const end = gen.next();
+    done();
+    expect((await end).done).toBe(true);
   });
 });
 
@@ -324,6 +345,21 @@ describe("background agents (D0116)", () => {
     const failed = msg({ type: "result", subtype: "error_during_execution", is_error: true, errors: ["boom"], total_cost_usd: 1, duration_ms: 1 });
     const out2 = await all(followTurn(script([tasks([research]), failed, said("never")])));
     expect((out2.at(-1) as { event: { ok: boolean } }).event.ok).toBe(false);
+  });
+
+  test("a result before every prompt sent is taken up doesn't end the turn (D0117)", async () => {
+    const echo = (uuid: string, text: string) => msg({ type: "user", isReplay: true, uuid, message: { role: "user", content: text } });
+    const sent = new Set(["p1", "q1"]);
+    // A resumed conversation first runs Claude Code's own notice, then the prompt; a reply queued meanwhile runs after.
+    const out = await all(followTurn(script([result(""), echo("p1", "status?"), said("All three were cut off."), result("All three were cut off."), echo("q1", "and now?"), said("Starting them again."), result("Starting them again.")]), { sent }));
+    expect(out.filter((o) => (o as { type: string }).type !== "session_id")).toEqual([
+      { type: "taken", id: "p1" },
+      { type: "event", event: { kind: "assistant_text", text: "All three were cut off." } },
+      { type: "taken", id: "q1" },
+      { type: "event", event: { kind: "assistant_text", text: "Starting them again." } },
+      { type: "event", event: { kind: "result", ok: true, text: "Starting them again.", costUsd: 1, durationMs: 10 } },
+    ]);
+    expect(sent.size).toBe(0);
   });
 
   test("when nothing comes after the last one is done, the result held ends it", async () => {

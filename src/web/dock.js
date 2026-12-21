@@ -1580,11 +1580,19 @@ async function send(force = false) {
   try {
     // Waits for pictures still uploading.
     const { prompt, images } = await box.read();
-    const queue = !force && (state.queues === true || (box.queued(id) > 0 && !box.paused(id)));
-    if (queue) box.enqueue(id, { prompt, images });
+    // Mid-turn it goes to the runner at once, which queues it for the turn: the agent takes it up after
+    // the step under way (D0117). Only behind replies this page still holds (D0066) does it wait here.
+    const behind = !force && box.queued(id) > 0 && !box.paused(id);
+    if (behind) box.enqueue(id, { prompt, images });
     else {
       const body = { prompt, ...(images.length ? { images } : {}), ...(force ? { force: true } : {}) };
-      if (!(await post(id, body))) return;
+      try {
+        if (!(await post(id, body))) return;
+      } catch (e) {
+        // The turn is ending or being stopped right now: it waits here for the next one, as before.
+        if (!(e instanceof Error) || !e.message.startsWith(BUSY_START)) throw e;
+        box.enqueue(id, { prompt, images });
+      }
     }
     // The reply itself arrives as a user event on the WebSocket, like everything else on the sheet.
     typed.delete(id);
@@ -1599,6 +1607,21 @@ async function send(force = false) {
   } finally {
     sending = false;
     renderReply();
+  }
+}
+
+/** The runner's 409 for a turn that is ending or being stopped (sessions.ts BUSY). */
+const BUSY_START = "a turn is running";
+
+/** Text the session's turn didn't take up, back in its reply box: before what is there, if anything. */
+function giveBack(id, text) {
+  if (id === selected) {
+    els.text.value = els.text.value.trim() ? `${text}\n\n${els.text.value}` : text;
+    grow();
+    renderReply();
+  } else {
+    const draft = typed.get(id) ?? "";
+    typed.set(id, draft.trim() ? `${text}\n\n${draft}` : text);
   }
 }
 
@@ -2377,6 +2400,8 @@ function onMessage(message) {
       known.event(message.sessionId, event);
       // Stopped from another page, or moved to the terminal (D0113): what was queued here waits for the person too.
       if (event.kind === "stopped") box.pause(message.sessionId, "stopped");
+      // Replies the turn never took up come back to the box, as Esc gives them back in Claude Code (D0117).
+      if ((event.kind === "stopped" || event.kind === "error") && event.unsent?.length) giveBack(message.sessionId, event.unsent.join("\n\n"));
       // Out of sight, the sheet isn't drawn: showing it fetches what was missed.
       if (state !== "open" || view !== "session" || message.sessionId !== selected) break;
       if (loading || event.seq > lastSeq + 1) {

@@ -25,6 +25,8 @@
 //   4c. As it starts, each turn reports its folder's slash commands, FAKE_COMMANDS; a prompt containing
 //      "learn a command" reports them again with FAKE_LEARNED added, as Claude Code's commands_changed
 //      does. Asked without a turn (commands) it answers FAKE_COMMANDS. On Codex there are none.
+//   4d. On Claude, a reply queued while the turn runs (TurnInput.queue) is taken up at the next step,
+//      as Claude Code takes one up after the step under way; on Codex it is left for the next turn.
 //   5. A prompt containing "fail" then ends in an `error` event ("the fake agent failed");
 //      any other prompt ends in a `result` with ok true.
 //
@@ -123,6 +125,10 @@ export function fakeDriver(stepMs = 5): AgentDriver {
         if (input.prompt.includes(LEARN_COMMAND)) input.commands?.([...FAKE_COMMANDS, FAKE_LEARNED]);
       }
       const cut = () => input.signal.aborted || input.interrupt?.aborted === true;
+      // Claude Code takes up a reply queued meanwhile after the step under way (D0117); Codex doesn't, so the runner runs it next.
+      const takeQueued = function* (): Generator<AgentOutput> {
+        if (input.agent === "claude") for (const reply of input.queue?.take() ?? []) yield { type: "taken", id: reply.id };
+      };
       const id = input.resume ?? `fake-${crypto.randomUUID()}`;
       const prompts = conversations.get(id) ?? [];
       conversations.set(id, prompts);
@@ -152,10 +158,12 @@ export function fakeDriver(stepMs = 5): AgentDriver {
         for (const step of steps.splice(0)) {
           await Bun.sleep(stepMs);
           if (cut()) return;
+          yield* takeQueued();
           yield step;
         }
         const decision = await input.approve({ toolUseId, toolName: "Write", input: toolInput, reason: FAKE_REASON });
         if (cut()) return;
+        yield* takeQueued();
         const allowed = decision === "allow";
         steps.push({ type: "event", event: { kind: "tool_result", toolUseId, content: allowed ? "fake: written" : DENIED, isError: !allowed } });
         text = fakeDecided(decision);
@@ -166,6 +174,7 @@ export function fakeDriver(stepMs = 5): AgentDriver {
         for (const step of steps.splice(0)) {
           await Bun.sleep(stepMs);
           if (cut()) return;
+          yield* takeQueued();
           yield step;
         }
         let answers: Record<string, string> | undefined;
@@ -178,6 +187,7 @@ export function fakeDriver(stepMs = 5): AgentDriver {
           },
         });
         if (cut()) return;
+        yield* takeQueued();
         if (decision !== "allow") answers = undefined;
         text = fakeAnswered(answers);
         steps.push({ type: "event", event: { kind: "tool_result", toolUseId, content: text, isError: !answers } });
@@ -186,12 +196,14 @@ export function fakeDriver(stepMs = 5): AgentDriver {
         for (const step of steps.splice(0)) {
           await Bun.sleep(stepMs);
           if (cut()) return;
+          yield* takeQueued();
           yield step;
         }
         const lines: string[] = [];
         for (let n = 1; n <= 200; n++) {
           await Bun.sleep(stepMs * 10);
           if (cut()) return;
+          yield* takeQueued();
           lines.push(String(n));
           yield { type: "delta", text: `${n}\n` };
         }
@@ -206,6 +218,7 @@ export function fakeDriver(stepMs = 5): AgentDriver {
       for (const step of steps) {
         await Bun.sleep(stepMs);
         if (cut()) return;
+        yield* takeQueued();
         yield step;
       }
       if (input.prompt.includes("fail")) {

@@ -1,6 +1,6 @@
 # D0066: Pictures in the reply box, and replies queued while a turn runs
 
-Date: 2026-12-02. Status: active. Extends D0056 (pictures pasted in the pop-up) to the chat view's and the dock's reply box; changes the reply box being off while a turn runs.
+Date: 2026-12-02. Status: active. Extends D0056 (pictures pasted in the pop-up) to the chat view's and the dock's reply box; changes the reply box being off while a turn runs. Its queue is mostly replaced by D0117: a reply mid-turn goes to the runner, into the running turn.
 
 ## Context
 The owner asked to paste pictures into the chat's reply field as the pop-up allows, and to queue messages: typing the next reply while a turn runs instead of waiting for it to end.

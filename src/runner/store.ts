@@ -111,15 +111,17 @@ export class Store {
   /**
    * updatedAt is now unless the patch gives one (an imported session's: when its transcript was written).
    * A patch that sets the status without terminalTurn ends it: only the sync's own update sets it.
-   * A turn's end (idle, error) drops its agents, and an empty list of them is none.
+   * A turn's end (idle, error) drops its agents and its queued replies, and an empty list of either is none.
    */
-  update(id: string, patch: Partial<Pick<SessionMeta, "status" | "claudeSessionId" | "cwd" | "title" | "permissionMode" | "updatedAt" | "terminalTurn" | "agents">>): SessionMeta {
+  update(id: string, patch: Partial<Pick<SessionMeta, "status" | "claudeSessionId" | "cwd" | "title" | "permissionMode" | "updatedAt" | "terminalTurn" | "agents" | "queued">>): SessionMeta {
     const session = this.sessions.get(id);
     if (!session) throw new Error(`no session ${id}`);
     if (patch.status !== undefined && patch.terminalTurn === undefined) delete session.terminalTurn;
     if ((patch.status === "idle" || patch.status === "error") && patch.agents === undefined) delete session.agents;
+    if ((patch.status === "idle" || patch.status === "error") && patch.queued === undefined) delete session.queued;
     Object.assign(session, { updatedAt: new Date().toISOString() }, patch);
     if (!session.agents?.length) delete session.agents;
+    if (!session.queued?.length) delete session.queued;
     this.save();
     return session;
   }

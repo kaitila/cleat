@@ -462,7 +462,7 @@ describe("replying to a session open in a terminal", () => {
     expect((await r.post(`/api/sessions/${session.id}/messages`, { prompt: "now" })).status).toBe(202);
   });
 
-  test("a runner turn still running is busy, force or not", async () => {
+  test("a reply to a runner turn still running is queued for it, force or not (D0117)", async () => {
     const t = new FakeTranscripts();
     const stuck: AgentDriver = {
       async *run(input) {
@@ -473,8 +473,8 @@ describe("replying to a session open in a terminal", () => {
     const r = runner(t, { driver: stuck });
     const session = await r.startSession("long");
     const res = await r.post(`/api/sessions/${session.id}/messages`, { prompt: "more", force: true });
-    expect(res.status).toBe(409);
-    expect(((await res.json()) as { error: string }).error).toBe(BUSY);
+    expect(res.status).toBe(202);
+    expect(((await res.json()) as { session: SessionMeta }).session).toMatchObject({ status: "running", queued: [{ text: "more" }] });
   });
 
   test("a reply while the runner's own turn is still closing (its result in) is not taken for a terminal's", async () => {

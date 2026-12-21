@@ -113,6 +113,23 @@ export function agentList(doc, agents) {
   return el;
 }
 
+/**
+ * The replies sent mid-turn that the agent hasn't taken up yet (SessionMeta.queued, D0117), under the
+ * working line as Claude Code shows them under its own: each one's first line. Null when there are none.
+ */
+export function queuedList(doc, queued) {
+  if (!queued?.length) return null;
+  const el = h(doc, "ul", "agents queued-replies");
+  for (const reply of queued) {
+    const row = h(doc, "li", "agent-row");
+    const line = (reply.text.trim().split("\n")[0] ?? "").trim();
+    const pictures = reply.pictures ? (reply.pictures === 1 ? " · 1 picture" : ` · ${reply.pictures} pictures`) : "";
+    row.append(h(doc, "span", "agent-name", "Queued"), h(doc, "span", "agent-line", `${line}${pictures}`));
+    el.append(row);
+  }
+  return el;
+}
+
 /** Text with a long run of empty lines or spaces as a marked line of its own: "40 empty lines". */
 function fillText(doc, el, text) {
   for (const part of textParts(text)) el.append(typeof part === "string" ? doc.createTextNode(part) : h(doc, "span", "ask-gap", part.gap));

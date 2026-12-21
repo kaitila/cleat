@@ -59,20 +59,21 @@ describe("the fake agent's approval", () => {
     const events = await eventsOf(runner, session.id);
     expect(events.map((e) => e.kind)).toEqual(["user", "tool_use", "approval_request"]);
     expect(events[1]).toMatchObject({ kind: "tool_use", toolUseId: ask.toolUseId! });
-    // No reply while it is open.
+    // A reply while it is open is queued: the agent takes it up once the call has its answer (D0117).
     const reply = await runner.post(`/api/sessions/${session.id}/messages`, { prompt: "hello?" });
-    expect(reply.status).toBe(409);
-    expect(await reply.json()).toEqual({ error: APPROVAL_OPEN });
+    expect(reply.status).toBe(202);
+    expect(((await reply.json()) as { session: SessionMeta }).session).toMatchObject({ status: "waiting_approval", queued: [{ text: "hello?" }] });
 
     const res = await answer(runner, session.id, ask.approvalId, "allow");
     expect(res.status).toBe(200);
     expect(((await res.json()) as { session: SessionMeta }).session).toMatchObject({ id: session.id, status: "running", lastSeq: ask.seq + 1 });
     await settled(socket, session.id);
     const all = await eventsOf(runner, session.id);
-    expect(all.map((e) => e.kind)).toEqual(["user", "tool_use", "approval_request", "approval_resolved", "tool_result", "assistant_text", "result"]);
+    expect(all.map((e) => e.kind)).toEqual(["user", "tool_use", "approval_request", "approval_resolved", "user", "tool_result", "assistant_text", "result"]);
     expect(all[3]).toMatchObject({ kind: "approval_resolved", approvalId: ask.approvalId, decision: "allow" });
-    expect(all[4]).toMatchObject({ kind: "tool_result", isError: false });
-    expect(all[5]).toMatchObject({ kind: "assistant_text", text: fakeDecided("allow") });
+    expect(all[4]).toMatchObject({ kind: "user", text: "hello?" });
+    expect(all[5]).toMatchObject({ kind: "tool_result", isError: false });
+    expect(all[6]).toMatchObject({ kind: "assistant_text", text: fakeDecided("allow") });
     expect(statuses(socket, session.id).filter((s, i, a) => s !== a[i - 1])).toEqual(["running", "waiting_approval", "running", "idle"]);
     expect(await stored(runner, session.id)).toMatchObject({ status: "idle" });
     // The fake never writes.
