@@ -108,8 +108,17 @@ body { display: flex; justify-content: center; align-items: flex-start; }
   left: 50%;
   translate: -50% 0;
 }
-/* Open and peek: the content comes in as one, a little behind the shape. Nothing in it arrives on its own. */
-:is(.panel, .peek).layer { transform-origin: 50% 0; animation: layer-pop var(--dur-bouncy) var(--ease-bouncy) calc(var(--lag) * 2) backwards, layer-fade calc(var(--dur-fade) * 2) var(--ease) calc(var(--lag) * 3) backwards; }
+/* The pill, a peek and the open dock: the content comes in as one, a little behind the shape, and goes
+   as one, with it. Transitions, not keyframes: a change of mind (the pointer back while it closes, a
+   peek over a closing dock) turns the fade round from where it is, and never starts it again from
+   nothing. Nothing in it arrives on its own. data-turn (dock.js): turned round, it doesn't wait. */
+:is(.panel, .peek).layer { transform-origin: 50% 0; transition: opacity var(--dur-fade-in) var(--ease-fade) calc(var(--lag) * 3), transform var(--dur-bouncy) var(--ease-bouncy) calc(var(--lag) * 2); }
+.pill.layer { transform-origin: 50% 0; transition: opacity var(--dur-fade-in) var(--ease-fade) calc(var(--dur-soft) / 3), transform var(--dur-soft) var(--ease-soft); }
+@starting-style {
+  :is(.panel, .peek).layer { opacity: 0; transform: scale(var(--pop)); }
+  .pill.layer { opacity: 0; }
+}
+:is(.panel, .peek, .pill).layer[data-turn] { transition-delay: 0s; }
 /* The chat: always laid out at its full size, only not seen while off (data-off, and inert), so its
    page is ready the moment the island grows. It comes in like the panel, from a little small at the
    top, while the dock's words are still going, so the shape is never empty; no blur on a surface
@@ -121,23 +130,36 @@ body { display: flex; justify-content: center; align-items: flex-start; }
 @keyframes chat-out { to { opacity: 0; transform: scale(var(--pop)); } }
 .chat { display: flex; flex-direction: column; padding-top: var(--band); }
 .chat-frame { flex: 1; min-height: 0; width: 100%; border: 0; background: transparent; }
-/* Idle: the pill fades in as the shape gathers. */
-.pill.layer { animation: layer-fade var(--dur-fade) var(--ease) calc(var(--dur-soft) / 3) backwards; }
-.layer.leaving { transform-origin: 50% 0; animation: layer-out var(--dur-out) var(--ease) forwards; pointer-events: none; }
+/* Leaving, the content gathers towards the top as it fades, with the shape: it is not cut off by the
+   shrinking clip at its full size. An entrance still under way (Settings, the first run) gives way to it from where it is. */
+.layer.leaving { transform-origin: 50% 0; opacity: 0; transform: scale(var(--pop)); transition: opacity var(--dur-fade-out) var(--ease-fade), transform var(--dur-soft) var(--ease-soft); animation: none; pointer-events: none; }
 
 /* One step in, and back out (data-stepped, dock.js): the sheet comes from the right, the list from the
-   left, the way "back" points. A row that comes while the list is open rises into its place. */
-.panel[data-stepped] > .session { animation: step-in var(--dur-gentle) var(--ease-gentle) backwards, layer-fade var(--dur-fade) var(--ease) backwards; }
-.panel[data-stepped] > .list { animation: step-out var(--dur-gentle) var(--ease-gentle) backwards, layer-fade var(--dur-fade) var(--ease) backwards; }
-.session-item.arrive { animation: rise var(--dur-gentle) var(--ease-gentle) backwards, layer-fade var(--dur-fade) var(--ease) backwards; }
+   left, the way "back" points, a moment after what was there has started to go (.view-gone): the two
+   cross, and the island is never empty between them. */
+.panel[data-stepped] > .session { animation: step-in var(--dur-gentle) var(--ease-gentle) calc(var(--lag) * 2) backwards, came var(--dur-fade-in) var(--ease-fade) calc(var(--lag) * 2) backwards; }
+.panel[data-stepped] > .list { animation: step-out var(--dur-gentle) var(--ease-gentle) calc(var(--lag) * 2) backwards, came var(--dur-fade-in) var(--ease-fade) calc(var(--lag) * 2) backwards; }
+/* What was there (dock.js, stepGone): held over where it was, out of reach, going the other way as it fades, then hidden. */
+.panel > [data-going] { position: absolute; top: var(--gone-y); left: 0; width: 100%; height: var(--gone-h); overflow: hidden; pointer-events: none; }
+/* It is mostly gone before the new one shows, so the two are seldom read over each other. */
+.panel[data-stepped] > [data-going] { animation: gone var(--dur-out) var(--ease-fade) forwards, step-away var(--dur-gentle) var(--ease-gentle) forwards; }
+.panel[data-stepped] > [data-going="back"] { animation-name: gone, step-away-back; }
+@keyframes step-away { to { transform: translateX(calc(var(--rise) * -1)); } }
+@keyframes step-away-back { to { transform: translateX(var(--rise)); } }
+/* A row that comes while the list is open rises into its place once the rows under it have begun to
+   make room (dock.js glides them, FLIP); one that goes fades where it was (.row-gone). */
+.session-item { position: relative; }
+.session-item.arrive { animation: rise var(--dur-gentle) var(--ease-gentle) calc(var(--lag) * 2) backwards, came var(--dur-fade-in) var(--ease-fade) calc(var(--lag) * 2) backwards; }
+.sessions { position: relative; }
+.row-gone { position: absolute; top: var(--gone-y); left: var(--gone-x); width: var(--gone-w); height: var(--gone-h); pointer-events: none; animation: gone var(--dur-fade-out) var(--ease-fade) forwards; }
+/* The question that comes into a row: under its title, as the row opens round it. */
+.session-item > .ask.came { animation: rise var(--dur-gentle) var(--ease-gentle) backwards, came var(--dur-fade-in) var(--ease-fade) backwards; }
 
 @keyframes step-in { from { transform: translateX(var(--rise)); } }
 @keyframes step-out { from { transform: translateX(calc(var(--rise) * -1)); } }
 @keyframes layer-pop { from { transform: scale(var(--pop)); } }
 @keyframes rise { from { transform: translateY(var(--rise)); } }
 @keyframes layer-fade { from { opacity: 0; } }
-/* Leaving, the content gathers towards the top as it fades, with the shape: it is not cut off by the
-   shrinking clip at its full size. */
 @keyframes layer-out { to { opacity: 0; transform: scale(var(--pop)); } }
 /* Reduced motion: the shape changes at once and the content fades in, plainly. (base.css makes the springs linear and as short as a fade.) */
 @media (prefers-reduced-motion: reduce) {
@@ -179,6 +201,10 @@ body { display: flex; justify-content: center; align-items: flex-start; }
 .pill-text { color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
 .pill[data-tone="needs"] .pill-text { color: var(--sand); }
 .pill[data-tone="failed"] .pill-text { color: var(--rose); }
+/* The words it said before, fading where they were (gone.js), in their own colour. */
+.island > .gone[data-was="pill-text"] { color: var(--muted); line-height: var(--leading-tight); }
+.island > .gone[data-was="pill-text"][data-tone="needs"] { color: var(--sand); }
+.island > .gone[data-was="pill-text"][data-tone="failed"] { color: var(--rose); }
 
 /* Peek: one line. The question and whose it is, or the session and what came of it. */
 .peek { display: flex; align-items: center; gap: var(--mark-gap); padding: 0 var(--space-4); white-space: nowrap; }
@@ -240,6 +266,7 @@ select.workspace { flex: 0 1 auto; min-width: 0; max-width: 40%; }
 .panel:not([data-keys]) :is(.session-row, .menu-item):focus-visible { outline-color: transparent; }
 /* The one that waits is answered in its row: the question takes the second line's place, with all of
    what is allowed under it, on the row's own ground and under its title. */
+.session-item { transition: background-color var(--motion) var(--ease); }
 .session-item[data-asks] { background: var(--selected-ask); }
 .session-item[data-asks] > .session-row { background: transparent; }
 .session-item[data-asks] .entry-line { display: none; }

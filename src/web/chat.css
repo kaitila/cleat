@@ -197,7 +197,9 @@ button.queued-text { flex: 1; justify-content: flex-start; min-width: 0; height:
 
 /* ---------- motion: things come to rest ---------- */
 .arrive { animation: rise var(--dur-soft) var(--ease-soft) backwards, fade-in var(--dur-fade) var(--ease) backwards; }
-.entering { animation: fade-in var(--dur-gentle) var(--ease); }
+.entering { animation: came var(--dur-fade-in) var(--ease-fade); }
+/* A row that comes into the sidebar: it rises once the rows round it have begun to make room. */
+.entry-group.arrive, .session-item.arrive { animation: rise var(--dur-soft) var(--ease-soft) var(--lag) backwards, came var(--dur-fade-in) var(--ease-fade) var(--lag) backwards; }
 /* A step done: it comes in on top, the ones before it settle a line down, and the oldest fades out
    where it was, under the one that takes its place (turn-sheet.js). */
 .trail.stepped > .trail-step { animation: step-down var(--dur-soft) var(--ease-soft); }
@@ -226,6 +228,9 @@ button.queued-text { flex: 1; justify-content: flex-start; min-width: 0; height:
 @media (max-width: 700px) {
   .app { grid-template-columns: minmax(0, 1fr); }
   .app[data-pane="sheet"] > .sidebar, .app[data-pane="list"] > .main { display: none; }
+  /* The list and the sheet take turns: the one that comes fades in where the other was. */
+  .app[data-turned] > :is(.sidebar, .main) { transition: opacity var(--dur-fade-in) var(--ease-fade); }
+  @starting-style { .app[data-turned] > :is(.sidebar, .main) { opacity: 0; } }
   .sidebar { border-right: 0; }
   .head, .stream, .reply { padding-inline: calc(var(--space-4) + var(--space-1)); }
   .head { padding-top: var(--space-4); }

@@ -19,6 +19,7 @@ import { stepSession } from "./dock-state.js";
 import { commandK, MAC, sessionStep } from "./keys.js";
 import { guide, tip } from "./shortcuts.js";
 import { shortcutsSheet, tooltips } from "./shortcuts-sheet.js";
+import { crossText, glideFrom, places, settle, spring } from "./gone.js";
 
 const $ = (id) => document.getElementById(id);
 const els = {
@@ -660,7 +661,9 @@ function fillRow(row, session, now, named) {
   setText(row.time, status === "running" ? "" : relativeTime(session.updatedAt, now));
   row.time.dateTime = session.updatedAt;
   const line = stateLine(session, { glance: glance.get(session.id), unseen: isUnseen(session, seen), now });
-  setText(row.line, line.text);
+  // A line that changes in sight crosses over to its new words (gone.js); a list drawn anew is simply there.
+  if (drawnOrder !== null && inSight.has(session.id) && !document.hidden) crossText(row.line, line.text, row.item, { was: "entry-line" });
+  else setText(row.line, line.text);
   if (line.tone) row.line.dataset.tone = line.tone;
   else delete row.line.dataset.tone;
   if (line.text) {
@@ -716,7 +719,8 @@ function renderSidebar() {
   const grouped = [...afloat, ...groupSessions(risen, now)];
   const order = grouped.map((g) => `${g.key}:${g.sessions.map((s) => s.id).join()}`).join("|");
   const scope = `${view.archived} ${view.workspace} ${view.query} ${depth}`;
-  const moves = drawnOrder !== null && drawnOrder.scope === scope && drawnOrder.order !== order;
+  // Glides once the list is drawn and while it shows the same: an order that changes, a row that comes or goes, a line that does.
+  const moves = drawnOrder !== null && drawnOrder.scope === scope;
   glide(moves, () => {
     const shown = new Set(grouped.flatMap((g) => g.sessions.map((s) => s.id)));
     for (const [id, row] of rows) {
@@ -735,7 +739,10 @@ function renderSidebar() {
     const parts = grouped.map((g) => ({ g, el: groupFor(g).el }));
     if (left.length) parts.push({ g: null, el: older });
     parts.forEach(({ g, el }, n) => {
+      // A group that comes while the list is watched: its heading rises in; its rows come or glide as rows do.
+      const fresh = !el.isConnected && drawnOrder !== null && g !== null;
       if (els.sessions.children[n] !== el) els.sessions.insertBefore(el, els.sessions.children[n] ?? null);
+      if (fresh) settle(el.firstElementChild, "arrive");
       if (!g) return;
       const group = groupFor(g);
       g.sessions.forEach((session, i) => {
@@ -759,22 +766,18 @@ function renderSidebar() {
 }
 const sidebarSoon = soon(renderSidebar);
 
-/** The list's FLIP: what is in sight glides from where it was to its new place, and a new row rises in. */
+/**
+ * The list's FLIP (gone.js): what is in sight glides from where it is drawn to its new place, the
+ * headings with it, and a new row rises in. A row already gliding turns from where it is seen, so a
+ * second change in the middle of a move never makes it jump.
+ */
 function glide(on, change) {
   if (!on || reducedMotion.matches || document.hidden) return change();
-  const before = new Map();
-  for (const id of inSight) if (rows.has(id)) before.set(id, rows.get(id).item.getBoundingClientRect().top);
+  const before = places([...[...inSight].map((id) => rows.get(id)?.item), ...[...groups.values()].map((g) => g.el.firstElementChild), older]);
   const known = new Set(rows.keys());
   change();
-  const style = getComputedStyle(document.documentElement);
-  const timing = { easing: style.getPropertyValue("--ease-gentle").trim(), duration: parseFloat(style.getPropertyValue("--dur-gentle")) };
-  for (const [id, top] of before) {
-    const item = rows.get(id)?.item;
-    if (!item) continue;
-    const dy = top - item.getBoundingClientRect().top;
-    if (Math.abs(dy) > 0.5) item.animate([{ transform: `translateY(${dy}px)` }, { transform: "none" }], timing);
-  }
-  for (const [id, row] of rows) if (!known.has(id)) row.item.classList.add("arrive");
+  glideFrom(before, spring(document, "gentle"));
+  for (const [id, row] of rows) if (!known.has(id)) settle(row.item, "arrive");
 }
 
 /** The workspace filter's options: every workspace a session is in, and the one chosen even if none is now. */
@@ -1192,6 +1195,8 @@ els.reply.addEventListener("submit", (e) => e.preventDefault());
 const slim = matchMedia("(max-width: 700px)");
 const sheetShown = () => !slim.matches || els.app.dataset.pane === "sheet";
 function showPane(pane) {
+  // Turned once, a pane that comes fades in (chat.css); the first one is simply there.
+  if (els.app.dataset.pane && els.app.dataset.pane !== pane) els.app.dataset.turned = "";
   els.app.dataset.pane = pane;
   asks.look();
   if (pane === "sheet") look();
@@ -1213,11 +1218,7 @@ function select(id, push = false) {
   if (selected) {
     if (els.text.value) typed.set(selected, els.text.value);
     else typed.delete(selected);
-    for (const el of [els.stream, els.head]) {
-      el.classList.remove("entering");
-      void el.offsetWidth;
-      el.classList.add("entering");
-    }
+    for (const el of [els.stream, els.head]) settle(el, "entering");
   }
   asks.release();
   selected = id;

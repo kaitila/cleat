@@ -93,7 +93,7 @@ describe("served by the runner", () => {
 
   test("every module the dock imports is one the runner serves", async () => {
     const imports = (file: string) => [...source(file).matchAll(/from "\.\/([^"]+)"/g)].map((m) => m[1]!);
-    expect(imports("dock.js")).toEqual(["ask-place.js", "chat-format.js", "chat-manage.js", "kept-replies.js", "reply-box.js", "questions.js", "agent.js", "keys.js", "shortcuts.js", "shortcuts-sheet.js", "states.js", "go-on.js", "next-steps.js", "pieces.js", "glances.js", "dock-state.js", "dock-press.js", "dock-sheet.js", "dock-first.js", "settings.js", "update.js", "dock-plugins.js", "ledge.js"]);
+    expect(imports("dock.js")).toEqual(["ask-place.js", "chat-format.js", "chat-manage.js", "kept-replies.js", "reply-box.js", "questions.js", "agent.js", "keys.js", "shortcuts.js", "shortcuts-sheet.js", "states.js", "go-on.js", "next-steps.js", "pieces.js", "glances.js", "dock-state.js", "dock-press.js", "dock-sheet.js", "dock-first.js", "settings.js", "update.js", "dock-plugins.js", "ledge.js", "gone.js"]);
     expect(imports("dock-state.js")).toEqual(["chat-format.js", "keys.js", "states.js"]);
     for (const file of [...imports("dock.js"), ...imports("dock-state.js"), ...imports("dock-sheet.js")]) expect((await runner.get(`/assets/${file}`)).status).toBe(200);
   });
@@ -210,17 +210,18 @@ describe("the contract with the shell", () => {
 
   test("a change of state animates the island's own size (its clip) and the content's opacity and transform, and nothing else; none repeats", () => {
     const css = noComments(source("dock.css"));
-    // Every transition names what it moves: the island's size as drawn, which only its clip reads, and its opacity.
+    // Every transition names what it moves: the island's size as drawn, which only its clip reads, the content's
+    // opacity and transform (as transitions, so a change of mind turns them round), and a row's ground, a colour.
     // The first run's dots apart (D0085): a few pixels of their own, out of the flow, the current one widening into a pill.
     const transitions = [...css.replace(/(?:\.first-dot|\.reply textarea) \{[^}]*\}/g, "").matchAll(/transition:([^;}]*)/g)].map((m) => m[1]!.trim());
     expect(transitions.length).toBeGreaterThan(0);
-    for (const t of transitions) for (const part of t.split(/,(?![^(]*\))/)) expect(part.trim()).toMatch(/^(--island-w|--island-h|opacity) /);
+    for (const t of transitions) for (const part of t.split(/,(?![^(]*\))/)) expect(part.trim()).toMatch(/^(--island-w|--island-h|opacity|transform|background-color) /);
     // The two sizes are registered lengths, read by the clip-path alone, and inherited by nothing.
     for (const name of ["--island-w", "--island-h"]) expect(css).toMatch(new RegExp(`@property ${name} \\{ syntax: "<length>"; inherits: false;`));
     for (const [, prop] of css.matchAll(/([\w-]+)\s*:[^;{}]*var\(--island-[wh]\)/g)) expect(prop).toBe("clip-path");
     // Every easing and duration of a transition or an animation is a motion token (docs/design.md, "Motion").
     for (const [, value] of css.matchAll(/(?:transition|animation(?:-duration|-timing-function|-delay)?):([^;}]*)/g)) {
-      expect(value!.replace(/var\(--(?:ease|ease-gentle|ease-bouncy|ease-soft|ease-snappy|ease-drop|dur-drop|dur-gentle|dur-bouncy|dur-soft|dur-snappy|dur-fade|dur-out|motion|lag|stagger)\)/g, "")).not.toMatch(/\d(?:ms|s)\b|cubic-bezier|linear\(|\b(?:ease|ease-in|ease-out|ease-in-out|linear)\b/);
+      expect(value!.replace(/var\(--(?:ease|ease-gentle|ease-bouncy|ease-soft|ease-snappy|ease-drop|ease-fade|dur-fade-in|dur-fade-out|dur-drop|dur-gentle|dur-bouncy|dur-soft|dur-snappy|dur-fade|dur-out|motion|lag|stagger)\)/g, "")).not.toMatch(/\d(?:ms|s)\b|cubic-bezier|linear\(|\b(?:ease|ease-in|ease-out|ease-in-out|linear)\b/);
     }
     expect(css).not.toMatch(/transition-property|transition:\s*all\b/);
     // The keyframes move opacity and transform only: nothing blurs (D0093), and nothing repeats, so an idle dock draws nothing.

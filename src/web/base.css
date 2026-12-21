@@ -187,6 +187,12 @@
   /* Fades, not springs: a fade in (a dim, a page's contents) and the quick soft way out. */
   --dur-fade: 120ms;
   --dur-out: 110ms;
+  /* The fades of what is built, not typed: the island's contents, a view stepped to, a row's line or
+     the pill's words that change. Even and long enough that no frame takes more than a fifth of the
+     way (a sharp ease-out over 120ms jumps a third in one frame, and reads as a cut). */
+  --dur-fade-in: 220ms;
+  --dur-fade-out: 160ms;
+  --ease-fade: cubic-bezier(0.35, 0, 0.25, 1);
   /* A task handed over (D0093): the pop-up's sheet, or the snip's box, draws together to this much of
      its size and is gone towards the notch. It starts slowly and leaves fast: nothing waits for it. */
   --dur-let-go: 320ms;
@@ -208,6 +214,11 @@
   --blur-in: none;
   /* How far the island's width lags its height. */
   --lag: 40ms;
+  /* Where a copy of what just changed lies while it fades away (gone.js sets them on the copy). */
+  --gone-x: 0px;
+  --gone-y: 0px;
+  --gone-w: auto;
+  --gone-h: auto;
   /* How much of the island shows while nothing is going on. */
   --island-quiet: 0.55;
   /* The island's size as drawn. dock.js sets both on the island; until it has, nothing is drawn. */
@@ -898,6 +909,15 @@ button.route[hidden] { display: none; }
 .entry-where { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: var(--text-s); }
 .entry-line { display: block; padding-left: calc(var(--dot) + var(--mark-gap)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: var(--text-s); }
 .entry-line[data-tone="sand"] { color: var(--sand); }
+/* Words that changed (gone.js): the old ones, a copy laid over where they were, are mostly gone when
+   the new ones fade in, so a line crosses over, never blinks, and is never two lines read over each
+   other. The copy is only looked at, never read or pressed. */
+.gone { position: absolute; top: var(--gone-y); left: var(--gone-x); width: var(--gone-w); height: var(--gone-h); margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; pointer-events: none; animation: gone var(--dur-out) var(--ease-fade) forwards; }
+.gone[data-was="entry-line"] { padding-left: calc(var(--dot) + var(--mark-gap)); color: var(--muted); font-size: var(--text-s); }
+.gone[data-was="entry-line"][data-tone="sand"] { color: var(--sand); }
+.came { animation: came var(--dur-fade-in) var(--ease-fade) calc(var(--lag) * 2) backwards; }
+@keyframes gone { to { opacity: 0; } }
+@keyframes came { from { opacity: 0; } }
 
 /* The line that stands for the sessions that have sunk (D0100), on the titles' edge. */
 button.sunk { justify-content: flex-start; width: 100%; height: var(--control); padding: 0 10px 0 calc(10px + var(--dot) + var(--mark-gap)); border: 0; background: transparent; color: var(--muted); font-size: var(--text-s); font-weight: var(--regular); }

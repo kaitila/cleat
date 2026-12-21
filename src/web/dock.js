@@ -75,6 +75,7 @@ import { settingsPanel } from "./settings.js";
 import { updates } from "./update.js";
 import { pluginDeck, POLL_MS, SESSIONS } from "./dock-plugins.js";
 import { dressLedges, ledge, setMove } from "./ledge.js";
+import { crossText, fadeAway, fadeIn, glideFrom, inSight, places, settle, spring } from "./gone.js";
 
 // The mark beside the name in the first run (<span data-ledge>).
 dressLedges(document);
@@ -208,14 +209,16 @@ const at = () => (view === "session" ? selected : activeRow);
 /** Shows the list, on a session (its active row). `find`: with its find field, which then has the keyboard. */
 function showList(id = activeRow, { find = false, focus = true } = {}) {
   if (state === "open") els.panel.dataset.stepped = "";
-  if (view !== "list") steppedAt = performance.now();
+  const stepped = view !== "list";
+  if (stepped) steppedAt = performance.now();
   view = "list";
   finding = find;
   if (!find) els.find.value = "";
   activeRow = id;
   els.panel.dataset.view = view;
+  arrived(els.list);
   els.list.hidden = false;
-  els.session.hidden = true;
+  if (!(stepped && stepGone(els.session, true))) els.session.hidden = true;
   drawSheet.pause();
   renderList();
   guard.look();
@@ -226,20 +229,54 @@ function showList(id = activeRow, { find = false, focus = true } = {}) {
 /** Shows a session's sheet, the keyboard in its answer field. `auto`: that focus is the dock's own, not the person's (focusReply). */
 function showSession(id, auto = true) {
   if (state === "open") els.panel.dataset.stepped = "";
-  if (view !== "session") steppedAt = performance.now();
+  const stepped = view !== "session";
+  if (stepped) steppedAt = performance.now();
   view = "session";
   finding = false;
   els.find.value = "";
   activeRow = id;
   heard = null;
   els.panel.dataset.view = view;
-  els.list.hidden = true;
+  arrived(els.session);
+  if (!(stepped && stepGone(els.list, false))) els.list.hidden = true;
   els.session.hidden = false;
   select(id);
   renderSheet();
   guard.look();
   focusReply(auto);
 }
+/**
+ * One step in or back (D0093): what the panel showed stays where it was, over the panel and out of
+ * reach, while it fades and goes the other way (dock.css, [data-going]); the view that comes fades in
+ * a moment later, so the two cross and the island is never empty. Then it is hidden. False when it was
+ * not in sight, and is hidden at once.
+ */
+function stepGone(from, back) {
+  if (state !== "open" || els.panel.classList.contains("leaving") || document.hidden || !inSight(from) || matchMedia("(prefers-reduced-motion: reduce)").matches) return false;
+  const at = from.getBoundingClientRect();
+  const base = els.panel.getBoundingClientRect();
+  from.style.setProperty("--gone-y", `${at.top - base.top}px`);
+  from.style.setProperty("--gone-h", `${at.height}px`);
+  from.dataset.going = back ? "back" : "in";
+  from.inert = true;
+  // Read for its side effect: the style is worked out, so its fade is there to wait for.
+  getComputedStyle(from).opacity;
+  const going = from.getAnimations().filter((a) => a.animationName === "gone");
+  if (!going.length) return arrived(from), false;
+  void Promise.allSettled(going.map((a) => a.finished)).then(() => arrived(from));
+  return true;
+}
+
+/** A view that was going is put back as it was: hidden unless it is the view now. */
+function arrived(el) {
+  if (!el.hasAttribute("data-going")) return;
+  delete el.dataset.going;
+  el.inert = false;
+  el.style.removeProperty("--gone-y");
+  el.style.removeProperty("--gone-h");
+  el.hidden = el !== (view === "list" ? els.list : els.session);
+}
+
 /** From the sheet back to the list, where its session is, though it may have sunk. */
 function stepBack() {
   if (listParts().under.some((s) => s.id === selected)) up.add(selected);
@@ -555,21 +592,47 @@ function setOff(el, off) {
   el.inert = off;
 }
 
-/** Shows a state's content, or lets it fade out and then takes it away. */
+/** Each layer's way out under way: a newer one, or its coming back, leaves an older one with nothing to do. */
+const leavings = new WeakMap();
+
+/**
+ * Shows a state's content, or lets it fade out and then takes it away. Its fades are transitions
+ * (dock.css): one that comes back while it goes turns round from where it is (data-turn, at once), and
+ * is never cut to nothing to fade in again.
+ */
 function show(el, on) {
   if (on) {
-    el.classList.remove("leaving");
+    const turned = el.classList.contains("leaving");
+    leavings.delete(el);
+    if (turned) {
+      el.dataset.turn = "";
+      el.classList.remove("leaving");
+      // Read for its side effect: the style is worked out, so the fade it turns into is there to wait for.
+      getComputedStyle(el).opacity;
+      // Once it is back, the next entrance waits for the shape again.
+      void Promise.allSettled(el.getAnimations().map((a) => a.finished)).then(() => {
+        if (!el.classList.contains("leaving")) delete el.dataset.turn;
+      });
+    }
     setOff(el, false);
     return;
   }
   if (isOff(el) || el.classList.contains("leaving")) return;
+  delete el.dataset.turn;
   el.classList.add("leaving");
-  // Under prefers-reduced-motion nothing runs, and it goes at once.
-  void Promise.allSettled(el.getAnimations().map((a) => a.finished)).then(() => {
-    if (!el.classList.contains("leaving")) return;
+  const mine = {};
+  leavings.set(el, mine);
+  const gone = () => {
+    if (leavings.get(el) !== mine) return;
+    getComputedStyle(el).opacity;
+    // Under prefers-reduced-motion nothing runs, and it goes at once.
+    const going = el.getAnimations().filter((a) => a.playState === "running" || a.playState === "pending");
+    if (going.length) return void Promise.allSettled(going.map((a) => a.finished)).then(gone);
+    leavings.delete(el);
     setOff(el, true);
     el.classList.remove("leaving");
-  });
+  };
+  gone();
 }
 
 /** The states whose size goes to the shell with them: told once it is measured (resize). */
@@ -589,14 +652,6 @@ function resize() {
     el.style.setProperty("--island-h", `${size.height}px`);
   }
   if (SIZED.includes(state)) tellShell(state);
-}
-
-/** Plays an element's animations again from their start: a peek that follows another pops in anew. */
-function replay(el) {
-  for (const a of el.getAnimations({ subtree: true })) {
-    a.cancel();
-    a.play();
-  }
 }
 
 /**
@@ -728,6 +783,8 @@ function sayPill(pill) {
 
 /** The pill speaks for the sign-in the island is aside for, not for the sessions. */
 let pillAside = false;
+/** The tone its words were last drawn in: the colour they fade away in. */
+let pillTone = "none";
 
 /**
  * Draws the pill: a mark and a few words, or nothing at all. `quiet`: what the runner said on
@@ -740,7 +797,17 @@ function renderPill(quiet = false) {
   const pill = pillAside ? asidePill(aside.login, aside.ended) : sessionsPill;
   els.pill.dataset.tone = pill.tone;
   els.island.dataset.tone = pill.tone;
-  if (els.pillText.textContent !== pill.text) els.pillText.textContent = pill.text;
+  // The words cross over: the old ones fade where they were as the new ones fade in, here or in the
+  // wing they move to. Words that come where there were none fade in; words that go fade out.
+  // The old ones lie on the island itself: the pill is about to change its width round them.
+  if (els.pillText.textContent !== pill.text) {
+    const shown = state === "idle" && !els.pill.classList.contains("leaving");
+    if (shown && inSight(els.pillText)) fadeAway(els.pillText, els.island, { was: "pill-text", look: "small", tone: pillTone });
+    els.pillText.textContent = pill.text;
+    els.pillText.hidden = pill.text === "";
+    if (shown && pill.text) fadeIn(els.pillText);
+  }
+  pillTone = pill.tone;
   els.pillText.hidden = pill.text === "";
   if (els.pill.getAttribute("aria-label") !== pill.label) els.pill.setAttribute("aria-label", pill.label);
   pillMark = setMark(pillMark, pill.mark, { arrive: !quiet && state === "idle" });
@@ -784,8 +851,14 @@ function renderPeek() {
   const { mark, strong, rest } = peekWords(peeking, known.get(peeking.sessionId)?.asks[0] ?? null, session?.cwd);
   els.peek.dataset.kind = peeking.kind;
   peekMark = setMark(peekMark, mark, { arrive: true });
-  if (els.peekStrong.textContent !== strong) els.peekStrong.textContent = strong;
-  if (els.peekRest.textContent !== rest) els.peekRest.textContent = rest;
+  // On show, one peek after another, or its question's words come: the old words fade where they were.
+  if (state === "peek" && !els.peek.classList.contains("leaving")) {
+    crossText(els.peekStrong, strong, els.peek, { look: "strong" });
+    crossText(els.peekRest, rest, els.peek, { look: "muted" });
+  } else {
+    if (els.peekStrong.textContent !== strong) els.peekStrong.textContent = strong;
+    if (els.peekRest.textContent !== rest) els.peekRest.textContent = rest;
+  }
 }
 
 /** The living mark's one move as a peek comes up: what needs the person is the Buoy, a result surfaces. Then the still mark. */
@@ -819,8 +892,7 @@ function showPeek() {
   peekShownAt = Date.now();
   renderPeek();
   playPeek();
-  // One peek after another: the island is already its size, the new line pops in all the same.
-  if (state === "peek") replay(els.peek);
+  // One peek after another: the island is already its size, and the new line crosses over the old (renderPeek).
   go("peek");
   // One that waits for an approval stays until its session no longer waits (checkPeek).
   if (peeking.kind !== "needs_approval") peekTimer = setTimeout(showPeek, PEEK_MS);
@@ -1055,9 +1127,39 @@ function makeRow(session) {
   row.time.before(row.pin);
   row.time.after(row.key);
   item.append(link);
-  if (opened) item.classList.add("arrive");
   onShow.observe(item);
   return row;
+}
+
+/** True while the open list is in sight and drawn for changes, not for an opening: what changes in it moves. */
+const lively = () => opened && state === "open" && view === "list" && deck.current === SESSIONS && !els.panel.classList.contains("leaving");
+
+/**
+ * A row taken out of the list while in sight fades where it was, a copy over its place (dock.css,
+ * .row-gone) that is only looked at; the rows under it glide up into the room (renderList).
+ */
+function rowGone(item, at) {
+  const box = els.rows.getBoundingClientRect();
+  if (at.bottom < box.top || at.top > box.bottom) return;
+  const copy = item.cloneNode(true);
+  copy.className = "row-gone";
+  for (const el of copy.querySelectorAll("[id], .session-row, .gone")) {
+    if (el.classList.contains("gone")) el.remove();
+    el.removeAttribute("id");
+    el.classList.remove("session-row");
+  }
+  copy.setAttribute("aria-hidden", "true");
+  copy.inert = true;
+  const base = els.sessions.getBoundingClientRect();
+  copy.style.setProperty("--gone-x", `${at.left - base.left - els.sessions.clientLeft}px`);
+  copy.style.setProperty("--gone-y", `${at.top - base.top - els.sessions.clientTop}px`);
+  copy.style.setProperty("--gone-w", `${at.width}px`);
+  copy.style.setProperty("--gone-h", `${at.height}px`);
+  els.sessions.append(copy);
+  const end = () => copy.remove();
+  const fade = copy.getAnimations()[0];
+  if (fade) fade.finished.then(end, end);
+  else end();
 }
 
 /** What a row says under its title: kept as it was while its events are asked for again after a reconnect. */
@@ -1065,7 +1167,10 @@ function renderLine(row, session, g, unseen, now) {
   if (!g && row.line && row.lineFor === `${session.status}:${session.lastSeq}`) return;
   row.lineFor = `${session.status}:${session.lastSeq}`;
   const { text, tone } = stateLine(session, { glance: g, unseen, now });
+  // In sight, the line crosses over to its new words (gone.js); drawn for an opening, it simply is.
+  const crossing = lively() && inSight(row.item);
   if (!text) {
+    if (row.line && crossing) fadeAway(row.line, row.item, { was: "entry-line" });
     row.line?.remove();
     row.line = null;
     return;
@@ -1073,8 +1178,11 @@ function renderLine(row, session, g, unseen, now) {
   if (!row.line) {
     row.line = h("span", "entry-line");
     row.link.append(row.line);
+    row.line.textContent = text;
+    if (crossing) fadeIn(row.line);
   }
-  if (row.line.textContent !== text) row.line.textContent = text;
+  if (crossing) crossText(row.line, text, row.item, { was: "entry-line" });
+  else if (row.line.textContent !== text) row.line.textContent = text;
   if (tone) row.line.dataset.tone = tone;
   else delete row.line.dataset.tone;
 }
@@ -1097,6 +1205,12 @@ els.sessions.addEventListener("pointerleave", renderSoon);
 
 function renderList() {
   forgetAsks();
+  // The rows' FLIP (gone.js): where each is drawn before the change, so what moves glides from there
+  // to its new place on the island's own soft spring, and what comes or goes fades. An opening's
+  // rows are simply there; under reduced motion nothing travels.
+  const moving = lively() && inSight(els.sessions) && !matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const before = moving ? places([...[...rows.values()].map((r) => r.item), els.sunk, els.sessionsEmpty]) : null;
+  const fresh = [];
   const parts = listParts();
   let ordered = parts.order;
   const held = heldRow();
@@ -1116,6 +1230,8 @@ function renderList() {
   for (const [id, row] of rows) {
     if (ids.has(id)) continue;
     onShow.unobserve(row.item);
+    if (before?.has(row.item)) rowGone(row.item, before.get(row.item));
+    before?.delete(row.item);
     row.item.remove();
     rows.delete(id);
   }
@@ -1126,7 +1242,10 @@ function renderList() {
   const named = namesWorkspace(sessions.values(), { workspace });
   drawn.forEach((session, i) => {
     let row = rows.get(session.id);
-    if (!row) rows.set(session.id, (row = makeRow(session)));
+    if (!row) {
+      rows.set(session.id, (row = makeRow(session)));
+      if (opened) fresh.push(row.item);
+    }
     const g = known.get(session.id);
     const unseen = isUnseen(session, seen);
     row.mark = setMark(row.mark, markOf(session, { glance: g, unseen }));
@@ -1163,7 +1282,10 @@ function renderList() {
     const ask = session.id === asks ? askElOf(session) : null;
     row.item.toggleAttribute("data-asks", ask !== null);
     for (const el of row.item.querySelectorAll(":scope > .ask")) if (el !== ask) el.remove();
+    const asked = ask !== null && ask.parentNode !== row.item;
     if (ask) putAsk(row.item, ask);
+    // A question that comes into a row in sight rises under its title as the row opens round it.
+    if (asked && before?.has(row.item)) settle(ask, "came");
     // Moved only when the order changed.
     if (els.sessions.children[i] !== row.item) els.sessions.insertBefore(row.item, els.sessions.children[i] ?? null);
   });
@@ -1177,12 +1299,18 @@ function renderList() {
     calm.say(calmText(sessions.values(), seen));
     if (!calm.el.isConnected) els.sessions.before(calm.el);
   } else calm.el.remove();
-  els.sunk.textContent = sunkText(parts.under.length, depth > 0);
+  const sunk = sunkText(parts.under.length, depth > 0);
+  if (els.sunk.textContent !== sunk) {
+    els.sunk.textContent = sunk;
+    if (before?.has(els.sunk)) fadeIn(els.sunk);
+  }
   els.sunk.hidden = parts.under.length === 0;
   els.sessions.hidden = ordered.length === 0;
   els.top.hidden = !finding && workspace === "";
   els.find.hidden = !finding;
   renderWorkspaces();
+  if (before) glideFrom(before, spring(document, "soft"));
+  if (lively()) for (const item of fresh) settle(item, "arrive");
   edgesSoon();
 }
 

@@ -99,6 +99,10 @@ Things arrive and are at rest. The springs are made by `src/web/motion.js` as `l
 
 - **A task handed over** isn't a spring: the sheet draws together and is gone, on `--ease-let-go` over `--dur-let-go` (320ms).
 - **Colour changes** take `--motion` (150ms). Fades take `--dur-fade` in and `--dur-out` out: opacity doesn't spring.
+- **What is built fades evenly**: the island's contents, a view stepped to, a row that comes or goes, on `--ease-fade` over `--dur-fade-in` (220ms) and `--dur-fade-out` (160ms), so no frame of a fade takes more than a fifth of the way.
+- **What changes in place crosses over** (`gone.js`): a row's line, the pill's words, a peek's line. The old words, a copy where they were, are mostly gone before the new ones fade in. Nothing blinks and two lines are never read over each other.
+- **A list glides** (a FLIP, `glideFrom` in `gone.js`): rows that move go from where they are drawn to their new place, in the dock on the island's own `--ease-soft`. One already moving turns from where it is seen; nothing jumps back to start.
+- **A change of mind turns round.** The island's contents fade as transitions, not keyframes, so the pointer coming back while it closes turns the fade from where it is.
 - **Travel is small**: `--rise` (6px) and `--pop` (0.98).
 - **Move `transform` and `opacity` only.** A change of size is drawn from where it was with a transform (a FLIP), never animated as a size. The exceptions are the island's `clip-path`, and the height of the pop-up's row for the session a task goes on with, as a transform would pull the sheet's edge and shadow out of shape.
 - **What follows the pointer follows it exactly**, with no easing.
