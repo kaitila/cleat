@@ -126,6 +126,14 @@ describe("eventsOf", () => {
     expect(eventsOf(user('<agent-message from="a6ca7514a0ea0c3b7">\n[Subagent hand-back] The report follows:\n  Findings</agent-message>'))).toEqual([]);
     expect(eventsOf(user('<cross-session-message from="b8d571cb">hello</cross-session-message>'))).toEqual([]);
     expect(eventsOf(base("system", { content: "compacted" }))).toEqual([]);
+    expect(eventsOf(user("<local-command-stdout>Compacted</local-command-stdout>"))).toEqual([]);
+    expect(eventsOf(user("<local-command-stderr>No such model</local-command-stderr>"))).toEqual([]);
+  });
+
+  test("a slash command reads as the person typed it", () => {
+    const command = (name: string, args: string) => user(`<command-name>${name}</command-name>\n            <command-message>x</command-message>\n            <command-args>${args}</command-args>`);
+    expect(eventsOf(command("/compact", ""))).toEqual([{ kind: "user", text: "/compact" }]);
+    expect(eventsOf(command("/model", "opus"))).toEqual([{ kind: "user", text: "/model opus" }]);
   });
 
   test("keeps the person's text that only looks like such a tag", () => {
@@ -332,6 +340,23 @@ describe("live transcripts", () => {
     expect(await status()).toBe("running");
     t.write("term-1", workPath(r), [toolResult("t1"), assistant("built")]);
     await until("idle", async () => ((await status()) === "idle" ? true : undefined));
+  });
+
+  test("a slash command or an interrupt in the terminal ends the turn without a reply", async () => {
+    const t = new FakeTranscripts();
+    const r = runner(t);
+    t.write("term-1", workPath(r), [user("hello")], Date.now() - 5 * 60_000);
+    const { id } = await terminalSession(r);
+    const status = async () => (await sessionsOf(r)).find((s) => s.id === id)!.status;
+    const caveat = user("<local-command-caveat>Caveat: ...</local-command-caveat>");
+    const name = user("<command-name>/compact</command-name>\n            <command-message>compact</command-message>\n            <command-args></command-args>");
+    t.write("term-1", workPath(r), [caveat, name, user("<local-command-stdout>Compacted</local-command-stdout>")]);
+    await until("running", async () => ((await status()) === "running" ? true : undefined));
+    await until("idle", async () => ((await status()) === "idle" ? true : undefined));
+    const stop = base("user", { role: "user", content: [{ type: "text", text: "[Request interrupted by user for tool use]" }] });
+    t.write("term-1", workPath(r), [user("build it"), toolUse("t1"), stop]);
+    await until("running again", async () => ((await status()) === "running" ? true : undefined));
+    await until("idle again", async () => ((await status()) === "idle" ? true : undefined));
   });
 
   describe("notifications (D0108)", () => {
