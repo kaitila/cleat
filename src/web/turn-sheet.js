@@ -6,6 +6,8 @@
 import { askText } from "./ask.js";
 import { cutResult, inputText, relativeTime, resultLine, taskEndText, taskWentWrong, toolLabel, toolSummary, unknownNote } from "./chat-format.js";
 import { renderMarkdown } from "./markdown.js";
+import { inkView } from "./ink.js";
+import { flip } from "./follow.js";
 import { messagePictures, setSaid } from "./pictures.js";
 import { shortPath } from "./changes.js";
 import { agentList, pullLink, queuedList, stateMark, trail } from "./pieces.js";
@@ -196,7 +198,9 @@ export function turnSheet(doc, { session, resized = () => {}, atEnd = () => true
     body.append(h("p", "asked"), pictures, held, outcome, note, work, links, steps);
     const failed = h("span", "turn-took");
     fold.after(failed);
-    const b = { failed, body, asked: body.firstElementChild, askedOpen: false, pictures, held, outcome, shown: null, shownText: null, note, noteKey: "", work, working: null, trailKey: "", agentsKey: "", links, fold, took, pull: null, steps, rows: new Map() };
+    const b = { ink: null, failed, body, asked: body.firstElementChild, askedOpen: false, pictures, held, outcome, shown: null, shownText: null, note, noteKey: "", work, working: null, trailKey: "", agentsKey: "", links, fold, took, pull: null, steps, rows: new Map() };
+    // What came of it is written into one box (ink.js): what is under it glides down as it grows.
+    b.ink = inkView(doc, outcome, { around: (change) => flip(() => [note, work, links, steps], change) });
     fold.addEventListener("click", () => {
       steps.hidden = !steps.hidden;
       fold.setAttribute("aria-expanded", String(!steps.hidden));
@@ -260,9 +264,9 @@ export function turnSheet(doc, { session, resized = () => {}, atEnd = () => true
         old.classList.remove("arrive");
         b.held.append(old);
       }
-      if (now.live && key !== null) arrive(b.outcome);
     }
-    if (text !== b.shownText || streaming !== (b.shown === "now")) patch(b.outcome, renderMarkdown(text, doc, { streaming }));
+    // Written as it comes, and the stored text in the stream's place goes on from it: nothing is drawn twice.
+    b.ink.set(text, { streaming, animate: now.live === true });
     b.shown = key;
     b.shownText = text;
     b.outcome.hidden = key === null;
@@ -270,20 +274,6 @@ export function turnSheet(doc, { session, resized = () => {}, atEnd = () => true
     const passed = turn.state === "running" && !streaming && turn.outcome !== null && turn.events.findLast((e) => e.kind === "tool_use")?.seq > turn.outcome.seq;
     b.outcome.toggleAttribute("data-passed", passed);
     if (atEnd() || turn.state !== "running") releaseHeld(b);
-  }
-
-  /**
-   * Puts `fragment`'s blocks in `into`, keeping each block already there that is the same: a long
-   * reply that streams changes only at its end, so only that is laid out again, not all of it.
-   */
-  function patch(into, fragment) {
-    const next = [...fragment.childNodes];
-    for (let i = 0; i < next.length; i++) {
-      const was = into.childNodes[i];
-      if (!was) into.append(next[i]);
-      else if (!was.isEqualNode(next[i])) was.replaceWith(next[i]);
-    }
-    while (into.childNodes.length > next.length) into.lastChild.remove();
   }
 
   function releaseHeld(b) {
@@ -676,13 +666,18 @@ export function turnSheet(doc, { session, resized = () => {}, atEnd = () => true
     const tall = now.live && !now.past && built?.working && turn.state !== "running" ? built.body.offsetHeight : 0;
     built ??= build();
     if (built.body.parentNode !== el) el.append(built.body);
-    drawAsked(built);
-    drawOutcome(built);
-    drawNote(built);
-    drawWork(built);
-    drawFold(built);
-    if (now.past || turn.state === "running") hold(built, 0);
-    else if (tall) hold(built, tall);
+    // What a change moves (the working line going, the links coming) glides from where it was (follow.js).
+    const b = built;
+    const parts = () => (now.live ? [...b.body.children] : []);
+    flip(parts, () => {
+      drawAsked(b);
+      drawOutcome(b);
+      drawNote(b);
+      drawWork(b);
+      drawFold(b);
+      if (now.past || turn.state === "running") hold(b, 0);
+      else if (tall) hold(b, tall);
+    });
   }
 
   /**
@@ -691,17 +686,12 @@ export function turnSheet(doc, { session, resized = () => {}, atEnd = () => true
    */
   function hold(b, px) {
     clearTimeout(b.letGo);
-    b.body.style.transition = "";
     if (!px) return void (b.body.style.minHeight = "");
     b.body.style.minHeight = `${px}px`;
+    // Given back at once, and drawn from where it was: a sheet at its end comes down to it in one glide (a FLIP, not a height).
     b.letGo = setTimeout(() => {
       if (!b.body.style.minHeight) return;
-      b.body.style.transition = "min-height var(--dur-soft) var(--ease)";
-      b.body.style.minHeight = "0px";
-      b.body.addEventListener("transitionend", () => {
-        b.body.style.transition = "";
-        if (b.body.style.minHeight === "0px") b.body.style.minHeight = "";
-      }, { once: true });
+      flip(() => [el.parentElement], () => (b.body.style.minHeight = ""));
     }, 450);
   }
 
@@ -718,7 +708,12 @@ export function turnSheet(doc, { session, resized = () => {}, atEnd = () => true
       if (now.past) setOpen(false);
     },
     /** What came of it as plain words, for who hears it. */
-    outcomeText: () => (built && !built.outcome.hidden ? built.outcome.innerText.trim() : ""),
+    outcomeText: () => {
+      // All of it, also while the last words are still being written out (ink.js).
+      if (!built || built.outcome.hidden) return "";
+      const whole = renderMarkdown(built.shownText ?? "", doc);
+      return [...whole.childNodes].map((n) => n.textContent.trim()).filter(Boolean).join("\n");
+    },
     /** The person is at the end again: what was kept for them to read goes to the steps. */
     settle() {
       if (built) releaseHeld(built);

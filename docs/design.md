@@ -104,7 +104,7 @@ Things arrive and are at rest. The springs are made by `src/web/motion.js` as `l
 - **A list glides** (a FLIP, `glideFrom` in `gone.js`): rows that move go from where they are drawn to their new place, in the dock on the island's own `--ease-soft`. One already moving turns from where it is seen; nothing jumps back to start.
 - **A change of mind turns round.** The island's contents fade as transitions, not keyframes, so the pointer coming back while it closes turns the fade from where it is.
 - **Travel is small**: `--rise` (6px) and `--pop` (0.98).
-- **Move `transform` and `opacity` only.** A change of size is drawn from where it was with a transform (a FLIP), never animated as a size. The exceptions are the island's `clip-path`, and the height of the pop-up's row for the session a task goes on with, as a transform would pull the sheet's edge and shadow out of shape.
+- **Move `transform` and `opacity` only** (or `translate` and `scale`, its parts, where two directions need timings of their own). A change of size is drawn from where it was with a transform (a FLIP), never animated as a size. The exceptions are the island's `clip-path`, and the height of the pop-up's row for the session a task goes on with, as a transform would pull the sheet's edge and shadow out of shape.
 - **What follows the pointer follows it exactly**, with no easing.
 - **A button changes colour and nothing else.** It doesn't lift, squash or spring.
 - **Animate what just happened, not what was there.** A session's history is drawn at once.
@@ -126,6 +126,10 @@ The logo is the Ledge ([D0044](decisions/D0044-the-ledge-logo.md)): a dot restin
 | `calm` | Otherwise | Still |
 
 It holds still off the screen and in a page that isn't shown. Under reduced motion each move is its resting picture.
+
+- **No speed jumps.** The keyframes are made by `src/web/ledge-motion.js` from poses: between two poses a part follows the Hermite curve that leaves each pose with the speed it came in with, and each direction that needs its own timing is a property of its own (the dot's sideways move is on the `<g class="ledge-fly">` round it, so its hop arcs). The one jump is the drop's hit on the ledge. `bun src/web/ledge-motion.js` prints them for base.css and site/mark.css, and `test/web/ledge-motion.test.ts` fails when they differ or a speed jumps.
+- **No cuts between moves.** A new move waits for the dot to rest (a dive's rest, or the end of a move made once); surface joins a dive under the ledge; leaving the Buoy, the ring fills and the dot rises back first (`rise`, `--dur-rise`). An unseen mark changes at once.
+- **Crisp at every size.** The liquid edge is cut to about one device pixel at the size the mark is drawn, and the parts keep their own colours inside it. At rest the ledge's top is set on a whole device pixel.
 
 **Tool icons** (`tool-icons.js`, [D0055](decisions/D0055-lively-working-indicator-and-tool-icons.md)) are line glyphs in the text's colour. Each makes its one small move when its step begins, then is still.
 

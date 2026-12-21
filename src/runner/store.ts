@@ -36,7 +36,7 @@ export class Store {
 
   /**
    * `stillRunning`: whether a session's turn from before this runner still runs in its Claude Code
-   * process (turn-processes.ts, D0124). Such a turn is adopted, not recorded as failed.
+   * process (turn-processes.ts, D0126). Such a turn is adopted, not recorded as failed.
    */
   constructor(dataDir: string, stillRunning: (id: string) => boolean = () => false) {
     this.sessionsPath = join(dataDir, "sessions.json");
@@ -52,7 +52,7 @@ export class Store {
   /**
    * A turn that was running when the runner stopped can't continue here: it is recorded as failed, its
    * background work as cut off. One whose Claude Code process still runs goes on there, with its agents
-   * and shells (D0124): it stays running, and the sync follows its transcript until the process ends.
+   * and shells (D0126): it stays running, and the sync follows its transcript until the process ends.
    * An approval either left open can't be answered any more: it is recorded as denied.
    */
   private recover(stillRunning: (id: string) => boolean): void {

@@ -236,7 +236,7 @@ async function reply(req: Request, app: App, id: string): Promise<Response> {
     const queued = app.sessions.queue(id, b.prompt, imagePath, images);
     if (queued) return json({ session: queued } satisfies SessionResponse, 202);
   }
-  // A turn adopted from the runner before this one still runs in its own process (D0124): a reply would
+  // A turn adopted from the runner before this one still runs in its own process (D0126): a reply would
   // start a second Claude Code on the same conversation. With force, that process is ended first.
   if (app.sync.adopted?.stillRunning(id)) {
     if (b.force !== true) return fail(409, STILL_AT_WORK);
@@ -299,7 +299,7 @@ async function manageSession(req: Request, app: App, id: string, action: string)
       if (typeof b.pinned !== "boolean") return fail(400, "pinned must be true or false");
       return answer(app.manage.pin(id, b.pinned));
     case "stop": {
-      // A turn adopted from the runner before this one (D0124): its process is ended.
+      // A turn adopted from the runner before this one (D0126): its process is ended.
       if (await app.sync.endAdopted(id, "stopped")) return answer(app.store.get(id)!);
       const session = await app.sessions.interrupt(id);
       return session ? answer(session) : fail(409, NOT_RUNNING);
@@ -715,7 +715,7 @@ export function startServer(
   naming: { agent?: Pick<PluginAgent, "ask"> } = {},
   holders: Holders = config.fakeAgent ? noHolders() : claudeHolders(),
 ): Runner {
-  // A turn whose Claude Code still runs after the runner before this one stopped is adopted (D0124).
+  // A turn whose Claude Code still runs after the runner before this one stopped is adopted (D0126).
   const processes = new TurnProcesses(config.dataDir);
   const store = new Store(config.dataDir, (id) => processes.stillRunning(id));
   const send = (message: ServerMessage) => void server.publish(TOPIC, JSON.stringify(message));

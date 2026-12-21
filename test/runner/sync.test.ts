@@ -597,7 +597,7 @@ describe("a turn moved to the terminal (D0113)", () => {
   });
 });
 
-describe("task notifications in a transcript (D0124)", () => {
+describe("task notifications in a transcript (D0126)", () => {
   const note = (fields: string) => `<task-notification>\n${fields}\n</task-notification>`;
 
   test("are the task_ended event a turn gives: agent, shell and workflow, each status", () => {
@@ -635,7 +635,7 @@ describe("task notifications in a transcript (D0124)", () => {
   });
 });
 
-describe("a turn whose Claude Code outlives the runner (D0124)", () => {
+describe("a turn whose Claude Code outlives the runner (D0126)", () => {
   const children: ChildProcess[] = [];
   afterEach(() => {
     for (const c of children.splice(0)) c.kill("SIGKILL");

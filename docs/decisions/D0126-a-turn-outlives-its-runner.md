@@ -1,4 +1,4 @@
-# D0124: A turn outlives its runner, and the next runner follows it to its end
+# D0126: A turn outlives its runner, and the next runner follows it to its end
 
 Date: 2026-12-21. Status: active. Refines D0122 and D0015.
 

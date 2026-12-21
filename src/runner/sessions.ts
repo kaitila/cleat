@@ -108,11 +108,11 @@ const pictures = (i: { imagePath?: string; images?: string[] }) => (i.imagePath 
 export interface TurnWatcher {
   turnStarted(id: string): void;
   turnEnded(id: string): void;
-  /** The turn wrote this message to its transcript, and what it gave is stored (D0124). */
+  /** The turn wrote this message to its transcript, and what it gave is stored (D0126). */
   turnWrote?(id: string, key: string): void;
 }
 
-/** Where the runner keeps the pid of each turn's process (turn-processes.ts, D0124). */
+/** Where the runner keeps the pid of each turn's process (turn-processes.ts, D0126). */
 export interface ProcessLog {
   started(id: string, pid: number): void;
   ended(id: string): void;

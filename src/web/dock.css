@@ -314,6 +314,10 @@ button.back { flex: none; margin-right: calc(var(--space-1) * -1); padding: 0; c
 /* Everything on the sheet, and the field under it, starts where the title does. */
 .stream, .session-foot { padding-inline: var(--sheet-inset) var(--space-4); }
 .stream { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; padding-block: var(--space-1) var(--space-3); overflow-wrap: anywhere; }
+/* What was at work as a turn ends fades where it was, out of the flow, as what is under it comes up (dock-sheet.js). */
+.stream { position: relative; }
+.sheet-ghost { position: absolute; display: flex; flex-direction: column; gap: var(--space-2); inset-inline: var(--sheet-inset) var(--space-4); pointer-events: none; animation: ghost-out var(--dur-out) var(--ease) forwards; }
+@keyframes ghost-out { to { opacity: 0; } }
 .sheet-part { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
 button.asked { display: block; width: calc(100% + var(--space-1) * 2); margin-inline: calc(var(--space-1) * -1); height: auto; min-height: 0; padding: 0 var(--space-1); border: 0; background: transparent; font-weight: var(--regular); text-align: left; white-space: pre-wrap; user-select: text; }
 button.asked[data-clip] { white-space: nowrap; }

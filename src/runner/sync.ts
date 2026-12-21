@@ -258,7 +258,7 @@ export function eventsOf(message: SessionMessage): NewEvent[] {
  * Claude Code's note that a background agent or shell ended, as its transcript keeps it
  * (`<task-notification>` with the task's id, the call that started it, its status and a summary such as
  * `Agent "Research" finished` or `Background command "npm test" failed with exit code 1`), as the
- * task_ended event a turn of the runner's gives (D0122, D0124). Null for any other text, and for the
+ * task_ended event a turn of the runner's gives (D0122, D0126). Null for any other text, and for the
  * notes of other kinds of task (a watcher's).
  */
 export function taskEndOf(text: string): NewEvent | null {
@@ -333,7 +333,7 @@ function agentOf(session: Pick<SessionMeta, "agent">): AgentKind {
   return session.agent ?? "claude";
 }
 
-/** The turns from before this runner whose Claude Code process still runs (turn-processes.ts, D0124). */
+/** The turns from before this runner whose Claude Code process still runs (turn-processes.ts, D0126). */
 export interface Adopted {
   adoptedIds(): string[];
   /** Whether the session's adopted turn still runs: false once its process has ended (or for a session with none). */
@@ -560,7 +560,7 @@ export class Sync implements TurnWatcher {
     }
     if (live && fresh.length) this.grew(id, fresh);
     const done = new Set<string>();
-    // An adopted turn stops for a model turn and goes on with its agents: its one result comes when its process ends (D0124).
+    // An adopted turn stops for a model turn and goes on with its agents: its one result comes when its process ends (D0126).
     const adopted = this.adopted?.stillRunning(id) ?? false;
     for (const entry of fresh) {
       for (const event of entry.events) {
@@ -615,7 +615,7 @@ export class Sync implements TurnWatcher {
     const news = !last.time || now - Date.parse(last.time) < NEWS_MS;
     this.live.set(id, { at: now, assistant: last.idle, end: news ? endOf(fresh) : null });
     const session = this.store.get(id)!;
-    // An adopted turn is the runner's own from before it restarted: running, not a terminal's (D0124).
+    // An adopted turn is the runner's own from before it restarted: running, not a terminal's (D0126).
     if (this.adopted?.stillRunning(id)) return;
     if (session.status !== "running" || !session.terminalTurn) {
       this.send({ type: "session", session: this.store.update(id, { status: "running", terminalTurn: true }) });
@@ -793,7 +793,7 @@ export class Sync implements TurnWatcher {
 
   /**
    * The runner's turn stored what it gave of this transcript message: the cursor moves to it, so a runner
-   * started again after this one stopped mid-turn reads only what came after (D0124). Saved at once: the
+   * started again after this one stopped mid-turn reads only what came after (D0126). Saved at once: the
    * runner can be ended any moment, with no chance to save later.
    */
   turnWrote(id: string, key: string): void {
@@ -804,7 +804,7 @@ export class Sync implements TurnWatcher {
   }
 
   /**
-   * An adopted turn's process ended (D0124): what it wrote last is stored, anything still listed at work
+   * An adopted turn's process ended (D0126): what it wrote last is stored, anything still listed at work
    * ended with it, and the session is idle (with a `stopped` event when the person stopped it here). A
    * reply sent meanwhile goes in now, as the next turn.
    */

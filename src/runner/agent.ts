@@ -58,7 +58,7 @@ export interface TurnInput {
    * What a turn leaves untaken, the runner runs as the next turn.
    */
   queue?: TurnQueue;
-  /** Told the pid of the process the turn runs in, once it is started (turn-processes.ts, D0124). */
+  /** Told the pid of the process the turn runs in, once it is started (turn-processes.ts, D0126). */
   process?(pid: number): void;
 }
 
@@ -98,7 +98,7 @@ export type AgentOutput =
   | { type: "taken"; id: string }
   /**
    * A message of the conversation the agent wrote to its transcript, by the transcript's own key: what
-   * the runner stores of the turn reaches this far, so the sync never stores it again (D0124).
+   * the runner stores of the turn reaches this far, so the sync never stores it again (D0126).
    */
   | { type: "written"; key: string }
   | { type: "event"; event: NewEvent };

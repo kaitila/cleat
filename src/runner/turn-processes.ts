@@ -1,6 +1,6 @@
 // The Claude Code process each running turn runs in, kept on disk (turn-processes.json in the data
 // folder), so a runner started again can tell a turn whose process still runs from one that ended with
-// the runner before it (D0124). The runner has no SIGTERM handler: a stop, a restart or a crash leaves
+// the runner before it (D0126). The runner has no SIGTERM handler: a stop, a restart or a crash leaves
 // Claude Code running, with its background agents and shells, to the end of its work. Such a turn is
 // adopted: shown running and followed through its transcript (sync.ts) until its process ends.
 import { spawnSync } from "node:child_process";

@@ -1,4 +1,4 @@
-// Smoke check with real Claude Code of a turn that outlives its runner (D0124): needs this machine's
+// Smoke check with real Claude Code of a turn that outlives its runner (D0126): needs this machine's
 // Claude Code login, so it is not part of the test suite or CI. Run it with `bun scripts/smoke-adopt.ts`.
 //
 // It runs the runner as a process of its own (temp config, temp data folder, a throwaway workspace) and

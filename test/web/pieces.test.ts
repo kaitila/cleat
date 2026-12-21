@@ -31,9 +31,9 @@ describe("the shared pieces", () => {
     expect(js).toContain('id="${id}-ring"');
   });
 
-  test("every move has its resting picture without animation, and its keyframes move transform and opacity alone", () => {
+  test("every move has its resting picture without animation, and its keyframes move transform (or translate and scale, its parts) and opacity alone", () => {
     for (const [, name, body] of base.matchAll(/@keyframes ((?:ledge|icon|mark)-[\w-]+) \{((?:[^{}]*\{[^{}]*\})*)\s*\}/g)) {
-      for (const [, property] of body!.matchAll(/([a-z-]+)\s*:/g)) expect({ name, property, ok: ["transform", "opacity", "animation-timing-function"].includes(property!) }).toEqual({ name, property, ok: true });
+      for (const [, property] of body!.matchAll(/([a-z-]+)\s*:/g)) expect({ name, property, ok: ["transform", "translate", "scale", "opacity", "animation-timing-function"].includes(property!) }).toEqual({ name, property, ok: true });
     }
     const used = [...base.matchAll(/animation: (ledge-[\w-]+)/g)].map((m) => m[1]);
     expect(used.length).toBeGreaterThan(20);

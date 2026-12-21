@@ -147,7 +147,7 @@ export function claudeOptions(input: TurnInput, abortController: AbortController
 
 /**
  * Starts Claude Code as the SDK's own local spawn does (the same stdio, abort signal, environment and
- * hidden window), and tells `told` its pid (D0124). The SDK reads no stderr from a process it didn't
+ * hidden window), and tells `told` its pid (D0126). The SDK reads no stderr from a process it didn't
  * start itself, so stderr goes to `stderr` here.
  */
 export function spawnTold(told: (pid: number) => void, stderr: (data: string) => void, start: typeof spawn = spawn): (options: SpawnOptions) => SpawnedProcess {
@@ -490,7 +490,7 @@ export async function* followTurn(
         return;
       }
       yield* outputs;
-      // What the runner stores of the turn now reaches this message of the transcript (D0124).
+      // What the runner stores of the turn now reaches this message of the transcript (D0126).
       if (outputs.some((o) => o.type === "event") && (message.type === "assistant" || message.type === "user") && message.parent_tool_use_id === null && message.uuid) {
         yield { type: "written", key: message.uuid };
       }
