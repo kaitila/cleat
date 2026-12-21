@@ -250,12 +250,13 @@ describe("mcpSettled", () => {
 });
 
 describe("turnPrompt", () => {
-  test("sends the text once ready, then keeps the input open until the turn is done", async () => {
+  test("counts the prompt as sent at once, sends it once ready, then keeps the input open until the turn is done", async () => {
     let ready = () => {};
     let done = () => {};
     const sent = new Set<string>();
     const gen = turnPrompt("hello", new Promise((r) => (ready = r)), new Promise((r) => (done = r)), { id: "p1", sent });
     let first: unknown = null;
+    expect([...sent]).toEqual(["p1"]);
     const next = gen.next().then((r) => (first = r));
     await Bun.sleep(5);
     expect(first).toBeNull();
@@ -360,6 +361,31 @@ describe("background agents (D0116)", () => {
       { type: "event", event: { kind: "result", ok: true, text: "Starting them again.", costUsd: 1, durationMs: 10 } },
     ]);
     expect(sent.size).toBe(0);
+  });
+
+  test("a notice turn's result while the MCP servers still connect doesn't end the person's turn", async () => {
+    let ready = () => {};
+    let done = () => {};
+    const sent = new Set<string>();
+    const prompt = turnPrompt("where is this running?", new Promise((r) => (ready = r)), new Promise((r) => (done = r)), { id: "p1", sent });
+    // As Claude Code on resume: its own notice of a stopped background shell ends at once, before the prompt is ready.
+    async function* claude(): AsyncGenerator<SDKMessage> {
+      const input = prompt[Symbol.asyncIterator]();
+      const first = input.next();
+      yield result("");
+      ready();
+      const taken = (await first).value as { uuid: string; message: { content: string } };
+      yield msg({ type: "user", isReplay: true, uuid: taken.uuid, message: { role: "user", content: taken.message.content } });
+      yield said("In a background shell.");
+      yield result("In a background shell.");
+    }
+    const out = await all(followTurn(claude(), { sent }));
+    done();
+    expect(out.filter((o) => (o as { type: string }).type !== "session_id")).toEqual([
+      { type: "taken", id: "p1" },
+      { type: "event", event: { kind: "assistant_text", text: "In a background shell." } },
+      { type: "event", event: { kind: "result", ok: true, text: "In a background shell.", costUsd: 1, durationMs: 10 } },
+    ]);
   });
 
   test("when nothing comes after the last one is done, the result held ends it", async () => {
