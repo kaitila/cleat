@@ -2,6 +2,8 @@
 // dock's (D0056, D0067). A picture the runner keeps (a uuid .png in its images folder) is served by
 // GET /api/images/<name>; any other path, or one gone from the runner, is shown as quiet text.
 
+import { iconByKey } from "./tool-icons.js";
+
 const SERVED = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.png$/;
 
 /** The name GET /api/images/ serves a path by, or null when the runner does not keep it. */
@@ -47,25 +49,71 @@ export function messagePictures(event) {
   return row;
 }
 
-const TOKEN = /\[Image #(\d+)\]/g;
+// A picture's "[Image #n]", or a link (up to a space; a closing bracket or stop at its end stays outside).
+const PILL = /\[Image #(\d+)\]|https?:\/\/[^\s<>"]+[^\s<>"'.,;:!?)\]}]/g;
+
+/** A link's pill text: its site, and the first step of its path ("x.com/MaximLevoshin…"). Null when it isn't a link. */
+export function linkLabel(url) {
+  let u;
+  try {
+    u = new URL(url);
+  } catch {
+    return null;
+  }
+  if (u.protocol !== "http:" && u.protocol !== "https:") return null;
+  const host = u.hostname.replace(/^www\./, "");
+  const steps = u.pathname.split("/").filter(Boolean);
+  if (steps.length === 0) return host;
+  const more = steps.length > 1 || u.search || u.hash ? "…" : "";
+  return `${host}/${decodeURIComponent(steps[0]).slice(0, 40)}${more}`;
+}
+
+/** A link as a pill: the site's own icon (a globe when it has none) and its short name; the whole link on hover. */
+function linkPill(doc, url, label, pressable) {
+  const pill = doc.createElement(pressable ? "a" : "span");
+  pill.className = "said-pill said-link";
+  pill.title = url;
+  if (pressable) {
+    pill.href = url;
+    pill.target = "_blank";
+    pill.rel = "noopener noreferrer";
+  }
+  const icon = doc.createElement("img");
+  icon.className = "said-icon";
+  icon.alt = "";
+  icon.referrerPolicy = "no-referrer";
+  icon.addEventListener?.("error", () => icon.replaceWith(iconByKey(doc, "globe")), { once: true });
+  icon.src = `${new URL(url).origin}/favicon.ico`;
+  const name = doc.createElement("span");
+  name.className = "said-name";
+  name.textContent = label;
+  pill.append(icon, name);
+  return pill;
+}
 
 /**
- * Sets what a person said into `el`, each "[Image #n]" in it as a small pill ("Image n") rather
- * than the bracketed text. Does nothing when `el` already says it, so a redraw keeps a selection.
+ * Sets what a person said into `el`, each "[Image #n]" in it as a small pill ("Image n") and each
+ * link as a pill with its site's icon, rather than the raw text. Does nothing when `el` already says
+ * it, so a redraw keeps a selection. Inside a button a link's pill is not a link of its own.
  */
 export function setSaid(el, text) {
   const said = String(text ?? "");
   if (el.dataset.said === said && el.childNodes.length > 0 === said.length > 0) return;
   el.dataset.said = said;
   const doc = el.ownerDocument;
+  const pressable = String(el.tagName ?? "").toUpperCase() !== "BUTTON";
   const parts = [];
   let at = 0;
-  for (const m of said.matchAll(TOKEN)) {
+  for (const m of said.matchAll(PILL)) {
+    const label = m[1] ? null : linkLabel(m[0]);
+    if (!m[1] && !label) continue;
     if (m.index > at) parts.push(doc.createTextNode(said.slice(at, m.index)));
-    const pill = doc.createElement("span");
-    pill.className = "said-pill";
-    pill.textContent = `Image ${m[1]}`;
-    parts.push(pill);
+    if (m[1]) {
+      const pill = doc.createElement("span");
+      pill.className = "said-pill";
+      pill.textContent = `Image ${m[1]}`;
+      parts.push(pill);
+    } else parts.push(linkPill(doc, m[0], label, pressable));
     at = m.index + m[0].length;
   }
   if (at < said.length) parts.push(doc.createTextNode(said.slice(at)));

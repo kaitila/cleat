@@ -946,6 +946,11 @@ button.go-on[hidden] { display: none; }
   white-space: nowrap;
   vertical-align: baseline;
 }
+/* A link in what was asked: the site's icon and its short name, the whole link on hover. */
+.said-link { display: inline-flex; align-items: center; gap: var(--space-1); max-width: calc(var(--control) * 8); padding-left: var(--space-1); vertical-align: bottom; text-decoration: none; }
+a.said-link:hover { background: var(--line); }
+.said-icon, .said-link > .tool-icon { flex: none; width: var(--text-xs); height: var(--text-xs); border-radius: var(--hairline); }
+.said-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 /* The pictures sent with what was asked (pictures.js): whole and framed by a hairline, so a screenshot
    reads as a picture and never as a part of the page that came apart. */
 /* Each picture keeps its own shape: the row lines them up at the top, never stretching one to the tallest. */
