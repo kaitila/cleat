@@ -9,6 +9,8 @@ import { shortPath } from "./changes.js";
 import { lastCalls, stepsText, turnsOf } from "./turns.js";
 import { agentList, pullLink, queuedList, stateMark, trail } from "./pieces.js";
 import { renderMarkdown } from "./markdown.js";
+import { inkView } from "./ink.js";
+import { flip } from "./follow.js";
 import { messagePictures, setSaid } from "./pictures.js";
 import { answersList, questionDecidedLabel, questionsOf } from "./questions.js";
 import { failure, STATES, stepText } from "./states.js";
@@ -60,6 +62,36 @@ export function sheetView(doc, el, { onChat }) {
   let turns = [];
   let turnsFrom = null;
   let cwd = "";
+  /** Something of this session was drawn: until then, what it has is there at once (nothing that was there arrives). */
+  let seen = false;
+  /** The parts under what came of it: as it is written they glide down, not jump (follow.js, flip). */
+  const below = () => [parts.work, parts.ended, parts.links, parts.steps, parts.earlier];
+  /** What came of the turn, or what is being written: one box, never drawn again from the start (ink.js). */
+  const outcomeBox = h("div", "outcome md");
+  const ink = inkView(doc, outcomeBox, { around: (change) => flip(below, change) });
+
+  /** Markdown as the words it shows. */
+  function plain(text) {
+    if (!text) return "";
+    const box = h("div");
+    box.append(renderMarkdown(text, doc));
+    return box.textContent.trim();
+  }
+
+  /** A copy of `box` that fades out where it is, over what takes its place. */
+  function ghost(box) {
+    const copy = box.cloneNode(true);
+    copy.className = "sheet-ghost";
+    copy.removeAttribute("data-part");
+    copy.inert = true;
+    copy.setAttribute("aria-hidden", "true");
+    copy.style.top = `${box.offsetTop}px`;
+    el.append(copy);
+    // Gone, it gives back the room it held past the end: what that lets down glides there.
+    const gone = () => copy.isConnected && flip(() => Object.values(parts), () => copy.remove());
+    copy.addEventListener("animationend", (e) => e.target === copy && gone());
+    doc.defaultView.setTimeout(gone, 600);
+  }
 
   function part(name, key, fill) {
     if (drawn[name] === key) return;
@@ -214,6 +246,9 @@ export function sheetView(doc, el, { onChat }) {
       whole = true;
       streamed = "";
       problem = "";
+      seen = false;
+      ink.clear();
+      for (const old of el.querySelectorAll(":scope > .sheet-ghost")) old.remove();
       open = new Set();
       drawn = {};
       turns = [];
@@ -235,6 +270,11 @@ export function sheetView(doc, el, { onChat }) {
       problem = text;
     },
     render(session) {
+      // What moved because of what changed glides from where it was (follow.js): a step, the end of a turn.
+      flip(() => Object.values(parts), () => this.draw(session));
+      seen = seen || events.length > 0;
+    },
+    draw(session) {
       cwd = session?.cwd ?? "";
       const live = session?.status === "running" || session?.status === "waiting_approval";
       if (turnsFrom !== events || turns.at(-1)?.state === "running" !== live) {
@@ -279,12 +319,17 @@ export function sheetView(doc, el, { onChat }) {
           parts.work.hidden = parts.work.childElementCount === 0;
         }
       } else {
+        // The turn ended before the person's eyes: the working line fades where it was.
+        if (seen && !parts.work.hidden && parts.work.childElementCount > 0) ghost(parts.work);
         pause();
         part("work", null);
       }
 
+      // Written now, or the stored text in the stream's place: it goes on from what is shown (ink.js).
       const text = streamed || turn?.outcome?.text || "";
-      part("outcome", text ? (streamed ? `s${streamed.length}` : `${turn.outcome.seq}`) : null, () => [markdown(text, "outcome md", streamed !== "")]);
+      if (text && outcomeBox.parentNode !== parts.outcome) parts.outcome.replaceChildren(outcomeBox);
+      parts.outcome.hidden = !text;
+      ink.set(text, { streaming: streamed !== "", animate: seen && (live || streamed !== "") });
       part("ended", problem || (turn?.state === "failed" ? `f${turn.events.at(-1).seq}` : null), () => [problem ? h("p", "muted", problem) : didnt(turn.error)]);
 
       // While it works the last steps are in sight: the link comes with the ones before them.
@@ -301,7 +346,10 @@ export function sheetView(doc, el, { onChat }) {
       });
       renderFolds();
     },
-    pause,
+    pause() {
+      pause();
+      ink.stop();
+    },
     status(session) {
       const turn = turns.at(-1);
       if (!turn) return null;
@@ -315,7 +363,7 @@ export function sheetView(doc, el, { onChat }) {
         running: () => step || STATES.running.name,
         failed: () => failure(turn.error).line,
         stopped: () => STATES.stopped.name,
-        done: () => parts.outcome.textContent.trim() || STATES.tied.name,
+        done: () => plain(turn.outcome?.text) || STATES.tied.name,
       }[state]();
       return { key: `${turns.length} ${state}`, step, text };
     },
