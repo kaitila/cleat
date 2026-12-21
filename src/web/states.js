@@ -177,6 +177,11 @@ const firstWords = (text, max = 40) => {
  * The step under way in plain words: "Pushing", "Editing notch.ts", "Reading design.md", "Searching
  * for “seaWord”", "Running the type check", "Acme list deals". From the call only, so it is never a guess at why.
  */
+/** What a turn does while it only waits on its background agents (SessionMeta.agents). */
+export function agentsText(count) {
+  return count === 1 ? "Waiting on an agent" : `Waiting on ${count} agents`;
+}
+
 export function stepText(name, input) {
   const fields = typeof input === "object" && input !== null && !Array.isArray(input) ? input : {};
   const str = (key) => (typeof fields[key] === "string" ? fields[key].trim() : "");
@@ -276,7 +281,7 @@ export function stateLine(session, { glance: g = null, unseen = false, now = Dat
     }
     case "running": {
       if (session.terminalTurn === true && !g?.step) return plain("Working in the terminal");
-      const what = g?.step ? stepText(g.step.name, g.step.input) : seaWord(session, g);
+      const what = g?.step ? stepText(g.step.name, g.step.input) : session.agents?.length ? agentsText(session.agents.length) : seaWord(session, g);
       const time = g?.since ? spanText(now - g.since) : "";
       return plain(time ? `${what} · ${time}` : what);
     }

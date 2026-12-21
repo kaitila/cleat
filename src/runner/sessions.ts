@@ -282,6 +282,8 @@ export class Sessions {
         if (interrupt.aborted && out.type !== "session_id") continue;
         if (out.type === "delta") {
           this.send({ type: "delta", sessionId: id, text: out.text });
+        } else if (out.type === "agents") {
+          this.send({ type: "session", session: this.store.update(id, { agents: out.agents }) });
         } else if (out.type === "permission_mode") {
           this.modeInEffect(id, permissionMode, out.mode);
         } else if (out.type === "session_id") {

@@ -267,6 +267,10 @@ describe("the line under the title", () => {
     expect(line({ status: "running" }, [user]).text).toMatch(/^[A-Z][a-z]+ .*… · 6m$/);
     expect(line({ status: "running" }, null).text).toMatch(/…$/);
     expect(line({ status: "running", terminalTurn: true }, null).text).toBe("Working in the terminal");
+    // Between steps, waiting on its background agents: it says so.
+    const agents = [{ id: "a1", description: "Research" }, { id: "a2", description: "Read the sites" }];
+    expect(line({ status: "running", agents }, [user]).text).toBe("Waiting on 2 agents · 6m");
+    expect(line({ status: "running", agents: agents.slice(1) }, [user]).text).toBe("Waiting on an agent · 6m");
     // The same word for the whole turn, on every page.
     const g = glanceOf([user]);
     expect(seaWord(meta(), g)).toBe(seaWord(meta(), g));

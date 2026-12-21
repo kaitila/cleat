@@ -29,6 +29,7 @@ declare module "*/web/states.js" {
   export function agoText(iso: string, now?: number): string;
   export function spanText(ms: number): string;
   export function stepText(name: string, input?: unknown): string;
+  export function agentsText(count: number): string;
   export function seaWord(session: Partial<Meta>, glance?: Glance | null): string;
   export function filesText(count: number | null | undefined): string;
   export function stateLine(session: Meta, about?: About): Line;

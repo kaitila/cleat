@@ -5,7 +5,7 @@ import { homedir } from "node:os";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import type { CanUseTool, McpServerStatus, Options, SDKMessage, SDKUserMessage, SlashCommand as SdkCommand } from "@anthropic-ai/claude-agent-sdk";
-import { ASK_USER_QUESTION, type CommandSource, type QuestionAnswers, type SlashCommand } from "../shared/protocol";
+import { ASK_USER_QUESTION, type BackgroundAgent, type CommandSource, type QuestionAnswers, type SlashCommand } from "../shared/protocol";
 import type { AgentDriver, AgentOutput, CommandsInput, NewEvent, TurnInput } from "./agent";
 import { toolSummary } from "./notifications";
 
@@ -208,6 +208,88 @@ export function reduce(message: SDKMessage, inputs: Map<string, unknown> = new M
   }
 }
 
+/** The kinds of background task a turn waits for: agents and workflows. A background shell (a dev server) or a watcher may run for good. */
+const WAITED_TASKS = new Set(["local_agent", "local_workflow", "remote_agent"]);
+
+/**
+ * The background agents at work, from Claude Code's level signal (system/background_tasks_changed,
+ * the whole set each time): null for any other message. Housekeeping tasks (`ambient`) are left out.
+ */
+export function backgroundAgents(message: SDKMessage): BackgroundAgent[] | null {
+  if (message.type !== "system" || message.subtype !== "background_tasks_changed") return null;
+  const tasks = (message as { tasks?: unknown }).tasks;
+  if (!Array.isArray(tasks)) return [];
+  const out: BackgroundAgent[] = [];
+  for (const t of tasks as { task_id?: unknown; task_type?: unknown; subagent_type?: unknown; description?: unknown; ambient?: unknown }[]) {
+    if (!t || typeof t.task_id !== "string" || t.ambient === true || typeof t.task_type !== "string" || !WAITED_TASKS.has(t.task_type)) continue;
+    const description = typeof t.description === "string" ? t.description.replace(/\s+/g, " ").trim().slice(0, MAX_AGENT_DESCRIPTION) : "";
+    const type = t.task_type === "local_workflow" ? "workflow" : typeof t.subagent_type === "string" && t.subagent_type ? t.subagent_type : undefined;
+    out.push({ id: t.task_id, description: description || "An agent", ...(type ? { type } : {}) });
+  }
+  return out;
+}
+
+/** A background agent's description is cut to this many characters. */
+export const MAX_AGENT_DESCRIPTION = 120;
+/**
+ * After the last background agent is done, how long the turn waits for Claude Code to take up what
+ * came of it (a new result) before it ends with the result it held.
+ */
+export const AGENTS_SETTLE_MS = 120_000;
+
+/**
+ * One turn's messages as what the runner keeps. A result while background agents still work doesn't
+ * end the turn (D0116): Claude Code takes up their results when they are done, in a new model turn
+ * with a result of its own, and the turn ends at the first result with no agent left at work. Should
+ * none come within `settleMs` of the last agent being done, the result held ends it.
+ */
+export async function* followTurn(messages: AsyncIterable<SDKMessage>, { settleMs = AGENTS_SETTLE_MS, onMessage }: { settleMs?: number; onMessage?: (message: SDKMessage) => void } = {}): AsyncGenerator<AgentOutput> {
+  const inputs = new Map<string, unknown>();
+  let sessionId: string | null = null;
+  let agents: BackgroundAgent[] = [];
+  let held: AgentOutput[] | null = null;
+  const it = messages[Symbol.asyncIterator]();
+  try {
+    while (true) {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const waiting = held !== null && agents.length === 0;
+      const next = waiting
+        ? await Promise.race([it.next(), new Promise<"settled">((r) => (timer = setTimeout(() => r("settled"), settleMs)))])
+        : await it.next();
+      clearTimeout(timer);
+      if (next === "settled" || next.done) {
+        if (held) yield* held;
+        return;
+      }
+      const message = next.value;
+      onMessage?.(message);
+      const id = (message as { session_id?: unknown }).session_id;
+      if (typeof id === "string" && id && id !== sessionId) {
+        sessionId = id;
+        yield { type: "session_id", id };
+      }
+      const list = backgroundAgents(message);
+      if (list && JSON.stringify(list) !== JSON.stringify(agents)) {
+        agents = list;
+        yield { type: "agents", agents };
+      }
+      const outputs = reduce(message, inputs);
+      if (message.type === "result") {
+        const ok = message.subtype === "success" && !message.is_error;
+        if (ok && agents.length) {
+          held = outputs;
+          continue;
+        }
+        yield* outputs;
+        return;
+      }
+      yield* outputs;
+    }
+  } finally {
+    void it.return?.();
+  }
+}
+
 /**
  * The commands that only make sense in a terminal, hidden until a turn's init message names this
  * Claude Code's own (`terminal_slash_commands`): an ask without a turn gets no init message.
@@ -395,8 +477,6 @@ export function claudeDriver(): AgentDriver {
       let stderr = "";
       let hard: ReturnType<typeof setTimeout> | undefined;
       let onStop: (() => void) | undefined;
-      let sessionId: string | null = null;
-      const inputs = new Map<string, unknown>();
       let end = () => {};
       const ended = new Promise<void>((r) => (end = r));
       try {
@@ -415,17 +495,9 @@ export function claudeDriver(): AgentDriver {
         if (input.interrupt?.aborted) onStop();
         else input.interrupt?.addEventListener("abort", onStop, { once: true });
         const watchCommands = commandsWatch(() => q.supportedCommands(), (list) => input.commands?.(list));
-        for await (const message of q) {
+        for await (const out of followTurn(q, { onMessage: watchCommands })) {
           if (input.signal.aborted) return;
-          watchCommands(message);
-          const id = (message as { session_id?: unknown }).session_id;
-          if (typeof id === "string" && id && id !== sessionId) {
-            sessionId = id;
-            yield { type: "session_id", id };
-          }
-          const outputs = reduce(message, inputs);
-          yield* outputs;
-          if (message.type === "result") return;
+          yield out;
         }
       } catch (e) {
         if (input.signal.aborted || input.interrupt?.aborted) return;

@@ -5,7 +5,7 @@ import type { ApprovalAsk } from "../../src/runner/agent";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { DENIED, MAX_DENIED_INPUT, MAX_TOOL_RESULT, chromeByDefault, claudeOptions, mcpSettled, reduce, turnPrompt } from "../../src/runner/agent-claude";
+import { DENIED, MAX_AGENT_DESCRIPTION, MAX_DENIED_INPUT, MAX_TOOL_RESULT, backgroundAgents, chromeByDefault, followTurn, claudeOptions, mcpSettled, reduce, turnPrompt } from "../../src/runner/agent-claude";
 
 const input = { agent: "claude" as const, prompt: "hi", cwd: "/tmp/work", resume: null, permissionMode: "auto" as const, signal: new AbortController().signal, approve: async () => "deny" as const };
 /** Only the fields reduce() reads: the SDK's message types carry many more. */
@@ -269,4 +269,82 @@ describe("turnPrompt", () => {
     await last;
     expect(finished).toBe(true);
   });
+});
+
+describe("background agents (D0116)", () => {
+  const tasks = (list: Record<string, unknown>[]) => msg({ type: "system", subtype: "background_tasks_changed", tasks: list });
+  const result = (text: string) => msg({ type: "result", subtype: "success", is_error: false, result: text, total_cost_usd: 1, duration_ms: 10 });
+  const said = (text: string) => msg({ type: "assistant", message: { content: [{ type: "text", text }] } });
+  const research = { task_id: "t1", task_type: "local_agent", subagent_type: "general-purpose", description: "Research  market leaders" };
+  /** The messages one by one; `gate` holds the rest back until it resolves. */
+  async function* script(before: SDKMessage[], gate: Promise<void> = Promise.resolve(), after: SDKMessage[] = []): AsyncGenerator<SDKMessage> {
+    yield* before;
+    await gate;
+    yield* after;
+  }
+  const all = async (it: AsyncIterable<unknown>) => {
+    const out: unknown[] = [];
+    for await (const o of it) out.push(o);
+    return out;
+  };
+
+  test("are agents and workflows at work, not shells, watchers or housekeeping", () => {
+    expect(backgroundAgents(said("hi"))).toBeNull();
+    expect(
+      backgroundAgents(
+        tasks([
+          research,
+          { task_id: "t2", task_type: "local_workflow", description: "Review" },
+          { task_id: "t3", task_type: "local_bash", description: "bun run dev" },
+          { task_id: "t4", task_type: "local_agent", description: "Watch", ambient: true },
+          { task_id: "t5", task_type: "local_agent", description: "x".repeat(300) },
+        ]),
+      ),
+    ).toEqual([
+      { id: "t1", description: "Research market leaders", type: "general-purpose" },
+      { id: "t2", description: "Review", type: "workflow" },
+      { id: "t5", description: "x".repeat(MAX_AGENT_DESCRIPTION) },
+    ]);
+  });
+
+  test("a result while they work doesn't end the turn: the one after they are done does", async () => {
+    const out = await all(followTurn(script([said("Waiting on the agent."), tasks([research]), result("Waiting on the agent."), tasks([]), said("The agent found three."), result("The agent found three.")])));
+    expect(out.filter((o) => (o as { type: string }).type !== "session_id")).toEqual([
+      { type: "event", event: { kind: "assistant_text", text: "Waiting on the agent." } },
+      { type: "agents", agents: [{ id: "t1", description: "Research market leaders", type: "general-purpose" }] },
+      { type: "agents", agents: [] },
+      { type: "event", event: { kind: "assistant_text", text: "The agent found three." } },
+      { type: "event", event: { kind: "result", ok: true, text: "The agent found three.", costUsd: 1, durationMs: 10 } },
+    ]);
+  });
+
+  test("with none at work the first result ends it, and a failed one always does", async () => {
+    const out = await all(followTurn(script([result("Done."), said("never")])));
+    expect(out.at(-1)).toEqual({ type: "event", event: { kind: "result", ok: true, text: "Done.", costUsd: 1, durationMs: 10 } });
+    const failed = msg({ type: "result", subtype: "error_during_execution", is_error: true, errors: ["boom"], total_cost_usd: 1, duration_ms: 1 });
+    const out2 = await all(followTurn(script([tasks([research]), failed, said("never")])));
+    expect((out2.at(-1) as { event: { ok: boolean } }).event.ok).toBe(false);
+  });
+
+  test("when nothing comes after the last one is done, the result held ends it", async () => {
+    let open = () => {};
+    const gate = new Promise<void>((r) => (open = r));
+    const out = await all(followTurn(script([tasks([research]), result("Waiting."), tasks([])], gate, [said("too late")]), { settleMs: 20 }));
+    open();
+    expect(out.at(-1)).toEqual({ type: "event", event: { kind: "result", ok: true, text: "Waiting.", costUsd: 1, durationMs: 10 } });
+  });
+});
+
+test("a session's agents are kept while its turn runs and dropped when it ends", async () => {
+  const { Store } = await import("../../src/runner/store");
+  const store = new Store(mkdtempSync(join(tmpdir(), "cleat-agents-")));
+  const at = new Date().toISOString();
+  store.create({ id: "s", claudeSessionId: null, workspace: "w", cwd: "/w", title: "t", source: "cleat", status: "running", createdAt: at, updatedAt: at, lastSeq: 0 });
+  const agents = [{ id: "t1", description: "Research" }];
+  expect(store.update("s", { agents }).agents).toEqual(agents);
+  // An approval answered sets it running again: the agents still work.
+  expect(store.update("s", { status: "running" }).agents).toEqual(agents);
+  expect(store.update("s", { agents: [] }).agents).toBeUndefined();
+  store.update("s", { agents });
+  expect(store.update("s", { status: "idle" }).agents).toBeUndefined();
 });

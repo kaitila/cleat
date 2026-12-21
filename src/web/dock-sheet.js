@@ -7,7 +7,7 @@ import { decidedLabel, resultLine, toolLabel, toolSummary, unknownNote } from ".
 import { askText } from "./ask.js";
 import { shortPath } from "./changes.js";
 import { lastCalls, stepsText, turnsOf } from "./turns.js";
-import { pullLink, stateMark, trail } from "./pieces.js";
+import { agentList, pullLink, stateMark, trail } from "./pieces.js";
 import { renderMarkdown } from "./markdown.js";
 import { messagePictures } from "./pictures.js";
 import { answersList, questionDecidedLabel, questionsOf } from "./questions.js";
@@ -259,13 +259,16 @@ export function sheetView(doc, el, { onChat }) {
           parts.work.hidden = false;
           drawn.work = undefined;
         }
-        working?.update({ step: step ? String(step.name ?? "Tool") : null, input: step?.input, since: turn.startedAt, waiting: false });
+        const agents = session.agents ?? [];
+        working?.update({ step: step ? String(step.name ?? "Tool") : null, input: step?.input, since: turn.startedAt, waiting: false, agents: agents.length });
         // The call that waits is asked under the sheet, whole: not said twice.
         const before = calls.filter((c) => (waiting ? done.has(c.toolUseId) : c !== step)).slice(0, 3);
-        const key = before.map((c) => c.toolUseId).join();
+        // The background agents come under the line, before the steps.
+        const key = `${before.map((c) => c.toolUseId).join()} ${JSON.stringify(agents)}`;
         if (drawn.work !== key) {
           drawn.work = key;
-          parts.work.replaceChildren(...(working ? [working.el] : []), ...(before.length ? [trail(doc, before, cwd)] : []));
+          const list = agentList(doc, agents);
+          parts.work.replaceChildren(...(working ? [working.el] : []), ...(list ? [list] : []), ...(before.length ? [trail(doc, before, cwd)] : []));
           parts.work.hidden = parts.work.childElementCount === 0;
         }
       } else {
