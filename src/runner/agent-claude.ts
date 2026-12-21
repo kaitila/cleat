@@ -80,6 +80,18 @@ export function canUseToolFor(input: TurnInput): CanUseTool {
  */
 export const ENTRYPOINT = "cleat";
 
+/**
+ * Added to Claude Code's own system prompt (D0120). In Cleat the person isn't watching a terminal: a turn
+ * that ends to ask them to sign in reads as done, and they have to come back and say so. Asked with
+ * AskUserQuestion instead, the session shows it needs them, and the turn goes on when they answer.
+ */
+export const HAND_OFF = [
+  "You are running in Cleat, which shows the person your session while they do other things.",
+  "When you can't go on until the person does something themselves outside this conversation (sign in or log in, solve a captcha, approve a request on their phone, enter a code, plug in a device), don't end your turn to ask for it.",
+  'Ask with the AskUserQuestion tool instead: one question that says exactly what to do and where, with the options "Done" and "Not now".',
+  "When they answer Done, check that it worked and go on. When they answer Not now, stop and say where you left off.",
+].join(" ");
+
 /** The environment Claude Code runs in: the runner's, with ENTRYPOINT. */
 export function claudeEnv(env: Record<string, string | undefined> = process.env): Record<string, string | undefined> {
   // Claude Code says when it is idle (followTurn): its queue drained, and no background agent left at work.
@@ -123,6 +135,7 @@ export function claudeOptions(input: TurnInput, abortController: AbortController
     abortController,
     stderr,
     env: claudeEnv(),
+    systemPrompt: { type: "preset", preset: "claude_code", append: HAND_OFF },
     // Claude Code echoes each prompt as it takes it up (D0117): a turn ends only once it has taken all of them.
     extraArgs: { "replay-user-messages": null, ...(chrome ? { chrome: null } : {}) },
     // A resumed conversation keeps the title it has; a new one gets the session's.
