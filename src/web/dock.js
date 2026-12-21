@@ -1501,7 +1501,11 @@ new ResizeObserver(keepToEnd).observe(els.stream);
 
 // ---------- open: one session's sheet ----------
 
-const drawSheet = sheetView(document, els.stream, { onChat: () => goChat(selected) });
+const drawSheet = sheetView(document, els.stream, {
+  onChat: () => goChat(selected),
+  // At its end the sheet comes down at once to the end it will have when the turn's room goes (follow.js).
+  giveBack: (room, release) => (stick && !document.hidden ? following.settle(room, release) : release()),
+});
 /** Goes up with every selection, so an answer that arrives for an earlier one is dropped. */
 let generation = 0;
 /** seq of the newest event of the sheet's session that it has. */

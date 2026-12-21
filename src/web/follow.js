@@ -33,8 +33,17 @@ export function follower(scroller, { onStep = () => {} } = {}) {
   /** Where it last put the scroller: anything else that moves it (the person, a script) is not its own. */
   let put = -1;
   const own = () => Math.abs(scroller.scrollTop - put) < 2;
+  /** Room past the end that is about to be given back (settle()): it goes to the end there will be then. */
+  let ahead = null;
+  const room = () => (ahead ? Math.max(0, ahead.room()) : 0);
+  /** The room is the page's to give back now: it has arrived, or it was let go of. */
+  function handBack() {
+    const was = ahead;
+    ahead = null;
+    was?.done();
+  }
 
-  const end = () => Math.max(0, scroller.scrollHeight - scroller.clientHeight);
+  const end = () => Math.max(0, scroller.scrollHeight - scroller.clientHeight - room());
 
   function step(t) {
     // Moved by somebody else since the last frame: theirs, and it lets go.
@@ -42,13 +51,14 @@ export function follower(scroller, { onStep = () => {} } = {}) {
       frame = 0;
       last = 0;
       vel = 0;
+      handBack();
       return;
     }
     const target = end();
     const dt = last ? Math.min((t - last) / 1000, 0.05) : 1 / 60;
     last = t;
     // What shrank under it took the scroller with it: from there.
-    if (pos > target) pos = target;
+    pos = Math.min(pos, Math.max(0, scroller.scrollHeight - scroller.clientHeight));
     const x = pos - target;
     const e = Math.exp(-omega * dt);
     const nx = (x + (vel + omega * x) * dt) * e;
@@ -61,6 +71,8 @@ export function follower(scroller, { onStep = () => {} } = {}) {
       last = 0;
       vel = 0;
       onStep();
+      // There: the room past the end can go, and nothing moves when it does.
+      handBack();
       return;
     }
     scroller.scrollTop = pos;
@@ -84,11 +96,26 @@ export function follower(scroller, { onStep = () => {} } = {}) {
       scroller.scrollTop = scroller.scrollHeight;
       onStep();
     },
+    /**
+     * `room()` px past the end are about to be given back (a turn's end: what was at work fades where
+     * it was). It glides at once to the end there will be once they have gone, and then calls `done()`,
+     * which gives them back: the end is already where the scroller is, so nothing jumps. Also called
+     * when it is let go of on the way, and at once under reduced motion.
+     */
+    settle(roomNow, done) {
+      handBack();
+      ahead = { room: roomNow, done };
+      if (reducedMotion(win)) return handBack();
+      // Already there (a sheet shorter than its window, or one scrolled up): nothing to glide.
+      if (scroller.scrollTop <= end() + 0.5 && !frame) return handBack();
+      api.go();
+    },
     stop() {
       if (frame) win.cancelAnimationFrame(frame);
       frame = 0;
       last = 0;
       vel = 0;
+      handBack();
     },
     /** True while it glides and the scroller is where it put it: a scroll now is its own. */
     moving: () => frame !== 0 && own(),
