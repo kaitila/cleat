@@ -3,7 +3,7 @@
 // never taken for another process's, and the reply guard for a session open in a terminal.
 import { afterEach, describe, expect, test } from "bun:test";
 import { spawn, type ChildProcess } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { SDKSessionInfo, SessionMessage } from "@anthropic-ai/claude-agent-sdk";
@@ -666,11 +666,17 @@ describe("a turn whose Claude Code outlives the runner (D0124)", () => {
     };
   }
 
+  /** A script named claude that sleeps (a link to sleep won't do: a multicall coreutils picks its tool by that name). */
+  function fakeClaude(path: string): void {
+    writeFileSync(path, '#!/bin/sh\nsleep "$1"\n');
+    chmodSync(path, 0o755);
+  }
+
   async function adopted() {
     const t = new FakeTranscripts();
     const dir = mkdtempSync(join(tmpdir(), "cleat-orphan-"));
     mkdirSync(join(dir, "bin"));
-    symlinkSync(Bun.which("sleep")!, join(dir, "bin", "claude"));
+    fakeClaude(join(dir, "bin", "claude"));
     const said = { key: "" };
     const first = testRunner({ dir, sync: { transcripts: t, ...SYNC }, driver: outliving(t, join(dir, "bin", "claude"), said) });
     const { id } = await first.startSession("build it");
@@ -725,7 +731,7 @@ describe("a turn whose Claude Code outlives the runner (D0124)", () => {
     const t = new FakeTranscripts();
     const dir = mkdtempSync(join(tmpdir(), "cleat-orphan-"));
     mkdirSync(join(dir, "bin"));
-    symlinkSync(Bun.which("sleep")!, join(dir, "bin", "claude"));
+    fakeClaude(join(dir, "bin", "claude"));
     const said = { key: "" };
     const first = testRunner({ dir, sync: { transcripts: t, ...SYNC }, driver: outliving(t, join(dir, "bin", "claude"), said) });
     const { id } = await first.startSession("build it");
