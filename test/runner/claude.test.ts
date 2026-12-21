@@ -310,21 +310,25 @@ describe("background agents (D0116)", () => {
     return out;
   };
 
-  test("are agents and workflows at work, not shells, watchers or housekeeping", () => {
+  test("are agents, workflows and shells at work, not watchers or housekeeping", () => {
     expect(backgroundAgents(said("hi"))).toBeNull();
     expect(
       backgroundAgents(
         tasks([
           research,
           { task_id: "t2", task_type: "local_workflow", description: "Review" },
-          { task_id: "t3", task_type: "local_bash", description: "bun run dev" },
+          { task_id: "t3", task_type: "local_bash", description: "Run  the stress test" },
           { task_id: "t4", task_type: "local_agent", description: "Watch", ambient: true },
+          { task_id: "t6", task_type: "monitor", description: "Watch the log" },
+          { task_id: "t7", task_type: "local_bash", description: "" },
           { task_id: "t5", task_type: "local_agent", description: "x".repeat(300) },
         ]),
       ),
     ).toEqual([
       { id: "t1", description: "Research market leaders", type: "general-purpose" },
       { id: "t2", description: "Review", type: "workflow" },
+      { id: "t3", description: "Run the stress test", type: "shell" },
+      { id: "t7", description: "A command", type: "shell" },
       { id: "t5", description: "x".repeat(MAX_AGENT_DESCRIPTION) },
     ]);
   });

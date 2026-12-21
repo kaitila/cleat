@@ -99,8 +99,8 @@ export function trail(doc, calls, cwd = "") {
 }
 
 /**
- * The background agents a turn waits on (SessionMeta.agents), under its working line, which already
- * says "Waiting on 3 agents": each one is only what it was asked to do. Null when there are none.
+ * The background agents and shells a turn waits on (SessionMeta.agents), under its working line, which
+ * already says "Waiting on 3 agents": each one is only what it was asked to do. Null when there are none.
  */
 export function agentList(doc, agents) {
   if (!agents?.length) return null;
