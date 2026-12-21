@@ -92,6 +92,12 @@ export function pluginDeck(doc, panel, { onTab, onTask }) {
   status.setAttribute("role", "status");
   view.append(top, scroller, status);
   panel.prepend(tabs);
+  // More tabs than the wing holds scroll inside it: a mouse's wheel scrolls them sideways too.
+  tabs.addEventListener("wheel", (e) => {
+    if (tabs.scrollWidth <= tabs.clientWidth || Math.abs(e.deltaX) >= Math.abs(e.deltaY)) return;
+    tabs.scrollLeft += e.deltaY;
+    e.preventDefault();
+  }, { passive: false });
   panel.append(view);
 
   let plugins = [];
@@ -164,6 +170,16 @@ export function pluginDeck(doc, panel, { onTab, onTask }) {
       tabs.append(b);
     }
     for (const b of tabs.children) b.setAttribute("aria-selected", String(b.dataset.tab === current));
+    selectedInView();
+  }
+
+  /** The selected tab is scrolled into the wing, when there are more than it holds. */
+  function selectedInView() {
+    const b = tabs.querySelector('[aria-selected="true"]');
+    if (!b || tabs.scrollWidth <= tabs.clientWidth) return;
+    // By hand, not scrollIntoView, which would scroll the panel under the tabs as well.
+    if (b.offsetLeft < tabs.scrollLeft) tabs.scrollLeft = b.offsetLeft;
+    else if (b.offsetLeft + b.offsetWidth > tabs.scrollLeft + tabs.clientWidth) tabs.scrollLeft = b.offsetLeft + b.offsetWidth - tabs.clientWidth;
   }
 
   function renderView(v) {
@@ -212,6 +228,7 @@ export function pluginDeck(doc, panel, { onTab, onTask }) {
     panel.dataset.tab = p ? "plugin" : SESSIONS;
     view.hidden = !p;
     for (const b of tabs.children) b.setAttribute("aria-selected", String(b.dataset.tab === current));
+    selectedInView();
     if (!p) return;
     title.textContent = p.title;
     find.hidden = !p.search;

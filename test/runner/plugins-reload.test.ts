@@ -60,6 +60,24 @@ test("POST /api/plugins/reload runs the new code of a file plugin.ts re-exports"
   }
 });
 
+test("a reload works out a view shown before again and sends it, so an open tab shows the new code at once", async () => {
+  const sent: { type: string; plugin?: string; view?: { view: { sections: { rows: { title: string }[] }[] } | null } }[] = [];
+  plugins = new Plugins({ builtInDir: join(dir, "none"), userDir: join(dir, "plugins"), settings: () => ({}), dataDir: join(dir, "data"), agent: fakePluginAgent(), send: (m) => sent.push(m as (typeof sent)[number]) });
+  const rows = (title: string) => `export default { title: "Mine", async view() { return { sections: [{ rows: [{ title: "${title}" }] }] }; } };`;
+  write("plugins/mine/plugin.ts", rows("version one"));
+  await reload();
+  plugins.view("mine");
+  await plugins.settled("mine");
+  write("plugins/mine/plugin.ts", rows("version two"));
+  sent.length = 0;
+  await reload();
+  await plugins.settled("mine");
+  // Asked without `fresh`, as the tab asks when it opens again.
+  expect(plugins.view("mine")?.view?.sections[0]?.rows[0]?.title).toBe("version two");
+  const pushed = sent.filter((m) => m.type === "plugin_view" && m.plugin === "mine").at(-1);
+  expect(pushed?.view?.view?.sections[0]?.rows[0]?.title).toBe("version two");
+});
+
 test("a file imported through others, in a circle, through a symlink, as JSON or with require", async () => {
   write("plugins/mine/plugin.ts", `import { a } from "./a"; export default { title: a(), async view() { return { sections: [] }; } };`);
   write("plugins/mine/a.ts", `import { b } from "./linked"; export const sep = "-"; export const a = () => b();`);
