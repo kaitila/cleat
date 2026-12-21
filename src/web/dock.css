@@ -209,7 +209,7 @@ body { display: flex; justify-content: center; align-items: flex-start; }
 /* Peek: one line. The question and whose it is, or the session and what came of it. */
 .peek { display: flex; align-items: center; gap: var(--mark-gap); padding: 0 var(--space-4); white-space: nowrap; }
 /* While its mark makes its one move it is the living mark; then the still one is there (dock.js, playPeek). */
-.peek > .state-mark:has(> .ledge) { background: none; box-shadow: none; color: var(--fog); }
+.peek > .state-mark:has(> .ledge) { color: var(--fog); }
 .peek > .state-mark > .ledge { width: var(--ledge); height: var(--ledge); margin: calc(var(--ledge) / -2) 0 0 calc(var(--ledge) / -2); }
 .peek-strong { flex: 0 1 auto; min-width: 0; max-width: 60%; overflow: hidden; text-overflow: ellipsis; }
 .peek-rest { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }

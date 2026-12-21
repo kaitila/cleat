@@ -19,7 +19,7 @@ import { shortcutsSheet, tooltips } from "./shortcuts-sheet.js";
 import { askText, calmText, inbox, isUnseen, markOf, markSeen, readSeen, SEEN_KEY, stateLine, stateOf, STATES, sunkText, surface, tellText } from "./states.js";
 import { cutOff, goOnBody, goOnButton } from "./go-on.js";
 import { nextRows, nextSteps } from "./next-steps.js";
-import { askFrame, askRow, calmWater, entry, fillMeta, setMark } from "./pieces.js";
+import { askFrame, askRow, calmWater, entry, fillMeta, holdMark, letLedgeGo, setMark } from "./pieces.js";
 import { glances } from "./glances.js";
 import {
   asideMove,
@@ -866,21 +866,24 @@ function renderPeek() {
   }
 }
 
-/** The living mark's one move as a peek comes up: what needs the person is the Buoy, a result surfaces. Then the still mark. */
+/**
+ * The living mark's one move as a peek comes up: what needs the person is the Buoy, a result surfaces.
+ * Then the Ledge hands over to the still mark: its dot, a sand ring or a sea dot already, glides onto
+ * the mark as it fades, and the still one comes (pieces.js, letLedgeGo).
+ */
 const PEEK_MOVE = { needs_approval: "buoy", finished: "surface" };
 function playPeek() {
   const move = PEEK_MOVE[peeking.kind];
-  peekMark.replaceChildren();
+  const mark = peekMark;
+  for (const old of mark.querySelectorAll(":scope > .ledge")) old.remove();
   if (!move || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
   const living = ledge(document, move);
-  const mark = peekMark;
-  living.addEventListener("animationend", (e) => {
-    if (!e.target.classList.contains("ledge-dot")) return;
-    living.remove();
-    mark.setAttribute("data-in", "");
-  });
-  mark.removeAttribute("data-in");
   mark.append(living);
+  // The still mark is away at once while the move plays (base.css): it comes back when the move hands over.
+  holdMark(mark);
+  living.addEventListener("animationend", (e) => {
+    if (e.target.classList.contains("ledge-dot") && living.isConnected && !living.classList.contains("ledge-gone")) letLedgeGo(living, mark);
+  });
 }
 
 /** Shows the next peek that waits, or goes back to the pill when none does. */
@@ -1253,7 +1256,6 @@ function renderList() {
     }
     const g = known.get(session.id);
     const unseen = isUnseen(session, seen);
-    row.mark = setMark(row.mark, markOf(session, { glance: g, unseen }));
     const title = listTitle(session);
     if (row.title.textContent !== title) row.title.textContent = title;
     row.pin.hidden = session.pinned !== true;
@@ -1293,6 +1295,8 @@ function renderList() {
     if (asked && before?.has(row.item)) settle(ask, "came");
     // Moved only when the order changed.
     if (els.sessions.children[i] !== row.item) els.sessions.insertBefore(row.item, els.sessions.children[i] ?? null);
+    // Its mark changes once it is in its place: a move takes a row out and back, which would cut a morph short.
+    row.mark = setMark(row.mark, markOf(session, { glance: g, unseen }));
   });
   // A row that moved, or a question answered, took the keyboard with it: back to the row.
   if (focused && document.activeElement === document.body && state === "open") (rows.get(focused) ?? rows.get(activeRow))?.link.focus({ preventScroll: true });

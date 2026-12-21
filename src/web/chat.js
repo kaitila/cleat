@@ -720,9 +720,10 @@ function renderSidebar() {
       const group = groupFor(g);
       g.sessions.forEach((session, i) => {
         const row = rowFor(session);
-        fillRow(row, session, now, named);
-        // Moved only when the order changed, so a focused row keeps its focus.
+        // Moved only when the order changed, so a focused row keeps its focus. Filled once in its place:
+        // a move takes a row out and back, which would cut its mark's morph short.
         if (group.list.children[i] !== row.item) group.list.insertBefore(row.item, group.list.children[i] ?? null);
+        fillRow(row, session, now, named);
       });
     });
   });

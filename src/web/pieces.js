@@ -3,6 +3,7 @@
 // Every text is set as textContent: titles, commands and paths are untrusted.
 import { shortPath } from "./changes.js";
 import { toolLabel, toolSummary } from "./chat-format.js";
+import { inSight, spring } from "./gone.js";
 import { ledge } from "./ledge.js";
 import { renderMarkdown } from "./markdown.js";
 import { metaParts, STATES, stepText } from "./states.js";
@@ -26,22 +27,94 @@ const SAYS = { run: STATES.running.name, ask: STATES.needs.name, done: STATES.ti
  */
 export function stateMark(doc, mark, { living = false, arrive = false } = {}) {
   const el = h(doc, "span", "state-mark");
-  el.dataset.mark = mark;
-  if (Object.hasOwn(SAYS, mark)) {
-    el.setAttribute("role", "img");
-    el.setAttribute("aria-label", SAYS[mark]);
-  } else el.setAttribute("aria-hidden", "true");
+  name(el, mark);
   if (arrive) el.setAttribute("data-in", "");
   if (mark === "run" && living) el.append(ledge(doc, "dives"));
   return el;
 }
 
-/** Changes a mark in place; it makes its small move only when it is another mark than before. */
-export function setMark(el, mark, options = {}) {
-  if (el.dataset.mark === mark) return el;
-  const next = stateMark(el.ownerDocument, mark, { arrive: true, ...options });
-  el.replaceWith(next);
-  return next;
+/** The mark's name and its look: data-shape is the last mark it drew, so one gone to "none" fades away as itself. */
+function name(el, mark) {
+  el.dataset.mark = mark;
+  if (mark !== "none") el.dataset.shape = mark;
+  if (Object.hasOwn(SAYS, mark)) {
+    el.removeAttribute("aria-hidden");
+    el.setAttribute("role", "img");
+    el.setAttribute("aria-label", SAYS[mark]);
+  } else {
+    el.removeAttribute("role");
+    el.removeAttribute("aria-label");
+    el.setAttribute("aria-hidden", "true");
+  }
+}
+
+const stillPrefers = (doc) => doc.defaultView?.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+/** The mark's own transitions under way (its ::after's). */
+const morphs = (el) => el.getAnimations({ subtree: true }).filter((a) => a.effect?.pseudoElement === "::after" && typeof a.transitionProperty === "string");
+/** Where the Ledge's dot is from the mark's middle, in px: the way it glides to become the mark, or from it. */
+function dotFrom(living, el) {
+  const dot = living.querySelector(".ledge-dot")?.getBoundingClientRect();
+  const at = el.getBoundingClientRect();
+  if (!dot?.width) return null;
+  return { x: at.left + at.width / 2 - (dot.left + dot.width / 2), y: at.top + at.height / 2 - (dot.top + dot.height / 2) };
+}
+
+/**
+ * The living Ledge in a mark gives way to its still shape: it fades as its dot glides onto the mark's
+ * middle, where the shape grows (base.css, .ledge-gone). Out of sight it is simply gone.
+ */
+export function letLedgeGo(living, el) {
+  const doc = el.ownerDocument;
+  if (doc.hidden || !inSight(el)) return void living.remove();
+  const to = stillPrefers(doc) ? null : dotFrom(living, el);
+  living.classList.add("ledge-gone");
+  if (to) living.animate([{ translate: "0 0" }, { translate: `${to.x}px ${to.y}px` }], { ...spring(doc, "soft"), fill: "forwards" });
+  const end = () => living.remove();
+  const fade = living.getAnimations().find((a) => a.animationName === "ledge-fade");
+  if (fade) fade.finished.then(end, end);
+  else end();
+}
+
+/** The living Ledge comes into a mark in sight: it fades in as the shape goes, its dot gliding out of the mark's middle. */
+function bringLedge(living, el) {
+  const doc = el.ownerDocument;
+  living.classList.add("ledge-came");
+  const from = stillPrefers(doc) ? null : dotFrom(living, el);
+  if (from) living.animate([{ translate: `${from.x}px ${from.y}px` }, { translate: "0 0" }], spring(doc, "soft"));
+  const done = () => living.classList.remove("ledge-came");
+  const fade = living.getAnimations().find((a) => a.animationName === "ledge-fade-in");
+  if (fade) fade.finished.then(done, done);
+  else done();
+}
+
+/** Ends the mark's morph where it is going: it is simply there (or away). */
+export function holdMark(el) {
+  for (const a of morphs(el)) a.finish();
+}
+
+/**
+ * Changes a mark in place, and crosses over to the new one rather than cutting (D0128): the shape
+ * morphs to the new mark's (base.css, .state-mark), one that comes from nothing grows in, one that goes
+ * fades away. `living` (when given): "run" is the living Ledge, which fades as the still shape comes,
+ * and the other way round. `arrive: false`, or out of sight: the new mark is simply there.
+ */
+export function setMark(el, mark, { living, arrive = true } = {}) {
+  const lively = living === undefined ? null : el.querySelector(":scope > .ledge:not(.ledge-gone)");
+  const wantsLedge = living !== undefined && mark === "run" && living;
+  if (el.dataset.mark === mark && Boolean(lively) === wantsLedge) return el;
+  const doc = el.ownerDocument;
+  const shown = arrive && !doc.hidden && inSight(el);
+  // Was the shape away (nothing, or the Ledge in its place)? Then it comes as the new one, not morphing from the old.
+  const away = el.dataset.mark === "none" || Boolean(el.querySelector(":scope > .ledge:not(.ledge-gone)"));
+  name(el, mark);
+  if (lively && !wantsLedge) shown ? letLedgeGo(lively, el) : lively.remove();
+  if (wantsLedge && !lively) {
+    const fresh = ledge(doc, "dives");
+    el.append(fresh);
+    if (shown) bringLedge(fresh, el);
+  }
+  for (const a of morphs(el)) if (!shown || (away && a.transitionProperty !== "opacity" && a.transitionProperty !== "scale")) a.finish();
+  return el;
 }
 
 /**
