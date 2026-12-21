@@ -137,9 +137,27 @@ function claudeInfo(info: SDKSessionInfo): ThreadInfo {
   return { id: info.sessionId, cwd: info.cwd ?? "", title: titleFrom(info), task: info.firstPrompt ?? "", createdAt: info.createdAt ?? info.lastModified, lastModified: info.lastModified };
 }
 
-/** Whether the turn may be over after it: an assistant message, unless it called a tool, which can run for minutes (D0103). */
+/**
+ * Whether the turn may be over after it: an assistant message, unless it called a tool, which can run
+ * for minutes (D0103). Also what ends a turn with no reply: a slash command's output (`/compact`,
+ * `/model`: Claude Code answers those itself) and the person's interrupt (Esc).
+ */
 function mayEnd(m: SessionMessage): boolean {
+  if (m.type === "user") return textsOf(m).some((t) => LOCAL_OUTPUT.test(t) || t.startsWith(INTERRUPTED));
   return m.type === "assistant" && (m.message as { stop_reason?: unknown } | undefined)?.stop_reason !== "tool_use";
+}
+
+/** What Claude Code writes as a slash command's own output. */
+const LOCAL_OUTPUT = /^\s*<local-command-(stdout|stderr)>/;
+/** What it writes when the person stops a turn. */
+const INTERRUPTED = "[Request interrupted by user";
+
+/** A message's text blocks. */
+function textsOf(m: SessionMessage): string[] {
+  const content = (m.message as { content?: unknown } | null)?.content;
+  if (typeof content === "string") return [content];
+  if (!Array.isArray(content)) return [];
+  return content.flatMap((b: { type?: unknown; text?: unknown }) => (b?.type === "text" && typeof b.text === "string" ? [b.text] : []));
 }
 
 /** What Claude Code itself wrote as the reply when the model gave none: an API error or a usage limit. */
@@ -183,7 +201,15 @@ const NO_RESPONSE = "No response requested.";
  * message). The tag may carry attributes: `<agent-message from="…">`, `<system-reminder id="…">`.
  */
 function hidden(text: string): boolean {
-  return /^\s*<(local-command-caveat|system-reminder|task-notification|agent-message|cross-session-message)[\s>]/.test(text);
+  return /^\s*<(local-command-caveat|local-command-stdout|local-command-stderr|system-reminder|task-notification|agent-message|cross-session-message)[\s>]/.test(text);
+}
+
+/** A slash command as Claude Code keeps it (`<command-name>/compact</command-name>…<command-args>…`): as the person typed it. */
+function typedCommand(text: string): string {
+  const name = /^\s*<command-name>([^<]*)<\/command-name>/.exec(text)?.[1];
+  if (name === undefined) return text;
+  const args = /<command-args>([^<]*)<\/command-args>/.exec(text)?.[1]?.trim();
+  return args ? `${name} ${args}` : name;
 }
 
 /**
@@ -200,7 +226,7 @@ export function eventsOf(message: SessionMessage): NewEvent[] {
   const out: NewEvent[] = [];
   if (message.type === "user") {
     const text = blocks
-      .flatMap((b) => (b.type === "text" && typeof b.text === "string" && b.text.trim() && !hidden(b.text) ? [b.text] : []))
+      .flatMap((b) => (b.type === "text" && typeof b.text === "string" && b.text.trim() && !hidden(b.text) ? [typedCommand(b.text)] : []))
       .join("\n");
     if (text) out.push({ kind: "user", text });
     for (const b of blocks) {
