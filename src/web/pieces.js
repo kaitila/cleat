@@ -5,8 +5,8 @@ import { shortPath } from "./changes.js";
 import { toolLabel, toolSummary } from "./chat-format.js";
 import { ledge } from "./ledge.js";
 import { renderMarkdown } from "./markdown.js";
-import { metaParts, STATES } from "./states.js";
-import { toolIcon } from "./tool-icons.js";
+import { metaParts, STATES, stepText } from "./states.js";
+import { iconByKey, playIcon, toolIcon } from "./tool-icons.js";
 import { pullRequest } from "./turns.js";
 import { moreQuestion, moreText, readableText, saysAll, sizeText, textParts } from "./visible.js";
 
@@ -97,31 +97,41 @@ export function trail(doc, calls, cwd = "") {
     row.title = action ? `${source} ${action}` : source;
     const icon = toolIcon(doc, call.name);
     icon.classList.add("trail-icon");
-    row.append(icon, h(doc, "span", "trail-line", shortPath(toolSummary(call.name, call.input), cwd) || row.title));
+    row.append(icon, h(doc, "span", "trail-line", shortPath(toolSummary(call.name, call.input), cwd) || stepText(call.name, call.input)));
     el.append(row);
   }
   return el;
 }
 
 /**
- * The agents and shells at work in a turn (SessionMeta.agents), under its working line, which already says
- * "Waiting on 3 agents": each one is what it was asked to do, and then, quieter, what it is doing right now
- * (D0121). A shell is marked as one, as a command reads like a task. Null when there are none.
+ * The background agents and shells a turn waits on (SessionMeta.agents), under its working line, which
+ * already says "Waiting on 3 agents": each one is what it was asked to do, after an icon of what it does
+ * now (its last tool, else its kind) and that step in a word: "Reading". Null when there are none.
+ * `before` is the list drawn last: an agent that is new, or has begun another kind of step, makes its
+ * icon's one small move (playIcon, D0093); the others stay still.
  */
-export function agentList(doc, agents) {
+export function agentList(doc, agents, before = null) {
   if (!agents?.length) return null;
   const el = h(doc, "ul", "agents");
   for (const agent of agents) {
     const row = h(doc, "li", "agent-row");
-    const kind = agent.type === "workflow" ? "Workflow · " : agent.type === "shell" ? "Shell · " : "";
-    const line = h(doc, "span", "agent-line", `${kind}${agent.description}`);
-    row.title = [agent.description, agent.doing].filter(Boolean).join("\n");
-    if (agent.doing) line.append(h(doc, "span", "agent-doing", ` · ${agent.doing}`));
-    row.append(line);
+    const kind = agent.type === "shell" ? "terminal" : agent.type === "workflow" ? "graph" : "agent";
+    const icon = agent.lastTool ? toolIcon(doc, agent.lastTool) : iconByKey(doc, kind);
+    icon.classList.add("agent-icon");
+    row.append(icon, h(doc, "span", "agent-line", agent.type === "workflow" ? `Workflow · ${agent.description}` : agent.description));
+    if (agent.lastTool) {
+      const step = stepText(agent.lastTool, {});
+      row.append(h(doc, "span", "agent-step", step));
+      row.title = `${agent.description}: ${step}`;
+    }
+    const was = before?.find((a) => a.id === agent.id);
+    if (before && (!was || iconKeyOf(was) !== iconKeyOf(agent))) playIcon(icon);
     el.append(row);
   }
   return el;
 }
+
+const iconKeyOf = (agent) => `${agent.type ?? ""}|${agent.lastTool ?? ""}`;
 
 /**
  * The replies sent mid-turn that the agent hasn't taken up yet (SessionMeta.queued, D0117), under the

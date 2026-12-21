@@ -50,6 +50,9 @@ export function toolLabelText(name) {
   return action ? `${source} ${action}` : source;
 }
 
+/** Claude Code's calls on a background task, whose input is only that task's id. */
+const TASK_CALLS = new Set(["TaskOutput", "TaskStop", "BashOutput", "KillShell"]);
+
 /** The input fields whose value says best what a call is about, before any other text field. */
 const SUMMARY_KEYS = ["query", "q", "pattern", "url", "skill", "name", "description", "prompt"];
 
@@ -61,6 +64,8 @@ const SUMMARY_KEYS = ["query", "q", "pattern", "url", "skill", "name", "descript
 export function toolSummary(name, input) {
   const fields = typeof input === "object" && input !== null && !Array.isArray(input) ? input : {};
   if (name === "Bash" && typeof fields.command === "string") return oneLine(fields.command);
+  // A call on a background task names it by an id that tells a person nothing.
+  if (TASK_CALLS.has(name)) return "";
   // An agent's questions: the first one's text.
   if (name === "AskUserQuestion" && Array.isArray(fields.questions) && typeof fields.questions[0]?.question === "string") return oneLine(fields.questions[0].question).slice(0, SUMMARY_MAX);
   // A search is about what it looks for; where is in its row.
@@ -214,7 +219,7 @@ export function errorParts(error) {
 }
 
 /**
- * The line a background agent's, workflow's or shell's end gets (a task_ended event, D0121): "The agent came
+ * The line a background agent's, workflow's or shell's end gets (a task_ended event, D0122): "The agent came
  * back: Research market leaders", "The command failed: Run the tests", "The agent was cut off when the turn
  * ended: …". Every end is said, so nothing just goes quiet.
  */

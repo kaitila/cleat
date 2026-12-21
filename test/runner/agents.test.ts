@@ -172,7 +172,7 @@ describe("settings agent", () => {
   });
 });
 
-describe("background work the turn ends with (D0121)", () => {
+describe("background work the turn ends with (D0122)", () => {
   /** A turn that starts a background shell and a foreground subagent, says one agent came back, then waits to be stopped or fails. */
   function holding(failAfterStart: boolean): AgentDriver {
     return {

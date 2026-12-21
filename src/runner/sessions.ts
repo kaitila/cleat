@@ -351,7 +351,7 @@ export class Sessions {
     /** The background agents and shells at work, as the driver last listed them. */
     let atWork: BackgroundAgent[] = [];
     /**
-     * The turn ends with them still at work: Claude Code's process ends and they with it (D0121). Each is
+     * The turn ends with them still at work: Claude Code's process ends and they with it (D0122). Each is
      * said, so nothing just goes quiet. A foreground subagent isn't: its call's row says it didn't finish.
      */
     const cutOff = () => {

@@ -355,7 +355,7 @@ describe("the rest of the helpers", () => {
     expect(unknownNote({})).toBe("event");
   });
 
-  test("a background agent's, workflow's or shell's end is said in plain words, whatever it was (D0121)", () => {
+  test("a background agent's, workflow's or shell's end is said in plain words, whatever it was (D0122)", () => {
     expect(taskEndText({ kind: "task_ended", type: "general-purpose", status: "completed", description: "Research market leaders" })).toBe("The agent came back: Research market leaders");
     expect(taskEndText({ type: "shell", status: "completed", description: "Run the tests" })).toBe("The command finished: Run the tests");
     expect(taskEndText({ type: "shell", status: "failed", description: "Run the tests" })).toBe("The command failed: Run the tests");

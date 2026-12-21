@@ -333,6 +333,19 @@ describe("background agents (D0116)", () => {
     ]);
   });
 
+  test("each agent says the tool it used last, from task_progress; a shell never does", async () => {
+    const progress = (task_id: string, last_tool_name?: string) => msg({ type: "system", subtype: "task_progress", task_id, description: "x", usage: { total_tokens: 1, tool_uses: 1, duration_ms: 1 }, ...(last_tool_name ? { last_tool_name } : {}) });
+    const shell = { task_id: "t3", task_type: "local_bash", description: "Run the tests" };
+    const out = await all(followTurn(script([tasks([research, shell]), progress("t1", "Read"), progress("t1", "Read"), progress("t3", "Bash"), progress("t1"), progress("t1", "Grep"), tasks([research]), tasks([]), result("Done.")])));
+    expect(out.filter((o) => (o as { type: string }).type === "agents").map((o) => (o as { agents: unknown }).agents)).toEqual([
+      [{ id: "t1", description: "Research market leaders", type: "general-purpose" }, { id: "t3", description: "Run the tests", type: "shell" }],
+      [{ id: "t1", description: "Research market leaders", type: "general-purpose", lastTool: "Read" }, { id: "t3", description: "Run the tests", type: "shell" }],
+      [{ id: "t1", description: "Research market leaders", type: "general-purpose", lastTool: "Grep" }, { id: "t3", description: "Run the tests", type: "shell" }],
+      [{ id: "t1", description: "Research market leaders", type: "general-purpose", lastTool: "Grep" }],
+      [],
+    ]);
+  });
+
   test("a result while they work doesn't end the turn: the one after they are done does", async () => {
     const out = await all(followTurn(script([said("Waiting on the agent."), tasks([research]), result("Waiting on the agent."), tasks([]), said("The agent found three."), result("The agent found three.")])));
     expect(out.filter((o) => (o as { type: string }).type !== "session_id")).toEqual([
@@ -432,7 +445,7 @@ describe("background agents (D0116)", () => {
   });
 });
 
-describe("tasks said as they go (D0121)", () => {
+describe("tasks said as they go (D0122)", () => {
   const sys = (o: Record<string, unknown>) => msg({ type: "system", ...o });
   const tasks = (list: Record<string, unknown>[]) => sys({ subtype: "background_tasks_changed", tasks: list });
   const state = (to: string) => sys({ subtype: "session_state_changed", state: to });
@@ -488,8 +501,8 @@ describe("tasks said as they go (D0121)", () => {
     const w = new TaskWatch();
     w.take(started({ task_id: "a1", run_id: "r", task_type: "local_agent", subagent_type: "Explore", description: "Look", tool_use_id: "u1", is_backgrounded: false }));
     expect(w.list()).toEqual([{ id: "a1", description: "Look", type: "Explore", foreground: true }]);
-    w.take(sys({ subtype: "task_progress", task_id: "a1", description: "Running Read notch.ts", usage: {} }));
-    expect(w.list()).toEqual([{ id: "a1", description: "Look", type: "Explore", doing: "Running Read notch.ts", foreground: true }]);
+    w.take(sys({ subtype: "task_progress", task_id: "a1", description: "Running Read notch.ts", last_tool_name: "Read", usage: {} }));
+    expect(w.list()).toEqual([{ id: "a1", description: "Look", type: "Explore", lastTool: "Read", foreground: true }]);
     expect(w.take(notified({ task_id: "a1", run_id: "r", status: "completed" }))).toEqual([]);
     expect(w.list()).toEqual([]);
 

@@ -273,7 +273,8 @@ export function sheetView(doc, el, { onChat }) {
         const key = `${before.map((c) => c.toolUseId).join()} ${JSON.stringify([agents, queued])}`;
         if (drawn.work !== key) {
           drawn.work = key;
-          const lists = [agentList(doc, agents), queuedList(doc, queued)].filter(Boolean);
+          const lists = [agentList(doc, agents, drawn.agents ?? null), queuedList(doc, queued)].filter(Boolean);
+          drawn.agents = agents;
           parts.work.replaceChildren(...(working ? [working.el] : []), ...lists, ...(before.length ? [trail(doc, before, cwd)] : []));
           parts.work.hidden = parts.work.childElementCount === 0;
         }

@@ -1,4 +1,4 @@
-// Smoke check of background work with real Claude Code (D0121): needs this machine's Claude Code login, so it
+// Smoke check of background work with real Claude Code (D0122): needs this machine's Claude Code login, so it
 // is not part of the test suite or CI. Run it with `bun scripts/smoke-tasks.ts`.
 //
 // It starts the runner in this process on a free port, with a temp config, a temp data folder and
@@ -90,7 +90,7 @@ async function main(): Promise<void> {
     } else if (m.type === "session") {
       latest.set(m.session.id, m.session);
       listed.set(m.session.id, Math.max(listed.get(m.session.id) ?? 0, m.session.agents?.length ?? 0));
-      if (m.session.agents?.length) console.log(`${m.session.id.slice(0, 8)} at work: ${m.session.agents.map((a) => `${a.type ?? "?"}:${a.description}${a.doing ? ` (${a.doing})` : ""}`).join(", ")}`);
+      if (m.session.agents?.length) console.log(`${m.session.id.slice(0, 8)} at work: ${m.session.agents.map((a) => `${a.type ?? "?"}:${a.description}${a.lastTool ? ` (${a.lastTool})` : ""}${a.foreground ? " [foreground]" : ""}`).join(", ")}`);
     }
     for (const w of [...watchers]) w();
   };

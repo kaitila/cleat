@@ -1003,11 +1003,12 @@ button.fold-link { height: auto; min-height: 0; padding: 0; border: 0; backgroun
 .trail-line { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* While it waits on them: the background agents, then the replies queued for the turn (agentList, queuedList). */
 .agents { display: grid; gap: var(--space-2); min-width: 0; margin: 0; padding: 0; list-style: none; font-size: var(--text-s); }
-.agent-row { display: flex; gap: var(--space-2); min-width: 0; }
+.agent-row { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
+.agent-icon { color: var(--muted); }
+.agent-step { flex: none; color: var(--faint); }
 .agent-name { flex: none; }
 .agent-line { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
 .queued-replies .agent-name, .queued-replies .agent-line { color: var(--faint); }
-.agent-doing { color: var(--faint); }
 .task-end[data-error], .step-note[data-error] { color: var(--rose); }
 /* The one answer field: words on a hairline, no box. <div class="tell"><textarea placeholder="Tell
    Claude something"></textarea></div> (tellText); the line turns fjord while it has the focus. */

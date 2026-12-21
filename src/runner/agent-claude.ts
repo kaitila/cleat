@@ -225,7 +225,7 @@ export function reduce(message: SDKMessage, inputs: Map<string, unknown> = new M
 
 /**
  * The kinds of background task a turn waits for: agents, workflows and shells. Ending the turn ends
- * Claude Code and every task with it, so the turn stays open while any of them works (D0121): a shell
+ * Claude Code and every task with it, so the turn stays open while any of them works (D0122): a shell
  * (a test run, a dev server) lives as long as the turn does, and Stop ends it. A watcher (Monitor) is not waited for.
  */
 const WAITED_TASKS = new Set(["local_agent", "local_workflow", "remote_agent", "local_bash"]);
@@ -259,7 +259,19 @@ export function backgroundAgents(message: SDKMessage): BackgroundAgent[] | null 
   return out;
 }
 
-/** A background agent's description, and what it is doing, are cut to this many characters. */
+/**
+ * The tool a background agent used last, from Claude Code's system/task_progress: { id, tool }, else null.
+ * A name only ("Read", "mcp__<server>__<tool>"), at most MAX_TOOL_NAME characters.
+ */
+export function agentProgress(message: SDKMessage): { id: string; tool: string } | null {
+  if (message.type !== "system" || message.subtype !== "task_progress") return null;
+  const { task_id: id, last_tool_name: tool } = message as { task_id?: unknown; last_tool_name?: unknown };
+  return typeof id === "string" && typeof tool === "string" && tool ? { id, tool: tool.slice(0, MAX_TOOL_NAME) } : null;
+}
+
+const MAX_TOOL_NAME = 120;
+
+/** A background agent's description is cut to this many characters. */
 export const MAX_AGENT_DESCRIPTION = 120;
 /**
  * After the last background agent is done, how long the turn waits for Claude Code to take up what
@@ -274,14 +286,14 @@ export const IDLE_SETTLE_MS = 15_000;
 
 /**
  * Follows Claude Code's task messages (task_started, task_progress, task_updated, task_notification and the
- * level signal) for what the person sees of them (D0121): the list of agents at work, each with what it is
- * doing, the subagents a call runs in the foreground among them, and an end for each background one.
+ * level signal) for what the person sees of them (D0122): the list of agents at work, each with the tool it
+ * used last, the subagents a call runs in the foreground among them, and an end for each background one.
  */
 export class TaskWatch {
   /** The level signal's tasks, as it last said them. */
   background: BackgroundAgent[] = [];
   /** Every task this turn has seen start, by id. */
-  private known = new Map<string, { description: string; type?: string; toolUseId?: string; backgrounded: boolean; doing?: string; nested: boolean }>();
+  private known = new Map<string, { description: string; type?: string; toolUseId?: string; backgrounded: boolean; lastTool?: string; nested: boolean }>();
   /** Foreground subagents at work, by id. */
   private foreground = new Set<string>();
   /** Background runs whose end was said, by task id and run id: a resumed task is a new run, with an end of its own. */
@@ -289,14 +301,14 @@ export class TaskWatch {
   /** The tasks the level signal lists under each task that launched them (parent_task_id). */
   private children = new Map<string, number>();
 
-  /** The list the pages get: the background tasks, then the foreground subagents, each with what it is doing. */
+  /** The list the pages get: the background tasks, then the foreground subagents, each with the tool it used last (not a shell's). */
   list(): BackgroundAgent[] {
-    const doing = (id: string) => this.known.get(id)?.doing;
-    const out: BackgroundAgent[] = this.background.map((a) => (doing(a.id) ? { ...a, doing: doing(a.id) } : a));
+    const last = (a: BackgroundAgent) => (a.type === "shell" ? undefined : this.known.get(a.id)?.lastTool);
+    const out: BackgroundAgent[] = this.background.map((a) => (last(a) ? { ...a, lastTool: last(a) } : a));
     for (const id of this.foreground) {
       const t = this.known.get(id);
       if (!t || out.some((a) => a.id === id)) continue;
-      out.push({ id, description: t.description || "An agent", ...(t.type ? { type: t.type } : {}), ...(t.doing ? { doing: t.doing } : {}), foreground: true });
+      out.push({ id, description: t.description || "An agent", ...(t.type ? { type: t.type } : {}), ...(t.lastTool ? { lastTool: t.lastTool } : {}), foreground: true });
     }
     return out;
   }
@@ -339,13 +351,15 @@ export class TaskWatch {
       if (taskType === "local_agent" && m.is_backgrounded === false && typeof m.parent_task_id !== "string") this.foreground.add(id);
       return [];
     }
-    const t = this.known.get(id);
-    if (!t) return [];
     if (m.subtype === "task_progress") {
-      const doing = oneLine(m.summary, MAX_AGENT_DESCRIPTION) || oneLine(m.description, MAX_AGENT_DESCRIPTION);
-      if (doing && doing !== t.description) t.doing = doing;
+      const progress = agentProgress(message);
+      if (!progress) return [];
+      const t = this.known.get(id);
+      if (t) t.lastTool = progress.tool;
       return [];
     }
+    const t = this.known.get(id);
+    if (!t) return [];
     if (m.subtype === "task_updated") {
       if (m.patch?.is_backgrounded === true) {
         t.backgrounded = true;
@@ -385,7 +399,7 @@ export class TaskWatch {
  * is followed by that instead: it is idle only once its queue is drained and no background agent works,
  * where results alone can't tell (several hand-backs and notices, each a model turn with a result, D0118).
  * A successful result is held until it is idle with every prompt sent taken up and no background agent or shell
- * at work: Claude Code says idle while a shell still runs, and ending the turn would end the shell (D0121). Without that signal, a
+ * at work: Claude Code says idle while a shell still runs, and ending the turn would end the shell (D0122). Without that signal, a
  * result is held while agents work or a prompt is still out. Either way, should nothing come within
  * `settleMs` of the moment it would end but for a prompt never echoed, the result held ends the turn.
  */
@@ -439,7 +453,7 @@ export async function* followTurn(
       if (message.type === "system" && message.subtype === "session_state_changed") {
         stateful = true;
         idle = (message as { state?: unknown }).state === "idle";
-        // Idle with a background shell or agent still at work is not the end: ending the turn would end them (D0121).
+        // Idle with a background shell or agent still at work is not the end: ending the turn would end them (D0122).
         if (idle && held && sent.size === 0 && watch.background.length === 0) {
           yield* held;
           return;

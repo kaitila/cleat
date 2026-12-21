@@ -368,13 +368,14 @@ export function turnSheet(doc, { session, resized = () => {}, atEnd = () => true
     const queued = session()?.queued ?? [];
     const agentsKey = JSON.stringify([agents, queued]);
     if (agentsKey !== b.agentsKey) {
-      const was = b.agentsKey ? JSON.stringify(JSON.parse(b.agentsKey)[1]) : "[]";
+      const [shown, wasQueued] = b.agentsKey ? JSON.parse(b.agentsKey) : [null, []];
+      const was = JSON.stringify(wasQueued);
       b.agentsKey = agentsKey;
       for (const old of b.work.querySelectorAll(".agents")) old.remove();
       const waiting = queuedList(doc, queued);
       // A reply just queued comes in softly, as everything that arrives does.
       if (waiting && now.live && JSON.stringify(queued) !== was) waiting.classList.add("arrive");
-      const lists = [agentList(doc, agents), waiting].filter(Boolean);
+      const lists = [agentList(doc, agents, now.live ? shown : null), waiting].filter(Boolean);
       if (lists.length) b.working.el.after(...lists);
     }
     const before = lastCalls(turn, TRAIL + 1, { agents: agents.length > 0 }).filter((e) => e !== current).slice(0, TRAIL);

@@ -91,8 +91,11 @@ export interface BackgroundAgent {
   description: string;
   /** Its kind of agent ("general-purpose", a custom agent's name), "workflow", or "shell" for a background command. Absent when not said. */
   type?: string;
-  /** What it is doing right now, in Claude Code's words ("Running Wait 15 seconds"). Absent until it says. */
-  doing?: string;
+  /**
+   * The tool it used last, by name ("Read", "mcp__<server>__<tool>"), from Claude Code's task_progress:
+   * what the page shows it doing. Absent until it has used one, and for a shell.
+   */
+  lastTool?: string;
   /**
    * A subagent the turn's current call runs in the foreground (the Agent tool without run_in_background):
    * listed so the person sees where the work is, but the turn doesn't wait on it, its call does. Absent otherwise.

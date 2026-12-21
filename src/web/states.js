@@ -225,6 +225,14 @@ export function stepText(name, input) {
     case "Agent":
     case "Task":
       return doing(firstLine(str("description"), 60)) || "An agent is working";
+    case "TaskOutput":
+    case "BashOutput":
+      return "Checking on a background task";
+    case "TaskStop":
+    case "KillShell":
+      return "Stopping a background task";
+    case "SubagentHandback":
+      return "Reporting back";
     case "Skill":
       return str("skill") ? `Using the ${str("skill").slice(0, 40)} skill` : "Using a skill";
     case "TodoWrite":
