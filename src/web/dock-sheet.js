@@ -9,7 +9,7 @@ import { shortPath } from "./changes.js";
 import { lastCalls, stepsText, turnsOf } from "./turns.js";
 import { agentList, pullLink, queuedList, stateMark, trail } from "./pieces.js";
 import { renderMarkdown } from "./markdown.js";
-import { messagePictures } from "./pictures.js";
+import { messagePictures, setSaid } from "./pictures.js";
 import { answersList, questionDecidedLabel, questionsOf } from "./questions.js";
 import { failure, STATES, stepText } from "./states.js";
 import { toolIcon } from "./tool-icons.js";
@@ -77,7 +77,8 @@ export function sheetView(doc, el, { onChat }) {
 
   /** What the person asked: one line, all of it on a press. */
   function askedLine(user) {
-    const line = h("button", "asked", user.text);
+    const line = h("button", "asked");
+    setSaid(line, user.text);
     line.type = "button";
     const set = (on) => {
       line.toggleAttribute("data-clip", !on);
