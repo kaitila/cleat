@@ -458,6 +458,18 @@ describe("the trail while background agents are listed (D0116)", () => {
     expect(lastCalls(turn, 3, { agents: true }).map((e) => (e as { name: string }).name)).toEqual(["Bash", "Read"]);
   });
 
+  test("leaves out the calls that only check on them or stop them, and names them without their ids", async () => {
+    const { lastCalls } = await import("../../src/web/turns.js");
+    const { toolSummary } = await import("../../src/web/chat-format.js");
+    const { stepText } = await import("../../src/web/states.js");
+    const call = (name: string, seq: number) => ({ seq, ts: "", kind: "tool_use", toolUseId: `t${seq}`, name, input: { task_id: "aec5f7cff8675e493" } }) as SessionEvent;
+    const turn = { events: [call("Read", 1), call("TaskOutput", 2), call("TaskStop", 3), call("BashOutput", 4), call("KillShell", 5)] } as never;
+    expect(lastCalls(turn, 3, { agents: true }).map((e) => (e as { name: string }).name)).toEqual(["Read"]);
+    expect(toolSummary("TaskOutput", { task_id: "aec5f7cff8675e493" })).toBe("");
+    expect(stepText("TaskOutput", { task_id: "aec5f7cff8675e493" })).toBe("Checking on a background task");
+    expect(stepText("TaskStop", {})).toBe("Stopping a background task");
+  });
+
   test("leaves out a background shell's call, not a foreground one", async () => {
     const { lastCalls } = await import("../../src/web/turns.js");
     const bash = (seq: number, background: boolean) => ({ seq, ts: "", kind: "tool_use", toolUseId: `t${seq}`, name: "Bash", input: { command: `c${seq}`, ...(background ? { run_in_background: true } : {}) } }) as SessionEvent;

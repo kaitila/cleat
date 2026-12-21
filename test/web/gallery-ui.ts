@@ -112,7 +112,8 @@ function asking(waiting) {
   const bottom = el("div", "foot");
   if (waiting) bottom.append(pieces.askRow(document, states.askText("Bash", { command: "git push" }), { reason: "It opens the pull request" }).el);
   bottom.append(tell());
-  p.append(lead(LIST[waiting ? 0 : 5]), w.el, pieces.trail(document, lastCalls(t)), bottom);
+  const agents = waiting ? null : pieces.agentList(document, [{ id: "a1", description: "Streaming text and sheet motion", type: "general-purpose", lastTool: "Read" }, { id: "a2", description: "Dock structure motion", type: "general-purpose", lastTool: "Edit" }, { id: "a3", description: "Mark and site animation", type: "general-purpose" }, { id: "a4", description: "bun run check", type: "shell" }]);
+  p.append(lead(LIST[waiting ? 0 : 5]), w.el, ...(agents ? [agents] : []), pieces.trail(document, lastCalls(t)), bottom);
   return p;
 }
 const win = (current, page) => { const w = el("div", "win"); w.append(groups(current), page); return w; };

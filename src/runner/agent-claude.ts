@@ -249,6 +249,18 @@ export function backgroundAgents(message: SDKMessage): BackgroundAgent[] | null 
   return out;
 }
 
+/**
+ * The tool a background agent used last, from Claude Code's system/task_progress: { id, tool }, else null.
+ * A name only ("Read", "mcp__<server>__<tool>"), at most MAX_TOOL_NAME characters.
+ */
+export function agentProgress(message: SDKMessage): { id: string; tool: string } | null {
+  if (message.type !== "system" || message.subtype !== "task_progress") return null;
+  const { task_id: id, last_tool_name: tool } = message as { task_id?: unknown; last_tool_name?: unknown };
+  return typeof id === "string" && typeof tool === "string" && tool ? { id, tool: tool.slice(0, MAX_TOOL_NAME) } : null;
+}
+
+const MAX_TOOL_NAME = 120;
+
 /** A background agent's description is cut to this many characters. */
 export const MAX_AGENT_DESCRIPTION = 120;
 /**
@@ -280,6 +292,8 @@ export async function* followTurn(
   const inputs = new Map<string, unknown>();
   let sessionId: string | null = null;
   let agents: BackgroundAgent[] = [];
+  /** Each background agent's last tool (agentProgress), kept across the level signal's new lists. */
+  const lastTools = new Map<string, string>();
   let held: AgentOutput[] | null = null;
   /** Claude Code says its state; and whether it said idle last. */
   let stateful = false;
@@ -306,7 +320,11 @@ export async function* followTurn(
       }
       const echo = message.type === "user" && (message as { isReplay?: unknown }).isReplay === true ? message.uuid : undefined;
       if (echo && sent.delete(echo)) yield { type: "taken", id: echo };
-      const list = backgroundAgents(message);
+      const progress = agentProgress(message);
+      if (progress) lastTools.set(progress.id, progress.tool);
+      const found = backgroundAgents(message);
+      if (found) for (const id of lastTools.keys()) if (!found.some((a) => a.id === id)) lastTools.delete(id);
+      const list = (found ?? (progress ? agents : null))?.map((a) => (lastTools.has(a.id) && a.type !== "shell" ? { ...a, lastTool: lastTools.get(a.id) } : a)) ?? null;
       if (list && JSON.stringify(list) !== JSON.stringify(agents)) {
         agents = list;
         yield { type: "agents", agents };

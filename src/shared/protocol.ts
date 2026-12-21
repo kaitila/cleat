@@ -91,6 +91,11 @@ export interface BackgroundAgent {
   description: string;
   /** Its kind of agent ("general-purpose", a custom agent's name), "workflow", or "shell" for a background command. Absent when not said. */
   type?: string;
+  /**
+   * The tool it used last, by name ("Read", "mcp__<server>__<tool>"), from Claude Code's task_progress:
+   * what the page shows it doing. Absent until it has used one, and for a shell.
+   */
+  lastTool?: string;
 }
 
 /** A reply waiting for the running turn to take it up (SessionMeta.queued). */
