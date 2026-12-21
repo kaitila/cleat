@@ -46,6 +46,10 @@ function storage() {
 
 function start() {
   const bridge = window.cleatSnip;
+  // In a transparent window (the shell says so in the address) the frozen screen fades into the live one as the snip closes.
+  if (new URLSearchParams(location.search).has("clear")) document.documentElement.dataset.clear = "";
+  // The overlays on the other displays fade with this one: same origin, so a BroadcastChannel reaches them.
+  const others = typeof BroadcastChannel === "function" ? new BroadcastChannel("cleat-snip") : null;
   const $ = (id) => document.getElementById(id);
   const frozen = $("frozen");
   const shade = $("shade");
@@ -551,6 +555,7 @@ function start() {
       box.dataset.leaving = "";
     }
     document.body.dataset.closing = "";
+    others?.postMessage("closing");
     const ms = Math.max(...getComputedStyle(sent ? box : shade).animationDuration.split(",").map(parseFloat)) * 1000 || 0;
     setTimeout(() => bridge.close(), ms);
   }
@@ -559,6 +564,12 @@ function start() {
     tell("The snip opens with its own keys, not in a browser", "error");
     return;
   }
+  // Another display's overlay is closing: this one fades with it, and the shell closes them all.
+  others?.addEventListener("message", (e) => {
+    if (e.data !== "closing" || closing) return;
+    closing = true;
+    document.body.dataset.closing = "";
+  });
   document.addEventListener("pointerdown", onDown);
   document.addEventListener("pointermove", onMove);
   document.addEventListener("pointerup", onUp);

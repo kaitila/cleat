@@ -10,6 +10,9 @@ body.snip {
   user-select: none;
 }
 
+/* In a transparent window (data-clear) only the frozen screen is opaque, so it can fade into the live one. */
+html[data-clear], html[data-clear] body.snip { background: transparent; }
+
 .frozen {
   position: fixed;
   inset: 0;
@@ -189,6 +192,9 @@ button.send-anyway:hover { background: transparent; }
 
 /* Closing: the marks fade back to the frozen screen, quickly, before the window goes. */
 body[data-closing] :is(.shade, .selection, .size, .hint, .box) { animation: fade-out var(--dur-out) var(--ease) forwards; }
+/* And the frozen screen with them, where the window is transparent: the live screen comes back as a
+   fade, not all at once when the window goes, and a task sent lets go over the screen as it is now. */
+html[data-clear] body[data-closing] .frozen { animation: fade-out var(--dur-out) var(--ease) forwards; }
 /* Sent, the box lets go as the pop-up's sheet does: its words fade, and it draws together up to the notch. */
 body[data-closing] .box[data-leaving] { transform-origin: 50% 0; animation: let-go var(--dur-let-go) var(--ease-let-go) forwards, let-go-fade var(--dur-let-go) linear forwards; }
 .box[data-leaving]::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: var(--going); animation: fade-in var(--dur-out) var(--ease) backwards; }
@@ -210,5 +216,6 @@ body[data-closing] .box[data-leaving] { transform-origin: 50% 0; animation: let-
   body[data-ready] .shade { animation: dim-in var(--dur-fade) linear backwards !important; }
   .box[data-in] { animation: fade-in var(--dur-fade) linear backwards !important; }
   body[data-closing] :is(.shade, .selection, .size, .hint, .box, .box[data-leaving]) { animation: fade-out var(--dur-out) linear forwards !important; }
+  html[data-clear] body[data-closing] .frozen { animation: fade-out var(--dur-out) linear forwards !important; }
   .box[data-leaving]::after { display: none; }
 }

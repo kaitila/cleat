@@ -21,7 +21,7 @@ import { hotkeyNotice, migratedPrefs, releaseBoth, parseRunnerSettings, reconnec
 import { REPORT_PATH, type ShellReport, shellAction, shellReport, shellSocketUrl } from "./report";
 import type { SelfTestResult } from "./result";
 import { dropLegacy, hasLegacy, loadSettings, PID_FILE, SETTINGS_FILE, type Settings } from "./settings";
-import { acceptedRect, acceptedSender, captureSize, cropPlan, matchSources, SNIP_CAPTURE, SNIP_CLOSE, SNIP_CROP, SNIP_PRELOAD, SELF_TEST_CROP, SNIP_SHOW_MS, SNIP_VIEW_QUALITY, snipUrl } from "./snip";
+import { acceptedRect, acceptedSender, captureSize, cropPlan, matchSources, SNIP_CAPTURE, SNIP_CLOSE, SNIP_CROP, SNIP_PRELOAD, SELF_TEST_CROP, SNIP_REWARM_MS, SNIP_SHOW_MS, SNIP_VIEW_QUALITY, snipUrl } from "./snip";
 import { dockArea, dockNotchOf, dockTransparent, dockWindowOptions, materialOptions, NOTCH_PROBE, parseNotch, windowMaterial, isGnome, keyboardBack, linuxNotices, linuxOzone, opaqueDockBounds, parseLoginSession, runnerDownHint, runnerFromOtherLogin, runnerSpawn, SCREEN_RECORDING_NOTICE, SCREEN_RECORDING_PANE, screenAllowed, shellOs, floatingWindowType, popupWindowType } from "./os";
 import { RUNNER_START_MS } from "./wsl";
 import { type PluginKey, pluginKeys, pluginsMessage, PLUGINS_PATH } from "./plugin-keys";
@@ -739,11 +739,18 @@ function dropOverlays(): void {
   for (const o of all) if (!o.win.isDestroyed()) o.win.destroy();
 }
 
-/** Closes the snip: every overlay at once. New ones are made ahead for the next key. */
+let rewarmTimer: ReturnType<typeof setTimeout> | null = null;
+
+/** Closes the snip: every overlay at once. New ones are made ahead for the next key, a moment later (SNIP_REWARM_MS). */
 function closeSnip(): void {
   const wasShown = snipShown;
   dropOverlays();
-  if (wasShown && snipKeepWarm) void warmSnip();
+  if (!wasShown || !snipKeepWarm) return;
+  if (rewarmTimer) clearTimeout(rewarmTimer);
+  rewarmTimer = setTimeout(() => {
+    rewarmTimer = null;
+    if (snipKeepWarm && !snipShown && !snipOpening) void warmSnip();
+  }, SNIP_REWARM_MS);
 }
 
 function overlayWindow(display: Electron.Display): BrowserWindow {
@@ -761,7 +768,8 @@ function overlayWindow(display: Electron.Display): BrowserWindow {
     enableLargerThanScreen: true,
     alwaysOnTop: true,
     skipTaskbar: true,
-    backgroundColor: OPAQUE_BACKGROUND,
+    // Transparent where a transparent window shows what is under it: closing, the page fades its frozen screen into the live one.
+    ...materialOptions("none", DOCK_TRANSPARENT, OPAQUE_BACKGROUND),
     title: "Cleat snip",
     ...FLOATING,
     // Not throttled while hidden: the page waits, loaded, for the key, and must draw at once.
@@ -803,7 +811,7 @@ function warmSnip(): Promise<boolean> {
     overlays = mine;
     overlaysFor = displaysKey(displays);
     try {
-      await Promise.all(mine.map((o) => o.win.loadURL(snipUrl(settings.runnerUrl))));
+      await Promise.all(mine.map((o) => o.win.loadURL(snipUrl(settings.runnerUrl, DOCK_TRANSPARENT))));
       return overlays === mine;
     } catch (e) {
       // The runner is not there: the key makes them again once it is.
@@ -2319,7 +2327,7 @@ async function selfTest(): Promise<SelfTestResult> {
     // The page's close() takes every overlay.
     void run("window.cleatSnip.close(); 0").catch(() => {});
     for (let i = 0; i < 30 && opened.overlays.some((o) => !o.win.isDestroyed()); i++) await sleep(100);
-    // New overlays are made at once for the next key, hidden: the ones that were up are gone.
+    // New overlays are made a moment later for the next key, hidden: the ones that were up are gone.
     r.snipClosed = !snipShown && opened.overlays.every((o) => o.win.isDestroyed()) && overlays.every((o) => !o.win.isVisible());
     // Esc, as a key the window receives.
     const again = await snip(true);
