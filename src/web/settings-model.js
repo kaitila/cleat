@@ -97,14 +97,47 @@ export function keycaps(accelerator, mac = false) {
 export const isDraft = (w) => w.fresh === true && (w.name.trim() === "" || w.path.trim() === "");
 
 /**
+ * A row held back from saving: a draft, or one the runner refused (`refused`, the words why). Until it
+ * is changed, each PUT sends it as the runner last saved it (`saved`), or leaves it out when it never
+ * was, so one bad row never stops every other setting saving, nor is lost.
+ */
+export const isHeld = (w) => isDraft(w) || typeof w.refused === "string";
+
+/** The row a 400's field names (`workspaces.N...`), as a row on the page through `rows`; -1 for any other field. */
+export function refusedRow(field, rows = []) {
+  const m = /^workspaces[.[](\d+)/.exec(typeof field === "string" ? field : "");
+  if (!m) return -1;
+  const sent = Number(m[1]);
+  return rows[sent] ?? -1;
+}
+
+/**
+ * Why the runner refused a setting, in the page's words: its few workspace refusals said plainly,
+ * anything else with a capital first and no stop at its end.
+ */
+export function refusedSetting(field, error) {
+  const text = typeof error === "string" ? error.trim() : "";
+  const part = typeof field === "string" ? field.split(".").pop() : "";
+  if (/^too small/i.test(text) && part === "name") return "A workspace needs a name";
+  if (/^too small/i.test(text) && part === "path") return "A workspace needs a folder";
+  const twice = /^workspace "(.*)" is listed twice$/.exec(text);
+  if (twice) return `Another workspace is already called ${twice[1]}`;
+  if (text === "the path must be absolute") return "Give the folder’s whole path, from / or ~/";
+  if (!text) return "This value can’t be saved";
+  return text[0].toUpperCase() + text.slice(1).replace(/\.$/, "");
+}
+
+/**
  * The body of PUT /api/settings from the page's state, and for each workspace sent the index of
  * its row on the page, so a 400 naming workspaces.N points at the right row.
  */
 export function putBody(state) {
   const rows = [];
   const workspaces = [];
-  state.workspaces.forEach((w, i) => {
-    if (isDraft(w)) return;
+  state.workspaces.forEach((row, i) => {
+    // A held row the runner had saved goes as it was saved, so holding it back never removes it.
+    const w = isHeld(row) ? row.saved : row;
+    if (!w) return;
     rows.push(i);
     const out = { name: w.name.trim(), path: w.path.trim() };
     if (w.permissionMode === "auto" || w.permissionMode === "default") out.permissionMode = w.permissionMode;

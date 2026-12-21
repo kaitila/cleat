@@ -14,7 +14,7 @@ import { SETTINGS_SECTIONS, settingsSection } from "./dock-state.js";
 import { loginInline } from "./login-dialog.js";
 import { GLOBAL, guide, hotkeysOf } from "./shortcuts.js";
 import { renderGuide, tooltips } from "./shortcuts-sheet.js";
-import { agentLines, fieldKeys, isDraft, keycaps, move, putBody, recordKey, setupLines, usedAgents } from "./settings-model.js";
+import { agentLines, fieldKeys, isDraft, isHeld, keycaps, move, putBody, recordKey, refusedRow, refusedSetting, setupLines, usedAgents } from "./settings-model.js";
 import { googleAccounts, loginRow, pluginAccounts } from "./settings-accounts.js";
 import { pluginSettings, sideOptions } from "./settings-plugins.js";
 import { modeLine } from "./welcome-model.js";
@@ -127,10 +127,10 @@ export function settingsPanel(doc, layer, { mac = false, resized = () => {}, clo
   }
 
   /** Shows a 400's error at the most precise element its field names, on its section; in the head when none matches. */
-  function showFieldError(field, error) {
-    clearErrors();
-    const text = typeof error === "string" && error ? error : "This value can’t be saved.";
-    for (const key of fieldKeys(field, sentRows)) {
+  function showFieldError(field, error, { stay = false, rows = sentRows } = {}) {
+    if (!stay) clearErrors();
+    const text = refusedSetting(field, error);
+    for (const key of fieldKeys(field, rows)) {
       const target = layer.querySelector(`[data-field="${CSS.escape(key)}"]`);
       const slot = layer.querySelector(`[data-error-for="${CSS.escape(key)}"]`) ?? target?.closest(".workspace")?.querySelector(".field-error");
       if (!target && !slot) continue;
@@ -143,12 +143,22 @@ export function settingsPanel(doc, layer, { mac = false, resized = () => {}, clo
       }
       // The error's own section, if another one shows.
       const pane = (target ?? slot).closest(".settings-section[data-section]");
+      if (stay) return;
       if (pane && pane.dataset.section !== section) show(pane.dataset.section);
       if (target && typeof target.scrollIntoView === "function") target.scrollIntoView({ block: "nearest" });
       showStatus("Not saved", "error");
       return;
     }
     showStatus(`Not saved: ${text}`, "error");
+  }
+
+  /** Each refused row's error, on its row (a render or a save clears them). Its index on the page is its own. */
+  function showHeld() {
+    if (!state) return;
+    const rows = state.workspaces.map((_, i) => i);
+    state.workspaces.forEach((w, i) => {
+      if (typeof w.refused === "string") showFieldError(w.refusedField ?? `workspaces.${i}.name`, w.refused, { stay: true, rows });
+    });
   }
 
   // ---------- saving ----------
@@ -173,9 +183,20 @@ export function settingsPanel(doc, layer, { mac = false, resized = () => {}, clo
     if (res.ok && res.body) {
       adopt(res.body);
       clearErrors();
-      showStatus("Saved", "saved");
+      showHeld();
+      if (state.workspaces.some((w) => typeof w.refused === "string")) showStatus("Saved, but a workspace needs fixing", "error");
+      else showStatus("Saved", "saved");
       void loadExists();
     } else if (res.status === 400 && res.body) {
+      const row = refusedRow(res.body.field, rows);
+      const w = row >= 0 ? state.workspaces[row] : null;
+      if (w && !isHeld(w)) {
+        // Held back until it is changed, with its error on it, and the rest saved without it.
+        w.refused = res.body.error ?? "";
+        w.refusedField = String(res.body.field).replace(/^workspaces[.[]\d+\]?/, `workspaces.${row}`);
+        void save();
+        return;
+      }
       showFieldError(res.body.field, res.body.error);
     } else {
       clearErrors();
@@ -185,10 +206,19 @@ export function settingsPanel(doc, layer, { mac = false, resized = () => {}, clo
 
   /** Takes the runner's stored settings into the page. */
   function adopt(stored) {
-    // Rows still being written were never sent: they stay where they are.
-    const drafts = state ? state.workspaces.map((w, i) => (isDraft(w) ? [i, w] : null)).filter(Boolean) : [];
-    const workspaces = Array.isArray(stored.workspaces) ? stored.workspaces.map((w) => ({ ...w })) : [];
-    for (const [i, w] of drafts) workspaces.splice(Math.min(i, workspaces.length), 0, w);
+    // Rows still being written, or refused, were not sent: they stay where they are.
+    const drafts = state ? state.workspaces.map((w, i) => (isHeld(w) ? [i, w] : null)).filter(Boolean) : [];
+    const workspaces = Array.isArray(stored.workspaces) ? stored.workspaces.map((w) => ({ ...w, saved: { ...w } })) : [];
+    for (const [i, w] of drafts) {
+      // A refused row was sent as it was saved: the runner's copy of that is where the row stays.
+      const at = w.saved ? workspaces.findIndex((x) => x.name === w.saved.name && x.path === w.saved.path) : -1;
+      if (at >= 0) {
+        workspaces[at] = { ...w, saved: workspaces[at].saved };
+        continue;
+      }
+      if (w.saved) delete w.saved;
+      workspaces.splice(Math.min(i, workspaces.length), 0, w);
+    }
     // Settings from before the chat's hotkey have none: its default, which the next save stores.
     const shell = stored.shell ? { ...stored.shell, ...(stored.shell.chatHotkey ? {} : { chatHotkey: hotkeysOf(stored.shell, mac).chatHotkey }) } : null;
     state = { theme: stored.theme, permissionMode: stored.permissionMode, agent: stored.agent, workspaces, shell, port: stored.port };
@@ -395,6 +425,10 @@ export function settingsPanel(doc, layer, { mac = false, resized = () => {}, clo
       path.dataset.field = `workspaces.${i}.path`;
       mode.dataset.field = `workspaces.${i}.permissionMode`;
       error.id = `workspace-error-${i}`;
+      // Rows are reused by place: a row's error is drawn again from its own state (showHeld, below).
+      error.hidden = true;
+      error.textContent = "";
+      for (const el of li.querySelectorAll("[aria-invalid]")) el.removeAttribute("aria-invalid");
       // Never overwrite what the person is typing in.
       if (doc.activeElement !== name) name.value = w.name;
       if (doc.activeElement !== path) path.value = w.path;
@@ -415,6 +449,7 @@ export function settingsPanel(doc, layer, { mac = false, resized = () => {}, clo
       }
     });
     $("workspaces-empty").hidden = rows.length > 0;
+    showHeld();
   }
 
   function renderShell() {
@@ -500,6 +535,8 @@ export function settingsPanel(doc, layer, { mac = false, resized = () => {}, clo
     if (e.target.classList.contains("name")) state.workspaces[i].name = e.target.value;
     else if (e.target.classList.contains("path")) state.workspaces[i].path = e.target.value;
     else return;
+    delete state.workspaces[i].refused;
+    delete state.workspaces[i].refusedField;
     // The folder check was for the saved path: it comes back once this one is saved.
     renderWorkspaces();
   });
@@ -510,6 +547,8 @@ export function settingsPanel(doc, layer, { mac = false, resized = () => {}, clo
     const li = list.children[i];
     state.workspaces[i].name = li.querySelector(".name").value;
     state.workspaces[i].path = li.querySelector(".path").value;
+    delete state.workspaces[i].refused;
+    delete state.workspaces[i].refusedField;
     if (e.target.classList.contains("mode")) {
       if (e.target.value) state.workspaces[i].permissionMode = e.target.value;
       else delete state.workspaces[i].permissionMode;
@@ -528,7 +567,7 @@ export function settingsPanel(doc, layer, { mac = false, resized = () => {}, clo
     if (!button) return;
     const i = rowIndex(button);
     if (button.classList.contains("remove")) {
-      const draft = isDraft(state.workspaces[i]);
+      const draft = isHeld(state.workspaces[i]);
       state.workspaces.splice(i, 1);
       renderWorkspaces();
       (list.children[Math.min(i, list.children.length - 1)]?.querySelector(".remove") ?? $("add-workspace")).focus();
