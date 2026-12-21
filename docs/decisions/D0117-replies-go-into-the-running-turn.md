@@ -18,6 +18,7 @@ A second bug had the same root: on resuming a conversation, Claude Code may firs
 - What you send mid-turn steers the agent within the turn, as in the terminal.
 - A queued reply can't be taken back once sent: Claude Code has it. (Claude Code's own way to cancel one isn't exposed by the Agent SDK.) A Stop before it is taken up gives it back.
 - Pictures with a reply given back are not put back: only the text is.
+- The person's prompt counts as sent from the moment the turn starts, not when it is handed over: Claude Code may hand it over only after the MCP servers connect, and a resumed conversation's own notice turn (a background shell stopped when the last turn ended) ends in milliseconds, before that. Its result would otherwise end the turn, and the reply would be answered with nothing.
 
 ## Why not
 - **Keep the queue in the page and send at the turn's end** (D0066): the reply waits for the whole turn, which can now include background agents, and a reply that should change course comes too late.

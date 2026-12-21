@@ -459,17 +459,23 @@ export async function mcpSettled(
  * meanwhile: Claude Code takes each up after the step under way, or as a turn of its own right after
  * the one under way. The input stays open until `done` (the turn has ended), so approvals and Stop keep
  * their channel to Claude Code. Each message carries an id, added to `sent` as it goes, which Claude
- * Code echoes once it took the message up (followTurn).
+ * Code echoes once it took the message up (followTurn). The person's prompt is in `sent` from the
+ * start, before `ready`: a resumed conversation may run Claude Code's own notice turn (a background
+ * shell stopped) while the MCP servers still connect, and its result must not end the turn.
  */
-export async function* turnPrompt(
+export function turnPrompt(
   prompt: string,
   ready: Promise<void>,
   done: Promise<void>,
   { id = crypto.randomUUID(), queue, sent = new Set<string>() }: { id?: string; queue?: TurnQueue; sent?: Set<string> } = {},
 ): AsyncGenerator<SDKUserMessage> {
+  sent.add(id);
+  return promptMessages(prompt, id, ready, done, queue, sent);
+}
+
+async function* promptMessages(prompt: string, id: string, ready: Promise<void>, done: Promise<void>, queue: TurnQueue | undefined, sent: Set<string>): AsyncGenerator<SDKUserMessage> {
   await ready;
   const message = (uuid: string, content: string): SDKUserMessage => ({ type: "user", message: { role: "user", content }, parent_tool_use_id: null, uuid: uuid as SDKUserMessage["uuid"] });
-  sent.add(id);
   yield message(id, prompt);
   let over = false;
   void done.then(() => (over = true));
