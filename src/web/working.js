@@ -5,7 +5,7 @@
 // set as textContent.
 import { elapsedLabel, workingWord } from "./chat-format.js";
 import { ledge, setMove } from "./ledge.js";
-import { stepText } from "./states.js";
+import { agentsText, stepText } from "./states.js";
 import { playIcon, toolIcon } from "./tool-icons.js";
 
 /** How long a sea word stays before the next one. */
@@ -24,7 +24,8 @@ function replay(node, name) {
 }
 
 /**
- * A new working line: { el, update({ step, input, since, waiting, word }), leave(), stop() }. `step` and `input`: the
+ * A new working line: { el, update({ step, input, since, waiting, word, agents }), leave(), stop() }. `agents`: how many
+ * background agents the turn waits on; with no step under way the line says so. `step` and `input`: the
  * call under way, or null; `word`: the sea word to keep to (the one the session's row says), else they take turns; `since`: when the turn began (ms), or null for no time; `waiting`: it waits
  * for the person, so the mark is the buoy and the words say so. `leave` fades it out and removes it;
  * `stop` only stops its clock, for a page that takes it away itself. `drop`: the task was handed over
@@ -42,7 +43,7 @@ export function workingIndicator(doc, { drop = false } = {}) {
     if (!now.waiting) setMove(mark, "dives");
   }, DROP_MS);
   el.querySelector(".working-mark").append(mark);
-  let now = { step: null, input: undefined, since: null, waiting: false, word: "" };
+  let now = { step: null, input: undefined, since: null, waiting: false, word: "", agents: 0 };
   let word = workingWord();
   let wordAt = Date.now();
   let shown = "";
@@ -54,7 +55,7 @@ export function workingIndicator(doc, { drop = false } = {}) {
       word = workingWord(Math.random(), word);
       wordAt = at;
     }
-    const text = now.waiting ? "Waiting for you" : now.step ? stepText(now.step, now.input) : now.word || word;
+    const text = now.waiting ? "Waiting for you" : now.step ? stepText(now.step, now.input) : now.agents ? agentsText(now.agents) : now.word || word;
     if (text !== shown) {
       shown = text;
       label.textContent = text;
@@ -79,7 +80,7 @@ export function workingIndicator(doc, { drop = false } = {}) {
     update(next) {
       // Back between steps: the sea word starts its own few seconds again.
       if (now.step && !next.step) wordAt = Date.now();
-      now = { step: next.step ?? null, input: next.input, since: Number.isFinite(next.since) ? next.since : null, waiting: next.waiting === true, word: next.word ?? "" };
+      now = { step: next.step ?? null, input: next.input, since: Number.isFinite(next.since) ? next.since : null, waiting: next.waiting === true, word: next.word ?? "", agents: next.agents ?? 0 };
       el.toggleAttribute("data-asking", now.waiting);
       if (!dropping || now.waiting) setMove(mark, now.waiting ? "buoy" : "dives");
       draw();

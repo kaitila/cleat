@@ -98,6 +98,21 @@ export function trail(doc, calls, cwd = "") {
   return el;
 }
 
+/**
+ * The background agents a turn waits on (SessionMeta.agents), under its working line: each one's
+ * kind and what it was asked to do. Null when there are none.
+ */
+export function agentList(doc, agents) {
+  if (!agents?.length) return null;
+  const el = h(doc, "ul", "agents");
+  for (const agent of agents) {
+    const row = h(doc, "li", "agent-row");
+    row.append(h(doc, "span", "agent-name", agent.type === "workflow" ? "Workflow" : "Agent"), h(doc, "span", "agent-line", agent.description));
+    el.append(row);
+  }
+  return el;
+}
+
 /** Text with a long run of empty lines or spaces as a marked line of its own: "40 empty lines". */
 function fillText(doc, el, text) {
   for (const part of textParts(text)) el.append(typeof part === "string" ? doc.createTextNode(part) : h(doc, "span", "ask-gap", part.gap));

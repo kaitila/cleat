@@ -8,7 +8,7 @@ import { cutResult, inputText, relativeTime, resultLine, toolLabel, toolSummary,
 import { renderMarkdown } from "./markdown.js";
 import { messagePictures } from "./pictures.js";
 import { shortPath } from "./changes.js";
-import { pullLink, stateMark, trail } from "./pieces.js";
+import { agentList, pullLink, stateMark, trail } from "./pieces.js";
 import { answersList, questionDecidedLabel, questionsOf } from "./questions.js";
 import { failure, firstLine } from "./states.js";
 import { iconByKey, toolIcon } from "./tool-icons.js";
@@ -196,7 +196,7 @@ export function turnSheet(doc, { session, resized = () => {}, atEnd = () => true
     body.append(h("p", "asked"), pictures, held, outcome, note, work, links, steps);
     const failed = h("span", "turn-took");
     fold.after(failed);
-    const b = { failed, body, asked: body.firstElementChild, askedOpen: false, pictures, held, outcome, shown: null, shownText: null, note, noteKey: "", work, working: null, trailKey: "", links, fold, took, pull: null, steps, rows: new Map() };
+    const b = { failed, body, asked: body.firstElementChild, askedOpen: false, pictures, held, outcome, shown: null, shownText: null, note, noteKey: "", work, working: null, trailKey: "", agentsKey: "", links, fold, took, pull: null, steps, rows: new Map() };
     fold.addEventListener("click", () => {
       steps.hidden = !steps.hidden;
       fold.setAttribute("aria-expanded", String(!steps.hidden));
@@ -314,6 +314,7 @@ export function turnSheet(doc, { session, resized = () => {}, atEnd = () => true
       b.working.stop();
       b.working = null;
       b.trailKey = "";
+      b.agentsKey = "";
       // It fades where it was, out of the flow: what came of the turn takes its place at once.
       const ghost = b.work.cloneNode(true);
       ghost.className = "turn-ghost";
@@ -347,7 +348,16 @@ export function turnSheet(doc, { session, resized = () => {}, atEnd = () => true
     // The newest call still without its result is the step under way; the ones before it fade down.
     const results = new Set(turn.events.filter((e) => e.kind === "tool_result").map((e) => e.toolUseId));
     const current = turn.events.findLast((e) => e.kind === "tool_use" && !results.has(e.toolUseId)) ?? null;
-    b.working.update({ step: current?.name ?? null, input: current?.input, since: turn.startedAt, waiting: now.waiting, word: now.word });
+    const agents = session()?.agents ?? [];
+    b.working.update({ step: current?.name ?? null, input: current?.input, since: turn.startedAt, waiting: now.waiting, word: now.word, agents: agents.length });
+    // The background agents, under the line, before the steps.
+    const agentsKey = JSON.stringify(agents);
+    if (agentsKey !== b.agentsKey) {
+      b.agentsKey = agentsKey;
+      b.work.querySelector(".agents")?.remove();
+      const list = agentList(doc, agents);
+      if (list) b.working.el.after(list);
+    }
     const before = lastCalls(turn, TRAIL + 1).filter((e) => e !== current).slice(0, TRAIL);
     const key = before.map((e) => e.seq).join();
     if (key === b.trailKey) return;

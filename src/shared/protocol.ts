@@ -56,6 +56,12 @@ export interface SessionMeta {
    * terminal (or any other Claude Code), not one the runner runs. Absent otherwise.
    */
   terminalTurn?: true;
+  /**
+   * The agents the running turn waits on: Claude Code's background subagents and workflows, while
+   * they work. The turn stays `running` until they are done and the agent has said what came of them.
+   * Absent when there are none, and always once the turn has ended.
+   */
+  agents?: BackgroundAgent[];
   createdAt: string;
   updatedAt: string;
   /** seq of the session's newest stored event. */
@@ -69,6 +75,16 @@ export interface SessionMeta {
   archived?: true;
   /** Listed before the others (POST .../pin). Absent when not pinned. */
   pinned?: true;
+}
+
+/** A background agent a turn waits on (SessionMeta.agents). */
+export interface BackgroundAgent {
+  /** Claude Code's task id. */
+  id: string;
+  /** What it was asked to do, in the agent's own few words ("Research market leaders"). */
+  description: string;
+  /** Its kind of agent ("general-purpose", a custom agent's name), or "workflow". Absent when not said. */
+  type?: string;
 }
 
 interface EventBase {

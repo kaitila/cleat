@@ -1,7 +1,7 @@
 // The agent driver: what runs one turn of a session. Three implementations: Claude Code through the
 // Agent SDK (agent-claude.ts), OpenAI Codex through the Codex SDK (agent-codex.ts), and a scripted
 // fake for tests and CI (agent-fake.ts). docs/agents.md says what each supports.
-import type { AgentKind, ApprovalDecision, PermissionMode, QuestionAnswers, SessionEvent, SlashCommand } from "../shared/protocol";
+import type { AgentKind, ApprovalDecision, BackgroundAgent, PermissionMode, QuestionAnswers, SessionEvent, SlashCommand } from "../shared/protocol";
 import type { Config } from "./config";
 import { claudeDriver } from "./agent-claude";
 import { codexDriver } from "./agent-codex";
@@ -70,6 +70,8 @@ export type AgentOutput =
   | { type: "delta"; text: string }
   /** The permission mode Claude Code runs the turn in, as it reports it (at the start, and whenever it changes). */
   | { type: "permission_mode"; mode: string }
+  /** The background agents at work, the whole list each time it changes (SessionMeta.agents). The turn goes on until they are done. */
+  | { type: "agents"; agents: BackgroundAgent[] }
   | { type: "event"; event: NewEvent };
 
 export interface AgentDriver {

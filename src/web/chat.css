@@ -125,7 +125,7 @@ button.text-toggle { position: absolute; inset: 0; width: 100%; height: 100%; pa
 .turn-work { margin-top: var(--space-5); }
 /* Nothing above it on the sheet: the head's own air is enough. */
 .turn-body > .asked[hidden] + .turn-pictures[hidden] + .turn-held:empty + .outcome[hidden] + .turn-note[hidden] + .turn-work { margin-top: 0; }
-.turn-work .trail, .turn-ghost .trail { margin-top: var(--space-3); }
+.turn-work .trail, .turn-ghost .trail, .turn-work .agents, .turn-ghost .agents { margin-top: var(--space-3); }
 .turn-ghost { position: absolute; inset-inline: 0; pointer-events: none; animation: fade-out var(--dur-out) var(--ease) forwards; }
 .turn-body:has(> .turn-ghost) > .fold-links { opacity: 0; }
 .turn-body > .fold-links { margin-top: calc(var(--space-3) + var(--space-1) / 2); }

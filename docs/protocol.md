@@ -95,6 +95,7 @@ Every `/api/sessions/:id/...` route answers 404 for an unknown session. Rename, 
 - `SessionMeta.archived` and `SessionMeta.pinned`: `true` when set, absent otherwise. Neither counts as activity (`updatedAt` stays).
 - `SessionMeta.source`: `"cleat"` for a session the runner started, `"terminal"` for one it imported (below). The runner always sends it; a session stored before it existed, or under one of the app's names before the renames ([D0043](decisions/D0043-rename-to-holm.md), [D0048](decisions/D0048-rename-to-cleat.md)), reads as `"cleat"`.
 - `SessionMeta.terminalTurn`: `true` while the session is `running` only because its transcript grows (a turn arriving from a terminal), absent otherwise. The pages show "in terminal" for it and keep the reply box on ([D0016](decisions/D0016-synced-sessions-in-the-pages.md)). See "Terminal sessions".
+- `SessionMeta.agents`: the background agents and workflows the running turn waits on (`{ id, description, type? }`, `type` the kind of agent or `"workflow"`), absent when there are none and always once the turn has ended. A Claude Code `result` while any of them works doesn't end the turn: it ends at the first result once they are done ([D0116](decisions/D0116-wait-for-background-agents.md)).
 - Stored under the data folder (`~/.local/share/cleat`, or `CLEAT_DATA_DIR`): `sessions.json` for metadata, `events/<id>.jsonl` for events, `state.json` for the last workspace used, `sync.json` for the transcript sync.
 
 ## Terminal sessions
