@@ -75,7 +75,7 @@ Geist for everything, Geist Mono for code and the snip's size. Both are served f
 | Didn't finish | "Didn’t finish: no display" | A rose pie, a quarter out |
 | Stopped | "You stopped it 2m ago" | A fog ring, smaller and thinner than the sand one |
 
-A mark is one `--dot` (7px) wide, so titles line up. It stands still, after one small arrival.
+A mark is one `--dot` (7px) wide, so titles line up. It stands still, after one small arrival. When its state changes it morphs ([D0128](decisions/D0128-a-state-mark-morphs.md)): a dot drains to a ring, a ring fills, a dot opens its quarter, the colour turns; one that goes fades away as itself. The living Ledge hands over in the mark's middle: its dot glides there as it fades and the still shape grows.
 
 ## Words
 - **Say what the person sees**: the notch, the app, Cleat, keys. Not the runner, the shell, the dock or a hotkey: those are the code's names.
@@ -101,6 +101,7 @@ Things arrive and are at rest. The springs are made by `src/web/motion.js` as `l
 - **Colour changes** take `--motion` (150ms). Fades take `--dur-fade` in and `--dur-out` out: opacity doesn't spring.
 - **What is built fades evenly**: the island's contents, a view stepped to, a row that comes or goes, on `--ease-fade` over `--dur-fade-in` (220ms) and `--dur-fade-out` (160ms), so no frame of a fade takes more than a fifth of the way.
 - **What changes in place crosses over** (`gone.js`): a row's line, the pill's words, a peek's line. The old words, a copy where they were, are mostly gone before the new ones fade in. Nothing blinks and two lines are never read over each other.
+- **A state mark morphs** (`setMark` in `pieces.js`, D0128): one shape whose ring, pie and colour turn on the soft spring, never two marks and never none.
 - **A list glides** (a FLIP, `glideFrom` in `gone.js`): rows that move go from where they are drawn to their new place, in the dock on the island's own `--ease-soft`. One already moving turns from where it is seen and at the speed it has there; nothing jumps back to start, or stops dead to start again from rest.
 - **What is cut short keeps its momentum.** A move that takes over from one still under way (a row's glide sent somewhere else, the island's shape changing its mind) goes on at that one's speed: its own spring set off at that speed (`setOff` in `motion.js`, made at runtime, kept by speed) and with no delay. The tokens stay the springs let go at rest; only an interruption makes another curve.
 - **A change of mind turns round.** The island's contents fade as transitions, not keyframes, so the pointer coming back while it closes turns the fade from where it is.

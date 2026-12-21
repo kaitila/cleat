@@ -141,6 +141,11 @@
   --control-s: 20px;
   --target: 24px;
   --dot: 7px;
+  /* A state mark's ring (base.css, .state-mark): a dot is a ring as wide as its radius; ask's; stop's, drawn at --mark-stop of the size so it is 1px. */
+  --dot-fill: 3.5px;
+  --ring-ask: 1.5px;
+  --ring-stop: 1.4px;
+  --mark-stop: 0.714;
   /* From a state mark to the title beside it; the line under the title starts where it does. */
   --mark-gap: 10px;
   /* The living mark (ledge.js): beside a line of text, and the small one in a row's mark or a meta line. */
@@ -218,6 +223,8 @@
      blurs in: --blur-in is none, and stays for the pages that name it. */
   --rise: 6px;
   --pop: 0.98;
+  /* A state mark arriving from nothing grows from this much of its size, and goes back to it. */
+  --mark-from: 0.4;
   --blur-in: none;
   /* How far the island's width lags its height. */
   --lag: 40ms;
@@ -444,6 +451,7 @@
   :root {
     --rise: 0px;
     --pop: 1;
+    --mark-from: 1;
     --lag: 0ms;
     --ease-gentle: linear;
     --ease-bouncy: linear;
@@ -867,16 +875,42 @@ button.route[hidden] { display: none; }
 /* ---------- state mark (stateMark in pieces.js, markOf in states.js) ----------
    What a session is, told by shape as well as colour, always one --dot wide so titles line up:
    run a fog dot, or the tiny living Ledge inside it; ask a hollow sand ring; done a filled sea dot;
-   fail a rose pie, a quarter out; stop a fog ring, smaller and thinner than ask; none nothing. It is still: data-in plays its one arrival. */
-.state-mark { position: relative; flex: none; display: inline-block; width: var(--dot); height: var(--dot); border-radius: 50%; }
-.state-mark[data-mark="run"]:not(:has(.ledge)) { background: var(--fog); }
-.state-mark[data-mark="ask"] { box-shadow: inset 0 0 0 1.5px var(--sand); }
-.state-mark[data-mark="done"] { background: var(--sea); }
-.state-mark[data-mark="fail"] { background: conic-gradient(var(--rose) 0 270deg, transparent 0); }
-.state-mark[data-mark="stop"]::before { content: ""; position: absolute; inset: 1px; border-radius: 50%; box-shadow: inset 0 0 0 1px var(--fog); }
+   fail a rose pie, a quarter out; stop a fog ring, smaller and thinner than ask; none nothing. It is still: data-in plays its one arrival.
+   Every one is one shape, ::after: a ring as wide as --mark-ring (a dot is a ring as wide as its radius),
+   in --mark-tint, cut to a pie of --mark-pie, and drawn smaller for stop. So a mark that changes morphs
+   (setMark): a dot drains to a ring and a ring fills, a dot opens a quarter, a colour turns, on the
+   soft spring, and is never cut. Its look is data-shape, the last mark it drew, so one that goes to
+   none fades and shrinks away as itself. While the living Ledge is in it the shape is away (D0128). */
+@property --mark-ring { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@property --mark-pie { syntax: "<angle>"; inherits: false; initial-value: 360deg; }
+@property --mark-tint { syntax: "<color>"; inherits: false; initial-value: transparent; }
+.state-mark { position: relative; flex: none; display: inline-block; width: var(--dot); height: var(--dot); }
+.state-mark::after {
+  --mark-ring: var(--dot-fill);
+  --mark-tint: var(--fog);
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 var(--mark-ring) var(--mark-tint);
+  mask: conic-gradient(black 0 var(--mark-pie), transparent 0);
+  transition: --mark-ring var(--dur-soft) var(--ease-soft), --mark-pie var(--dur-soft) var(--ease-soft), transform var(--dur-soft) var(--ease-soft), scale var(--dur-soft) var(--ease-soft), --mark-tint var(--dur-soft) var(--ease-fade), opacity var(--dur-fade-in) var(--ease-fade);
+}
+.state-mark[data-shape="ask"]::after { --mark-ring: var(--ring-ask); --mark-tint: var(--sand); }
+.state-mark[data-shape="done"]::after { --mark-tint: var(--sea); }
+.state-mark[data-shape="fail"]::after { --mark-tint: var(--rose); --mark-pie: 270deg; }
+.state-mark[data-shape="stop"]::after { --mark-ring: var(--ring-stop); transform: scale(var(--mark-stop)); }
+/* Nothing, or the living Ledge in its place: the shape fades and shrinks away, quickly, as itself. */
+.state-mark:is([data-mark="none"], :has(> .ledge:not(.ledge-gone)))::after { opacity: 0; scale: var(--mark-from); transition-duration: var(--dur-soft), var(--dur-soft), var(--dur-soft), var(--dur-soft), var(--dur-soft), var(--dur-out); }
 .state-mark > .ledge { position: absolute; top: 50%; left: 50%; width: var(--ledge-s); height: var(--ledge-s); margin: calc(var(--ledge-s) / -2) 0 0 calc(var(--ledge-s) / -2); }
-.state-mark[data-in] { animation: mark-in var(--dur-soft) var(--ease-soft) backwards; }
-@keyframes mark-in { from { opacity: 0; transform: scale(0.4); } }
+/* The Ledge going or coming (pieces.js): it fades as its dot glides onto the mark's middle or out of
+   it, while the shape grows or shrinks there, so the two meet in one place and read as one mark. */
+.state-mark > .ledge-gone { pointer-events: none; animation: ledge-fade var(--dur-fade-out) var(--ease-fade) forwards; }
+@keyframes ledge-fade { to { opacity: 0; } }
+.state-mark > .ledge-came { animation: ledge-fade-in var(--dur-fade-in) var(--ease-fade) backwards; }
+@keyframes ledge-fade-in { from { opacity: 0; } }
+.state-mark[data-in]::after { animation: mark-grow var(--dur-soft) var(--ease-soft) backwards, came var(--dur-fade-in) var(--ease-fade) backwards; }
+@keyframes mark-grow { from { scale: var(--mark-from); } }
 /* The same by a session's status, for the pages that only have that: still too. */
 .dot { width: var(--dot); height: var(--dot); border-radius: 50%; background: var(--line-strong); flex: none; }
 .dot[data-status="running"] { background: var(--fog); }
@@ -1506,6 +1540,10 @@ kbd {
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after, .select::picker-icon { animation: none !important; transition: none !important; }
+  /* A state mark keeps its cross-over as a plain fade: its colour and shape turn, nothing grows. */
+  .state-mark::after { transition: --mark-ring var(--dur-fade) linear, --mark-pie var(--dur-fade) linear, --mark-tint var(--dur-fade) linear, opacity var(--dur-fade) linear !important; }
+  .state-mark > .ledge-gone { animation: ledge-fade var(--dur-out) linear forwards !important; }
+  .state-mark > .ledge-came { animation: ledge-fade-in var(--dur-fade) linear backwards !important; }
 }
 
 /* ---------- forced colours: last, as it answers the rules above ----------
@@ -1514,11 +1552,13 @@ kbd {
    pie a quarter out, and a fainter dot at work. A chosen thing is in the system's highlight. */
 @media (forced-colors: active) {
   .state-mark, .dot, .strength-bar[data-on] { forced-color-adjust: none; }
-  .state-mark[data-mark="run"]:not(:has(.ledge)), .dot { background: GrayText; }
-  .state-mark[data-mark="ask"], .dot[data-status="waiting_approval"] { background: transparent; box-shadow: inset 0 0 0 2px CanvasText; }
-  .state-mark[data-mark="done"], .strength-bar[data-on] { background: CanvasText; }
-  .state-mark[data-mark="fail"], .dot[data-status="error"] { background: conic-gradient(CanvasText 0 270deg, transparent 0); }
-  .state-mark[data-mark="stop"]::before { box-shadow: inset 0 0 0 1px CanvasText; }
+  .dot { background: GrayText; }
+  .state-mark::after { --mark-tint: GrayText; }
+  .state-mark:is([data-mark="ask"], [data-mark="done"], [data-mark="fail"], [data-mark="stop"])::after { --mark-tint: CanvasText; }
+  .state-mark[data-mark="ask"]::after { --mark-ring: var(--ring); }
+  .dot[data-status="waiting_approval"] { background: transparent; box-shadow: inset 0 0 0 2px CanvasText; }
+  .strength-bar[data-on] { background: CanvasText; }
+  .dot[data-status="error"] { background: conic-gradient(CanvasText 0 270deg, transparent 0); }
   .ledge { forced-color-adjust: none; color: CanvasText; }
   .ledge[data-move] .ledge-dot { color: CanvasText; }
   :is(.entry, .row)[aria-current="true"], .row[aria-selected="true"], button[aria-pressed="true"], [role="tab"][aria-selected="true"], [role="option"][aria-selected="true"] { outline: var(--ring) solid Highlight; outline-offset: -2px; }
