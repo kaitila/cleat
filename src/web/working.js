@@ -43,7 +43,7 @@ export function workingIndicator(doc, { drop = false } = {}) {
     if (!now.waiting) setMove(mark, "dives");
   }, DROP_MS);
   el.querySelector(".working-mark").append(mark);
-  let now = { step: null, input: undefined, since: null, waiting: false, word: "", agents: 0 };
+  let now = { step: null, input: undefined, since: null, waiting: false, word: "", agents: [] };
   let word = workingWord();
   let wordAt = Date.now();
   let shown = "";
@@ -55,7 +55,7 @@ export function workingIndicator(doc, { drop = false } = {}) {
       word = workingWord(Math.random(), word);
       wordAt = at;
     }
-    const text = now.waiting ? "Waiting for you" : now.step ? stepText(now.step, now.input) : now.agents ? agentsText(now.agents) : now.word || word;
+    const text = now.waiting ? "Waiting for you" : now.step ? stepText(now.step, now.input) : now.agents.length ? agentsText(now.agents) : now.word || word;
     if (text !== shown) {
       shown = text;
       label.textContent = text;
@@ -80,7 +80,7 @@ export function workingIndicator(doc, { drop = false } = {}) {
     update(next) {
       // Back between steps: the sea word starts its own few seconds again.
       if (now.step && !next.step) wordAt = Date.now();
-      now = { step: next.step ?? null, input: next.input, since: Number.isFinite(next.since) ? next.since : null, waiting: next.waiting === true, word: next.word ?? "", agents: next.agents ?? 0 };
+      now = { step: next.step ?? null, input: next.input, since: Number.isFinite(next.since) ? next.since : null, waiting: next.waiting === true, word: next.word ?? "", agents: next.agents ?? [] };
       el.toggleAttribute("data-asking", now.waiting);
       if (!dropping || now.waiting) setMove(mark, now.waiting ? "buoy" : "dives");
       draw();

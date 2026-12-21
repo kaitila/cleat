@@ -457,4 +457,18 @@ describe("the trail while background agents are listed (D0116)", () => {
     expect(lastCalls(turn, 3).map((e) => (e as { name: string }).name)).toEqual(["Bash", "Task", "Agent"]);
     expect(lastCalls(turn, 3, { agents: true }).map((e) => (e as { name: string }).name)).toEqual(["Bash", "Read"]);
   });
+
+  test("leaves out a background shell's call, not a foreground one", async () => {
+    const { lastCalls } = await import("../../src/web/turns.js");
+    const bash = (seq: number, background: boolean) => ({ seq, ts: "", kind: "tool_use", toolUseId: `t${seq}`, name: "Bash", input: { command: `c${seq}`, ...(background ? { run_in_background: true } : {}) } }) as SessionEvent;
+    const turn = { events: [bash(1, false), bash(2, true)] } as never;
+    expect(lastCalls(turn, 3, { agents: true }).map((e) => (e as { input: { command: string } }).input.command)).toEqual(["c1"]);
+  });
+
+  test("the waiting line counts agents and shells apart", async () => {
+    const { agentsText } = await import("../../src/web/states.js");
+    expect(agentsText([{ type: "shell" }])).toBe("Waiting on a shell");
+    expect(agentsText([{ type: "shell" }, { type: "shell" }])).toBe("Waiting on 2 shells");
+    expect(agentsText([{}, { type: "workflow" }, { type: "shell" }])).toBe("Waiting on 2 agents and a shell");
+  });
 });

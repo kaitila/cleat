@@ -349,7 +349,7 @@ export function turnSheet(doc, { session, resized = () => {}, atEnd = () => true
     const results = new Set(turn.events.filter((e) => e.kind === "tool_result").map((e) => e.toolUseId));
     const current = turn.events.findLast((e) => e.kind === "tool_use" && !results.has(e.toolUseId)) ?? null;
     const agents = session()?.agents ?? [];
-    b.working.update({ step: current?.name ?? null, input: current?.input, since: turn.startedAt, waiting: now.waiting, word: now.word, agents: agents.length });
+    b.working.update({ step: current?.name ?? null, input: current?.input, since: turn.startedAt, waiting: now.waiting, word: now.word, agents });
     // The background agents and the replies waiting to go in, under the line, before the steps.
     const queued = session()?.queued ?? [];
     const agentsKey = JSON.stringify([agents, queued]);

@@ -89,7 +89,7 @@ export interface BackgroundAgent {
   id: string;
   /** What it was asked to do, in the agent's own few words ("Research market leaders"). */
   description: string;
-  /** Its kind of agent ("general-purpose", a custom agent's name), or "workflow". Absent when not said. */
+  /** Its kind of agent ("general-purpose", a custom agent's name), "workflow", or "shell" for a background command. Absent when not said. */
   type?: string;
 }
 

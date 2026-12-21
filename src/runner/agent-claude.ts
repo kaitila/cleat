@@ -210,11 +210,15 @@ export function reduce(message: SDKMessage, inputs: Map<string, unknown> = new M
   }
 }
 
-/** The kinds of background task a turn waits for: agents and workflows. A background shell (a dev server) or a watcher may run for good. */
-const WAITED_TASKS = new Set(["local_agent", "local_workflow", "remote_agent"]);
+/**
+ * The kinds of background task a turn waits for: agents, workflows and shells. Ending the turn ends
+ * Claude Code and every task with it, so a shell (a test run, a dev server) lives as long as the turn
+ * does; Stop ends it. A watcher (Monitor) is not waited for.
+ */
+const WAITED_TASKS = new Set(["local_agent", "local_workflow", "remote_agent", "local_bash"]);
 
 /**
- * The background agents at work, from Claude Code's level signal (system/background_tasks_changed,
+ * The background agents and shells at work, from Claude Code's level signal (system/background_tasks_changed,
  * the whole set each time): null for any other message. Housekeeping tasks (`ambient`) are left out.
  */
 export function backgroundAgents(message: SDKMessage): BackgroundAgent[] | null {
@@ -225,8 +229,9 @@ export function backgroundAgents(message: SDKMessage): BackgroundAgent[] | null 
   for (const t of tasks as { task_id?: unknown; task_type?: unknown; subagent_type?: unknown; description?: unknown; ambient?: unknown }[]) {
     if (!t || typeof t.task_id !== "string" || t.ambient === true || typeof t.task_type !== "string" || !WAITED_TASKS.has(t.task_type)) continue;
     const description = typeof t.description === "string" ? t.description.replace(/\s+/g, " ").trim().slice(0, MAX_AGENT_DESCRIPTION) : "";
-    const type = t.task_type === "local_workflow" ? "workflow" : typeof t.subagent_type === "string" && t.subagent_type ? t.subagent_type : undefined;
-    out.push({ id: t.task_id, description: description || "An agent", ...(type ? { type } : {}) });
+    const shell = t.task_type === "local_bash";
+    const type = shell ? "shell" : t.task_type === "local_workflow" ? "workflow" : typeof t.subagent_type === "string" && t.subagent_type ? t.subagent_type : undefined;
+    out.push({ id: t.task_id, description: description || (shell ? "A command" : "An agent"), ...(type ? { type } : {}) });
   }
   return out;
 }
