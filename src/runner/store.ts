@@ -61,6 +61,10 @@ export class Store {
         else if (e.kind === "approval_resolved") open.delete(e.approvalId);
       }
       for (const approvalId of open) this.append(s.id, { kind: "approval_resolved", approvalId, decision: "deny" });
+      // Its background agents and shells ended with it (D0122).
+      for (const a of s.agents ?? []) {
+        if (!a.foreground) this.append(s.id, { kind: "task_ended", taskId: a.id, description: a.description, ...(a.type ? { type: a.type } : {}), status: "cut_off" });
+      }
       this.append(s.id, { kind: "error", message: RESTARTED });
       this.update(s.id, { status: "error" });
     }

@@ -218,6 +218,28 @@ export function errorParts(error) {
   return plain ? { plain, raw: text } : { plain: text, raw: "" };
 }
 
+/**
+ * The line a background agent's, workflow's or shell's end gets (a task_ended event, D0122): "The agent came
+ * back: Research market leaders", "The command failed: Run the tests", "The agent was cut off when the turn
+ * ended: …". Every end is said, so nothing just goes quiet.
+ */
+export function taskEndText(event) {
+  const noun = event?.type === "shell" ? "command" : event?.type === "workflow" ? "workflow" : "agent";
+  const verb = {
+    completed: noun === "agent" ? "came back" : "finished",
+    failed: "failed",
+    stopped: "was stopped",
+    cut_off: "was cut off when the turn ended",
+  }[event?.status] ?? "ended";
+  const what = typeof event?.description === "string" ? oneLine(event.description).slice(0, 120) : "";
+  return `The ${noun} ${verb}${what ? `: ${what}` : ""}`;
+}
+
+/** Whether a task_ended event is one that went wrong: it failed, or was cut off with its turn. */
+export function taskWentWrong(event) {
+  return event?.status === "failed" || event?.status === "cut_off";
+}
+
 /** The one-line note for an event kind this page doesn't draw (yet). */
 export function unknownNote(event) {
   const kind = typeof event?.kind === "string" ? event.kind.replaceAll("_", " ") : "event";

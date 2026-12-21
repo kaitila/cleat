@@ -55,7 +55,7 @@ export function workingIndicator(doc, { drop = false } = {}) {
       word = workingWord(Math.random(), word);
       wordAt = at;
     }
-    const text = now.waiting ? "Waiting for you" : now.step ? stepText(now.step, now.input) : now.agents.length ? agentsText(now.agents) : now.word || word;
+    const text = now.waiting ? "Waiting for you" : now.step ? stepText(now.step, now.input) : agentsText(now.agents) || now.word || word;
     if (text !== shown) {
       shown = text;
       label.textContent = text;

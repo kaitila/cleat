@@ -468,6 +468,8 @@ describe("the trail while background agents are listed (D0116)", () => {
     expect(toolSummary("TaskOutput", { task_id: "aec5f7cff8675e493" })).toBe("");
     expect(stepText("TaskOutput", { task_id: "aec5f7cff8675e493" })).toBe("Checking on a background task");
     expect(stepText("TaskStop", {})).toBe("Stopping a background task");
+    // A subagent's last step, as it hands its report back (D0122).
+    expect(stepText("SubagentHandback", { message: "done" })).toBe("Reporting back");
   });
 
   test("leaves out a background shell's call, not a foreground one", async () => {
@@ -482,5 +484,9 @@ describe("the trail while background agents are listed (D0116)", () => {
     expect(agentsText([{ type: "shell" }])).toBe("Waiting on a shell");
     expect(agentsText([{ type: "shell" }, { type: "shell" }])).toBe("Waiting on 2 shells");
     expect(agentsText([{}, { type: "workflow" }, { type: "shell" }])).toBe("Waiting on 2 agents and a shell");
+    // A foreground subagent isn't waited on: its call is the step under way (D0122).
+    expect(agentsText([{ foreground: true }, { type: "shell" }])).toBe("Waiting on a shell");
+    expect(agentsText([{ foreground: true }])).toBe("");
+    expect(agentsText(undefined)).toBe("");
   });
 });

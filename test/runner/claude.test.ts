@@ -5,7 +5,7 @@ import type { ApprovalAsk } from "../../src/runner/agent";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { DENIED, HAND_OFF, MAX_AGENT_DESCRIPTION, MAX_DENIED_INPUT, MAX_TOOL_RESULT, backgroundAgents, chromeByDefault, followTurn, claudeOptions, mcpSettled, reduce, turnPrompt } from "../../src/runner/agent-claude";
+import { DENIED, HAND_OFF, MAX_AGENT_DESCRIPTION, MAX_DENIED_INPUT, MAX_TOOL_RESULT, TaskWatch, backgroundAgents, chromeByDefault, followTurn, claudeOptions, mcpSettled, reduce, turnPrompt } from "../../src/runner/agent-claude";
 
 const input = { agent: "claude" as const, prompt: "hi", cwd: "/tmp/work", resume: null, permissionMode: "auto" as const, signal: new AbortController().signal, approve: async () => "deny" as const };
 /** Only the fields reduce() reads: the SDK's message types carry many more. */
@@ -442,6 +442,100 @@ describe("background agents (D0116)", () => {
     const out = await all(followTurn(script([tasks([research]), result("Waiting."), tasks([])], gate, [said("too late")]), { settleMs: 20 }));
     open();
     expect(out.at(-1)).toEqual({ type: "event", event: { kind: "result", ok: true, text: "Waiting.", costUsd: 1, durationMs: 10 } });
+  });
+});
+
+describe("tasks said as they go (D0122)", () => {
+  const sys = (o: Record<string, unknown>) => msg({ type: "system", ...o });
+  const tasks = (list: Record<string, unknown>[]) => sys({ subtype: "background_tasks_changed", tasks: list });
+  const state = (to: string) => sys({ subtype: "session_state_changed", state: to });
+  const result = (text: string) => msg({ type: "result", subtype: "success", is_error: false, result: text, total_cost_usd: 1, duration_ms: 10 });
+  const said = (text: string) => msg({ type: "assistant", message: { content: [{ type: "text", text }] } });
+  const shell = { task_id: "b1", run_id: "r1", task_type: "local_bash", description: "Run the dev server" };
+  const started = (o: Record<string, unknown>) => sys({ subtype: "task_started", ...o });
+  const notified = (o: Record<string, unknown>) => sys({ subtype: "task_notification", output_file: "", summary: "", ...o });
+  async function* script(list: SDKMessage[]): AsyncGenerator<SDKMessage> {
+    yield* list;
+  }
+  const all = async (it: AsyncIterable<unknown>) => {
+    const out: unknown[] = [];
+    for await (const o of it) out.push(o);
+    return out;
+  };
+  const eventsOf = (out: unknown[]) => out.filter((o) => (o as { type: string }).type === "event").map((o) => (o as { event: unknown }).event);
+
+  test("idle while a background shell runs doesn't end the turn: ending it would end the shell", async () => {
+    const out = await all(
+      followTurn(
+        script([
+          state("running"),
+          tasks([shell]),
+          started({ ...shell, tool_use_id: "u1", is_backgrounded: true }),
+          said("started"),
+          result("started"),
+          state("idle"),
+          notified({ task_id: "b1", run_id: "r1", tool_use_id: "u1", status: "completed" }),
+          tasks([]),
+          state("running"),
+          said("It printed ready."),
+          result("It printed ready."),
+          state("idle"),
+          said("never"),
+        ]),
+      ),
+    );
+    expect(eventsOf(out)).toEqual([
+      { kind: "assistant_text", text: "started" },
+      { kind: "task_ended", taskId: "b1", toolUseId: "u1", description: "Run the dev server", type: "shell", status: "completed" },
+      { kind: "assistant_text", text: "It printed ready." },
+      { kind: "result", ok: true, text: "It printed ready.", costUsd: 1, durationMs: 10 },
+    ]);
+  });
+
+  test("idle, the last task gone and nothing more: the result held ends it after a short wait", async () => {
+    const out = await all(followTurn(script([state("running"), tasks([shell]), result("started"), state("idle"), tasks([])]), { idleSettleMs: 10 }));
+    expect(out.at(-1)).toEqual({ type: "event", event: { kind: "result", ok: true, text: "started", costUsd: 1, durationMs: 10 } });
+  });
+
+  test("failed and stopped ends are said; a foreground subagent's isn't, its call's result says it", () => {
+    const w = new TaskWatch();
+    w.take(started({ task_id: "a1", run_id: "r", task_type: "local_agent", subagent_type: "Explore", description: "Look", tool_use_id: "u1", is_backgrounded: false }));
+    expect(w.list()).toEqual([{ id: "a1", description: "Look", type: "Explore", foreground: true }]);
+    w.take(sys({ subtype: "task_progress", task_id: "a1", description: "Running Read notch.ts", last_tool_name: "Read", usage: {} }));
+    expect(w.list()).toEqual([{ id: "a1", description: "Look", type: "Explore", lastTool: "Read", foreground: true }]);
+    expect(w.take(notified({ task_id: "a1", run_id: "r", status: "completed" }))).toEqual([]);
+    expect(w.list()).toEqual([]);
+
+    w.take(tasks([shell]));
+    w.take(started({ ...shell, is_backgrounded: true }));
+    expect(w.take(notified({ task_id: "b1", run_id: "r1", status: "failed" }))).toEqual([{ taskId: "b1", description: "Run the dev server", type: "shell", status: "failed" }]);
+    // Said once per run.
+    expect(w.take(notified({ task_id: "b1", run_id: "r1", status: "failed" }))).toEqual([]);
+    w.take(tasks([{ task_id: "a2", run_id: "x", task_type: "local_agent", description: "Dig" }]));
+    expect(w.take(notified({ task_id: "a2", run_id: "x", status: "stopped" }))).toEqual([{ taskId: "a2", description: "Dig", status: "stopped" }]);
+  });
+
+  test("an agent done while its own shell still runs hasn't come back; its resumed run has", () => {
+    const w = new TaskWatch();
+    const agent = { task_id: "a1", run_id: "r1", task_type: "local_agent", subagent_type: "general-purpose", description: "B sleeps" };
+    w.take(tasks([agent]));
+    w.take(started({ ...agent, is_backgrounded: true }));
+    w.take(tasks([agent, { task_id: "b9", task_type: "local_bash", description: "Sleep", parent_task_id: "a1" }]));
+    expect(w.take(notified({ task_id: "a1", run_id: "r1", status: "completed" }))).toEqual([]);
+    w.take(tasks([{ ...agent, run_id: "r2" }]));
+    expect(w.take(notified({ task_id: "a1", run_id: "r2", status: "completed" }))).toEqual([{ taskId: "a1", description: "B sleeps", type: "general-purpose", status: "completed" }]);
+  });
+
+  test("a turn that ends while one still works says it was cut off, there and after a restart", async () => {
+    const { Store } = await import("../../src/runner/store");
+    const dir = mkdtempSync(join(tmpdir(), "cleat-cutoff-"));
+    const at = new Date().toISOString();
+    const store = new Store(dir);
+    store.create({ id: "s", claudeSessionId: null, workspace: "w", cwd: "/w", title: "t", source: "cleat", status: "running", createdAt: at, updatedAt: at, lastSeq: 0 });
+    store.update("s", { agents: [{ id: "b1", description: "Run the dev server", type: "shell" }, { id: "a1", description: "Look", foreground: true }] });
+    const again = new Store(dir);
+    expect(again.events("s").map((e) => e.kind)).toEqual(["task_ended", "error"]);
+    expect(again.events("s")[0]).toMatchObject({ kind: "task_ended", taskId: "b1", type: "shell", status: "cut_off" });
   });
 });
 

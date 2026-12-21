@@ -1,6 +1,6 @@
 // Starts sessions, continues them with replies, and runs their turns in the background: every
 // output of the agent driver is stored (events) or passed on (deltas), and sent to the WebSocket clients.
-import type { AgentKind, ApprovalDecision, Notification, QuestionAnswers, PermissionMode, QueuedReply, ServerMessage, SessionMeta, SessionStatus, Workspace } from "../shared/protocol";
+import type { AgentKind, ApprovalDecision, BackgroundAgent, Notification, QuestionAnswers, PermissionMode, QueuedReply, ServerMessage, SessionMeta, SessionStatus, Workspace } from "../shared/protocol";
 import type { AgentDriver, ApprovalAsk, NewEvent, QueuedPrompt, TurnQueue } from "./agent";
 import { approvalBody, bodyOf, failureBody, NO_TEXT, type Notifications } from "./notifications";
 import { answersRefusal, cleanAnswers, questionTexts } from "./questions";
@@ -348,6 +348,19 @@ export class Sessions {
         this.notify(id, "needs_approval", approvalBody(toolName, input, this.store.get(id)?.cwd));
       });
     };
+    /** The background agents and shells at work, as the driver last listed them. */
+    let atWork: BackgroundAgent[] = [];
+    /**
+     * The turn ends with them still at work: Claude Code's process ends and they with it (D0122). Each is
+     * said, so nothing just goes quiet. A foreground subagent isn't: its call's row says it didn't finish.
+     */
+    const cutOff = () => {
+      for (const a of atWork) {
+        if (a.foreground) continue;
+        this.record(id, { kind: "task_ended", taskId: a.id, description: a.description, ...(a.type ? { type: a.type } : {}), status: "cut_off" });
+      }
+      atWork = [];
+    };
     /** Replies the turn never took up, given back on a failed or stopped turn's last event. */
     const unsent = () => {
       queue.closed = true;
@@ -366,6 +379,7 @@ export class Sessions {
         rest = queue.items.splice(0);
       }
       if (!ok) keepStreamed();
+      cutOff();
       this.record(id, ok ? event : event.kind === "error" ? { ...event, ...unsent() } : event, status);
       // More is on its way: the next turn's end says so.
       if (ok && rest.length) return;
@@ -377,6 +391,7 @@ export class Sessions {
       ended = true;
       for (const approvalId of [...mine]) this.close(approvalId, "deny");
       keepStreamed();
+      cutOff();
       this.record(id, { kind: "stopped", ...unsent() }, "idle");
     };
     try {
@@ -396,6 +411,7 @@ export class Sessions {
             this.record(id, { kind: "user", text: item.text, ...(item.imagePath ? { imagePath: item.imagePath } : {}), ...(item.images?.length ? { images: item.images } : {}) });
           }
         } else if (out.type === "agents") {
+          atWork = out.agents;
           this.send({ type: "session", session: this.store.update(id, { agents: out.agents }) });
         } else if (out.type === "permission_mode") {
           this.modeInEffect(id, permissionMode, out.mode);
@@ -409,6 +425,10 @@ export class Sessions {
           return [];
         } else {
           if (out.event.kind === "assistant_text") lastText = out.event.text;
+          if (out.event.kind === "task_ended") {
+            const done = out.event.taskId;
+            atWork = atWork.filter((a) => a.id !== done);
+          }
           // A message stored whole: what streamed before it is in it.
           streaming = "";
           this.record(id, out.event);

@@ -171,3 +171,45 @@ describe("settings agent", () => {
     expect((await put(r, { ...kept, agent: "gpt" })).status).toBe(400);
   });
 });
+
+describe("background work the turn ends with (D0122)", () => {
+  /** A turn that starts a background shell and a foreground subagent, says one agent came back, then waits to be stopped or fails. */
+  function holding(failAfterStart: boolean): AgentDriver {
+    return {
+      async *run(input: TurnInput) {
+        yield { type: "session_id", id: "c1" };
+        yield { type: "agents", agents: [{ id: "b1", description: "Run the dev server", type: "shell" }, { id: "a2", description: "Dig", type: "Explore" }, { id: "a1", description: "Look", foreground: true }] };
+        yield { type: "event", event: { kind: "task_ended", taskId: "a2", description: "Dig", type: "Explore", status: "completed" } };
+        if (failAfterStart) {
+          yield { type: "event", event: { kind: "error", message: "the process died" } };
+          return;
+        }
+        await new Promise((r) => input.interrupt?.addEventListener("abort", r, { once: true }));
+      },
+    };
+  }
+  type End = { kind: string; taskId?: string; status?: string };
+  const ends = (messages: { type: string; event?: End }[]) =>
+    messages.flatMap((m) => (m.type === "event" && m.event && ["task_ended", "stopped", "error"].includes(m.event.kind) ? [m.event] : []));
+
+  for (const how of ["stopped", "failed"] as const) {
+    test(`a turn ${how} with a shell still at work says it was cut off; the one that came back, and a foreground subagent, aren't`, async () => {
+      const r = testRunner({ driver: holding(how === "failed") });
+      runners.push(r);
+      const socket = await connect(r);
+      const session = await r.startSession("go");
+      if (how === "stopped") {
+        await socket.waitFor((m) => m.type === "session" && m.session.id === session.id && (m.session.agents?.length ?? 0) > 0);
+        expect((await r.post(`/api/sessions/${session.id}/stop`, {})).status).toBe(200);
+      }
+      const last = await settled(socket, session.id);
+      socket.close();
+      expect(last.type === "session" && last.session.agents).toBeFalsy();
+      expect(ends(socket.messages as never).map((e) => ({ kind: e.kind, ...(e.taskId ? { taskId: e.taskId, status: e.status } : {}) }))).toEqual([
+        { kind: "task_ended", taskId: "a2", status: "completed" },
+        { kind: "task_ended", taskId: "b1", status: "cut_off" },
+        { kind: how === "stopped" ? "stopped" : "error" },
+      ]);
+    });
+  }
+});

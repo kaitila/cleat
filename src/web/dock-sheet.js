@@ -3,7 +3,7 @@
 // events (turns.js) and redraws only the parts that changed, so a link opened, a selection and the
 // scroll position stay while a turn goes on. dock.js has the head over it and the answer field under it.
 // Everything here is untrusted text: it is set as textContent, or drawn by markdown.js.
-import { decidedLabel, resultLine, toolLabel, toolSummary, unknownNote } from "./chat-format.js";
+import { decidedLabel, resultLine, taskEndText, taskWentWrong, toolLabel, toolSummary, unknownNote } from "./chat-format.js";
 import { askText } from "./ask.js";
 import { shortPath } from "./changes.js";
 import { lastCalls, stepsText, turnsOf } from "./turns.js";
@@ -140,7 +140,11 @@ export function sheetView(doc, el, { onChat }) {
           made.push(saidLine(decidedLabel(answer?.decision), ask.full, [ask.full, e.reason].filter(Boolean).join("\n\n")));
         }
       } else if (e.kind === "auto_denied") made.push(saidLine("Not allowed", [e.input || e.toolName, e.reason].filter(Boolean).join(": ")));
-      else if (e.kind !== "approval_resolved" && e.kind !== "tool_result") made.push(h("div", "muted small", unknownNote(e)));
+      else if (e.kind === "task_ended") {
+        const line = h("div", "muted small task-end", taskEndText(e));
+        line.toggleAttribute("data-error", taskWentWrong(e));
+        made.push(line);
+      } else if (e.kind !== "approval_resolved" && e.kind !== "tool_result") made.push(h("div", "muted small", unknownNote(e)));
     }
     return made;
   }
