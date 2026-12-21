@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { linkNote, loginRow, ownLogins, pluginAccountLine, scopeWords } from "../../src/web/settings-accounts.js";
 import { SETTINGS_SECTIONS, settingsSection } from "../../src/web/dock-state.js";
-import { agentLines, fieldKeys, isDraft, keycaps, keyOf, move, putBody, recordKey, setupLines, usedAgents } from "../../src/web/settings-model.js";
+import { agentLines, fieldKeys, isDraft, isHeld, keycaps, keyOf, move, putBody, recordKey, refusedRow, refusedSetting, setupLines, usedAgents } from "../../src/web/settings-model.js";
 import type { AgentsResponse, AgentStatus, LoginState, PlatformResponse, ShellReport } from "../../src/shared/protocol";
 import { testRunner } from "../runner/helpers";
 
@@ -81,6 +81,34 @@ describe("saving", () => {
       workspaces: [{ name: "one", path: "/a", permissionMode: "default", agent: null }, { name: "three", path: "/c", agent: null }, { name: "", path: "/d", agent: null }],
     });
     expect(rows).toEqual([0, 3, 4]);
+  });
+
+  test("a refused row is held back: one never saved is left out, one saved before goes as it was saved", () => {
+    const saved = { name: "beta", path: "/b" };
+    const workspaces = [
+      { name: "alpha", path: "/a" },
+      { name: "alpha", path: "/b", refused: "workspace \"alpha\" is listed twice", saved },
+      { name: "new", path: "relative", refused: "the path must be absolute" },
+      { name: "gamma", path: "/g" },
+    ];
+    expect(workspaces.map(isHeld)).toEqual([false, true, true, false]);
+    const { body, rows } = putBody({ ...state, workspaces });
+    expect(body.workspaces.map((w) => w.name)).toEqual(["alpha", "beta", "gamma"]);
+    expect(rows).toEqual([0, 1, 3]);
+    // A 400 names the sent row; refusedRow gives the page's.
+    expect(refusedRow("workspaces.2.path", rows)).toBe(3);
+    expect(refusedRow("workspaces[1].name", rows)).toBe(1);
+    expect(refusedRow("shell.hotkey", rows)).toBe(-1);
+  });
+
+  test("the runner's refusals are said in the page's words", () => {
+    expect(refusedSetting("workspaces.0.name", "Too small: expected string to have >=1 characters")).toBe("A workspace needs a name");
+    expect(refusedSetting("workspaces.0.path", "Too small: expected string to have >=1 characters")).toBe("A workspace needs a folder");
+    expect(refusedSetting("workspaces.1.name", 'workspace "beta" is listed twice')).toBe("Another workspace is already called beta");
+    expect(refusedSetting("workspaces.1.path", "the path must be absolute")).toBe("Give the folder’s whole path, from / or ~/");
+    expect(refusedSetting("workspaces.1.path", "no folder at /no/such")).toBe("No folder at /no/such");
+    expect(refusedSetting("shell.hotkey", "New task already has these keys.")).toBe("New task already has these keys");
+    expect(refusedSetting("", undefined)).toBe("This value can’t be saved");
   });
 
   test("the agent goes at the top when the page has one, and on each workspace: its own, or null to clear it", () => {
