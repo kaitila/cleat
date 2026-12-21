@@ -335,7 +335,7 @@ export function problems(r: Partial<SelfTestResult>, seen: Seen, runnerUrl: stri
   need(overlays.length === displays.length && displays.every((d, i) => covers(overlays[i], d.bounds)),
     `the snip's overlays are at ${JSON.stringify(r.snipOverlayBounds)}, not one on each display's bounds ${JSON.stringify(displays.map((d) => d.bounds))}`);
   need(r.snipOverlaysShown, "the snip's overlays were not all shown on top");
-  need(r.snipUrl === `${runnerUrl}/assets/snip.html`, `the snip overlay loaded ${r.snipUrl}, not ${runnerUrl}/assets/snip.html`);
+  need(typeof r.snipUrl === "string" && r.snipUrl.split("?")[0] === `${runnerUrl}/assets/snip.html`, `the snip overlay loaded ${r.snipUrl}, not ${runnerUrl}/assets/snip.html`);
   need(withheld || (typeof r.snipMs === "number" && r.snipMs > 0 && r.snipMs < SNIP_SLOW_MS), `the snip took ${r.snipMs} ms to show (more than ${SNIP_SLOW_MS} ms is broken, not slow)`);
   need(r.snipBridge === "object:close,crop,getCapture:undefined:undefined", `the snip page sees more or less than cleatSnip.getCapture, crop and close: ${r.snipBridge}`);
   const phases = r.snipPhases;

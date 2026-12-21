@@ -16,14 +16,25 @@ export const SNIP_PATH = "/assets/snip.html";
 export const SNIP_VIEW_QUALITY = 92;
 /** How long the shell waits for a page to say its image is drawn before it shows the window anyway. */
 export const SNIP_SHOW_MS = 1500;
+/**
+ * How long after a snip closes the next overlays are made. Not at once: making them takes the main
+ * process for a few hundred milliseconds, just as the dock shows the task that was sent.
+ */
+export const SNIP_REWARM_MS = 1500;
 
 export interface Size { width: number; height: number }
 
 /** The rectangle the self-test crops, in the first display's DIPs: with fractions, so the rounding is exercised. */
 export const SELF_TEST_CROP: Area = { x: 10.5, y: 20.25, width: 101, height: 49.5 };
 
-export function snipUrl(runnerUrl: string): string {
-  return new URL(SNIP_PATH, runnerUrl).href;
+/**
+ * The overlay's address. `clear`: its window is transparent, so the page can fade its frozen screen
+ * out as it closes and show the live one under it, instead of the live screen replacing it at once.
+ */
+export function snipUrl(runnerUrl: string, clear = false): string {
+  const url = new URL(SNIP_PATH, runnerUrl);
+  if (clear) url.search = "clear";
+  return url.href;
 }
 
 /** True when a page is the snip overlay on the runner's own origin. */

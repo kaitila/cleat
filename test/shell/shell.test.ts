@@ -1029,6 +1029,8 @@ describe("the snip", () => {
 
   test("the page is /assets/snip.html on the runner's origin, and only there", () => {
     expect(snipUrl(RUNNER)).toBe(`http://127.0.0.1:4777${SNIP_PATH}`);
+    expect(snipUrl(RUNNER, true)).toBe(`http://127.0.0.1:4777${SNIP_PATH}?clear`);
+    expect(isSnipPage(snipUrl(RUNNER, true), RUNNER)).toBe(true);
     expect(isSnipPage("http://127.0.0.1:4777/assets/snip.html", RUNNER)).toBe(true);
     expect(isSnipPage("http://127.0.0.1:4777/assets/snip.html?x#y", RUNNER)).toBe(true);
     for (const url of ["http://localhost:4777/assets/snip.html", "http://127.0.0.1:4777/prompt", "http://127.0.0.1:4777/assets/snip.js", "http://127.0.0.1:4777/assets/snip.html/x", "file:///C:/snip.html", "", null]) {
