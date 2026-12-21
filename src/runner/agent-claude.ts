@@ -5,7 +5,7 @@ import { homedir } from "node:os";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import type { CanUseTool, McpServerStatus, Options, SDKMessage, SDKUserMessage, SlashCommand as SdkCommand } from "@anthropic-ai/claude-agent-sdk";
-import { ASK_USER_QUESTION, type BackgroundAgent, type CommandSource, type QuestionAnswers, type SlashCommand } from "../shared/protocol";
+import { ASK_USER_QUESTION, type BackgroundAgent, type CommandSource, type QuestionAnswers, type SlashCommand, type TaskEnd } from "../shared/protocol";
 import type { AgentDriver, AgentOutput, CommandsInput, NewEvent, TurnInput, TurnQueue } from "./agent";
 import { toolSummary } from "./notifications";
 
@@ -225,10 +225,21 @@ export function reduce(message: SDKMessage, inputs: Map<string, unknown> = new M
 
 /**
  * The kinds of background task a turn waits for: agents, workflows and shells. Ending the turn ends
- * Claude Code and every task with it, so a shell (a test run, a dev server) lives as long as the turn
- * does; Stop ends it. A watcher (Monitor) is not waited for.
+ * Claude Code and every task with it, so the turn stays open while any of them works (D0121): a shell
+ * (a test run, a dev server) lives as long as the turn does, and Stop ends it. A watcher (Monitor) is not waited for.
  */
 const WAITED_TASKS = new Set(["local_agent", "local_workflow", "remote_agent", "local_bash"]);
+
+/** A task's kind as BackgroundAgent.type says it. */
+function taskKind(taskType: string, subagentType: unknown): string | undefined {
+  if (taskType === "local_bash") return "shell";
+  if (taskType === "local_workflow") return "workflow";
+  return typeof subagentType === "string" && subagentType ? subagentType : undefined;
+}
+
+function oneLine(text: unknown, max: number): string {
+  return typeof text === "string" ? text.replace(/\s+/g, " ").trim().slice(0, max) : "";
+}
 
 /**
  * The background agents and shells at work, from Claude Code's level signal (system/background_tasks_changed,
@@ -241,21 +252,125 @@ export function backgroundAgents(message: SDKMessage): BackgroundAgent[] | null 
   const out: BackgroundAgent[] = [];
   for (const t of tasks as { task_id?: unknown; task_type?: unknown; subagent_type?: unknown; description?: unknown; ambient?: unknown }[]) {
     if (!t || typeof t.task_id !== "string" || t.ambient === true || typeof t.task_type !== "string" || !WAITED_TASKS.has(t.task_type)) continue;
-    const description = typeof t.description === "string" ? t.description.replace(/\s+/g, " ").trim().slice(0, MAX_AGENT_DESCRIPTION) : "";
-    const shell = t.task_type === "local_bash";
-    const type = shell ? "shell" : t.task_type === "local_workflow" ? "workflow" : typeof t.subagent_type === "string" && t.subagent_type ? t.subagent_type : undefined;
-    out.push({ id: t.task_id, description: description || (shell ? "A command" : "An agent"), ...(type ? { type } : {}) });
+    const description = oneLine(t.description, MAX_AGENT_DESCRIPTION);
+    const type = taskKind(t.task_type, t.subagent_type);
+    out.push({ id: t.task_id, description: description || (type === "shell" ? "A command" : "An agent"), ...(type ? { type } : {}) });
   }
   return out;
 }
 
-/** A background agent's description is cut to this many characters. */
+/** A background agent's description, and what it is doing, are cut to this many characters. */
 export const MAX_AGENT_DESCRIPTION = 120;
 /**
  * After the last background agent is done, how long the turn waits for Claude Code to take up what
  * came of it (a new result) before it ends with the result it held.
  */
 export const AGENTS_SETTLE_MS = 120_000;
+/**
+ * The same for a Claude Code that says its state: it is idle, the last task left, and it hasn't gone back to work.
+ * Its hand-back or notice usually follows within a second or two.
+ */
+export const IDLE_SETTLE_MS = 15_000;
+
+/**
+ * Follows Claude Code's task messages (task_started, task_progress, task_updated, task_notification and the
+ * level signal) for what the person sees of them (D0121): the list of agents at work, each with what it is
+ * doing, the subagents a call runs in the foreground among them, and an end for each background one.
+ */
+export class TaskWatch {
+  /** The level signal's tasks, as it last said them. */
+  background: BackgroundAgent[] = [];
+  /** Every task this turn has seen start, by id. */
+  private known = new Map<string, { description: string; type?: string; toolUseId?: string; backgrounded: boolean; doing?: string; nested: boolean }>();
+  /** Foreground subagents at work, by id. */
+  private foreground = new Set<string>();
+  /** Background runs whose end was said, by task id and run id: a resumed task is a new run, with an end of its own. */
+  private ended = new Set<string>();
+  /** The tasks the level signal lists under each task that launched them (parent_task_id). */
+  private children = new Map<string, number>();
+
+  /** The list the pages get: the background tasks, then the foreground subagents, each with what it is doing. */
+  list(): BackgroundAgent[] {
+    const doing = (id: string) => this.known.get(id)?.doing;
+    const out: BackgroundAgent[] = this.background.map((a) => (doing(a.id) ? { ...a, doing: doing(a.id) } : a));
+    for (const id of this.foreground) {
+      const t = this.known.get(id);
+      if (!t || out.some((a) => a.id === id)) continue;
+      out.push({ id, description: t.description || "An agent", ...(t.type ? { type: t.type } : {}), ...(t.doing ? { doing: t.doing } : {}), foreground: true });
+    }
+    return out;
+  }
+
+  /** Takes one message in; returns the ends it said (a background task came back, failed or was stopped). */
+  take(message: SDKMessage): { taskId: string; toolUseId?: string; description: string; type?: string; status: TaskEnd }[] {
+    const level = backgroundAgents(message);
+    if (level) {
+      this.background = level;
+      this.children.clear();
+      for (const t of (message as { tasks?: { parent_task_id?: unknown }[] }).tasks ?? []) {
+        if (typeof t?.parent_task_id === "string") this.children.set(t.parent_task_id, (this.children.get(t.parent_task_id) ?? 0) + 1);
+      }
+      for (const a of level) {
+        const t = this.known.get(a.id);
+        if (t) t.backgrounded = true;
+        else this.known.set(a.id, { description: a.description, ...(a.type ? { type: a.type } : {}), backgrounded: true, nested: false });
+        this.foreground.delete(a.id);
+      }
+      return [];
+    }
+    if (message.type !== "system") return [];
+    const m = message as { subtype: string; task_id?: unknown; run_id?: unknown; tool_use_id?: unknown; description?: unknown; task_type?: unknown; subagent_type?: unknown; is_backgrounded?: unknown; parent_task_id?: unknown; ambient?: unknown; skip_transcript?: unknown; summary?: unknown; status?: unknown; patch?: { status?: unknown; is_backgrounded?: unknown } };
+    if (typeof m.task_id !== "string") return [];
+    const id = m.task_id;
+    if (m.subtype === "task_started") {
+      if (m.ambient === true || m.skip_transcript === true) return [];
+      const taskType = typeof m.task_type === "string" ? m.task_type : "local_agent";
+      if (!WAITED_TASKS.has(taskType)) return [];
+      const type = taskKind(taskType, m.subagent_type);
+      const was = this.known.get(id);
+      this.known.set(id, {
+        description: oneLine(m.description, MAX_AGENT_DESCRIPTION) || was?.description || "",
+        ...(type ? { type } : {}),
+        ...(typeof m.tool_use_id === "string" ? { toolUseId: m.tool_use_id } : {}),
+        backgrounded: m.is_backgrounded === true || (was?.backgrounded ?? false),
+        nested: typeof m.parent_task_id === "string",
+      });
+      // A subagent the main conversation's call runs: shown while it works. A nested one's work is its parent's.
+      if (taskType === "local_agent" && m.is_backgrounded === false && typeof m.parent_task_id !== "string") this.foreground.add(id);
+      return [];
+    }
+    const t = this.known.get(id);
+    if (!t) return [];
+    if (m.subtype === "task_progress") {
+      const doing = oneLine(m.summary, MAX_AGENT_DESCRIPTION) || oneLine(m.description, MAX_AGENT_DESCRIPTION);
+      if (doing && doing !== t.description) t.doing = doing;
+      return [];
+    }
+    if (m.subtype === "task_updated") {
+      if (m.patch?.is_backgrounded === true) {
+        t.backgrounded = true;
+        this.foreground.delete(id);
+      }
+      return [];
+    }
+    if (m.subtype === "task_notification") {
+      this.foreground.delete(id);
+      const run = `${id}:${typeof m.run_id === "string" ? m.run_id : ""}`;
+      if (!t.backgrounded || this.ended.has(run)) return [];
+      // An agent "done" while its own background work still runs hasn't reported: it is resumed once that is done.
+      if (m.status === "completed" && t.type !== "shell" && this.children.has(id)) return [];
+      this.ended.add(run);
+      const status: TaskEnd = m.status === "failed" ? "failed" : m.status === "stopped" ? "stopped" : "completed";
+      return [{ taskId: id, ...(t.toolUseId ? { toolUseId: t.toolUseId } : {}), description: t.description || (t.type === "shell" ? "A command" : "An agent"), ...(t.type ? { type: t.type } : {}), status }];
+    }
+    return [];
+  }
+
+  /** A call's result came: the foreground subagent it ran is done, whatever else was said. */
+  resulted(toolUseId: string): void {
+    for (const id of this.foreground) if (this.known.get(id)?.toolUseId === toolUseId) this.foreground.delete(id);
+  }
+}
 
 /**
  * One turn's messages as what the runner keeps. A result while background agents still work doesn't
@@ -269,16 +384,19 @@ export const AGENTS_SETTLE_MS = 120_000;
  * Claude Code that says its state (system/session_state_changed, CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS)
  * is followed by that instead: it is idle only once its queue is drained and no background agent works,
  * where results alone can't tell (several hand-backs and notices, each a model turn with a result, D0118).
- * A successful result is held until it is idle with every prompt sent taken up. Without that signal, a
+ * A successful result is held until it is idle with every prompt sent taken up and no background agent or shell
+ * at work: Claude Code says idle while a shell still runs, and ending the turn would end the shell (D0121). Without that signal, a
  * result is held while agents work or a prompt is still out. Either way, should nothing come within
  * `settleMs` of the moment it would end but for a prompt never echoed, the result held ends the turn.
  */
 export async function* followTurn(
   messages: AsyncIterable<SDKMessage>,
-  { settleMs = AGENTS_SETTLE_MS, onMessage, sent = new Set<string>() }: { settleMs?: number; onMessage?: (message: SDKMessage) => void; sent?: Set<string> } = {},
+  { settleMs = AGENTS_SETTLE_MS, idleSettleMs = IDLE_SETTLE_MS, onMessage, sent = new Set<string>() }: { settleMs?: number; idleSettleMs?: number; onMessage?: (message: SDKMessage) => void; sent?: Set<string> } = {},
 ): AsyncGenerator<AgentOutput> {
   const inputs = new Map<string, unknown>();
   let sessionId: string | null = null;
+  const watch = new TaskWatch();
+  /** The list last said (SessionMeta.agents). */
   let agents: BackgroundAgent[] = [];
   let held: AgentOutput[] | null = null;
   /** Claude Code says its state; and whether it said idle last. */
@@ -288,9 +406,11 @@ export async function* followTurn(
   try {
     while (true) {
       let timer: ReturnType<typeof setTimeout> | undefined;
-      const waiting: boolean = held !== null && (stateful ? idle : agents.length === 0);
+      // Held, nothing at work in the background, and (when it says its state) Claude Code idle: what came of it may still follow.
+      const waiting: boolean = held !== null && watch.background.length === 0 && (!stateful || idle);
+      const wait = stateful && sent.size === 0 ? idleSettleMs : settleMs;
       const next: IteratorResult<SDKMessage> | "settled" = waiting
-        ? await Promise.race([it.next(), new Promise<"settled">((r) => (timer = setTimeout(() => r("settled"), settleMs)))])
+        ? await Promise.race([it.next(), new Promise<"settled">((r) => (timer = setTimeout(() => r("settled"), wait)))])
         : await it.next();
       clearTimeout(timer);
       if (next === "settled" || next.done) {
@@ -306,15 +426,21 @@ export async function* followTurn(
       }
       const echo = message.type === "user" && (message as { isReplay?: unknown }).isReplay === true ? message.uuid : undefined;
       if (echo && sent.delete(echo)) yield { type: "taken", id: echo };
-      const list = backgroundAgents(message);
-      if (list && JSON.stringify(list) !== JSON.stringify(agents)) {
+      const ends = watch.take(message);
+      if (message.type === "user" && message.parent_tool_use_id === null && Array.isArray(message.message.content)) {
+        for (const block of message.message.content) if (block.type === "tool_result") watch.resulted(block.tool_use_id);
+      }
+      const list = watch.list();
+      if (JSON.stringify(list) !== JSON.stringify(agents)) {
         agents = list;
         yield { type: "agents", agents };
       }
+      for (const end of ends) yield { type: "event", event: { kind: "task_ended", ...end } };
       if (message.type === "system" && message.subtype === "session_state_changed") {
         stateful = true;
         idle = (message as { state?: unknown }).state === "idle";
-        if (idle && held && sent.size === 0) {
+        // Idle with a background shell or agent still at work is not the end: ending the turn would end them (D0121).
+        if (idle && held && sent.size === 0 && watch.background.length === 0) {
           yield* held;
           return;
         }
@@ -323,7 +449,7 @@ export async function* followTurn(
       const outputs = reduce(message, inputs);
       if (message.type === "result") {
         const ok = message.subtype === "success" && !message.is_error;
-        if (ok && (stateful || agents.length || sent.size)) {
+        if (ok && (stateful || watch.background.length || sent.size)) {
           held = outputs;
           continue;
         }

@@ -104,15 +104,20 @@ export function trail(doc, calls, cwd = "") {
 }
 
 /**
- * The background agents and shells a turn waits on (SessionMeta.agents), under its working line, which
- * already says "Waiting on 3 agents": each one is only what it was asked to do. Null when there are none.
+ * The agents and shells at work in a turn (SessionMeta.agents), under its working line, which already says
+ * "Waiting on 3 agents": each one is what it was asked to do, and then, quieter, what it is doing right now
+ * (D0121). A shell is marked as one, as a command reads like a task. Null when there are none.
  */
 export function agentList(doc, agents) {
   if (!agents?.length) return null;
   const el = h(doc, "ul", "agents");
   for (const agent of agents) {
     const row = h(doc, "li", "agent-row");
-    row.append(h(doc, "span", "agent-line", agent.type === "workflow" ? `Workflow · ${agent.description}` : agent.description));
+    const kind = agent.type === "workflow" ? "Workflow · " : agent.type === "shell" ? "Shell · " : "";
+    const line = h(doc, "span", "agent-line", `${kind}${agent.description}`);
+    row.title = [agent.description, agent.doing].filter(Boolean).join("\n");
+    if (agent.doing) line.append(h(doc, "span", "agent-doing", ` · ${agent.doing}`));
+    row.append(line);
     el.append(row);
   }
   return el;

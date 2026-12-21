@@ -470,5 +470,9 @@ describe("the trail while background agents are listed (D0116)", () => {
     expect(agentsText([{ type: "shell" }])).toBe("Waiting on a shell");
     expect(agentsText([{ type: "shell" }, { type: "shell" }])).toBe("Waiting on 2 shells");
     expect(agentsText([{}, { type: "workflow" }, { type: "shell" }])).toBe("Waiting on 2 agents and a shell");
+    // A foreground subagent isn't waited on: its call is the step under way (D0121).
+    expect(agentsText([{ foreground: true }, { type: "shell" }])).toBe("Waiting on a shell");
+    expect(agentsText([{ foreground: true }])).toBe("");
+    expect(agentsText(undefined)).toBe("");
   });
 });

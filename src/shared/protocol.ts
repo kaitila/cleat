@@ -91,7 +91,17 @@ export interface BackgroundAgent {
   description: string;
   /** Its kind of agent ("general-purpose", a custom agent's name), "workflow", or "shell" for a background command. Absent when not said. */
   type?: string;
+  /** What it is doing right now, in Claude Code's words ("Running Wait 15 seconds"). Absent until it says. */
+  doing?: string;
+  /**
+   * A subagent the turn's current call runs in the foreground (the Agent tool without run_in_background):
+   * listed so the person sees where the work is, but the turn doesn't wait on it, its call does. Absent otherwise.
+   */
+  foreground?: true;
 }
+
+/** How a background agent or shell ended (SessionEvent task_ended). "cut_off": it was still at work when the turn ended (Stop, a failure, the runner stopping), and ended with it. */
+export type TaskEnd = "completed" | "failed" | "stopped" | "cut_off";
 
 /** A reply waiting for the running turn to take it up (SessionMeta.queued). */
 export interface QueuedReply {
@@ -127,6 +137,11 @@ export type SessionEvent = EventBase &
     | { kind: "error"; message: string; unsent?: string[] }
     /** The person stopped the turn (POST .../stop): it was interrupted, and the session is idle. `unsent` as on error. */
     | { kind: "stopped"; unsent?: string[] }
+    /**
+     * A background agent, workflow or shell (SessionMeta.agents) ended: it came back, failed, was stopped, or was
+     * cut off with the turn. `toolUseId`: the call that started it, when known. `type` as on BackgroundAgent.
+     */
+    | { kind: "task_ended"; taskId: string; toolUseId?: string; description: string; type?: string; status: TaskEnd }
   );
 
 export type SessionEventKind = SessionEvent["kind"];

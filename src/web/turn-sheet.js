@@ -4,7 +4,7 @@
 // two-line row that opens in place. chat.js keeps the turns; turns.js works them out of the events.
 // Every text is the person's, the agent's or a tool's: it is set as textContent, never as markup.
 import { askText } from "./ask.js";
-import { cutResult, inputText, relativeTime, resultLine, toolLabel, toolSummary, unknownNote } from "./chat-format.js";
+import { cutResult, inputText, relativeTime, resultLine, taskEndText, taskWentWrong, toolLabel, toolSummary, unknownNote } from "./chat-format.js";
 import { renderMarkdown } from "./markdown.js";
 import { messagePictures, setSaid } from "./pictures.js";
 import { shortPath } from "./changes.js";
@@ -554,8 +554,9 @@ export function turnSheet(doc, { session, resized = () => {}, atEnd = () => true
       update({ result, over }) {
         if (result === state.result && over === state.over) return;
         state = { result, over };
-        item.mark.textContent = result?.isError ? "didn’t work" : "";
-        item.el.toggleAttribute("data-error", result?.isError === true);
+        // A call the turn ended without a result for was cut off: said on its row, not only inside it.
+        item.mark.textContent = result?.isError ? "didn’t work" : !result && over ? "didn’t finish" : "";
+        item.el.toggleAttribute("data-error", result?.isError === true || (!result && over));
         item.redraw();
       },
     };
@@ -630,6 +631,12 @@ export function turnSheet(doc, { session, resized = () => {}, atEnd = () => true
         return note(((f) => [f.line, f.more].filter(Boolean).join("\n"))(failure(e.message)));
       case "stopped":
         return note("You stopped it here.");
+      case "task_ended": {
+        const item = note(taskEndText(e));
+        item.el.classList.add("step-task");
+        item.el.toggleAttribute("data-error", taskWentWrong(e));
+        return item;
+      }
       default:
         return note(unknownNote(e));
     }

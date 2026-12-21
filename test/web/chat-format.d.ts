@@ -30,5 +30,7 @@ declare module "*/web/chat-format.js" {
   export function resumeCommand(session: { claudeSessionId: string | null; cwd: string; agent?: "claude" | "codex" } | undefined): string | null;
   export function resultLine(event: { ok: boolean; durationMs?: number; costUsd?: number }): string;
   export function unknownNote(event: unknown): string;
+  export function taskEndText(event: unknown): string;
+  export function taskWentWrong(event: unknown): boolean;
   export function backoffMs(attempt: number): number;
 }

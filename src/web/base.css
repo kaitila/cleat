@@ -1007,6 +1007,8 @@ button.fold-link { height: auto; min-height: 0; padding: 0; border: 0; backgroun
 .agent-name { flex: none; }
 .agent-line { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
 .queued-replies .agent-name, .queued-replies .agent-line { color: var(--faint); }
+.agent-doing { color: var(--faint); }
+.task-end[data-error], .step-note[data-error] { color: var(--rose); }
 /* The one answer field: words on a hairline, no box. <div class="tell"><textarea placeholder="Tell
    Claude something"></textarea></div> (tellText); the line turns fjord while it has the focus. */
 .tell { display: flex; align-items: flex-end; gap: var(--space-2); min-width: 0; padding-bottom: var(--space-2); border-bottom: var(--hairline) solid var(--line); transition: border-color var(--motion) var(--ease); }
