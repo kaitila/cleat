@@ -294,49 +294,14 @@ try {
   await page.locator(".ask-error", { hasText: "Already answered." }).waitFor();
   check(true, "one allowed elsewhere says it was answered");
 
-  // ---- nobody allows by accident: the buttons move under a double click, or a key is held ----
+  // ---- nobody allows by accident: a key held or tapped twice on Allow ----
   {
     const posts: string[] = [];
     page.on("request", (r: Any) => r.method() === "POST" && posts.push(`${new URL(r.url()).pathname.split("/").slice(4).join(" ").replace(/ .*/, "")} ${r.postData() ?? ""}`));
     const field = page.locator("#reply-text");
-    const queued = page.locator(".queue .queued");
-    const centre = async (what: Any) => {
-      const b = await what.boundingBox();
-      return [b.x + b.width / 2, b.y + b.height / 2] as const;
-    };
-    for (const [w, h2, embed, paused] of [[360, 640, false, false], [1200, 800, false, true], [500, 700, false, true], [960, 680, true, true], [1100, 720, false, false]] as const) {
-      const where = `${w}x${h2}${embed ? " in the dock" : ""}${paused ? ", the queue paused" : ""}`;
-      await page.setViewportSize({ width: w, height: h2 });
-      for (const [press, name] of [[".queued-text", "a queued reply"], [".queued-remove", "its ×"]] as const) {
-        const s = await api.startSession("pipe it");
-        await page.goto(`${api.url}/?${embed ? "embed=dock&" : ""}session=${s.id}`);
-        if (embed) await page.evaluate((id: string) => (window as Any).cleatEmbed.show(id), s.id);
-        await page.locator("button.primary", { hasText: "Allow" }).waitFor();
-        await field.fill("and then this");
-        await field.press("Enter");
-        await queued.waitFor();
-        if (paused) {
-          await page.locator("#stop").click();
-          await page.locator(".queue-note").waitFor();
-          await page.locator(".ask-place").waitFor({ state: "hidden" });
-          await api.post(`/api/sessions/${s.id}/messages`, { prompt: "pipe it again" });
-          await page.locator("button.primary", { hasText: "Allow" }).waitFor();
-        }
-        await page.mouse.move(5, 5);
-        await page.waitForTimeout(800);
-        posts.length = 0;
-        // Wherever it lands: every spot along the row a hand may press twice.
-        const [x, y] = await centre(queued.locator(press));
-        const allowAt = await centre(page.locator(press === ".queued-text" ? "button.primary" : "button.ask-deny"));
-        await page.mouse.dblclick(press === ".queued-text" ? Math.min(Math.max(allowAt[0], x - 40), x + (await queued.locator(press).boundingBox()).width / 2 - 2) : x, y, { delay: 20 });
-        await page.waitForTimeout(250);
-        check((await queued.count()) === 0 && !posts.some((p) => p.startsWith("approvals")), `${where}: a double click on ${name} takes it away and answers nothing (${posts.join(", ") || "nothing sent"})`);
-        await page.waitForTimeout(700);
-        await page.locator("button.ask-deny").click();
-        await page.locator(".ask-place").waitFor({ state: "hidden" });
-        check(posts.filter((p) => p.startsWith("approvals")).join() === 'approvals {"decision":"deny"}', `${where}: a press on buttons that stood still counts, once`);
-      }
-    }
+    const queued = page.locator(".queue .queued, .queued-replies .agent-row");
+    // A reply sent while a call asks goes to the runner at once (D0117), so there is no queued row
+    // over the field to press twice by accident any more: what is left are the keys on Allow.
     // Enter held on Allow: the keyboard goes on to the field, and the key's repeats with it.
     const s = await api.startSession("push it");
     await page.goto(`${api.url}/?session=${s.id}`);

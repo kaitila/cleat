@@ -1089,12 +1089,21 @@ els.sunk.addEventListener("click", () => {
   rows.get(first)?.link.focus({ preventScroll: true });
 });
 
+/** Until then, a change is the person's own (Pin, Archive, Rename from the list) and the list is put in order under the pointer too. */
+let ownMoveUntil = 0;
+const OWN_MOVE_MS = 3000;
+// The pointer leaves the list: what kept its place under it goes where it belongs.
+els.sessions.addEventListener("pointerleave", renderSoon);
+
 function renderList() {
   forgetAsks();
   const parts = listParts();
   let ordered = parts.order;
   const held = heldRow();
-  if (held) {
+  // Nothing moves under the hand (docs/design.md, rule 7): while the pointer rests on the list, a row
+  // that changes state keeps its place; the list is put in order again once the pointer leaves it.
+  const pointed = inside && els.sessions.matches(":hover") && Date.now() > ownMoveUntil;
+  if (held || pointed) {
     // The rows stay in the order they are in; what is new comes after them.
     const place = new Map([...els.sessions.children].map((el, i) => [el.dataset.id, i]));
     ordered = ordered.map((s, i) => [place.get(s.id) ?? place.size + i, s]).sort((a, b) => a[0] - b[0]).map(([, s]) => s);
@@ -1219,6 +1228,8 @@ async function run(verb, id, action, body) {
 async function act(id, action) {
   const session = sessions.get(id);
   if (!session) return;
+  // The person's own change moves the row they changed, though the pointer is on the list.
+  if (action === "pin" || action === "archive" || action === "rename") ownMoveUntil = Date.now() + OWN_MOVE_MS;
   // The chat is the island grown large, on this session (D0042), not a window.
   if (action === "chat") goChat(id);
   else if (action === "resume") await copyResume(session);
@@ -1317,6 +1328,11 @@ els.scroller.addEventListener("scroll", edgesSoon, { passive: true });
  * fold. Scrolling up lets go; back at the end, it holds again.
  */
 let stick = false;
+/**
+ * The sheet has drawn what it read when it opened. Until then it is empty and "all fits": that must not
+ * make it keep to its end, or the sheet a person opens lands at the end of the answer, past what was asked.
+ */
+let sheetDrawn = false;
 /** The scroller as it was last seen: a change of its size is the page's, a move without one the person's. */
 let scrolled = { top: 0, of: 0 };
 const sheetAtEnd = () => els.scroller.scrollHeight - els.scroller.scrollTop - els.scroller.clientHeight < 24;
@@ -1325,7 +1341,7 @@ function noteScroll() {
 }
 /** To the end now, when the sheet keeps to it. */
 function keepToEnd() {
-  if (els.scroller.scrollHeight <= els.scroller.clientHeight + 1) stick = true;
+  if (sheetDrawn && els.scroller.scrollHeight <= els.scroller.clientHeight + 1) stick = true;
   if (stick) els.scroller.scrollTop = els.scroller.scrollHeight;
   noteScroll();
 }
@@ -1397,9 +1413,11 @@ async function catchUp() {
     events = events.filter((e) => e.seq > lastSeq);
     drawSheet.add(events, lastSeq ? undefined : after === 0);
     lastSeq = events.at(-1)?.seq ?? lastSeq;
+    sheetDrawn = true;
   } catch (e) {
     if (mine !== generation) return;
     drawSheet.error(`Couldn’t read this session: ${unreachable(e)}`);
+    sheetDrawn = true;
   } finally {
     loading = false;
     renderSoon();
@@ -1717,6 +1735,7 @@ function select(id) {
   drawSheet.show();
   els.scroller.scrollTop = 0;
   stick = false;
+  sheetDrawn = false;
   noteScroll();
   replyError = "";
   openElsewhere = null;

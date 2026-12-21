@@ -668,15 +668,7 @@ try {
   check(true, "Enter sends it: the sheet is the new turn's, what was asked on top");
   await page.locator(".working").waitFor();
   check(!(await box.isDisabled()) && (await box.getAttribute("placeholder")) === "Tell Claude something for after this", "while it works, the living mark says so and the field takes words for after it");
-  await box.fill("queued while it works");
-  await box.press("Enter");
-  await page.locator(".queued").waitFor();
-  check((await page.locator(".queued-text").textContent()) === "queued while it works", "what is sent then waits in a row over the field");
-  await d.settle("open");
-  await d.fits("open");
-  await d.shot("sheet-queued");
-  await page.locator(".queued-remove").click();
-  await page.locator(".queued").waitFor({ state: "detached" });
+  // A reply sent now goes into the turn under way (D0117): chat-ui and dock-answers-ui follow it.
   await page.locator(".outcome", { hasText: `You said: ${reply}` }).waitFor();
   await page.locator(".working").waitFor({ state: "detached" });
   await page.locator("#reply-text:not([disabled])").waitFor();
