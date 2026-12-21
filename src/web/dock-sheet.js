@@ -246,7 +246,7 @@ export function sheetView(doc, el, { onChat }) {
       // While it waits for the person, the question under the sheet says so: only the steps are here.
       if (live && turn) {
         const done = new Set(turn.events.filter((e) => e.kind === "tool_result").map((e) => e.toolUseId));
-        const calls = lastCalls(turn, 4);
+        const calls = lastCalls(turn, 4, { agents: (session.agents ?? []).length > 0 });
         const waiting = session.status === "waiting_approval";
         const step = waiting ? undefined : calls.find((c) => !done.has(c.toolUseId));
         if (waiting) pause();

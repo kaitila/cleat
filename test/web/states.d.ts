@@ -69,7 +69,7 @@ declare module "*/web/turns.js" {
   export function turnsOf(events: Event[], options?: { live?: boolean }): Turn[];
   export function stepsText(count: number): string;
   export function pullRequest(turn: Pick<Turn, "state" | "outcome">): { url: string; number: number } | null;
-  export function lastCalls(turn: Turn, max?: number): Event[];
+  export function lastCalls(turn: Turn, max?: number, options?: { agents?: boolean }): Event[];
 }
 declare module "*/web/glances.js" {
   type Meta = import("../../src/shared/protocol").SessionMeta;

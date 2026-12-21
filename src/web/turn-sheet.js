@@ -359,7 +359,7 @@ export function turnSheet(doc, { session, resized = () => {}, atEnd = () => true
       const lists = [agentList(doc, agents), queuedList(doc, queued)].filter(Boolean);
       if (lists.length) b.working.el.after(...lists);
     }
-    const before = lastCalls(turn, TRAIL + 1).filter((e) => e !== current).slice(0, TRAIL);
+    const before = lastCalls(turn, TRAIL + 1, { agents: agents.length > 0 }).filter((e) => e !== current).slice(0, TRAIL);
     const key = before.map((e) => e.seq).join();
     if (key === b.trailKey) return;
     const list = trail(doc, before, session()?.cwd ?? "");
