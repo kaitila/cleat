@@ -470,6 +470,9 @@ export class Plugins {
     // Every kept picture goes: a plugin loaded again may give others.
     for (const name of [...this.pictures.keys()]) this.forgetPicture(name);
     this.changed();
+    // A view shown before is worked out again by the plugin as loaded now, and its plugin_view redraws
+    // an open tab: what a changed view() gives shows after Reload, not once refreshMs has passed.
+    for (const id of [...this.cache.keys()]) if (this.usable(id)?.definition.view) this.view(id, true);
   }
 
   /** Sends the list again (after a load, or a plugin's settings changed). */

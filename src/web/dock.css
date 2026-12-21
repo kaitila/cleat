@@ -400,14 +400,17 @@ button.menu-item { justify-content: flex-start; color: var(--text); font-weight:
 
 /* The plugins' tabs (D0057, dock-plugins.js): Sessions, then one per plugin that is on, an icon each.
    In the band's left, its quiet end for who has none. A plugin's tab puts the sessions away. */
-.tabs { position: absolute; z-index: 1; top: 0; left: 0; display: flex; align-items: center; gap: var(--hairline); width: calc((100% - var(--notch-w)) / 2); height: var(--band); padding-inline: var(--space-2); }
+.tabs { position: absolute; z-index: 1; top: 0; left: 0; display: flex; align-items: center; gap: var(--hairline); width: calc((100% - var(--notch-w)) / 2); height: var(--band); padding-inline: var(--space-2); overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scrollbar-width: none; }
+/* More tabs than the wing holds scroll inside it (the wheel too, dock-plugins.js): none reaches under the notch or the buttons. */
+.tabs::-webkit-scrollbar { display: none; }
 button.tab { flex: none; width: var(--control-s); padding: 0; color: var(--muted); }
 button.tab[aria-selected="true"] { background: var(--hover); color: var(--text); }
 button.tab .tool-icon { width: var(--text-m); height: var(--text-m); }
 .plugin { flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; }
 .plugin[hidden] { display: none; }
 .plugin-top { flex: none; display: flex; align-items: center; gap: var(--space-2); min-width: 0; padding: var(--space-2) var(--space-3) var(--space-1); }
-.plugin-title { flex: none; padding-inline: var(--space-1); }
+/* A long title gives way to the find field, cut with an ellipsis; its whole is in the tab's tooltip. */
+.plugin-title { flex: 0 1 auto; max-width: 40%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-inline: var(--space-1); }
 .plugin-top .find { flex: 1; }
 .plugin-refresh { flex: none; margin-left: auto; }
 .plugin-scroll { flex: 0 1 auto; min-height: 0; }
