@@ -75,7 +75,7 @@ import { settingsPanel } from "./settings.js";
 import { updates } from "./update.js";
 import { pluginDeck, POLL_MS, SESSIONS } from "./dock-plugins.js";
 import { dressLedges, ledge, setMove } from "./ledge.js";
-import { crossText, fadeAway, fadeIn, glideFrom, inSight, places, settle, spring } from "./gone.js";
+import { crossText, fadeAway, fadeIn, glideFrom, inSight, keepSpeed, places, settle, spring } from "./gone.js";
 import { follower } from "./follow.js";
 
 // The mark beside the name in the first run (<span data-ledge>).
@@ -647,11 +647,15 @@ function resize() {
   const size = islandSize(state, { pill: NOTCH ? parseFloat(els.pill.style.width) : els.pill.offsetWidth, panel: els.panel.offsetHeight, quiet: els.pill.dataset.tone === "none", ...(state === "first" ? { first: first.size() } : {}), ...(state === "settings" ? { settings: settings.size() } : {}) }, NOTCH, CHAT);
   if (size.width === drawn.width && size.height === drawn.height) return;
   drawn = size;
-  // Both the island and its surface: the size is not inherited, so each springs to it (dock.css).
-  for (const el of [els.island, els.surface]) {
+  // Both the island and its surface: the size is not inherited, so each springs to it (dock.css). A
+  // spring cut short (a change of mind, the content growing while it opens) goes on at its speed.
+  const shapes = [els.island, els.surface];
+  const turned = keepSpeed(shapes, ["--island-w", "--island-h"]);
+  for (const el of shapes) {
     el.style.setProperty("--island-w", `${size.width}px`);
     el.style.setProperty("--island-h", `${size.height}px`);
   }
+  turned();
   if (SIZED.includes(state)) tellShell(state);
 }
 
