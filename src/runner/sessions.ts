@@ -108,11 +108,21 @@ const pictures = (i: { imagePath?: string; images?: string[] }) => (i.imagePath 
 export interface TurnWatcher {
   turnStarted(id: string): void;
   turnEnded(id: string): void;
+  /** The turn wrote this message to its transcript, and what it gave is stored (D0124). */
+  turnWrote?(id: string, key: string): void;
+}
+
+/** Where the runner keeps the pid of each turn's process (turn-processes.ts, D0124). */
+export interface ProcessLog {
+  started(id: string, pid: number): void;
+  ended(id: string): void;
 }
 
 export class Sessions {
   /** Set by the server once the sync exists. */
   watcher: TurnWatcher | null = null;
+  /** Set by the server: each turn's process, so the next runner can adopt one still at work. */
+  processes: ProcessLog | null = null;
   private readonly turns = new Map<string, { abort: AbortController; interrupt: AbortController; queue: ReplyQueue; done: Promise<void> }>();
   /** The open approvals, by approvalId: the call asked about, and `settle`, which gives it its answer. */
   private readonly approvals = new Map<string, { sessionId: string; toolName: string; input: unknown; settle: (decision: ApprovalDecision, answers?: QuestionAnswers) => void }>();
@@ -395,7 +405,7 @@ export class Sessions {
       this.record(id, { kind: "stopped", ...unsent() }, "idle");
     };
     try {
-      for await (const out of this.driver.run({ agent: session.agent ?? DEFAULT_AGENT, prompt, cwd: session.cwd, resume: session.claudeSessionId, title: session.title, permissionMode, signal, interrupt, approve, queue })) {
+      for await (const out of this.driver.run({ agent: session.agent ?? DEFAULT_AGENT, prompt, cwd: session.cwd, resume: session.claudeSessionId, title: session.title, permissionMode, signal, interrupt, approve, queue, process: (pid) => this.processes?.started(id, pid) })) {
         // A turn cut off by the runner stopping stays "running" on disk, and the next start records it as failed.
         if (signal.aborted) return [];
         // Stopped: only the conversation's id is still worth keeping; the rest (an aborted result) is not stored.
@@ -410,6 +420,8 @@ export class Sessions {
             this.store.update(id, { queued: queue.shown() });
             this.record(id, { kind: "user", text: item.text, ...(item.imagePath ? { imagePath: item.imagePath } : {}), ...(item.images?.length ? { images: item.images } : {}) });
           }
+        } else if (out.type === "written") {
+          this.watcher?.turnWrote?.(id, out.key);
         } else if (out.type === "agents") {
           atWork = out.agents;
           this.send({ type: "session", session: this.store.update(id, { agents: out.agents }) });
@@ -445,6 +457,8 @@ export class Sessions {
       return [];
     } finally {
       ended = true;
+      // The runner stopping leaves the process to end by itself: it is still the one the next runner adopts.
+      if (!signal.aborted) this.processes?.ended(id);
       // Still in `turns` here, so the sync can't take the turn's own transcript entries for another process's.
       if (!signal.aborted) this.watcher?.turnEnded(id);
     }

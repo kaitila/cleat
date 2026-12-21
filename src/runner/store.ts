@@ -34,7 +34,11 @@ export class Store {
   private readonly eventsDir: string;
   private state: { lastWorkspace: string | null };
 
-  constructor(dataDir: string) {
+  /**
+   * `stillRunning`: whether a session's turn from before this runner still runs in its Claude Code
+   * process (turn-processes.ts, D0124). Such a turn is adopted, not recorded as failed.
+   */
+  constructor(dataDir: string, stillRunning: (id: string) => boolean = () => false) {
     this.sessionsPath = join(dataDir, "sessions.json");
     this.statePath = join(dataDir, "state.json");
     this.eventsDir = join(dataDir, "events");
@@ -42,14 +46,16 @@ export class Store {
     // Sessions stored before `source` existed, and those stored under the runner's old name, are all its own.
     for (const s of readJson<SessionMeta[]>(this.sessionsPath, [])) this.sessions.set(s.id, { ...s, source: storedSource(s.source, "cleat") });
     this.state = { lastWorkspace: readJson<{ lastWorkspace?: string | null }>(this.statePath, {}).lastWorkspace ?? null };
-    this.recover();
+    this.recover(stillRunning);
   }
 
   /**
-   * A turn that was running when the runner stopped can't continue: it is recorded as failed.
-   * An approval it left open can't be answered any more: it is recorded as denied.
+   * A turn that was running when the runner stopped can't continue here: it is recorded as failed, its
+   * background work as cut off. One whose Claude Code process still runs goes on there, with its agents
+   * and shells (D0124): it stays running, and the sync follows its transcript until the process ends.
+   * An approval either left open can't be answered any more: it is recorded as denied.
    */
-  private recover(): void {
+  private recover(stillRunning: (id: string) => boolean): void {
     for (const s of this.sessions.values()) {
       if (s.status !== "running" && s.status !== "waiting_approval") continue;
       // The runner may have stopped between storing an event and storing the metadata.
@@ -61,6 +67,10 @@ export class Store {
         else if (e.kind === "approval_resolved") open.delete(e.approvalId);
       }
       for (const approvalId of open) this.append(s.id, { kind: "approval_resolved", approvalId, decision: "deny" });
+      if (stillRunning(s.id)) {
+        if (s.status !== "running") this.update(s.id, { status: "running" });
+        continue;
+      }
       // Its background agents and shells ended with it (D0122).
       for (const a of s.agents ?? []) {
         if (!a.foreground) this.append(s.id, { kind: "task_ended", taskId: a.id, description: a.description, ...(a.type ? { type: a.type } : {}), status: "cut_off" });
@@ -68,6 +78,7 @@ export class Store {
       this.append(s.id, { kind: "error", message: RESTARTED });
       this.update(s.id, { status: "error" });
     }
+    this.save();
   }
 
   private save(): void {
