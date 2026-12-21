@@ -6,7 +6,7 @@
 import { askText } from "./ask.js";
 import { cutResult, inputText, relativeTime, resultLine, toolLabel, toolSummary, unknownNote } from "./chat-format.js";
 import { renderMarkdown } from "./markdown.js";
-import { messagePictures } from "./pictures.js";
+import { messagePictures, setSaid } from "./pictures.js";
 import { shortPath } from "./changes.js";
 import { agentList, pullLink, queuedList, stateMark, trail } from "./pieces.js";
 import { answersList, questionDecidedLabel, questionsOf } from "./questions.js";
@@ -156,8 +156,8 @@ export function turnSheet(doc, { session, resized = () => {}, atEnd = () => true
 
   function drawRow() {
     const at = turn.endedAt ?? turn.startedAt;
-    rowAsked.textContent = open ? String(turn.user?.text ?? "").trim() : oneLine(turn.user?.text);
-    if (!rowAsked.textContent) rowAsked.textContent = turn.user ? "A picture" : "Before this";
+    const asked = open ? String(turn.user?.text ?? "").trim() : oneLine(turn.user?.text);
+    setSaid(rowAsked, asked || (turn.user ? "A picture" : "Before this"));
     // The sheet's own time is in its head: an earlier turn says its time only when it is another.
     const when = at === null ? "" : relativeTime(new Date(at).toISOString());
     rowTime.textContent = when === now.when ? "" : when;
@@ -239,7 +239,7 @@ export function turnSheet(doc, { session, resized = () => {}, atEnd = () => true
     b.asked.hidden = now.past || !rest;
     const words = !long ? rest : b.askedOpen ? text : oneLine(rest);
     const shown = long ? b.asked.lastElementChild : b.asked;
-    if (shown.textContent !== words) shown.textContent = words;
+    setSaid(shown, words);
     if (!long) return;
     b.asked.toggleAttribute("data-clip", !b.askedOpen);
     b.askedToggle.setAttribute("aria-expanded", String(b.askedOpen));

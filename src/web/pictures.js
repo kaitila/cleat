@@ -46,3 +46,28 @@ export function messagePictures(event) {
   }
   return row;
 }
+
+const TOKEN = /\[Image #(\d+)\]/g;
+
+/**
+ * Sets what a person said into `el`, each "[Image #n]" in it as a small pill ("Image n") rather
+ * than the bracketed text. Does nothing when `el` already says it, so a redraw keeps a selection.
+ */
+export function setSaid(el, text) {
+  const said = String(text ?? "");
+  if (el.dataset.said === said && el.childNodes.length > 0 === said.length > 0) return;
+  el.dataset.said = said;
+  const doc = el.ownerDocument;
+  const parts = [];
+  let at = 0;
+  for (const m of said.matchAll(TOKEN)) {
+    if (m.index > at) parts.push(doc.createTextNode(said.slice(at, m.index)));
+    const pill = doc.createElement("span");
+    pill.className = "said-pill";
+    pill.textContent = `Image ${m[1]}`;
+    parts.push(pill);
+    at = m.index + m[0].length;
+  }
+  if (at < said.length) parts.push(doc.createTextNode(said.slice(at)));
+  el.replaceChildren(...parts);
+}
