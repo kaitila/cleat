@@ -20,7 +20,7 @@ import { commandK, MAC, sessionStep } from "./keys.js";
 import { guide, tip } from "./shortcuts.js";
 import { shortcutsSheet, tooltips } from "./shortcuts-sheet.js";
 import { crossText, glideFrom, places, settle, spring } from "./gone.js";
-import { follower } from "./follow.js";
+import { follower, sentIn } from "./follow.js";
 
 const $ = (id) => document.getElementById(id);
 const els = {
@@ -1124,6 +1124,9 @@ async function send(force = false) {
       els.text.value = "";
       box.clear();
       grow();
+      // What was sent stays in sight: the sheet waits where it is until it is drawn, then glides to it,
+      // and the answer coming in under it never pushes it out of the top.
+      following.hold(sentIn(els.stream, ".asked", prompt));
       stick = true;
       follow();
     }

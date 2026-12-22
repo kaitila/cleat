@@ -76,7 +76,7 @@ import { updates } from "./update.js";
 import { pluginDeck, POLL_MS, SESSIONS } from "./dock-plugins.js";
 import { dressLedges, ledge, setMove } from "./ledge.js";
 import { crossText, fadeAway, fadeIn, glideFrom, inSight, keepSpeed, places, settle, spring } from "./gone.js";
-import { follower } from "./follow.js";
+import { follower, sentIn } from "./follow.js";
 
 // The mark beside the name in the first run (<span data-ledge>).
 dressLedges(document);
@@ -1795,8 +1795,11 @@ async function send(force = false) {
       box.clear();
       grow();
       // What was sent and what comes of it arrive at the end: the sheet goes there and stays.
+      // What was sent stays in sight: the sheet waits where it is until it is drawn, then glides to it,
+      // and the answer coming in under it never pushes it out of the top.
+      following.hold(sentIn(els.stream, ".asked", prompt));
       stick = true;
-      keepToEnd(true);
+      keepToEnd();
     }
   } catch (e) {
     if (selected === id) replyError = unreachable(e);

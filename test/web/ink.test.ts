@@ -54,6 +54,18 @@ describe("revealCut", () => {
     expect(shown("It is **very ")).toBe("It is **very ");
   });
 
+  test("the steps fade to each part's own colour, never through currentColor", () => {
+    // In a ::highlight, currentColor is black in Electron 45's Chromium: new words came in black and then
+    // snapped to their colour. Each part of an answer with a colour of its own names it as --ink-own too.
+    const css = ["base.css", "chat.css", "dock.css"].map((f) => readFileSync(join(import.meta.dir, "../../src/web", f), "utf8")).join("\n");
+    for (const [, rule] of css.matchAll(/(::highlight\(ink-\d\)[^}]*\})/g)) expect(rule).not.toContain("currentColor");
+    const missing = [...css.matchAll(/(^|\n)([^{}\n]*(?:\.md\b|\.outcome\b)[^{}\n]*)\{([^}]*)\}/g)]
+      // Generated content (a marker, a label) is never under a highlight.
+      .filter(([, , selector, body]) => !selector!.includes("::") && /(^|[;\s])color\s*:/.test(body!) && !body!.includes("--ink-own"))
+      .map(([, , selector]) => selector!.trim());
+    expect(missing).toEqual([]);
+  });
+
   test("base.css has a step of ink for each level", () => {
     const base = readFileSync(join(import.meta.dir, "..", "..", "src", "web", "base.css"), "utf8");
     for (let i = 0; i < INK_LEVELS; i++) expect(base).toContain(`::highlight(ink-${i})`);

@@ -43,7 +43,23 @@ export function follower(scroller, { onStep = () => {} } = {}) {
     was?.done();
   }
 
-  const end = () => Math.max(0, scroller.scrollHeight - scroller.clientHeight - room());
+  /**
+   * What was just sent (hold()): the element it finds is kept in sight, its top never above the
+   * scroller's, so the answer coming in under it never pushes it out. Let go by the person's own
+   * input, and once they are at the end themselves (the page's stop()).
+   */
+  let held = null;
+  let heldSince = 0;
+  /** How long it waits, where it is, for what was sent to be drawn: it never runs ahead and turns back. */
+  const HOLD_WAIT_MS = 1500;
+  function heldTop() {
+    if (!held) return Infinity;
+    const el = held();
+    if (!el || !el.isConnected) return performance.now() - heldSince < HOLD_WAIT_MS ? scroller.scrollTop : Infinity;
+    const gap = parseFloat(win.getComputedStyle(scroller).scrollPaddingTop) || 0;
+    return el.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop - gap;
+  }
+  const end = () => Math.max(0, Math.min(scroller.scrollHeight - scroller.clientHeight - room(), heldTop()));
 
   function step(t) {
     // Moved by somebody else since the last frame: theirs, and it lets go.
@@ -93,8 +109,16 @@ export function follower(scroller, { onStep = () => {} } = {}) {
     },
     jump() {
       api.stop();
-      scroller.scrollTop = scroller.scrollHeight;
+      scroller.scrollTop = Math.min(scroller.scrollHeight, end());
       onStep();
+    },
+    /**
+     * `find()` gives the element to keep in sight (what the person just sent), or null while it isn't
+     * there yet: the end it glides to stops where that element's top meets the scroller's. hold(null) lets go.
+     */
+    hold(find) {
+      held = find;
+      heldSince = performance.now();
     },
     /**
      * `room()` px past the end are about to be given back (a turn's end: what was at work fades where
@@ -120,8 +144,27 @@ export function follower(scroller, { onStep = () => {} } = {}) {
     /** True while it glides and the scroller is where it put it: a scroll now is its own. */
     moving: () => frame !== 0 && own(),
   };
-  for (const type of ["wheel", "touchstart", "keydown", "pointerdown"]) scroller.addEventListener(type, () => api.stop(), { passive: true });
+  for (const type of ["wheel", "touchstart", "keydown", "pointerdown"]) {
+    scroller.addEventListener(type, () => {
+      held = null;
+      api.stop();
+    }, { passive: true });
+  }
   return api;
+}
+
+/**
+ * For hold(): the newest element of `selector` in `root` whose words begin as `sent` does (pictures and
+ * links are drawn as pills, so only the words before the first of them are compared), or null.
+ */
+export function sentIn(root, selector, sent) {
+  const squash = (t) => String(t).replace(/\s+/g, " ").trim();
+  const key = squash(String(sent).split(/\[Image #|https?:\/\//)[0]).slice(0, 40);
+  if (!key) return () => null;
+  return () => {
+    const last = [...root.querySelectorAll(selector)].at(-1);
+    return last && squash(last.textContent).startsWith(key) ? last : null;
+  };
 }
 
 /**
