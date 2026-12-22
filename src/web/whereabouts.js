@@ -15,6 +15,8 @@ const TELLING = 0.7;
 const NAMED = 3;
 /** No one word decides by itself. */
 const WORD_MAX = 3;
+/** A word in a picture in the task says this much of what a typed one does (D0131). */
+const PICTURE = 0.5;
 
 const escaped = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 /** "my-app", "my_app" and "my app" are one name. */
@@ -33,16 +35,22 @@ export function naming(text, name) {
  * The workspace the task is plainly about when it isn't the chosen one: { name, told }, or null.
  * `workspaces`: the names that can be picked. `shown`: the one offered now, which stays while the
  * words still lean to it, so the row doesn't flicker.
+ * D0131: `front`, the workspace whose folder the window the person was in shows (around.js), is as
+ * good as two telling words, so it is offered unless the typed words say the chosen one; a picture
+ * in the task (`picture`, its words, and `pictureText`) counts for less than typed words, its naming
+ * a workspace as the name in passing.
  */
-export function workspaceFor(text, sessions, { workspaces, workspace, shown = null } = {}) {
+export function workspaceFor(text, sessions, { workspaces, workspace, shown = null, front = null, picture = new Set(), pictureText = "" } = {}) {
   if (workspaces.length < 2) return null;
-  const named = new Map(workspaces.map((name) => [name, naming(text, name)]));
+  const named = new Map(workspaces.map((name) => [name, naming(text, name) ?? (pictureText && naming(pictureText, name) ? "named" : null)]));
   const told = workspaces.filter((name) => named.get(name) === "told");
   // Said outright, and only one is: nothing to weigh.
   if (told.length === 1) return told[0] === workspace ? null : { name: told[0], told: true };
   if (told.length > 1) return null;
 
-  const typed = [...wordsOf(text)];
+  const typedSet = wordsOf(text);
+  const typed = [...typedSet, ...[...picture].filter((w) => !typedSet.has(w))];
+  const weightOf = (word) => (typedSet.has(word) ? 1 : PICTURE);
   const newest = [...sessions].sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1));
   const known = workspaces.map((name) => {
     const titles = newest.filter((s) => s.workspace === name).slice(0, LEARN_MAX).map((s) => wordsOf(s.title));
@@ -55,15 +63,21 @@ export function workspaceFor(text, sessions, { workspaces, workspace, shown = nu
     let telling = 0;
     for (const word of typed) {
       if (!there.has(word) && !from.has(word)) continue;
-      const by = Math.max(-WORD_MAX, Math.min(WORD_MAX, Math.log(there.rate(word) / from.rate(word))));
+      const by = weightOf(word) * Math.max(-WORD_MAX, Math.min(WORD_MAX, Math.log(there.rate(word) / from.rate(word))));
       sum += by;
-      if (by >= TELLING) telling += 1;
+      // A word of the picture tells as a typed one does: it only weighs less.
+      if (by >= TELLING * weightOf(word)) telling += 1;
     }
     if (named.get(there.name)) {
       sum += NAMED;
       telling += 1;
     }
     if (named.get(from.name)) sum -= NAMED;
+    if (front === there.name) {
+      sum += PLAIN;
+      telling += 2;
+    }
+    if (front === from.name) sum -= PLAIN;
     return { sum, telling };
   };
   const others = known.filter((k) => k.name !== workspace);

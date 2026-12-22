@@ -25,7 +25,7 @@ import { acceptedRect, acceptedSender, captureSize, cropPlan, matchSources, SNIP
 import { dockArea, dockNotchOf, dockTransparent, dockWindowOptions, materialOptions, NOTCH_PROBE, parseNotch, windowMaterial, isGnome, keyboardBack, linuxNotices, linuxOzone, opaqueDockBounds, parseLoginSession, runnerDownHint, runnerFromOtherLogin, runnerSpawn, SCREEN_RECORDING_NOTICE, SCREEN_RECORDING_PANE, screenAllowed, shellOs, floatingWindowType, popupWindowType } from "./os";
 import { RUNNER_START_MS } from "./wsl";
 import { type PluginKey, pluginKeys, pluginsMessage, PLUGINS_PATH } from "./plugin-keys";
-import { acceptedFit, fittedHeight, GONE_MS, LET_GO_MS, letGoY, POPUP_ESCAPE, POPUP_FIT, POPUP_HIDE, POPUP_KEEP, POPUP_LEAVE, POPUP_MAX_HEIGHT, POPUP_MIN_HEIGHT, POPUP_PRELOAD, POPUP_WIDTH, popupBounds } from "./popup";
+import { acceptedFit, fittedHeight, GONE_MS, LET_GO_MS, letGoY, POPUP_ESCAPE, POPUP_FIT, POPUP_HIDE, POPUP_KEEP, POPUP_LEAVE, POPUP_MAX_HEIGHT, POPUP_MIN_HEIGHT, POPUP_PRELOAD, POPUP_SEEN, POPUP_WIDTH, popupBounds, seenTitles } from "./popup";
 import { acceptedPick, PICK_FOLDER, runnerPath } from "./folder";
 
 const ICON_SIZE = 32;
@@ -359,6 +359,33 @@ function dockAway(): void {
   }
 }
 
+/** The titles of the windows on screen as the pop-up last opened, the front one first (D0131). */
+let popupSeen: Promise<string[]> = Promise.resolve([]);
+
+/**
+ * The titles of the windows on screen, the front one first, for the pop-up's guess at where a task
+ * goes (D0131). Only where the shell may already see the screen: on a Mac with the snip's Screen
+ * Recording allowed, never asking for it; not on Wayland, whose portal would ask. They go to the
+ * pop-up's page and no further.
+ */
+async function lookAround(): Promise<string[]> {
+  if (!screenAllowed(OS, OS === "macos" ? systemPreferences.getMediaAccessStatus("screen") : "granted")) return [];
+  if (OS === "linux" && linuxOzone(process.env) === "wayland") return [];
+  try {
+    const own = new Set(BrowserWindow.getAllWindows().filter((w) => !w.isDestroyed()).map((w) => w.getMediaSourceId()));
+    const sources = await desktopCapturer.getSources({ types: ["window"], thumbnailSize: { width: 0, height: 0 }, fetchWindowIcons: false });
+    return seenTitles(sources, own);
+  } catch (e) {
+    console.error("looking at the windows on screen failed", e);
+    return [];
+  }
+}
+
+/** The page's seen(): the titles as it opened, only for the pop-up's own page. */
+function onPopupSeen(event: Electron.IpcMainInvokeEvent): Promise<string[]> | string[] {
+  return fromPopup(event) ? popupSeen : [];
+}
+
 /** Opens the pop-up on the display under the cursor, or focuses it when it is already up. */
 async function openPopup(inactive = false): Promise<BrowserWindow | null> {
   dockAway();
@@ -368,6 +395,8 @@ async function openPopup(inactive = false): Promise<BrowserWindow | null> {
   }
   if (popupOpening) return null;
   popupOpening = true;
+  // What was on screen before the pop-up covers any of it; the page asks for it when it wants it.
+  popupSeen = lookAround();
   try {
     if (!(await ensureRunner())) {
       runnerDown();
@@ -473,7 +502,7 @@ function newTask(): void {
 }
 
 /** The pop-up's window when a message is from its own page: its main frame, on the runner's origin. Null otherwise. */
-function fromPopup(event: Electron.IpcMainEvent): BrowserWindow | null {
+function fromPopup(event: Pick<Electron.IpcMainEvent, "sender" | "senderFrame">): BrowserWindow | null {
   const win = popup;
   const frame = event.senderFrame;
   const own = win !== null && !win.isDestroyed() && event.sender === win.webContents;
@@ -985,6 +1014,7 @@ function snipEvents(): void {
   ipcMain.on(POPUP_ESCAPE, onPopupEscape);
   ipcMain.on(POPUP_KEEP, onPopupKeep);
   ipcMain.on(POPUP_HIDE, onPopupHide);
+  ipcMain.handle(POPUP_SEEN, onPopupSeen);
   ipcMain.handle(SNIP_CAPTURE, onSnipCapture);
   ipcMain.handle(SNIP_CROP, onSnipCrop);
   ipcMain.on(SNIP_CLOSE, onSnipClose);

@@ -359,6 +359,8 @@ export function composer(box, { changed = () => {}, upload }) {
 
   return {
     read: () => readAll(box),
+    /** The paths of the pictures in the box now, uploaded ones only (D0131). */
+    pictures: () => [...box.querySelectorAll(".chip")].map((chip) => chips.get(chip)?.path).filter((path) => typeof path === "string"),
     /**
      * Takes all the box holds out of it, to be sent: the box is empty, and what is typed next is
      * another task's. Returns { el, read(), back(), drop() }: `el` holds what was taken, for the page

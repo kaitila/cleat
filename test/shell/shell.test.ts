@@ -91,7 +91,7 @@ describe("bundle", () => {
     expect(src.match(/ipcRenderer\.\w+\([^)]*\)/g)).toEqual(["ipcRenderer.invoke(SNIP_CAPTURE)", "ipcRenderer.invoke(SNIP_CROP, rect)", "ipcRenderer.send(SNIP_CLOSE)"]);
   });
 
-  test("the pop-up's preload is its own small file, and exposes its five functions and nothing else (D0056, D0093)", async () => {
+  test("the pop-up's preload is its own small file, and exposes its six functions and nothing else (D0056, D0093, D0131)", async () => {
     const out = join(dir, "bundle-popup-preload");
     await buildShell(out);
     const code = readFileSync(join(out, POPUP_PRELOAD), "utf8");
@@ -104,9 +104,9 @@ describe("bundle", () => {
     expect(src.match(/exposeInMainWorld\(/g)).toHaveLength(1);
     expect(src).toContain('contextBridge.exposeInMainWorld("cleatPopup", {');
     const bridge = src.slice(src.indexOf("exposeInMainWorld"));
-    expect([...bridge.matchAll(/^  (\w+):/gm)].map((m) => m[1])).toEqual(["fit", "leave", "ownEscape", "keep", "hide"]);
-    // Only ways out, a number, three yes or no, and a plain ask; nothing comes back in.
-    expect(src.match(/ipcRenderer\.\w+\([^)]*\)/g)).toEqual(["ipcRenderer.send(POPUP_FIT, height)", "ipcRenderer.send(POPUP_LEAVE, moves === true)", "ipcRenderer.send(POPUP_ESCAPE, on === true)", "ipcRenderer.send(POPUP_KEEP, on === true)", "ipcRenderer.send(POPUP_HIDE)"]);
+    expect([...bridge.matchAll(/^  (\w+):/gm)].map((m) => m[1])).toEqual(["fit", "leave", "ownEscape", "keep", "hide", "seen"]);
+    // Only ways out, a number, three yes or no, and a plain ask; what comes back in is a list of strings (D0131).
+    expect(src.match(/ipcRenderer\.\w+\([^)]*\)/g)).toEqual(["ipcRenderer.send(POPUP_FIT, height)", "ipcRenderer.send(POPUP_LEAVE, moves === true)", "ipcRenderer.send(POPUP_ESCAPE, on === true)", "ipcRenderer.send(POPUP_KEEP, on === true)", "ipcRenderer.send(POPUP_HIDE)", "ipcRenderer.invoke(POPUP_SEEN)"]);
   });
 
   test("the first run is in the island: no window of its own, offered once the dock's page is up, and only the dock's own page may pick a folder (D0085)", () => {
@@ -989,7 +989,7 @@ describe("the dock", () => {
   test("main.ts: one listener on the dock's channel, and it takes a state only through the validation", () => {
     const main = readFileSync(join(REPO, "shell", "src", "main.ts"), "utf8");
     // The dock's one channel, the pop-up's, the snip's three (see "the snip" for those) and the first run's folder picker (D0085).
-    expect(main.match(/ipcMain\.\w+\([^)]*\)/g)).toEqual(["ipcMain.on(POPUP_FIT, onPopupFit)", "ipcMain.on(POPUP_LEAVE, onPopupLeave)", "ipcMain.on(POPUP_ESCAPE, onPopupEscape)", "ipcMain.on(POPUP_KEEP, onPopupKeep)", "ipcMain.on(POPUP_HIDE, onPopupHide)", "ipcMain.handle(SNIP_CAPTURE, onSnipCapture)", "ipcMain.handle(SNIP_CROP, onSnipCrop)", "ipcMain.on(SNIP_CLOSE, onSnipClose)", "ipcMain.handle(PICK_FOLDER, onPickFolder)", "ipcMain.on(DOCK_CHANNEL, onDockState)"]);
+    expect(main.match(/ipcMain\.\w+\([^)]*\)/g)).toEqual(["ipcMain.on(POPUP_FIT, onPopupFit)", "ipcMain.on(POPUP_LEAVE, onPopupLeave)", "ipcMain.on(POPUP_ESCAPE, onPopupEscape)", "ipcMain.on(POPUP_KEEP, onPopupKeep)", "ipcMain.on(POPUP_HIDE, onPopupHide)", "ipcMain.handle(POPUP_SEEN, onPopupSeen)", "ipcMain.handle(SNIP_CAPTURE, onSnipCapture)", "ipcMain.handle(SNIP_CROP, onSnipCrop)", "ipcMain.on(SNIP_CLOSE, onSnipClose)", "ipcMain.handle(PICK_FOLDER, onPickFolder)", "ipcMain.on(DOCK_CHANNEL, onDockState)"]);
     expect(main).toContain("ipcMain.on(DOCK_CHANNEL, onDockState);");
     const handler = main.slice(main.indexOf("function onDockState("), main.indexOf("/** Listens for the page's setState"));
     expect(handler).toContain("const d = dockOf(event.sender);");

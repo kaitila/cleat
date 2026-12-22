@@ -22,6 +22,8 @@ import { renderHint, tooltips } from "./shortcuts-sheet.js";
 import { slashList } from "./slash.js";
 import { replyRefusal, sessionTitle } from "./snip-target.js";
 import { workspaceFor } from "./whereabouts.js";
+import { frontWorkspace, NOTHING_SEEN, seenOf } from "./around.js";
+import { savedSession } from "./dock-state.js";
 
 export { sessionBody };
 
@@ -172,6 +174,7 @@ function start() {
     },
     upload: async (data) => {
       const { imagePath } = await api("/api/images", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ data }) });
+      readPicture(imagePath);
       return imagePath;
     },
   });
@@ -246,6 +249,54 @@ function start() {
   /** What came of the newest ones: a title alone often says too little. */
   const came = glances({ onChange: () => lookSoon() });
 
+  // ---------- what is around the task (D0131) ----------
+
+  /** The titles of the windows on screen as the pop-up opened, the front one first; [] until the shell says, or where it can't. */
+  let windows = [];
+  /** What each picture pasted into this task shows, by its path, "" while it is read. */
+  const pictures = new Map();
+  /** What was seen, as the matchers take it. */
+  let seen = NOTHING_SEEN;
+  const see = () => {
+    const inBox = new Set(typeof box.pictures === "function" ? box.pictures() : []);
+    seen = seenOf(windows, [...pictures].filter(([path]) => inBox.has(path)).map(([, about]) => about));
+  };
+  /** Asks the shell what was on screen as the pop-up opened. */
+  async function lookAround() {
+    if (typeof shell?.seen !== "function") return;
+    try {
+      windows = await shell.seen();
+    } catch {
+      windows = [];
+    }
+    see();
+    if (!box.isEmpty()) lookSoon();
+  }
+  /** Has the runner read a pasted picture: what it shows helps tell where the task goes. */
+  function readPicture(imagePath) {
+    if (typeof imagePath !== "string" || pictures.has(imagePath)) return;
+    pictures.set(imagePath, "");
+    void api("/api/images/read", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ imagePath }) })
+      .then(({ about }) => {
+        if (!pictures.has(imagePath) || typeof about !== "string" || !about) return;
+        pictures.set(imagePath, about);
+        see();
+        lookSoon();
+      })
+      .catch(() => {
+        // Not read: the typed words and the windows still tell.
+      });
+  }
+  /** The dock's session, from its storage on this origin: the one the person last had open. */
+  const lastOpen = () => {
+    try {
+      return savedSession(localStorage);
+    } catch {
+      return null;
+    }
+  };
+  void lookAround();
+
   /** Draws the row: a session to go on with, or (`place`) a workspace to switch to; neither, and it goes. */
   function offer(session, take = false, place = null) {
     const other = session?.id !== offered?.id || place !== elsewhere;
@@ -294,6 +345,9 @@ function start() {
     // Emptied, or sent: the row goes at once, what was taken with it.
     if (box.isEmpty()) {
       settled = false;
+      // A new task: the pictures were the last one's.
+      pictures.clear();
+      see();
       return offer(null);
     }
     looking = setTimeout(look, LOOK_AFTER_MS);
@@ -317,9 +371,15 @@ function start() {
     // Taken, it stays until the person lets it go: Enter never goes somewhere else by itself.
     if (taken) return;
     const text = box.typed();
-    const place = settled ? null : workspaceFor(text, sessions, { workspaces: listed.filter((w) => w.exists).map((w) => w.name), workspace, shown: elsewhere });
+    // A picture taken out of the task no longer tells.
+    see();
+    const here = listed.filter((w) => w.exists);
+    const front = frontWorkspace(seen, here);
+    const place = settled ? null : workspaceFor(text, sessions, { workspaces: here.map((w) => w.name), workspace, shown: elsewhere, front, picture: seen.picture, pictureText: seen.pictureText });
     // Said outright ("in cleat"), the place comes first; else a session here that plainly matches does.
-    const session = place?.told ? null : sessionFor(text, sessions, { workspace, outcome: (id) => came.get(id)?.outcome ?? "", shown: offered?.id });
+    // The window the person was in tells of a session only when it is in this workspace's folder, or in none.
+    const around = front === null || front === workspace ? seen : { ...seen, front: new Set() };
+    const session = place?.told ? null : sessionFor(text, sessions, { workspace, outcome: (id) => came.get(id)?.outcome ?? "", shown: offered?.id, seen: around, now: Date.now(), last: lastOpen() });
     offer(session, false, session ? null : (place?.name ?? null));
   }
 
@@ -703,6 +763,7 @@ function start() {
     if (busy) return;
     sessions = null;
     came.reset();
+    void lookAround();
     lookSoon();
     void load();
     void askAgents();

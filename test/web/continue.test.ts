@@ -58,3 +58,56 @@ test("continueBody names pictures and force only when there are any", () => {
   expect(continueBody("a")).toEqual({ prompt: "a" });
   expect(continueBody("a", ["/p.png"], true)).toEqual({ prompt: "a", images: ["/p.png"], force: true });
 });
+
+// D0131: what is around the task besides its words.
+describe("sessionFor with what was seen and when", () => {
+  const seen = (picture = "", front = "") => ({ picture: wordsOf(picture), front: wordsOf(front) });
+  const NOW = Date.parse("2026-12-18T15:00:00Z");
+  const ago = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString();
+  test("two words of a title in the picture are plain, with nothing of it typed", () => {
+    expect(find("why does this happen", { seen: seen("Calendar week view Monday Tuesday") })).toBe("2");
+    expect(find("", { seen: seen("Calendar week view") })).toBe("2");
+  });
+  test("one word of a title in the picture is not, unless the task goes on", () => {
+    expect(find("why does this happen", { seen: seen("installer exited 1") })).toBeNull();
+    expect(find("Also this one", { seen: seen("installer exited 1") })).toBeNull();
+    expect(find("Also this, the output", { seen: seen("installer exited 1") })).toBe("1");
+  });
+  test("the window alone is never plain, but it helps a task that goes on", () => {
+    expect(find("why does this happen", { seen: seen("", "Calendar week view") })).toBeNull();
+    expect(find("", { seen: seen("", "Calendar week view") })).toBeNull();
+    expect(find("Also the output", { seen: seen("", "installer.ts") })).toBe("1");
+  });
+  test("of two that the words match alike, the one at work just now is meant", () => {
+    const two = [session("1", "Installer: calm output", { updatedAt: ago(3) }), session("2", "Installer: fewer questions", { updatedAt: ago(600) })];
+    expect(find("Also the installer", { now: NOW }, two)).toBe("1");
+    expect(find("Also the installer", {}, two)).toBeNull();
+  });
+  test("a task that goes on with no telling word is about the one fresh session", () => {
+    const all = [session("1", "Installer: calm output", { updatedAt: ago(5) }), session("2", "Calendar: week view", { updatedAt: ago(90) })];
+    expect(find("Also make it blue", { now: NOW }, all)).toBe("1");
+    expect(find("make it blue", { now: NOW }, all)).toBeNull();
+    // Two fresh: the one the dock was last left on, else none.
+    const both = [session("1", "Installer: calm output", { updatedAt: ago(5) }), session("2", "Calendar: week view", { updatedAt: ago(8) })];
+    expect(find("Also make it blue", { now: NOW }, both)).toBeNull();
+    expect(find("Also make it blue", { now: NOW, last: "2" }, both)).toBe("2");
+    // A word of another's title says that one, not the fresh one.
+    expect(find("Also make the calendar blue", { now: NOW }, all)).toBe("2");
+  });
+});
+
+describe("sessionFor: what was seen never stands in for what is typed", () => {
+  const seen = (picture = "", front = "") => ({ picture: wordsOf(picture), front: wordsOf(front) });
+  test("one typed title word with a window word is not plain", () => {
+    expect(find("the installer", { seen: seen("", "calm output") })).toBeNull();
+  });
+  test("an offer the picture made is not held by the picture once the words say otherwise", () => {
+    expect(find("why does this happen", { seen: seen("Calendar week view"), shown: "2" })).toBe("2");
+    expect(find("Write a release note", { seen: seen("calendar"), shown: "2" })).toBeNull();
+  });
+  test("the fresh session is not offered when what came of another matches", () => {
+    const NOW = Date.parse("2026-12-18T15:00:00Z");
+    const all = [session("1", "Installer: calm output", { updatedAt: new Date(NOW - 5 * 60_000).toISOString() }), session("2", "Calendar: week view")];
+    expect(find("Also put the meetings in plain text", { now: NOW }, all)).toBeNull();
+  });
+});

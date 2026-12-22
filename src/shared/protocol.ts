@@ -345,6 +345,10 @@ export interface ReplyRequest { prompt: string; imagePath?: string; images?: str
 export interface ImageUploadRequest { data: string }
 /** 201: where the runner saved it, to name in a StartSessionRequest's or ReplyRequest's images. */
 export interface ImageUploadResponse { imagePath: string }
+/** POST /api/images/read (D0131): a picture the pop-up has (a pasted one's imagePath, or a snip's). */
+export interface ImageReadRequest { imagePath: string }
+/** 200: the words in it that tell what it is about, separated by spaces; "" when it couldn't be read. Only for the pop-up's guess at where a task goes. */
+export interface ImageReadResponse { about: string }
 /** The 409 error for a reply to a session another process is writing to, without force. */
 export const OPEN_IN_TERMINAL = "it looks open in a terminal: reply with force to continue it here anyway";
 /** The 409 error for a reply to a session that a background session of Claude Code is working on, without force (D0109). */
