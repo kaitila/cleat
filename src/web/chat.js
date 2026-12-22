@@ -20,7 +20,7 @@ import { commandK, MAC, sessionStep } from "./keys.js";
 import { guide, tip } from "./shortcuts.js";
 import { shortcutsSheet, tooltips } from "./shortcuts-sheet.js";
 import { crossText, glideFrom, places, settle, spring } from "./gone.js";
-import { follower, sentIn } from "./follow.js";
+import { follower } from "./follow.js";
 
 const $ = (id) => document.getElementById(id);
 const els = {
@@ -232,11 +232,15 @@ function follow(now = false) {
   if (now === true) following.jump();
   else following.go();
 }
-/** A hairline where the sheet goes on behind the head or the answer field, and where the list does behind its foot. */
+/**
+ * A hairline where the sheet goes on behind the head or the answer field, and where the list does behind
+ * its foot. Over the field only once the person has left the end: while the sheet follows an answer in,
+ * each new line opens a gap for a frame or two, and a line that came and went with it would flicker.
+ */
 function edges() {
   scrolled = { top: els.scroller.scrollTop, of: els.scroller.scrollHeight - els.scroller.clientHeight };
   els.head.toggleAttribute("data-scrolled", els.scroller.scrollTop > 4);
-  els.reply.toggleAttribute("data-more", els.scroller.scrollHeight - els.scroller.scrollTop - els.scroller.clientHeight > 4);
+  els.reply.toggleAttribute("data-more", !stick && els.scroller.scrollHeight - els.scroller.scrollTop - els.scroller.clientHeight > 4);
   els.sessions.toggleAttribute("data-more", els.sessions.scrollHeight - els.sessions.scrollTop - els.sessions.clientHeight > 4);
 }
 els.sessions.addEventListener("scroll", edges, { passive: true });
@@ -1124,9 +1128,7 @@ async function send(force = false) {
       els.text.value = "";
       box.clear();
       grow();
-      // What was sent stays in sight: the sheet waits where it is until it is drawn, then glides to it,
-      // and the answer coming in under it never pushes it out of the top.
-      following.hold(sentIn(els.stream, ".asked", prompt));
+      // What was sent takes the sheet to its end, and the answer coming in under it keeps it there.
       stick = true;
       follow();
     }
