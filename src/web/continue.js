@@ -43,6 +43,15 @@ export function continuable(sessions, workspace) {
 /** A word seen in a picture in the task, or in the window the person was in, says less than one typed (D0131). */
 const PICTURE = 0.7;
 const FRONT = 0.5;
+/**
+ * The picture alone is plain with this many words of a session's title in it, or (a picture of what
+ * came of a session: its own draft, its own error) this many of its words in the title or what came of
+ * it; and only when the session is this much more likely than the next. Measured on the owner's own
+ * pictures (D0132).
+ */
+const PICTURE_TITLE = 3;
+const ECHO = 12;
+const PICTURE_CLEAR = 1.6;
 /** A session at work this long ago (ms) or less is fresh: a task that goes on ("Also …") with nothing else to tell is about the one fresh session. */
 export const FRESH_MS = 15 * 60_000;
 /** How much more a session counts that was at work just now, fading over this long (ms); and the one the dock was last left on. */
@@ -93,12 +102,13 @@ export function sessionFor(text, sessions, { workspace, outcome = () => "", show
     const age = ageOf(session);
     score *= 1 + (Number.isFinite(age) ? NOW_BONUS * Math.exp(-age / NOW_FADE_MS) : 0) + (session.id === last ? LAST_BONUS : 0);
     const told = found.typed + found.picture;
-    const plain = (inTitle.typed > 0 && (told > 1 || goesOn)) || inTitle.picture >= 2 || (goesOn && inTitle.picture + inTitle.front > 0 && told + found.front > 1);
-    return { session, score, typedTitle: inTitle.typed, plain };
+    const byWords = (inTitle.typed > 0 && (told > 1 || goesOn)) || (goesOn && inTitle.picture + inTitle.front > 0 && told + found.front > 1);
+    const byPicture = inTitle.picture >= PICTURE_TITLE || found.picture >= ECHO;
+    return { session, score, typedTitle: inTitle.typed, plain: byWords || byPicture, clear: found.picture > 0 ? PICTURE_CLEAR : CLEAR };
   });
   scored.sort((a, b) => b.score - a.score);
   const [best, next] = scored;
-  if (best?.plain && best.score >= (next?.score ?? 0) * CLEAR) return best.session;
+  if (best?.plain && best.score >= (next?.score ?? 0) * best.clear) return best.session;
   // Held while a typed word of its title is there: a picture never leaves the task, so it can't hold it.
   const kept = scored.find((s) => s.session.id === shown && (s.typedTitle > 0 || s.plain))?.session;
   if (kept) return kept;
