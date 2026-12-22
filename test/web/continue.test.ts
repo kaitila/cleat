@@ -64,7 +64,8 @@ describe("sessionFor with what was seen and when", () => {
   const seen = (picture = "", front = "") => ({ picture: wordsOf(picture), front: wordsOf(front) });
   const NOW = Date.parse("2026-12-18T15:00:00Z");
   const ago = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString();
-  test("two words of a title in the picture are plain, with nothing of it typed", () => {
+  test("three words of a title in the picture are plain, with nothing of it typed; two are not", () => {
+    expect(find("why does this happen", { seen: seen("calendar week") })).toBeNull();
     expect(find("why does this happen", { seen: seen("Calendar week view Monday Tuesday") })).toBe("2");
     expect(find("", { seen: seen("Calendar week view") })).toBe("2");
   });
@@ -110,4 +111,15 @@ describe("sessionFor: what was seen never stands in for what is typed", () => {
     const all = [session("1", "Installer: calm output", { updatedAt: new Date(NOW - 5 * 60_000).toISOString() }), session("2", "Calendar: week view")];
     expect(find("Also put the meetings in plain text", { now: NOW }, all)).toBeNull();
   });
+});
+
+test("a picture of what came of a session (its own draft) is plain, though no word of its title is in it (D0132)", () => {
+  const draft = "I built Cleat over the past few weeks. It's my attempt to make working with multiple agents feel calm. It takes the friction out of handing off tasks, and out of keeping track of which ones need your input. It's open source and free to use with your Claude or Codex subscription.";
+  const all = [session("1", "Launch post angles"), session("2", "Installer: calm output"), session("3", "Calendar: week view")];
+  const came = { 1: draft, 2: "One calm line per step, and every failure links to its own page." } as Record<string, string>;
+  const picture = "launch post draft I built Cleat over the past few weeks. It's my attempt to make working with multiple agents feel calm. It removes friction from handing over tasks, and monitoring when they need more input. It's open source, and free to use. Uses your existing Claude or Codex subscription.";
+  const got = (text: string, p: string) => sessionFor(text, all, { workspace: "cleat", outcome: (id: string) => came[id] ?? "", seen: { picture: wordsOf(p), front: new Set() } })?.id ?? null;
+  expect(got("I like this sort of structure, help build it out a bit more", picture)).toBe("1");
+  // A few shared words are not enough.
+  expect(got("help build it out a bit more", "calm agents tasks")).toBeNull();
 });

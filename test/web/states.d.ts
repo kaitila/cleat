@@ -152,6 +152,6 @@ declare module "*/web/continue.js" {
   export const CONTINUE_MAX: number;
   export function wordsOf(text: string): Set<string>;
   export function continuable<T extends Session>(sessions: Iterable<T>, workspace: string | null): T[];
-  export function sessionFor<T extends Session>(text: string, sessions: Iterable<T>, options: { workspace: string | null; outcome?: (id: string) => string; shown?: string | null }): T | null;
+  export function sessionFor<T extends Session>(text: string, sessions: Iterable<T>, options: { workspace: string | null; outcome?: (id: string) => string; shown?: string | null; seen?: { picture?: Set<string>; front?: Set<string> }; now?: number | null; last?: string | null }): T | null;
   export function continueBody(prompt: string, images?: string[], force?: boolean): { prompt: string; images?: string[]; force?: true };
 }

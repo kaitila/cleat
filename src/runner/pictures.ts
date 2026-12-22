@@ -13,7 +13,7 @@ export const READ_MAX_BYTES = 3_500_000;
 /** How many pictures' words are kept, the newest. */
 export const KEPT = 40;
 /** At most this much of an answer is kept. */
-export const ABOUT_MAX = 400;
+export const ABOUT_MAX = 800;
 
 export const ABOUT_SCHEMA = {
   type: "object",
@@ -24,10 +24,9 @@ export const ABOUT_SCHEMA = {
 
 export const READING_PROMPT = [
   "The picture above is a screenshot someone took to give a coding agent a task about it.",
-  "List the words in it that tell which project, app, file, feature, page or error it is about:",
-  "project and repository names, file and folder names, window and page titles, headings, error messages, product names.",
-  "Leave out words that every screen has (menus, buttons like OK or Cancel, dates, times).",
-  "Answer `about` as those words, separated by spaces, at most 40, most telling first. Nothing else.",
+  "Answer `about`: first, in two to four words, what kind of thing it shows (for example \"launch post draft\", \"settings page\", \"test failure\");",
+  "then the text in it as it stands, at most 100 words, the most telling first: titles, headings, project, file and product names, error lines, and the words of any body of text.",
+  "Leave out what every screen has (menus, buttons like OK or Cancel, dates, times, placeholder hints). Plain text, nothing else.",
 ].join(" ");
 
 /** The answer's words, or "" when it has none. */
