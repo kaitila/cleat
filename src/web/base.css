@@ -1029,22 +1029,24 @@ a.said-link:hover { background: var(--line); }
 .msg-images { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-1); }
 .msg-image { display: block; flex: none; align-self: flex-start; box-sizing: border-box; width: auto; max-width: min(100%, calc(var(--control) * 9)); height: auto; max-height: calc(var(--control) * 3); object-fit: contain; border: var(--hairline) solid var(--line-strong); border-radius: var(--radius-s); background: var(--sunken); }
 /* What came of it, in reading size: plain text, or markdown with .md beside it. */
-.outcome { font-size: var(--text-l); line-height: 1.45; letter-spacing: -0.006em; overflow-wrap: anywhere; }
+.outcome { --ink-own: var(--text); font-size: var(--text-l); line-height: 1.45; letter-spacing: -0.006em; overflow-wrap: anywhere; }
 /* Words keep a reading width; a table may use all there is, and scrolls when it is wider still. */
 .outcome > :not(.table) { max-width: var(--reading); }
 .outcome.md { gap: var(--space-3); }
 .outcome.md :is(h1, h2, h3, h4, h5, h6) { font-size: var(--text-l); font-weight: var(--medium); }
 .outcome.md :is(pre, table) { font-size: var(--text-s); line-height: var(--leading); }
 /* Words being written (ink.js): the steps from the page's colour to the word's own, eased out. A
-   colour, never an opacity, and on no node of its own: nothing is laid out again for it. */
+   colour, never an opacity, and on no node of its own: nothing is laid out again for it. The word's own
+   colour is --ink-own, set beside each colour an answer's parts have: in a ::highlight, currentColor is
+   not the word's colour in every Chromium (Electron 45's gives black), a custom property is. */
 ::highlight(ink-0) { color: transparent; }
-::highlight(ink-1) { color: color-mix(in srgb, currentColor 23%, transparent); }
-::highlight(ink-2) { color: color-mix(in srgb, currentColor 44%, transparent); }
-::highlight(ink-3) { color: color-mix(in srgb, currentColor 61%, transparent); }
-::highlight(ink-4) { color: color-mix(in srgb, currentColor 75%, transparent); }
-::highlight(ink-5) { color: color-mix(in srgb, currentColor 86%, transparent); }
-::highlight(ink-6) { color: color-mix(in srgb, currentColor 94%, transparent); }
-::highlight(ink-7) { color: color-mix(in srgb, currentColor 98%, transparent); }
+::highlight(ink-1) { color: color-mix(in srgb, var(--ink-own, var(--text)) 23%, transparent); }
+::highlight(ink-2) { color: color-mix(in srgb, var(--ink-own, var(--text)) 44%, transparent); }
+::highlight(ink-3) { color: color-mix(in srgb, var(--ink-own, var(--text)) 61%, transparent); }
+::highlight(ink-4) { color: color-mix(in srgb, var(--ink-own, var(--text)) 75%, transparent); }
+::highlight(ink-5) { color: color-mix(in srgb, var(--ink-own, var(--text)) 86%, transparent); }
+::highlight(ink-6) { color: color-mix(in srgb, var(--ink-own, var(--text)) 94%, transparent); }
+::highlight(ink-7) { color: color-mix(in srgb, var(--ink-own, var(--text)) 98%, transparent); }
 /* What is kept but not shown: <details class="fold"><summary>The 14 steps</summary>…</details>.
    .fold-links holds several such quiet links side by side. */
 .fold { min-width: 0; }
@@ -1429,16 +1431,17 @@ kbd {
 /* ---------- markdown: an assistant's message, drawn by markdown.js ---------- */
 /* Compact: a chat, not a document. Headings stay near the text size, lists are indented by about
    the type size, code and tables scroll sideways inside their hairline instead of widening the page. */
-.md { display: grid; gap: var(--space-2); min-width: 0; overflow-wrap: anywhere; }
+.md { --ink-own: var(--text); display: grid; gap: var(--space-2); min-width: 0; overflow-wrap: anywhere; }
 .md :is(h1, h2, h3, h4, h5, h6) { margin: 0; font-size: var(--text-m); font-weight: var(--medium); line-height: var(--leading-tight); }
 .md h1 { font-size: var(--text-l); letter-spacing: var(--track-l); }
 .md :is(h4, h5, h6) { font-weight: var(--medium); }
-.md :is(h5, h6) { color: var(--muted); }
+.md :is(h5, h6) { color: var(--muted); --ink-own: var(--muted); }
 .md > :not(h1, h2, h3, h4, h5, h6) + :is(h1, h2, h3, h4, h5, h6) { margin-top: var(--space-1); }
 .md strong { font-weight: var(--medium); }
+.md a { --ink-own: var(--accent); }
 /* Geist's italic isn't served here: an <em> is slanted by the browser, the one synthesis allowed (D0013). */
 .md em { font-style: italic; font-synthesis: style; }
-.md del { color: var(--muted); }
+.md del { color: var(--muted); --ink-own: var(--muted); }
 .md :not(pre) > code { padding: 0 var(--space-1); background: var(--selected); border-radius: var(--radius-xs); overflow-wrap: anywhere; }
 .md :is(ul, ol) { margin: 0; padding-inline-start: calc(var(--text-m) * 1.5); display: grid; gap: var(--space-1); }
 .md li > * + * { margin-top: var(--space-1); }
@@ -1459,9 +1462,9 @@ kbd {
   font-size: var(--text-xs);
   line-height: 1;
 }
-.md li.task[data-done="true"] > .task-mark { background: var(--ink); border-color: var(--ink); color: var(--ink-text); }
-.md li.task[data-done="true"] > .task-mark + * { color: var(--muted); }
-.md blockquote { margin: 0; display: grid; gap: var(--space-2); padding-inline-start: var(--space-3); border-left: var(--hairline) solid var(--line-strong); color: var(--muted); }
+.md li.task[data-done="true"] > .task-mark { background: var(--ink); border-color: var(--ink); color: var(--ink-text); --ink-own: var(--ink-text); }
+.md li.task[data-done="true"] > .task-mark + * { color: var(--muted); --ink-own: var(--muted); }
+.md blockquote { margin: 0; display: grid; gap: var(--space-2); padding-inline-start: var(--space-3); border-left: var(--hairline) solid var(--line-strong); color: var(--muted); --ink-own: var(--muted); }
 .md hr { width: 100%; margin: var(--space-1) 0; border: 0; border-top: var(--hairline) solid var(--line); }
 .md pre.code-block { white-space: pre; word-break: normal; overflow-wrap: normal; overflow-x: auto; }
 .md pre.code-block[data-lang]::before {
