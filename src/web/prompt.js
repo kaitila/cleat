@@ -14,7 +14,7 @@
 // The API is docs/protocol.md; the types are src/shared/protocol.ts.
 import { agentName, agentOf, flipAgent, isAgentKey, pickAgent, taskPlaceholder } from "./agent.js";
 import { composer, sessionBody } from "./composer.js";
-import { continuable, continueBody, sessionFor } from "./continue.js";
+import { continuable, continueBody, elsewhere as elsewhereSessions, sessionFor } from "./continue.js";
 import { glances } from "./glances.js";
 import { commandAria, commandDigit, commandK, commandLabel, MAC } from "./keys.js";
 import { hintLine, keyText, tip } from "./shortcuts.js";
@@ -315,17 +315,19 @@ function start() {
       };
       const verb = session ? "Continue" : "Switch to";
       const title = session ? sessionTitle(session) : place;
+      // Another workspace's session says where it is (D0133).
+      const where = session && session.workspace !== workspace ? ` in ${session.workspace}` : "";
       const keys = part("route-keys", taken ? "Enter sends it there" : keyText("task.reply"));
       // Only what changed comes in anew: taking it leaves its name as it stands.
       if (other) {
         const arrow = part("route-arrow", "\u21b3");
         arrow.setAttribute("aria-hidden", "true");
-        route.replaceChildren(arrow, part("route-words", `${verb} `, part("route-title", title)), keys);
+        route.replaceChildren(arrow, part("route-words", `${verb} `, part("route-title", title), ...(where ? [part("route-where", where)] : [])), keys);
       } else route.lastElementChild.replaceWith(keys);
       // Taking a session is on or off; switching is done at once.
       if (session) route.setAttribute("aria-pressed", String(taken));
       else route.removeAttribute("aria-pressed");
-      route.setAttribute("aria-label", `${verb} ${title}`);
+      route.setAttribute("aria-label", `${verb} ${title}${where}`);
       route.setAttribute("aria-keyshortcuts", `${commandAria()}+K`);
       route.title = title;
     }
@@ -367,7 +369,7 @@ function start() {
       }
       if (leaving || box.isEmpty()) return;
     }
-    came.want(continuable(sessions, workspace));
+    came.want([...continuable(sessions, workspace), ...elsewhereSessions(sessions, workspace)]);
     // Taken, it stays until the person lets it go: Enter never goes somewhere else by itself.
     if (taken) return;
     const text = box.typed();
