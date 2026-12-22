@@ -28,7 +28,8 @@ describe("the runner serves the snip page", () => {
 
   test("every module it imports is served, and the page needs nothing else from the runner", async () => {
     const imports = (file: string) => [...source(file).matchAll(/from "\.\/([^"]+)"/g)].map((m) => m[1]!);
-    expect(imports("snip.js")).toEqual(["agent.js", "snip-geometry.js", "continue.js", "around.js", "snip-target.js", "dock-state.js", "keys.js", "shortcuts.js", "shortcuts-sheet.js"]);
+    expect(imports("snip.js")).toEqual(["agent.js", "snip-geometry.js", "continue.js", "glances.js", "around.js", "snip-target.js", "dock-state.js", "keys.js", "shortcuts.js", "shortcuts-sheet.js"]);
+    expect(imports("glances.js")).toEqual(["states.js"]);
     expect(imports("continue.js")).toEqual(["snip-target.js"]);
     expect(imports("around.js")).toEqual(["continue.js"]);
     expect(imports("snip-geometry.js")).toEqual(["keys.js"]);
@@ -36,15 +37,16 @@ describe("the runner serves the snip page", () => {
     expect(imports("dock-state.js")).toEqual(["chat-format.js", "keys.js", "states.js"]);
     expect(imports("keys.js")).toEqual([]);
     expect(imports("agent.js")).toEqual([]);
-    for (const file of ["snip.js", "snip-geometry.js", "continue.js", "around.js", "snip-target.js", "dock-state.js", "chat-format.js", "agent.js", "keys.js"]) {
+    for (const file of ["snip.js", "snip-geometry.js", "continue.js", "glances.js", "states.js", "around.js", "snip-target.js", "dock-state.js", "chat-format.js", "agent.js", "keys.js"]) {
       const res = await runner.get(`/assets/${file}`);
       expect(res.status).toBe(200);
       expect(res.headers.get("content-type")).toContain("javascript");
     }
     expect((await runner.get("/assets/snip.css")).headers.get("content-type")).toContain("text/css");
-    // The runner's calls: what the snip shows (D0131), the sessions to reply to, the workspaces, a start as
-    // the pop-up makes it, and a reply (D0072); the rest is the shell's bridge.
-    expect([...source("snip.js").matchAll(/api\("([^"]+)"/g)].map((m) => m[1])).toEqual(["/api/images/read", "/api/sessions", "/api/workspaces", "/api/sessions"]);
+    // The runner's calls: the sessions the guess weighs (D0133; what came of each, by glances.js), what the
+    // snip shows (D0131), the sessions to reply to, the workspaces, a start as the pop-up makes it, and a
+    // reply (D0072); the rest is the shell's bridge.
+    expect([...source("snip.js").matchAll(/api\("([^"]+)"/g)].map((m) => m[1])).toEqual(["/api/sessions", "/api/images/read", "/api/sessions", "/api/workspaces", "/api/sessions"]);
     expect([...source("snip.js").matchAll(/api\(`([^`]+)`/g)].map((m) => m[1])).toEqual(["/api/sessions/${encodeURIComponent(reply.id)}/messages"]);
     expect([...new Set([...source("snip.js").matchAll(/bridge\??\.(\w+)/g)].map((m) => m[1]))].sort()).toEqual(["close", "crop", "getCapture"]);
   });
@@ -206,7 +208,9 @@ describe("the workspace chip and the keys", () => {
     const html = source("snip.html");
     expect(html).toMatch(/id="workspace"[\s\S]*<button id="agent" class="aim-word" type="button" aria-keyshortcuts="Alt\+A">/);
     expect(html).toContain('<span id="keys" class="keys muted" aria-hidden="true"></span>');
-    // The hint line is the new task's, or a reply's while the snip replies to a session (D0072).
-    expect(source("snip.js")).toContain('renderHint(document, keys, hintLine(reply ? "snip-reply" : "snip", MAC));');
+    // The hint line is the new task's, or a reply's while the snip replies to a session (D0072); the
+    // new task's names the session the snip is plainly about (D0133).
+    expect(source("snip.js")).toContain('const line = hintLine(reply ? "snip-reply" : "snip", MAC);');
+    expect(source("snip.js")).toContain("if (!reply && guessed) line[0] = { ...line[0], word: `reply to ${clipped(sessionTitle(guessed))}` };");
   });
 });

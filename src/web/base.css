@@ -752,6 +752,7 @@ button.route[hidden] { display: none; }
 .route-arrow, .route-keys { flex: none; color: var(--muted); }
 .route-words { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .route-title { font-weight: var(--medium); }
+.route-where { color: var(--muted); }
 .route-keys { font-size: var(--text-xs); }
 /* The agent's name is short, and the last to give way. */
 .aim-word:not([hidden]) + button.aim-word { flex: none; }

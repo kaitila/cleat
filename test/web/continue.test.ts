@@ -34,7 +34,7 @@ describe("sessionFor", () => {
   test("two that match alike are no match", () => {
     expect(find("Also the installer", {}, [session("1", "Installer: calm output"), session("2", "Installer: fewer questions")])).toBeNull();
   });
-  test("only this workspace's, and none that is at work, waits or is archived", () => {
+  test("none of another workspace on one word of its title, and none that is at work, waits or is archived", () => {
     for (const over of [{ workspace: "web" }, { status: "running" }, { status: "waiting_approval" }, { archived: true }]) {
       expect(find("Also print the code in the installer", {}, [session("1", "Installer: calm output", over)])).toBeNull();
     }
@@ -122,4 +122,31 @@ test("a picture of what came of a session (its own draft) is plain, though no wo
   expect(got("I like this sort of structure, help build it out a bit more", picture)).toBe("1");
   // A few shared words are not enough.
   expect(got("help build it out a bit more", "calm agents tasks")).toBeNull();
+});
+
+// D0133: another workspace's sessions, and one word for a session at work just now.
+describe("sessionFor across workspaces", () => {
+  const NOW = Date.parse("2026-12-18T15:00:00Z");
+  const ago = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString();
+  const post = session("9", "Launch post angles", { workspace: "web" });
+  test("another workspace's session is offered with two words of its title typed, not one", () => {
+    expect(find("now is this still too sloppy for a launch post?", {}, [...ALL, post])).toBe("9");
+    expect(find("write a post about the release", {}, [...ALL, post])).toBeNull();
+  });
+  test("this workspace's plain match comes first", () => {
+    const here = session("5", "Launch post for the installer");
+    expect(find("the launch post for the installer, shorter", {}, [...ALL, here, post])).toBe("5");
+  });
+  test("a picture of what came of another workspace's session is plain", () => {
+    const draft = "I built Cleat over the past few weeks. It's my attempt to make working with multiple agents feel calm. It takes the friction out of handing off tasks, and out of keeping track of which ones need your input.";
+    const seen = { picture: wordsOf(`launch post draft ${draft}`), front: new Set<string>() };
+    const got = sessionFor("how could I make this better?", [...ALL, post], { workspace: "cleat", outcome: (id: string) => (id === "9" ? draft : CAME[id] ?? ""), seen })?.id;
+    expect(got).toBe("9");
+  });
+  test("one word of its title is enough for a session at work in the last half hour, with another word typed", () => {
+    const all = [session("1", "Installer: calm output", { updatedAt: ago(10) }), session("2", "Calendar: week view", { updatedAt: ago(120) })];
+    expect(find("the installer should be quieter", { now: NOW }, all)).toBe("1");
+    expect(find("installer?", { now: NOW }, all)).toBeNull();
+    expect(find("the calendar should be quieter", { now: NOW }, all)).toBeNull();
+  });
 });
