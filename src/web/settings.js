@@ -17,7 +17,7 @@ import { renderGuide, tooltips } from "./shortcuts-sheet.js";
 import { agentLines, fieldKeys, isDraft, isHeld, keycaps, move, putBody, recordKey, refusedRow, refusedSetting, setupLines, usedAgents } from "./settings-model.js";
 import { googleAccounts, loginRow, pluginAccounts } from "./settings-accounts.js";
 import { pluginSettings, sideOptions } from "./settings-plugins.js";
-import { modeLine } from "./welcome-model.js";
+import { modeLine, nameFor } from "./welcome-model.js";
 
 const UNREACHABLE = "Cleat isn’t answering";
 
@@ -37,7 +37,7 @@ async function api(path, init) {
  * asks the dock to gather it back into the notch, `mac` picks the keycaps. Gives back open(section),
  * shown, size(), picking(), onMessage(message) and offline().
  */
-export function settingsPanel(doc, layer, { mac = false, resized = () => {}, close = () => {}, room = () => Infinity } = {}) {
+export function settingsPanel(doc, layer, { mac = false, resized = () => {}, close = () => {}, room = () => Infinity, pick = null } = {}) {
   const $ = (id) => doc.getElementById(id);
   const all = (selector) => layer.querySelectorAll(selector);
   const status = $("status");
@@ -584,11 +584,32 @@ export function settingsPanel(doc, layer, { mac = false, resized = () => {}, clo
     (same.disabled ? moved.querySelector(button.classList.contains("up") ? ".down" : ".up") : same).focus();
     void save();
   });
-  $("add-workspace").addEventListener("click", () => {
+  /** A blank row to type a name and a path into. */
+  function addTypedRow() {
     if (!state) return;
     state.workspaces.push({ name: "", path: "", fresh: true });
     renderWorkspaces();
     list.lastElementChild.querySelector(".name").focus();
+  }
+  // With the shell's folder dialog (D0136), Add workspace is one pick: the folder, named after itself and
+  // saved at once. Typing a path stays a click away; in a browser it is the only way.
+  $("type-workspace").hidden = !pick;
+  $("type-workspace").addEventListener("click", addTypedRow);
+  $("add-workspace").addEventListener("click", async () => {
+    if (!state) return;
+    if (!pick) return addTypedRow();
+    const picked = await pick().catch(() => null);
+    if (!picked || !state) return;
+    if (picked.error) return showFieldError("workspaces", picked.error);
+    const at = state.workspaces.findIndex((w) => w.path === picked.path);
+    if (at >= 0) {
+      list.children[at]?.querySelector(".name").focus();
+      return showStatus(`Already a workspace: ${state.workspaces[at].name}`, "saved");
+    }
+    state.workspaces.push({ name: nameFor(picked.path, state.workspaces.map((w) => w.name)), path: picked.path });
+    renderWorkspaces();
+    list.lastElementChild.querySelector(".name").focus();
+    void save();
   });
 
   for (const input of all("[data-switch]")) {

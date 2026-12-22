@@ -2195,6 +2195,8 @@ const BROWSER = typeof window.cleatDock?.setState !== "function";
  * The first run in the island (dock-first.js). The shell says when the page may ask for it (onFirstRun);
  * in a browser it is the page at /welcome.
  */
+/** The OS's folder dialog, from the shell: the first run's Workspaces step and Settings' Add workspace (D0136). Null in a browser. */
+const pickFolder = typeof window.cleatDock?.pickFolder === "function" ? () => window.cleatDock.pickFolder() : null;
 const first = firstRun(document, els.first, {
   mac: MAC,
   show: () => showFirst(),
@@ -2205,7 +2207,7 @@ const first = firstRun(document, els.first, {
     showSettings("keys");
     backToFirst = true;
   },
-  pick: typeof window.cleatDock?.pickFolder === "function" ? () => window.cleatDock.pickFolder() : null,
+  pick: pickFolder,
   browser: BROWSER,
 });
 /** Settings was opened from the first run: put away, it goes back to that step. */
@@ -2243,6 +2245,7 @@ const settings = settingsPanel(document, els.settings, {
   close: () => hideSettings(),
   // In the app, never the window's own width: an opaque dock's window is as wide as what is asked for here.
   room: () => (BROWSER ? document.documentElement.clientWidth || Infinity : ROOM.width),
+  pick: pickFolder,
 });
 /** A new version: About's line and button, and the question at the list's foot (update.js, D0098). */
 const newVersion = updates(document, { storage: storage(), resized: () => (state === "open" || state === "settings") && resize() });

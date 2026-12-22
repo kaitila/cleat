@@ -661,7 +661,7 @@ async function openSettings(section?: string, from: Dock | null = null): Promise
   return true;
 }
 
-// --- The first run's folder picker (D0079, D0085) ---
+// --- The folder picker: the first run's and Settings' Add workspace (D0079, D0085, D0136) ---
 
 /**
  * The dock page's pickFolder(): the OS's folder dialog, its answer as the runner's path (runnerPath: on
