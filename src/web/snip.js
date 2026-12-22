@@ -11,7 +11,8 @@
 // reply (docs/protocol.md).
 import { agentMark, agentName, agentOf, agentSvg, flipAgent, isAgentKey, pickAgent, taskPlaceholder } from "./agent.js";
 import { workspaceDigit, anchorBox, anchorLabel, devicePixels, errorText, initialWorkspace, isClick, selectionOf, sessionBody, sizeText, stepWorkspace, UNREACHABLE, wholeDisplay } from "./snip-geometry.js";
-import { sessionFor } from "./continue.js";
+import { continuable, elsewhere, sessionFor } from "./continue.js";
+import { glances } from "./glances.js";
 import { seenOf } from "./around.js";
 import { offeredSession, pickerRows, replyBody, replyRefusal, sessionTitle, stepRow, targetText } from "./snip-target.js";
 import { savedSession, saveSession } from "./dock-state.js";
@@ -25,6 +26,12 @@ const SMALL = 32;
 const STARTING_AFTER_MS = 400;
 /** The selection is read once it has been still this long (ms): a new one drawn at once is read instead. */
 const READ_AFTER_MS = 300;
+
+/** The guess waits for a pause in the typing this long (ms). */
+const GUESS_AFTER_MS = 250;
+/** A session's title in the hint line, at most this long. */
+const HINT_TITLE_MAX = 32;
+const clipped = (text) => (text.length > HINT_TITLE_MAX ? `${text.slice(0, HINT_TITLE_MAX - 1).trimEnd()}\u2026` : text);
 
 /** Fetches JSON from the runner. Throws an Error whose message is the line to show, with the answer's `status`. */
 async function api(path, init) {
@@ -89,10 +96,43 @@ function start() {
   let shows = { rect: null, about: "" };
   let reading = 0;
   const sameRect = (a, b) => a !== null && b !== null && ["x", "y", "width", "height"].every((k) => a[k] === b[k]);
+  /** The sessions as the selection settled (GET /api/sessions), and what came of each: the guess weighs them before ⌘K (D0133). */
+  let known = null;
+  const came = glances({ onChange: () => guessSoon() });
+  /** The session the task and the snip are plainly about, named in the hint line; null for none. */
+  let guessed = null;
+  let guessing = 0;
+  const guessSoon = () => {
+    clearTimeout(guessing);
+    guessing = setTimeout(guess, GUESS_AFTER_MS);
+  };
+  function guess() {
+    const about = sameRect(shows.rect, sel) ? shows.about : "";
+    const meant = known === null || workspace === null || target.kind === "reply" ? null : meantNow(known, about);
+    if (meant?.id === guessed?.id) return;
+    guessed = meant;
+    if (target.kind !== "reply") drawTarget();
+  }
+  /** The session plainly meant, in any workspace, from the task, the snip and what came of each session. */
+  function meantNow(sessions, about) {
+    came.want([...continuable(sessions, workspace), ...elsewhere(sessions, workspace)]);
+    return sessionFor(task.value, sessions, { workspace, outcome: (id) => came.get(id)?.outcome ?? "", shown: guessed?.id ?? null, seen: seenOf([], [about]), now: Date.now(), last: savedSession(storage()) });
+  }
+  async function know() {
+    try {
+      const { sessions } = await api("/api/sessions");
+      known = Array.isArray(sessions) ? sessions : [];
+    } catch {
+      // Not known: nothing is guessed until ⌘K asks again.
+    }
+    guessSoon();
+  }
+
   /** Crops the selection as it settles and has the runner read it; sending takes the same crop. */
   function readSoon() {
     clearTimeout(reading);
     if (!bridge || sel === null) return;
+    void know();
     const rect = { x: sel.x, y: sel.y, width: sel.width, height: sel.height };
     reading = setTimeout(async () => {
       try {
@@ -103,7 +143,10 @@ function start() {
           cropped = { rect, path: imagePath };
         }
         const { about } = await api("/api/images/read", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ imagePath }) });
-        if (typeof about === "string" && sameRect(rect, sel)) shows = { rect, about };
+        if (typeof about === "string" && sameRect(rect, sel)) {
+          shows = { rect, about };
+          guessSoon();
+        }
       } catch {
         // Not read: ⌘K opens on the dock's session, as before.
       }
@@ -132,6 +175,7 @@ function start() {
 
   function drawWorkspace() {
     if (target.kind === "reply") return;
+    guessSoon();
     chipName.textContent = workspace ?? "No workspace";
     const i = workspaces.findIndex((w) => w.name === workspace);
     chip.title = `Workspace${i >= 0 ? ` ${i + 1} of ${workspaces.length}` : ""}: the next one (${keyText("task.step")}, ${keyText("task.workspace")})`;
@@ -170,7 +214,10 @@ function start() {
       drawWorkspace();
     }
     task.setAttribute("aria-label", `Task: ${targetText(target, workspace)}`);
-    renderHint(document, keys, hintLine(reply ? "snip-reply" : "snip", MAC));
+    const line = hintLine(reply ? "snip-reply" : "snip", MAC);
+    // The session the snip is plainly about is named before ⌘K takes it (D0133).
+    if (!reply && guessed) line[0] = { ...line[0], word: `reply to ${clipped(sessionTitle(guessed))}` };
+    renderHint(document, keys, line);
     fit();
   }
 
@@ -190,9 +237,9 @@ function start() {
       busy = false;
     }
     const last = savedSession(storage());
-    // The session the snip and the task are plainly about, here; else the one the dock was last left on.
+    // The session the snip and the task are plainly about, in any workspace; else the one the dock was last left on.
     const about = sameRect(shows.rect, sel) ? shows.about : "";
-    const meant = sessionFor(task.value, replyList, { workspace, seen: seenOf([], [about]), now: Date.now(), last });
+    const meant = meantNow(replyList, about);
     offered = meant?.id ?? offeredSession(replyList, last);
     const session = replyList.find((s) => s.id === offered);
     if (!session) {
@@ -608,7 +655,10 @@ function start() {
   document.addEventListener("pointermove", onMove);
   document.addEventListener("pointerup", onUp);
   document.addEventListener("keydown", onKey);
-  task.addEventListener("input", fit);
+  task.addEventListener("input", () => {
+    fit();
+    guessSoon();
+  });
   // Enter is the page's own (onKey): the form never submits, not even from the picker's find.
   box.addEventListener("submit", (e) => e.preventDefault());
   find.addEventListener("input", renderRows);

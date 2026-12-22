@@ -1,4 +1,4 @@
-# D0133: The chat follows a reply to its end, and its hairline stays still
+# D0134: The chat follows a reply to its end, and its hairline stays still
 
 Date: 2026-12-22. Status: active. Changes a part of [D0130](D0130-ink-names-its-colour-and-a-reply-stays-in-sight.md).
 
