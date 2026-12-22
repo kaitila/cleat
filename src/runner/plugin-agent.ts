@@ -1,6 +1,7 @@
 // How a plugin reaches the person's MCP tools (their claude.ai connectors): through Claude Code, in a
 // one-off process that may run nothing but the plugin's declared tools (D0057). The SDK changes often:
 // read node_modules/@anthropic-ai/claude-agent-sdk/sdk.d.ts before changing this.
+import { readFileSync } from "node:fs";
 import type { McpServerStatus, Options, SDKMessage, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
 import { claudeEnv, resultText } from "./agent-claude";
 
@@ -19,6 +20,8 @@ export interface AskCall {
   model?: string;
   cwd: string;
   signal: AbortSignal;
+  /** PNG files the model sees before the prompt (D0131: what a picture in a task shows). The plugins' ctx.ask() gives none. */
+  images?: string[];
 }
 
 /** What the plugins' ctx.tool() and ctx.ask() run on: Claude Code, or the fake in tests (CLEAT_FAKE_AGENT). */
@@ -109,14 +112,21 @@ export async function waitForServers(status: () => Promise<McpServerStatus[]>, t
   // Still connecting at the cap: the call goes ahead, and says so if its tool is missing.
 }
 
-function userMessage(text: string): SDKUserMessage {
-  return { type: "user", message: { role: "user", content: text }, parent_tool_use_id: null };
+/** A picture as the model takes it, read at once so a missing file fails the ask, not the stream. */
+type Picture = { type: "image"; source: { type: "base64"; media_type: "image/png"; data: string } };
+function pictureOf(path: string): Picture {
+  return { type: "image", source: { type: "base64", media_type: "image/png", data: readFileSync(path).toString("base64") } };
+}
+
+function userMessage(text: string, images: Picture[] = []): SDKUserMessage {
+  if (images.length === 0) return { type: "user", message: { role: "user", content: text }, parent_tool_use_id: null };
+  return { type: "user", message: { role: "user", content: [...images, { type: "text", text }] }, parent_tool_use_id: null };
 }
 
 /** The prompt as streaming input, sent once `ready` resolves, the input open until `done`. */
-async function* promptAfter(text: string, ready: Promise<void>, done: Promise<void>): AsyncGenerator<SDKUserMessage> {
+async function* promptAfter(text: string, ready: Promise<void>, done: Promise<void>, images: Picture[] = []): AsyncGenerator<SDKUserMessage> {
   await ready;
-  yield userMessage(text);
+  yield userMessage(text, images);
   await done;
 }
 
@@ -124,7 +134,7 @@ async function* promptAfter(text: string, ready: Promise<void>, done: Promise<vo
  * Runs one query: the servers waited for first, then the prompt; `take` sees each message and says
  * when it has what it wants (the query is then aborted). Errors while waiting for the servers are thrown.
  */
-async function run(prompt: string, options: Options, tools: string[], signal: AbortSignal, take: (m: SDKMessage) => boolean): Promise<void> {
+async function run(prompt: string, options: Options, tools: string[], signal: AbortSignal, take: (m: SDKMessage) => boolean, images: Picture[] = []): Promise<void> {
   const { query } = await import("@anthropic-ai/claude-agent-sdk");
   const abortController = options.abortController!;
   const abort = () => abortController.abort();
@@ -139,7 +149,7 @@ async function run(prompt: string, options: Options, tools: string[], signal: Ab
   const done = new Promise<void>((r) => (end = r));
   let waitError: Error | null = null;
   // The generator is read as soon as query() starts: `ready` is made before it.
-  const q = query({ prompt: promptAfter(prompt, ready.catch(() => {}), done), options });
+  const q = query({ prompt: promptAfter(prompt, ready.catch(() => {}), done, images), options });
   waitForServers(() => q.mcpServerStatus(), tools, abortController.signal).then(go, (e: Error) => {
     waitError = e;
     fail(e);
@@ -197,7 +207,8 @@ export function claudePluginAgent(): PluginAgent {
       return got.text;
     },
 
-    async ask({ prompt, schema, tools, model, cwd, signal }) {
+    async ask({ prompt, schema, tools, model, cwd, signal, images }) {
+      const pictures = (images ?? []).map(pictureOf);
       const abortController = new AbortController();
       const options: Options = { ...pluginOptions(cwd, tools, abortController, model ?? ASK_MODEL), maxTurns: 16, outputFormat: { type: "json_schema", schema } };
       let answer: unknown;
@@ -207,7 +218,7 @@ export function claudePluginAgent(): PluginAgent {
         if (m.subtype === "success" && !m.is_error) answer = m.structured_output;
         else failed = m.subtype === "success" ? m.result : [m.subtype, ...m.errors].join(": ");
         return true;
-      });
+      }, pictures);
       if (answer === undefined) throw new Error(failed || "no answer");
       return answer;
     },

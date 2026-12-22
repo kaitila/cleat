@@ -40,36 +40,74 @@ export function continuable(sessions, workspace) {
     .slice(0, CONTINUE_MAX);
 }
 
+/** A word seen in a picture in the task, or in the window the person was in, says less than one typed (D0131). */
+const PICTURE = 0.7;
+const FRONT = 0.5;
+/** A session at work this long ago (ms) or less is fresh: a task that goes on ("Also …") with nothing else to tell is about the one fresh session. */
+export const FRESH_MS = 15 * 60_000;
+/** How much more a session counts that was at work just now, fading over this long (ms); and the one the dock was last left on. */
+const NOW_BONUS = 0.5;
+const NOW_FADE_MS = 30 * 60_000;
+const LAST_BONUS = 0.25;
+/** Nothing seen besides the typed words. */
+const UNSEEN = { picture: new Set(), front: new Set() };
+
 /**
  * The session the task plainly goes on with, or null. It is when a word of its title is in the task
  * and either a second word of its title or of what came of it is too, or the task begins as one that
  * goes on ("Also …"). Words many sessions share count for less, and two that match alike are no match.
  * `outcome(id)`: what came of a session, "" while not known. `shown`: the id offered now, which stays
  * while a word of its title is there and no other is plainly meant, so the row doesn't flicker.
+ *
+ * Besides the typed words (D0131): `seen.picture`, the words of what a picture in the task shows, and
+ * `seen.front`, those of the window the person was in, count for less; two words of a session's title in
+ * the picture are a plain match by themselves, and a task that goes on is plainly about a session whose
+ * title the picture or the window has. `now` and `last` (the session the dock was last left on) favour
+ * the session at work just now; a task that goes on with no word that tells is about the one fresh session.
  */
-export function sessionFor(text, sessions, { workspace, outcome = () => "", shown = null } = {}) {
+export function sessionFor(text, sessions, { workspace, outcome = () => "", shown = null, seen = UNSEEN, now = null, last = null } = {}) {
   const typed = wordsOf(text);
-  if (typed.size === 0) return null;
+  // A picture alone can be plain enough (a snip, before anything is typed); a window alone never is.
+  if (typed.size === 0 && !seen.picture?.size) return null;
+  /** Each word once, at the weight of where it was found first: typed, the picture, the window. */
+  const heard = new Map();
+  for (const word of typed) heard.set(word, { weight: 1, from: "typed" });
+  for (const word of seen.picture ?? []) if (!heard.has(word)) heard.set(word, { weight: PICTURE, from: "picture" });
+  for (const word of seen.front ?? []) if (!heard.has(word)) heard.set(word, { weight: FRONT, from: "front" });
   const all = continuable(sessions, workspace).map((session) => ({ session, title: wordsOf(session.title), came: wordsOf(outcome(session.id)) }));
   const shared = (word) => all.filter((s) => s.title.has(word) || s.came.has(word)).length;
   const goesOn = GOES_ON.test(text);
+  const ageOf = (session) => (now === null || !session.updatedAt ? Infinity : Math.max(0, now - Date.parse(session.updatedAt)));
   const scored = all.map(({ session, title, came }) => {
     let score = 0;
-    let inTitle = 0;
-    let words = 0;
-    for (const word of typed) {
+    /** Words found, by where they came from: the window's never make a match plain by themselves. */
+    const found = { typed: 0, picture: 0, front: 0 };
+    const inTitle = { typed: 0, picture: 0, front: 0 };
+    for (const [word, { weight, from }] of heard) {
       const named = title.has(word);
       if (!named && !came.has(word)) continue;
-      words += 1;
-      if (named) inTitle += 1;
-      score += (named ? 1 : OUTCOME) * Math.log(1 + all.length / shared(word));
+      found[from] += 1;
+      if (named) inTitle[from] += 1;
+      score += weight * (named ? 1 : OUTCOME) * Math.log(1 + all.length / shared(word));
     }
-    return { session, score, inTitle, plain: inTitle > 0 && (words > 1 || goesOn) };
+    const age = ageOf(session);
+    score *= 1 + (Number.isFinite(age) ? NOW_BONUS * Math.exp(-age / NOW_FADE_MS) : 0) + (session.id === last ? LAST_BONUS : 0);
+    const told = found.typed + found.picture;
+    const plain = (inTitle.typed > 0 && (told > 1 || goesOn)) || inTitle.picture >= 2 || (goesOn && inTitle.picture + inTitle.front > 0 && told + found.front > 1);
+    return { session, score, typedTitle: inTitle.typed, plain };
   });
   scored.sort((a, b) => b.score - a.score);
   const [best, next] = scored;
   if (best?.plain && best.score >= (next?.score ?? 0) * CLEAR) return best.session;
-  return scored.find((s) => s.session.id === shown && s.inTitle > 0)?.session ?? null;
+  // Held while a typed word of its title is there: a picture never leaves the task, so it can't hold it.
+  const kept = scored.find((s) => s.session.id === shown && (s.typedTitle > 0 || s.plain))?.session;
+  if (kept) return kept;
+  // "Also make it blue", just after a session ended: the one fresh session, while no word says another.
+  if (!goesOn) return null;
+  const fresh = scored.filter((s) => ageOf(s.session) <= FRESH_MS);
+  const one = fresh.length === 1 ? fresh[0] : fresh.find((s) => s.session.id === last);
+  if (!one || scored.some((s) => s !== one && s.score > 0)) return null;
+  return one.session;
 }
 
 /** The body of POST /api/sessions/:id/messages for a task that goes on with a session. */

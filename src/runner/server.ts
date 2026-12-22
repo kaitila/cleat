@@ -23,6 +23,7 @@ import {
   type LastWorkspaceResponse,
   type LoginResponse,
   type LoginTarget,
+  type ImageReadResponse,
   type ImageUploadResponse,
   type NotificationsResponse,
   type PlatformResponse,
@@ -51,6 +52,7 @@ import { BAD_IMAGES, IMAGE_NAME, imagesFolder, imagesOf, keep, savePasted } from
 import { DELETING, Manage, fakeOps, sdkOps, type Refused, type TranscriptOps } from "./manage";
 import { claudeHolders, noHolders, type Holder, type Holders } from "./held";
 import { Naming } from "./naming";
+import { Pictures } from "./pictures";
 import { agentFor, applySettings, DEFAULT_AGENT, permissionModeFor, type Config } from "./config";
 import { GoogleAccounts, scopeName, type Fetch } from "./google-accounts";
 import { agentLogin, fakeAgentLogin, Logins, type AgentLogin } from "./logins";
@@ -120,6 +122,8 @@ async function page(file: string): Promise<Response> {
 
 interface App {
   config: Config;
+  /** What a picture in a task shows (pictures.ts, D0131); null with the fake agent. */
+  pictures: Pictures | null;
   store: Store;
   sessions: Sessions;
   /** Each folder's slash commands (commands.ts, D0087). */
@@ -203,6 +207,15 @@ async function postImage(req: Request, app: App): Promise<Response> {
   const saved = savePasted(app.config.dataDir, b.data);
   if ("error" in saved) return fail(400, saved.error);
   return json(saved satisfies ImageUploadResponse, 201);
+}
+
+/** POST /api/images/read: what a pasted picture or a snip shows, in a few words (D0131). */
+async function readImage(req: Request, app: App): Promise<Response> {
+  const b = await body(req);
+  if (!b) return fail(400, "the body must be a JSON object");
+  const path = imagePathOf(b.imagePath, { kind: "folder", folder: imagesFolder(app.config.dataDir) }) ?? imagePathOf(b.imagePath, app.mounts);
+  if (path === null) return fail(400, NOT_AN_IMAGE);
+  return json({ about: app.pictures ? await app.pictures.read(path) : "" } satisfies ImageReadResponse);
 }
 
 /** GET /api/images/<uuid>.png: a pasted picture, for the chat's thumbnails. */
@@ -588,6 +601,7 @@ async function handle(req: Request, app: App): Promise<Response> {
     if (path === "/api/platform/open-screen-recording") return openScreenRecording(req, app);
     if (path === "/api/clipboard") return postClipboard(req, app);
     if (path === "/api/images") return postImage(req, app);
+    if (path === "/api/images/read") return readImage(req, app);
     if (path === "/api/logins") return startLogin(req, app);
     if (path === "/api/update/check" || path === "/api/update/install") {
       if (!(await body(req))) return fail(400, "the body must be a JSON object");
@@ -734,6 +748,7 @@ export function startServer(
   const namer = naming.agent ?? (config.fakeAgent ? null : claudePluginAgent());
   const names = namer && new Naming({ dataDir: config.dataDir, store, sessions, agent: namer, send, task: (id) => transcriptSync.taskOf(id), write: (session) => manage.retitle(session) });
   transcriptSync.naming = names;
+  const pictures = namer && new Pictures(config.dataDir, namer);
   sessions.watcher = {
     turnStarted(id) {
       transcriptSync.turnStarted(id);
@@ -787,7 +802,7 @@ export function startServer(
     changed: (update) => send({ type: "update", update }),
     ...updates,
   });
-  const app: App = { config, store, sessions, commands, sync:transcriptSync, manage, holders, clipboard: new Clipboard(mounts), notifications, build: buildId(config.buildId), loginSession: config.loginSession ?? loginSession(), mounts, shell, plugins: pluginSet, google: googleSet, agentStatus, logins: loginSet, updates: updateSet, welcomeHome, port: () => server.port ?? config.port, send, sendShell };
+  const app: App = { config, pictures, store, sessions, commands, sync:transcriptSync, manage, holders, clipboard: new Clipboard(mounts), notifications, build: buildId(config.buildId), loginSession: config.loginSession ?? loginSession(), mounts, shell, plugins: pluginSet, google: googleSet, agentStatus, logins: loginSet, updates: updateSet, welcomeHome, port: () => server.port ?? config.port, send, sendShell };
   const server = Bun.serve<SocketData>({
     hostname: HOST,
     port: config.port,

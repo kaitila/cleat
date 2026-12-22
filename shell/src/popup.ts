@@ -26,8 +26,24 @@ export const POPUP_ESCAPE = "cleat:popup-escape";
 export const POPUP_KEEP = "cleat:popup-keep";
 /** The page: put the pop-up away, as Esc does. */
 export const POPUP_HIDE = "cleat:popup-hide";
+/** The page asks: the titles of the windows on screen as it opened, the front one first (D0131). */
+export const POPUP_SEEN = "cleat:popup-seen";
 /** The preload's bundle, beside main.cjs. */
 export const POPUP_PRELOAD = "popup-preload.cjs";
+/** At most this many windows' titles, and this much of each. */
+export const SEEN_MAX = 12;
+export const SEEN_TITLE_MAX = 300;
+
+/**
+ * The titles the page gets from desktopCapturer's windows (D0131), which come front first: the
+ * shell's own windows (by media source id) and untitled ones left out, each title cut short.
+ */
+export function seenTitles(sources: readonly { id: string; name: string }[], own: ReadonlySet<string>): string[] {
+  return sources
+    .filter((s) => !own.has(s.id) && typeof s.name === "string" && s.name.trim() !== "")
+    .slice(0, SEEN_MAX)
+    .map((s) => s.name.trim().slice(0, SEEN_TITLE_MAX));
+}
 
 /** The height a fit asks for, clamped to the window's range and to whole pixels; null when it isn't a number. */
 export function fittedHeight(value: unknown): number | null {

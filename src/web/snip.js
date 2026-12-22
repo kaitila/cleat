@@ -11,6 +11,8 @@
 // reply (docs/protocol.md).
 import { agentMark, agentName, agentOf, agentSvg, flipAgent, isAgentKey, pickAgent, taskPlaceholder } from "./agent.js";
 import { workspaceDigit, anchorBox, anchorLabel, devicePixels, errorText, initialWorkspace, isClick, selectionOf, sessionBody, sizeText, stepWorkspace, UNREACHABLE, wholeDisplay } from "./snip-geometry.js";
+import { sessionFor } from "./continue.js";
+import { seenOf } from "./around.js";
 import { offeredSession, pickerRows, replyBody, replyRefusal, sessionTitle, stepRow, targetText } from "./snip-target.js";
 import { savedSession, saveSession } from "./dock-state.js";
 import { commandK, MAC } from "./keys.js";
@@ -21,6 +23,8 @@ import { renderHint, tooltips } from "./shortcuts-sheet.js";
 const SMALL = 32;
 /** Only a start that takes longer than this says "Starting…". */
 const STARTING_AFTER_MS = 400;
+/** The selection is read once it has been still this long (ms): a new one drawn at once is read instead. */
+const READ_AFTER_MS = 300;
 
 /** Fetches JSON from the runner. Throws an Error whose message is the line to show, with the answer's `status`. */
 async function api(path, init) {
@@ -81,6 +85,30 @@ function start() {
   let busy = false;
   /** The selection last cropped and the Windows path it was saved as, so sending again after an error doesn't save it twice. */
   let cropped = null;
+  /** What the snip shows, in a few words, once the runner has read it (D0131): ⌘K opens on the session it is plainly about. */
+  let shows = { rect: null, about: "" };
+  let reading = 0;
+  const sameRect = (a, b) => a !== null && b !== null && ["x", "y", "width", "height"].every((k) => a[k] === b[k]);
+  /** Crops the selection as it settles and has the runner read it; sending takes the same crop. */
+  function readSoon() {
+    clearTimeout(reading);
+    if (!bridge || sel === null) return;
+    const rect = { x: sel.x, y: sel.y, width: sel.width, height: sel.height };
+    reading = setTimeout(async () => {
+      try {
+        if (!sameRect(rect, sel)) return;
+        let imagePath = sameRect(cropped?.rect ?? null, rect) ? cropped.path : null;
+        if (imagePath === null) {
+          imagePath = await bridge.crop(rect);
+          cropped = { rect, path: imagePath };
+        }
+        const { about } = await api("/api/images/read", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ imagePath }) });
+        if (typeof about === "string" && sameRect(rect, sel)) shows = { rect, about };
+      } catch {
+        // Not read: ⌘K opens on the dock's session, as before.
+      }
+    }, READ_AFTER_MS);
+  }
   /** Where the task goes: { kind: "new" } in the workspace (the default), or { kind: "reply", session }. */
   let target = { kind: "new" };
   /** The sessions the picker lists (GET /api/sessions, when the switch was last turned), and the one it offered first. */
@@ -161,7 +189,11 @@ function start() {
     } finally {
       busy = false;
     }
-    offered = offeredSession(replyList, savedSession(storage()));
+    const last = savedSession(storage());
+    // The session the snip and the task are plainly about, here; else the one the dock was last left on.
+    const about = sameRect(shows.rect, sel) ? shows.about : "";
+    const meant = sessionFor(task.value, replyList, { workspace, seen: seenOf([], [about]), now: Date.now(), last });
+    offered = meant?.id ?? offeredSession(replyList, last);
     const session = replyList.find((s) => s.id === offered);
     if (!session) {
       say("No session to reply to yet", "error");
@@ -369,6 +401,7 @@ function start() {
   function onDown(e) {
     if (e.button !== 0 || box.contains(e.target) || busy || closing) return;
     e.preventDefault();
+    clearTimeout(reading);
     press = { x: e.clientX, y: e.clientY };
     sel = selectionOf(press, press, viewport());
     hint.hidden = true;
@@ -394,6 +427,7 @@ function start() {
     press = null;
     drawSelection();
     showBox();
+    readSoon();
   }
 
   /** The task on its way to the runner, drawn where it was: fixed at Enter. What is typed after is the next one's. */
@@ -593,6 +627,7 @@ function start() {
   // only one box is up. What was typed stays in its task box.
   window.addEventListener("blur", () => {
     if (busy || closing || sel === null) return;
+    clearTimeout(reading);
     sel = null;
     press = null;
     box.hidden = true;

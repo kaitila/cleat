@@ -49,3 +49,18 @@ describe("workspaceFor", () => {
     expect(workspaceFor("in cleat", ALL, { workspaces: ["cleat"], workspace: "cleat" })).toBeNull();
   });
 });
+
+// D0131: the window the person was in, and a picture in the task.
+describe("workspaceFor with what was seen", () => {
+  test("the front window's workspace is offered, unless the words say the chosen one", () => {
+    expect(find("make the colours calmer", "agents", { front: "cleat" })).toEqual({ name: "cleat", told: false });
+    expect(find("make the colours calmer", "agents", { front: "agents" })).toBeNull();
+    expect(find("prepare the board meeting notes and the investor update", "agents", { front: "cleat" })).toBeNull();
+  });
+  test("a picture's words count for less than typed ones; its naming a workspace is a name in passing", () => {
+    const picture = (text: string) => ({ picture: new Set(text.toLowerCase().split(" ")), pictureText: text });
+    expect(find("why", "agents", picture("notch peek popup shadow"))).toBeNull();
+    expect(find("the notch is off here", "agents", picture("notch peek popup shadow"))).toEqual({ name: "cleat", told: false });
+    expect(find("the notch is off here", "agents", picture("cleat notch"))).toEqual({ name: "cleat", told: false });
+  });
+});
