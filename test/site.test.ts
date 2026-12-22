@@ -26,6 +26,8 @@ const REPO = "https://github.com/kaitila/cleat";
 /** bun's installer, named in the install line (D0045). */
 /** The install line's script, on the site's own address (D0047, D0049). */
 const INSTALL_SCRIPT = "https://cleat.kaitila.dev/install.sh";
+// The link preview's addresses (D0135): read by the host that draws a preview, never loaded by the page.
+const PREVIEW = ["https://cleat.kaitila.dev/", "https://cleat.kaitila.dev/img/preview.png"];
 /** The SVG namespace in base.css's grain: a name inside a data: URL, not a request. */
 const SVG_NS = "http://www.w3.org/2000/svg";
 /** The pages of text beside the landing page: the privacy policy and the terms. */
@@ -36,7 +38,7 @@ describe("the build", () => {
   test("writes the page, its stylesheets and script, the app's base.css, fonts and mark, and the pictures", () => {
     for (const file of ["index.html", "site.css", "site.js", "gallery.js", "lean.js", "tokens.css", "mark.css", "base.css", "fonts.css", "mark.svg", "fonts/geist-latin.woff2", "fonts/geist-mono-latin.woff2", "fonts/geist-LICENSE.txt"]) expect(files).toContain(file);
     for (const file of ["index.html", "brand.css", "brand.js", "fit.js", "glide.js", "scroll.js", "deck.css", "phone.css"]) expect(files).toContain(`brand/${file}`);
-    expect(files.filter((f) => /\.(png|jpe?g|webp|gif|avif)$/.test(f))).toEqual(["ash", "glass", "porcelain", "rings-tall", "rings", "stone", "water"].map((n) => `img/${n}.jpg`).concat("water-day.webp", "water.webp"));
+    expect(files.filter((f) => /\.(png|jpe?g|webp|gif|avif)$/.test(f))).toEqual(["ash", "glass", "porcelain", "rings-tall", "rings", "stone", "water"].map((n) => `img/${n}.jpg`).concat("img/preview.png").sort().concat("water-day.webp", "water.webp"));
   });
 
   test("the pictures are compressed, and every <img> has its size, so nothing moves as they load", () => {
@@ -58,6 +60,15 @@ describe("the build", () => {
     for (const [page, href] of [[html, "mark.svg"], [brand, "../mark.svg"]]) expect(page).toContain(`<link rel="icon" href="${href}" type="image/svg+xml">`);
     expect(html).toMatch(/<svg id="mark" class="lq" viewBox="0 0 120 120" fill="currentColor" aria-hidden="true">/);
     expect(html).toContain('<h1 class="name">Cleat</h1>');
+  });
+
+  test("a link to the page previews with the mark as a small square picture, at a whole address (D0135)", () => {
+    expect(files).toContain("img/preview.png");
+    const png = readFileSync(join(out, "img/preview.png"));
+    expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([512, 512]);
+    expect(html).toContain('<meta property="og:image" content="https://cleat.kaitila.dev/img/preview.png">');
+    expect(html).toContain('<meta name="twitter:card" content="summary">');
+    for (const tag of ["og:title", "og:description", "og:url", "og:image:alt"]) expect(html).toContain(`<meta property="${tag}" content="`);
   });
 
   test("on the landing page the mark dives once and rests, and reduced motion keeps it still (D0092)", () => {
@@ -90,7 +101,7 @@ describe("it loads nothing from outside its own folder", () => {
     for (const [file, text] of texts) {
       const urls = [...text.matchAll(/(?:https?:)?\/\/[a-z0-9.-]+\.[a-z]{2,}[^\s"'()<>]*/gi)].map((m) => m[0]);
       // bun's installer is text in the install line, to copy, not something the page loads.
-      const foreign = urls.filter((u) => !u.startsWith(REPO) && u !== SVG_NS && !u.startsWith(`${SVG_NS}`) && u !== INSTALL_SCRIPT);
+      const foreign = urls.filter((u) => !u.startsWith(REPO) && u !== SVG_NS && !u.startsWith(`${SVG_NS}`) && u !== INSTALL_SCRIPT && !(file === "index.html" && PREVIEW.includes(u)));
       expect({ file, foreign }).toEqual({ file, foreign: [] });
     }
   });
