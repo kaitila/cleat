@@ -102,7 +102,7 @@ Sessions sync with Claude Code both ways ([D0015](docs/decisions/D0015-transcrip
 |---|---|
 | `cleat setup [--yes]` | Check requirements, ask for workspaces and keys, install and start everything. With `--yes` it asks nothing (but the sandbox, on Ubuntu); on a new config the app's first run, in the notch, asks the rest |
 | `cleat up`, or `cleat` alone | Start the runner and the tray app, installing or updating the tray app if needed |
-| `cleat add [[name=]<folder>]` | Add a workspace: this folder (or the one named), named after itself unless `name=` says otherwise. A running app has it in the pop-up at once. In the app, Settings → Workspaces → Add workspace opens the folder dialog |
+| `cleat add [[name=]<folder>]` | Add a workspace: this folder (or the one named), named after itself unless `name=` says otherwise. A running app has it in the pop-up at once. In the app, the dock's **+** beside New task lists project folders to add with one click |
 | `cleat login [claude\|codex]` | Log the agent in: Claude Code's own login, or Codex's |
 | `cleat update` | Get the newest version, then `up` (`--to <version>`: that release) |
 | `cleat start` / `stop` / `restart [--force]` | The runner alone |

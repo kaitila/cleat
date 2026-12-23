@@ -70,6 +70,7 @@ import {
 } from "./dock-state.js";
 import { pressGuard } from "./dock-press.js";
 import { sheetView } from "./dock-sheet.js";
+import { addFolder, addItems } from "./dock-add.js";
 import { firstRun } from "./dock-first.js";
 import { settingsPanel } from "./settings.js";
 import { updates } from "./update.js";
@@ -105,6 +106,7 @@ const els = {
   peekRest: $("peek-rest"),
   panel: $("panel"),
   more: $("more"),
+  addWs: $("add-ws"),
   list: $("list"),
   top: $("sessions-top"),
   find: $("find"),
@@ -1408,8 +1410,12 @@ async function copyResume(session) {
  * the press (chat-manage.js), and the click must not open it again. Seen first, in the capture phase.
  */
 let moreWasOpen = false;
+/** The same for "+" (D0136); `menuFrom`: which of the two opened the menu. */
+let addWasOpen = false;
+let menuFrom = null;
 window.addEventListener("pointerdown", (e) => {
-  moreWasOpen = menu.isOpen && e.target instanceof Node && els.more.contains(e.target);
+  moreWasOpen = menu.isOpen && menuFrom === els.more && e.target instanceof Node && els.more.contains(e.target);
+  addWasOpen = menu.isOpen && menuFrom === els.addWs && e.target instanceof Node && els.addWs.contains(e.target);
 }, true);
 
 /** "…": on a sheet, what the person may do with its session; on the list, its find. A second press puts it away. */
@@ -1430,6 +1436,7 @@ els.more.addEventListener("click", () => {
   // Settings grows out of the same island (D0088): never a window of its own.
   items.push({ action: "keys", label: "Keys" }, { action: "settings", label: "Settings" });
   els.more.setAttribute("aria-expanded", "true");
+  menuFrom = els.more;
   menu.open(items, els.more, (action) => {
     if (action === "keys") sheet.open();
     else if (action === "settings") showSettings();
@@ -1437,8 +1444,45 @@ els.more.addEventListener("click", () => {
     else if (session) void act(session.id, action);
   });
 });
+/**
+ * "+" (D0136): a workspace in one click. The folders the runner suggests (the first run's, not
+ * workspaces already), then the folder dialog; what came of it is said at the panel's foot.
+ */
+els.addWs.addEventListener("click", async () => {
+  if (addWasOpen || menu.isOpen) {
+    addWasOpen = false;
+    menu.close();
+    return;
+  }
+  els.addWs.setAttribute("aria-expanded", "true");
+  let welcome = null;
+  try {
+    const res = await fetch("/api/welcome");
+    if (res.ok) welcome = await res.json();
+  } catch {
+    // No suggestions: the dialog is still there.
+  }
+  if (menu.isOpen) return;
+  menuFrom = els.addWs;
+  menu.open(addItems(welcome?.suggestions, welcome?.home, { pick: Boolean(pickFolder) }), els.addWs, async (action) => {
+    if (action === "settings") return showSettings("workspaces");
+    let path = action.startsWith("folder:") ? action.slice("folder:".length) : null;
+    if (action === "pick") {
+      const picked = await pickFolder().catch(() => null);
+      if (!picked) return;
+      if (picked.error) return say(picked.error);
+      path = picked.path;
+    }
+    if (!path) return;
+    const got = await addFolder(path);
+    if (got.error) say(`Not added: ${got.error}`);
+    else if (got.already) say(`${got.already} is a workspace already`);
+    else say(`Added ${got.added}: a new task can run there now`);
+  });
+  if (!menu.isOpen) els.addWs.setAttribute("aria-expanded", "false");
+});
 new MutationObserver(() => {
-  if (!menu.isOpen) els.more.setAttribute("aria-expanded", "false");
+  if (!menu.isOpen) for (const b of [els.more, els.addWs]) b.setAttribute("aria-expanded", "false");
 }).observe(menu.el, { attributes: true, attributeFilter: ["hidden"] });
 
 let edgesQueued = false;
