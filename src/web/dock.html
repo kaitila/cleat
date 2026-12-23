@@ -37,6 +37,8 @@
     <section id="panel" class="panel layer" aria-label="Sessions" data-view="list" hidden>
       <header class="panel-head">
         <button id="more" class="more quiet small" type="button" aria-label="More" aria-haspopup="menu" aria-expanded="false" title="More">…</button>
+        <!-- A workspace in one click (D0136, dock-add.js): the suggested folders, then the folder dialog. -->
+        <button id="add-ws" class="add-ws quiet small" type="button" aria-label="Add workspace" aria-haspopup="menu" aria-expanded="false" title="Add workspace"><svg class="expand-mark" viewBox="0 0 16 16" stroke="currentColor" aria-hidden="true"><path d="M8 3v10M3 8h10" /></svg></button>
         <a class="button quiet small new-task" href="/prompt" target="_blank" rel="noopener">New task</a>
         <!-- The chat, the island grown large (D0042): as a click on the notch's band or the head does. -->
         <button id="expand" class="expand quiet small" type="button" aria-label="Open the chat" title="Open the chat"><svg class="expand-mark" viewBox="0 0 16 16" stroke="currentColor" aria-hidden="true"><path d="M10 2.5h3.5V6M13.5 2.5 9 7M6 13.5H2.5V10M2.5 13.5 7 9" /></svg></button>
@@ -227,6 +229,7 @@
             <p id="workspaces-empty" class="empty muted small" hidden>No workspaces yet.</p>
             <div class="group-foot">
               <button id="add-workspace" class="quiet small" type="button">Add workspace</button>
+              <button id="type-workspace" class="quiet small" type="button" hidden>Type a path</button>
               <span class="muted small">A new task starts in the first one.</span>
             </div>
           </div>

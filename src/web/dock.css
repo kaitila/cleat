@@ -225,11 +225,12 @@ body { display: flex; justify-content: center; align-items: flex-start; }
 :is(.panel-head, .strip) > :is(.button, button) { flex: none; color: var(--muted); font-weight: var(--regular); }
 :is(.panel-head, .strip) > :is(.button, button):is(:hover, [aria-expanded="true"]) { color: var(--text); }
 /* Small to look at, large enough to press. */
-:is(button.more, button.expand, button.back) { width: var(--space-5); height: var(--space-5); }
+:is(button.more, button.expand, button.back, button.add-ws) { width: var(--space-5); height: var(--space-5); }
 button.more { padding: 0 0 var(--space-1); letter-spacing: var(--track-l); }
 .more[aria-expanded="true"] { background: var(--hover); }
 :is(.panel-head, .strip) > .new-task { padding-inline: var(--space-1); }
-button.expand { padding: 0; }
+button.expand, button.add-ws { padding: 0; }
+.add-ws[aria-expanded="true"] { background: var(--hover); }
 /* The same strip over the chat, and over Settings out of a notch (D0097): the mark and the name on its
    left, in line with the list under them; the chat's controls on its right. The notch is between. */
 .strip { position: absolute; z-index: 1; inset: 0 0 auto; display: flex; align-items: center; gap: var(--hairline); height: var(--band); padding-inline: calc(var(--space-3) + var(--space-2) + var(--space-1) / 2) var(--space-2); user-select: none; }

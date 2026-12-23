@@ -3,6 +3,7 @@
 // Every command prints through src/cli/ui.ts: the same marks, colours and spinners, and plain lines without a terminal.
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { addWorkspace } from "./cli/add";
 import { pick } from "./cli/command";
 import { link, linkCommand, unlink } from "./cli/link";
 import { loginPlugin, newPlugin, openUrl } from "./cli/plugin";
@@ -46,6 +47,11 @@ ${rows([
   ["login [claude|codex]", "sign the agent in, its own way"],
   ["doctor [--json]", "check what it needs, with a fix for each"],
   ["update", "get the newest version, then up"],
+])}
+
+${h("WORKSPACES")}  the folders tasks run in
+${rows([
+  ["add [[name=]<folder>]", "add a workspace (default: this folder)"],
 ])}
 
 ${h("RUNNER")}
@@ -98,6 +104,7 @@ ${h("EXAMPLES")}
   $ cleat setup
   $ cleat setup --yes --workspace web=~/code/web --no-login
   $ cleat doctor --json
+  $ cd ~/code/web && cleat add
 
 ${h("LEARN MORE")}
   README.md and docs/platforms.md. Colour follows NO_COLOR and FORCE_COLOR.`;
@@ -221,6 +228,20 @@ const commands: Record<string, (rest: string[]) => Promise<number | void> | numb
   status: () => stepped("Asking the runner", (log) => runner.status(process.env, log), undefined, { 1: "skip" }),
   logs: () => runner.logs(),
   resume: (rest) => resume(rest[0]),
+  add: async (rest) => {
+    const result = await addWorkspace(rest[0], { runnerUrl: () => runner.runnerUrl() });
+    if ("error" in result) {
+      ui.line(`${ui.mark("fail")} ${result.error}`);
+      return 1;
+    }
+    const where = (w: { path: string }) => w.path.split(homedir()).join("~");
+    if ("already" in result) {
+      ui.line(`${ui.mark("skip")} ${where(result.already)} is a workspace already: ${result.already.name}`);
+      return 0;
+    }
+    ui.line(`${ui.mark("ok")} added ${result.added.name}: ${where(result.added)}`);
+    ui.line(`  ${result.via === "runner" ? "it is in the pop-up now" : "the runner is not running: it has it when it starts"}. Rename or reorder it in Settings → Workspaces`);
+  },
   up: async () => {
     // A runner kept because sessions are in the way still serves: the shell is brought up to date, and the exit code says so.
     const code = await stepped("Starting the runner", (log) => runner.start(process.env, log), undefined, {}, "runner-start");
@@ -382,7 +403,7 @@ const picked = words.length === 0 && firstRun() ? { name: "setup", rest: [] } : 
 if (!picked) usageError(`unknown command: ${words.join(" ")}`);
 const { name, rest } = picked;
 /** How many words each command takes after its name; the others take none. */
-const takes: Record<string, number> = { setup: Infinity, uninstall: Infinity, login: 1, start: 1, restart: 1, resume: 1, doctor: 1, update: 2, "shell login": 1, "plugin new": 1, "plugin login": 1, link: 1, unlink: 1 };
+const takes: Record<string, number> = { add: 1, setup: Infinity, uninstall: Infinity, login: 1, start: 1, restart: 1, resume: 1, doctor: 1, update: 2, "shell login": 1, "plugin new": 1, "plugin login": 1, link: 1, unlink: 1 };
 if (rest.length > (takes[name] ?? 0)) usageError(`${name} does not take ${rest.join(" ")}`);
 try {
   const code = await commands[name]!(rest);
